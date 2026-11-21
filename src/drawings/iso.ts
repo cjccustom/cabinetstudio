@@ -72,8 +72,8 @@ let isoSeq = 0;
 export function wallIso(p: Project, wall: WallId, f: Frame, L: number, H: number): string {
   const cabs = p.cabinets.filter((c) => c.wall === wall);
   const woodAll = '#b98a5a';
-  type IBox = { min: V3; max: V3; fill: string; edge?: string };
-  type Solid = { kind: 'box'; min: V3; max: V3; fill: string } | { kind: 'face'; pts: V3[]; fill: string; stroke: number } | { kind: 'poly'; pts: V3[]; fill: string; edge: boolean }
+  type IBox = { min: V3; max: V3; fill: string; edge?: string; top?: string };
+  type Solid = { kind: 'box'; min: V3; max: V3; fill: string; openBottom?: boolean } | { kind: 'face'; pts: V3[]; fill: string; stroke: number } | { kind: 'poly'; pts: V3[]; fill: string; edge: boolean }
     // Seen through the face: the inside of the open sections (back, sides, shelves, dividers, rods), clipped to the face
     | { kind: 'inside'; clip: V3[]; boxes: IBox[] }
     | { kind: 'knob'; at: V3; r: number; fill: string } | { kind: 'bar'; a: V3; b: V3; w: number; fill: string };
@@ -153,10 +153,11 @@ export function wallIso(p: Project, wall: WallId, f: Frame, L: number, H: number
       body.forEach((x) => used.add(x));
       const sub0 = i * 100;
       // The solid, its front dark: whatever isn't covered by frame, doors or shelves reads as open
-      items.push({ order, sub: sub0, s: { kind: 'box', min: at(k.min[0], k.min[1], k.min[2]), max: at(k.max[0], k.max[1], front), fill: paint } });
+      const under = i === 0 && c.noBottom ? cabs.find((b) => b !== c && Math.abs(b.elevation + b.height + (b.countertop ? b.topThickness ?? 0 : 0) - c.elevation) < 0.6 && overlapX(b, c)) : undefined;
+      items.push({ order, sub: sub0, s: { kind: 'box', min: at(k.min[0], k.min[1], k.min[2]), max: at(k.max[0], k.max[1], front), fill: paint, openBottom: !!under } });
       // A mantel's face is solid but for the firebox opening; casework's is open where nothing covers it
       const isMantel = c.kind === 'mantel';
-      items.push({ order, sub: sub0 + 1, s: { kind: 'face', pts: [at(k.min[0], k.min[1], front), at(k.max[0], k.min[1], front), at(k.max[0], k.max[1], front), at(k.min[0], k.max[1], front)], fill: isMantel ? paint : shade(paint, -0.3), stroke: 0.006 } });
+      items.push({ order, sub: sub0 + 1, s: { kind: 'face', pts: [at(k.min[0], k.min[1], front), at(k.max[0], k.min[1], front), at(k.max[0], k.max[1], front), at(k.min[0], k.max[1], front)], fill: isMantel ? paint : shade(paint, -0.3), stroke: under ? 0 : 0.006 } });
       if (!isMantel) {
         // The inside, back to front: the case back, then the sides, dividers, shelves and rods, each lit as it faces
         const inside = allParts.filter((x) => ['back', 'side', 'divider', 'shelf', 'top', 'bottom', 'stretcher', 'rod'].includes(x.role))
@@ -166,11 +167,13 @@ export function wallIso(p: Project, wall: WallId, f: Frame, L: number, H: number
         ib.sort((a, b) => depthKey(b.max[0], b.min[1], b.max[2]) - depthKey(a.max[0], a.min[1], a.max[2]));
         // No bottom of its own, standing on a top: the top is its floor, in the top's own finish and as lit
         // as the top in front of it, so it reads as the same piece running in under the case
-        const under = i === 0 && c.noBottom ? cabs.find((b) => b !== c && Math.abs(b.elevation + b.height + (b.countertop ? b.topThickness ?? 0 : 0) - c.elevation) < 0.6 && overlapX(b, c)) : undefined;
         if (under) {
           const kind = under.topKind;
           const topCol = kind === 'wood' ? woodColor(under.topSpecies) ?? wood : kind === 'stone' ? '#9a9a9a' : finishColors(eff(under, p.settings), p.finishes, under.paint).paint;
-          ib.unshift({ min: at(k.min[0], -1, 0), max: at(k.max[0], 0, front), fill: shade(topCol, 0.15) });
+          // No outline where it comes out from under the case: the top runs on unbroken
+          ib.unshift({ min: at(k.min[0], -1, 0), max: at(k.max[0], 0, front), fill: topCol, top: shade(topCol, 0.3), edge: shade(topCol, 0.3) });
+          // A hair of the top across the case's front edge, so the two read as one surface
+          items.push({ order, sub: sub0 + 1.3, s: { kind: 'poly', pts: [at(k.min[0], 0, front - 0.25), at(k.max[0], 0, front - 0.25), at(k.max[0], 0, front + 0.25), at(k.min[0], 0, front + 0.25)], fill: shade(topCol, 0.3), edge: false } });
         }
         items.push({ order, sub: sub0 + 1.2, s: { kind: 'inside', clip: [at(k.min[0], k.min[1], front), at(k.max[0], k.min[1], front), at(k.max[0], k.max[1], front), at(k.min[0], k.max[1], front)], boxes: ib } });
       }
@@ -309,14 +312,18 @@ export function wallIso(p: Project, wall: WallId, f: Frame, L: number, H: number
       if (z1 <= 0.01) continue;
       out.push(poly([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], shade(s.fill, 0.3)));
       out.push(poly([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], shade(s.fill, -0.16)));
-      out.push(poly([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], s.fill));
+      // Standing on a top with no bottom of its own: no line along the foot, the top runs on unbroken
+      if (s.openBottom) {
+        out.push(poly([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], s.fill, 'none', 0));
+        out.push(`<polyline points="${([[x0, y0, z1], [x0, y1, z1], [x1, y1, z1], [x1, y0, z1]] as V3[]).map(S).join(' ')}" fill="none" stroke="#2b2b2b" stroke-width="0.006" stroke-linejoin="round"/>`);
+      } else out.push(poly([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], s.fill));
     } else if (s.kind === 'inside') {
       const id = `isoclip-${wall}-${isoSeq++}`;
       out.push(`<clipPath id="${id}"><polygon points="${s.clip.map(S).join(' ')}"/></clipPath><g clip-path="url(#${id})">`);
       for (const b of s.boxes) {
         const [x0, y0, z0] = b.min, [x1, y1, z1] = b.max;
         const st = b.edge ?? '#4a4a4a';
-        out.push(poly([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], shade(b.fill, 0.18), st, 0.003));
+        out.push(poly([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], b.top ?? shade(b.fill, 0.18), st, 0.003));
         out.push(poly([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], shade(b.fill, -0.12), st, 0.003));
         out.push(poly([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], b.fill, st, 0.003));
       }
