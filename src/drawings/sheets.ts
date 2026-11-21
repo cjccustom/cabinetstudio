@@ -272,14 +272,12 @@ function customerSheets(p: Project, s: DrawingSettings): Sheet[] {
   const doorNo = `A${doorStyle ? nextNo++ : nextNo}`;
   const profiles = profileItems(p);
   const profNo = `A${profiles.length ? nextNo++ : nextNo}`;
-  // Each table or bench: its drawing sheet, then a sheet of it in 3D
-  const tableNos: string[] = [], table3dNos: string[] = [];
-  for (const _t of furnitureOf(p)) { void _t; tableNos.push(`A${nextNo++}`); table3dNos.push(`A${nextNo++}`); }
+  const tableNos = furnitureOf(p).map(() => `A${nextNo++}`);
   const pieces = piecesOf(p);
   const pieceNos = pieces.map(() => `A${nextNo++}`);
   const spec = lightingSpecHtml(p);
   const specNo = `A${nextNo}`;
-  const index = [['A0', 'Cover'], ['A1', 'Floor plan'], ...(ceiling ? [['A2', 'Ceiling plan']] : []), ...walls.map((w, i) => [`A${i + first}`, `${wallNames[w]} elevation`]), ...detailIdx, ...isoNos.map((n) => [n, '3D drawings']), ...picNos.map((n) => [n, '3D views']), [schedNo, 'Schedule & selections'], ...(doorStyle ? [[doorNo, 'Door style']] : []), ...(profiles.length ? [[profNo, 'Moulding & beadboard profiles']] : []), ...furnitureOf(p).flatMap((t, i) => [[tableNos[i], t.name], [table3dNos[i], `${t.name}: 3D views`]]), ...pieces.map((pc, i) => [pieceNos[i], pc.name]), ...(spec ? [[specNo, 'Cabinet lighting']] : [])];
+  const index = [['A0', 'Cover'], ['A1', 'Floor plan'], ...(ceiling ? [['A2', 'Ceiling plan']] : []), ...walls.map((w, i) => [`A${i + first}`, `${wallNames[w]} elevation`]), ...detailIdx, ...isoNos.map((n) => [n, '3D drawings']), ...picNos.map((n) => [n, '3D views']), [schedNo, 'Schedule & selections'], ...(doorStyle ? [[doorNo, 'Door style']] : []), ...(profiles.length ? [[profNo, 'Moulding & beadboard profiles']] : []), ...furnitureOf(p).map((t, i) => [tableNos[i], t.name]), ...pieces.map((pc, i) => [pieceNos[i], pc.name]), ...(spec ? [[specNo, 'Cabinet lighting']] : [])];
   // Cover: the picture, the job, and what's in the set
   const c = clientOf(p);
   const imgW = A.w * 0.64;
@@ -404,19 +402,14 @@ function customerSheets(p: Project, s: DrawingSettings): Sheet[] {
   furnitureOf(p).forEach((t, i) => {
     const no = tableNos[i];
     const fs = s.paper === 'tabloid' ? 0.11 : 0.09;
-    // The client's set: plan and elevations (the edge section is the shop's), then the piece in 3D
+    // The client's set: plan and elevations, and the piece in 3D where the shop's edge section goes
     const v = tableSheetViews(t, A, 0.74, false);
-    const notes = html({ x: A.x + A.w * 0.76, y: A.y, w: A.w * 0.24, h: A.h }, `<h2>${esc(t.name)}</h2><p>${esc(tableScope(t).replace(/^[^:]*:\s*/, '').replace(/^./, (c) => c.toUpperCase()))}</p>${t.notes ? `<p>${esc(t.notes)}</p>` : ''}<p class="small">Drawings show design intent; final sizes are confirmed before the lumber is milled.</p><p class="small">In 3D on ${table3dNos[i]}.</p>`, fs);
-    sheets.push(sheet(p, s, no, t.name, scaleName(v.scale), v.svg + notes));
-    const parts = tableParts(t);
+    const notes = html({ x: A.x + A.w * 0.76, y: A.y, w: A.w * 0.24, h: A.h }, `<h2>${esc(t.name)}</h2><p>${esc(tableScope(t).replace(/^[^:]*:\s*/, '').replace(/^./, (c) => c.toUpperCase()))}</p>${t.notes ? `<p>${esc(t.notes)}</p>` : ''}<p class="small">Drawings show design intent; final sizes are confirmed before the lumber is milled.</p>`, fs);
+    const w = A.w * 0.74, top = A.h * 0.5;
     const wood = woodColor(t.species) ?? p.finishes.wood ?? '#b98a5a';
-    const half = A.w / 2;
-    const cap = (x: number, text: string) => `<text x="${x}" y="${A.y + A.h - 0.25}" font-size="0.12" font-weight="700" text-anchor="middle">${esc(text)}</text>`;
-    const iso = furnitureIso(parts, { x: A.x + 0.2, y: A.y + 0.3, w: half - 0.4, h: A.h - 1 }, wood, 'right') + cap(A.x + half / 2, 'FROM THE FRONT RIGHT')
-      + furnitureIso(parts, { x: A.x + half + 0.2, y: A.y + 0.3, w: half - 0.4, h: A.h - 1 }, wood, 'left') + cap(A.x + half * 1.5, 'FROM THE FRONT LEFT')
-      + `<line class="thin" x1="${A.x + half}" y1="${A.y}" x2="${A.x + half}" y2="${A.y + A.h}"/>`
-      + `<text x="${A.x + A.w / 2}" y="${A.y + A.h - 0.08}" font-size="0.09" text-anchor="middle">${esc(t.species)}, as drawn; the finish is matched to an approved sample</text>`;
-    sheets.push(sheet(p, s, table3dNos[i], `${t.name}: 3D views`, 'No scale', iso));
+    const iso = furnitureIso(tableParts(t), { x: A.x + w * 0.5 + 0.2, y: A.y + top + 0.1, w: w * 0.5 - 0.4, h: A.h - top - 0.6 }, wood, 'right')
+      + `<text x="${A.x + w * 0.75}" y="${A.y + A.h - 0.2}" font-size="0.12" font-weight="700" text-anchor="middle">3D VIEW</text>`;
+    sheets.push(sheet(p, s, no, t.name, scaleName(v.scale), v.svg + iso + notes));
   });
   pieces.forEach((pc, i) => {
     const fs = s.paper === 'tabloid' ? 0.11 : 0.09;
@@ -453,7 +446,7 @@ function tableSheetViews(t: DiningTable, A: Frame, frac: number, section = true)
     plan: { x: A.x, y: A.y, w: w * 0.45, h: top },
     side: { x: A.x + w * 0.45, y: A.y, w: w * 0.55, h: top },
     // Without the section, the end elevation takes the bottom row
-    end: section ? { x: A.x, y: A.y + top, w: w * 0.5, h: A.h - top } : { x: A.x + w * 0.2, y: A.y + top, w: w * 0.6, h: A.h - top },
+    end: { x: A.x, y: A.y + top, w: w * 0.5, h: A.h - top },
     section: section ? { x: A.x + w * 0.5, y: A.y + top, w: w * 0.5, h: A.h - top } : null,
   });
 }

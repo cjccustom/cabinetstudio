@@ -6,8 +6,8 @@
 import type { Part, Project, WallId } from '../model/types';
 import { eff } from '../model/parts';
 import { resolveEnds } from '../model/layout';
-import { cabinetMoldings, mountShape, profileByNum, type MoldPiece } from '../model/moldings';
-import { underFascia } from '../model/coffer';
+import { cabinetMoldings, mountShape, profileByNum, type MiterCut, type MoldPiece } from '../model/moldings';
+import { cofferOf, fasciaHeight, perimOf, pictureRuns, underFascia } from '../model/coffer';
 import { mantelOf } from '../model/mantel';
 import { partsOf } from './views';
 import type { Frame } from './draw';
@@ -66,6 +66,9 @@ function moldingPolys(pc: MoldPiece, at: (x: number, y: number, z: number) => V3
   return out;
 }
 
+/** Clip ids unique across every sheet in a document (a set holds many isos, often of the same wall). */
+let isoSeq = 0;
+
 export function wallIso(p: Project, wall: WallId, f: Frame, L: number, H: number): string {
   const cabs = p.cabinets.filter((c) => c.wall === wall);
   const woodAll = '#b98a5a';
@@ -85,7 +88,9 @@ export function wallIso(p: Project, wall: WallId, f: Frame, L: number, H: number
     // This cabinet's finish: the paint, or on stain grade the species (and stain); interiors the case plywood
     const fc = finishColors(eff(c, p.settings), p.finishes, c.paint);
     const paint = fc.paint;
-    const plyColor = fc.box;
+    // Open sections painted with the millwork (or stained with it) show the finish; prefinished, the plywood
+    const interior = c.build?.interior ?? (p.settings as { build?: { interior?: string } }).build?.interior;
+    const plyColor = interior === 'paint' || interior === 'stain' ? paint : fc.box;
     const wood = woodColor(c.topSpecies) ?? woodColor(p.settings.woodSpecies) ?? p.finishes.wood ?? woodAll;
     const ends = resolveEnds(p.room, p.cabinets, c);
     // A piece the run shares (the one-piece top, a continuous sub-crown) is carried by the first cabinet but
@@ -94,7 +99,7 @@ export function wallIso(p: Project, wall: WallId, f: Frame, L: number, H: number
     const z0run = c.wallInset ?? 0;
     const subEnd = ends.subRun ? ends.subRun.last.offset + ends.subRun.last.width : null;
     const parts = allParts.filter((x) => x.boxes.length && !['rod', 'cushion', 'nailer', 'back', 'drawerBox'].includes(x.role));
-    if (c.elevation < 1) shadows.push([[c.offset - 1, 0, (c.wallInset ?? 0)], [c.offset + c.width + 2, 0, (c.wallInset ?? 0)], [c.offset + c.width + 4, 0, (c.wallInset ?? 0) + c.depth + 5], [c.offset + 1, 0, (c.wallInset ?? 0) + c.depth + 5]]);
+    if (c.elevation < 1) shadows.push([[c.offset - 1, 0, Math.max(0, c.wallInset ?? 0)], [c.offset + c.width + 2, 0, Math.max(0, c.wallInset ?? 0)], [c.offset + c.width + 4, 0, Math.max(0, c.wallInset ?? 0) + c.depth + 5], [c.offset + 1, 0, Math.max(0, c.wallInset ?? 0) + c.depth + 5]]);
     const z0 = c.wallInset ?? 0;
     const at = (x: number, y: number, z: number): V3 => [c.offset + x, c.elevation + y, z0 + z];
     const colorOf = (x: Part) => (x.role === 'counter' ? '#9a9a9a' : x.look === 'wood' || x.role === 'woodTop' ? wood : paint);
@@ -140,7 +145,7 @@ export function wallIso(p: Project, wall: WallId, f: Frame, L: number, H: number
         const inside = allParts.filter((x) => ['back', 'side', 'divider', 'shelf', 'top', 'bottom', 'stretcher', 'rod'].includes(x.role))
           .flatMap((part) => part.boxes.filter((b) => { const m = b.min[1] + b.size[1] / 2; return m >= cuts[i] && m < cuts[i + 1]; }).map((b) => ({ part, b })));
         const ib: IBox[] = inside.map(({ part, b }) => ({ min: at(b.min[0], b.min[1], b.min[2]), max: at(b.min[0] + b.size[0], b.min[1] + b.size[1], Math.min(front, b.min[2] + b.size[2])),
-          fill: part.role === 'rod' ? metal : part.role === 'back' ? shade(plyColor, -0.22) : shade(plyColor, -0.08), edge: part.role === 'rod' ? '#555' : undefined }));
+          fill: part.role === 'rod' ? metal : part.role === 'back' ? shade(part.look === 'paint' ? paint : plyColor, -0.22) : shade(part.look === 'paint' ? paint : plyColor, -0.08), edge: part.role === 'rod' ? '#555' : undefined }));
         ib.sort((a, b) => depthKey(b.max[0], b.min[1], b.max[2]) - depthKey(a.max[0], a.min[1], a.max[2]));
         items.push({ order, sub: sub0 + 1.2, s: { kind: 'inside', clip: [at(k.min[0], k.min[1], front), at(k.max[0], k.min[1], front), at(k.max[0], k.max[1], front), at(k.min[0], k.max[1], front)], boxes: ib } });
       }
@@ -201,6 +206,35 @@ export function wallIso(p: Project, wall: WallId, f: Frame, L: number, H: number
       maxZ = Math.max(maxZ, ...polys.flatMap((q) => q.pts.map((v) => v[2])));
     }
   });
+  // The coffer's perimeter over this wall: the fascia band (the soffit behind it, up to the ceiling), the
+  // picture moulding under it, sitting on the bookcase tops, and the coffer crown on its face. It's what
+  // finishes the tops of the full-height cases, so they don't read bare. Drawn last: it's highest and nearest.
+  const cof = cofferOf(p);
+  const Pw = cof.on && cof.perimeter ? perimOf(cof, wall) : 0;
+  if (Pw > 0) {
+    const sideOf: Record<WallId, [WallId, WallId]> = { back: ['left', 'right'], right: ['back', 'front'], front: ['right', 'left'], left: ['front', 'back'] };
+    const RH = p.room.height;
+    const trim = p.finishes.trim ?? finishColors(p.settings, p.finishes).paint;
+    const x0 = Math.max(0, perimOf(cof, sideOf[wall][0]) - cof.fascia), x1 = Math.min(L, L - perimOf(cof, sideOf[wall][1]) + cof.fascia);
+    const fy = RH - fasciaHeight(cof);
+    const top: { order: number; sub: number; s: Solid }[] = [];
+    const id = (x: number, y: number, z: number): V3 => [x, y, z];
+    top.push({ order: -1e9, sub: 0, s: { kind: 'box', min: [x0, fy, 0], max: [x1, RH, Pw], fill: trim } });
+    const mold = (pc: MoldPiece, sub: number) => {
+      const polys = moldingPolys(pc, id);
+      const far = (q: V3[]) => Math.min(...q.map((v) => depthKey(v[0], v[1], v[2])));
+      polys.sort((a, b) => far(b.pts) - far(a.pts));
+      polys.forEach((q, i) => top.push({ order: -1e9, sub: sub + i / 1e6, s: { kind: 'poly', pts: q.pts, fill: shade(trim, q.light - 1), edge: q.edge } }));
+      maxZ = Math.max(maxZ, ...polys.flatMap((q) => q.pts.map((v) => v[2])));
+    };
+    const pic = profileByNum(cof.picture);
+    if (pic) for (const r of pictureRuns(p, cof).filter((r) => r.wall === wall))
+      mold({ kind: 'picture', num: pic.num, along: 'x', facing: 'front', x: r.a, y: fy - mountShape(pic).height, z: Pw - cof.fascia, length: r.b - r.a, cut: r.corner.map((k) => (k ? 'in' : 'square')) as [MiterCut, MiterCut] }, 1);
+    const cr = profileByNum(cof.crown);
+    if (cr) mold({ kind: 'cofferCrown', num: cr.num, along: 'x', facing: 'front', x: perimOf(cof, sideOf[wall][0]), y: RH - mountShape(cr).height, z: Pw, length: L - perimOf(cof, sideOf[wall][0]) - perimOf(cof, sideOf[wall][1]), cut: ['in', 'in'] }, 2);
+    items.push(...top);
+    maxZ = Math.max(maxZ, Pw);
+  }
   const D = maxZ + 18;
   const P = (q: V3): [number, number] => [(q[0] + (D - q[2])) * COS, -q[1] - ((L - q[0]) + (D - q[2])) * SIN];
   const corners: V3[] = [[0, 0, 0], [L, 0, 0], [0, H, 0], [L, H, 0], [0, 0, D], [L, 0, D]];
@@ -242,15 +276,16 @@ export function wallIso(p: Project, wall: WallId, f: Frame, L: number, H: number
   if (shadows.length) out.push(`<g opacity="0.08">${shadows.map((q) => `<polygon points="${q.map(S).join(' ')}" fill="#000" stroke="none"/>`).join('')}</g>`);
   // Far to near: whole cabinets, then within each its solid, its face, its flush parts
   items.sort((a, b) => b.order - a.order || a.sub - b.sub);
-  let clipN = 0;
   for (const { s } of items) {
     if (s.kind === 'box') {
-      const [x0, y0, z0] = s.min, [x1, y1, z1] = s.max;
+      // A cabinet set into a recess: only what's in front of the wall shows
+      const [x0, y0] = s.min, [x1, y1, z1] = s.max, z0 = Math.max(s.min[2], 0);
+      if (z1 <= 0.01) continue;
       out.push(poly([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], shade(s.fill, 0.3)));
       out.push(poly([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], shade(s.fill, -0.16)));
       out.push(poly([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], s.fill));
     } else if (s.kind === 'inside') {
-      const id = `isoclip-${wall}-${clipN++}`;
+      const id = `isoclip-${wall}-${isoSeq++}`;
       out.push(`<clipPath id="${id}"><polygon points="${s.clip.map(S).join(' ')}"/></clipPath><g clip-path="url(#${id})">`);
       for (const b of s.boxes) {
         const [x0, y0, z0] = b.min, [x1, y1, z1] = b.max;

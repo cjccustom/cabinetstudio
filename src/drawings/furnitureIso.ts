@@ -27,7 +27,8 @@ export function furnitureIso(parts: TablePart[], f: Frame, wood: string, from: '
   }));
   if (!boxes.length) return '';
   // Seen from the front right and above: x to the right goes up-right, z toward us goes down-right
-  const P = (q: V3): [number, number] => [(q[0] + q[2]) * COS, -q[1] - (q[0] - q[2]) * SIN];
+  // The viewer is out at +x, +z and above: screen right is along x - z, and the nearer (bigger x + z) is lower
+  const P = (q: V3): [number, number] => [(q[0] - q[2]) * COS, -q[1] + (q[0] + q[2]) * SIN];
   const pts = boxes.flatMap((b) => [b.min, b.max, [b.min[0], b.max[1], b.max[2]], [b.max[0], b.min[1], b.min[2]], [b.min[0], b.min[1], b.max[2]], [b.max[0], b.max[1], b.min[2]]] as V3[]).map(P);
   const ux0 = Math.min(...pts.map((q) => q[0])), ux1 = Math.max(...pts.map((q) => q[0]));
   const uy0 = Math.min(...pts.map((q) => q[1])), uy1 = Math.max(...pts.map((q) => q[1]));
@@ -41,8 +42,20 @@ export function furnitureIso(parts: TablePart[], f: Frame, wood: string, from: '
   const [sx0, sx1, sz0, sz1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
   out.push(`<polygon points="${([[sx0 - 2, 0, sz0], [sx1 + 4, 0, sz0], [sx1 + 4, 0, sz1 + 4], [sx0 - 2, 0, sz1 + 4]] as V3[]).map(S).join(' ')}" fill="#000" fill-opacity="0.07"/>`);
   // Far to near: the back, the left and the low pieces first
-  const depth = (b: typeof boxes[number]) => (b.max[0] + b.max[2]) - (b.max[1] * 0.02);
-  for (const b of [...boxes].sort((a, c) => depth(a) - depth(c))) {
+  // A box goes before another it's wholly behind (along x or z) or below; otherwise by how near its far corner is
+  type B = typeof boxes[number];
+  const e = 0.01;
+  const behind = (a: B, c: B) => a.max[0] <= c.min[0] + e || a.max[2] <= c.min[2] + e || a.max[1] <= c.min[1] + e;
+  const depth = (b: B) => b.min[0] + b.min[2] + b.min[1] * 0.01;
+  const left = [...boxes].sort((a, c) => depth(a) - depth(c));
+  const ordered: B[] = [];
+  while (left.length) {
+    // The first that nothing left must go before
+    let i = left.findIndex((a) => !left.some((c) => c !== a && behind(c, a) && !behind(a, c)));
+    if (i < 0) i = 0;
+    ordered.push(left.splice(i, 1)[0]);
+  }
+  for (const b of ordered) {
     const [x0, y0, z0] = b.min, [x1, y1, z1] = b.max;
     const col = b.part.role === 'cushion' ? '#9aa1a8' : wood;
     out.push(poly([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], shade(col, 0.18)));
