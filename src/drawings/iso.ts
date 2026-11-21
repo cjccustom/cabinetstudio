@@ -164,6 +164,14 @@ export function wallIso(p: Project, wall: WallId, f: Frame, L: number, H: number
         const ib: IBox[] = inside.map(({ part, b }) => ({ min: at(b.min[0], b.min[1], b.min[2]), max: at(b.min[0] + b.size[0], b.min[1] + b.size[1], Math.min(front, b.min[2] + b.size[2])),
           fill: part.role === 'rod' ? metal : part.role === 'back' ? shade(part.look === 'paint' ? paint : plyColor, -0.22) : shade(part.look === 'paint' ? paint : plyColor, -0.08), edge: part.role === 'rod' ? '#555' : undefined }));
         ib.sort((a, b) => depthKey(b.max[0], b.min[1], b.max[2]) - depthKey(a.max[0], a.min[1], a.max[2]));
+        // No bottom of its own, standing on a top: the top is its floor, in the top's own finish and as lit
+        // as the top in front of it, so it reads as the same piece running in under the case
+        const under = i === 0 && c.noBottom ? cabs.find((b) => b !== c && Math.abs(b.elevation + b.height + (b.countertop ? b.topThickness ?? 0 : 0) - c.elevation) < 0.6 && overlapX(b, c)) : undefined;
+        if (under) {
+          const kind = under.topKind;
+          const topCol = kind === 'wood' ? woodColor(under.topSpecies) ?? wood : kind === 'stone' ? '#9a9a9a' : finishColors(eff(under, p.settings), p.finishes, under.paint).paint;
+          ib.unshift({ min: at(k.min[0], -1, 0), max: at(k.max[0], 0, front), fill: shade(topCol, 0.15) });
+        }
         items.push({ order, sub: sub0 + 1.2, s: { kind: 'inside', clip: [at(k.min[0], k.min[1], front), at(k.max[0], k.min[1], front), at(k.max[0], k.max[1], front), at(k.min[0], k.max[1], front)], boxes: ib } });
       }
       if (isMantel && i === 0) {
