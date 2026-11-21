@@ -83,7 +83,24 @@ export function wallIso(p: Project, wall: WallId, f: Frame, L: number, H: number
   const items: { order: number; sub: number; s: Solid }[] = [];
   let maxZ = 18;
   const depthKey = (x: number, y: number, z: number) => (L - x) + (40 - z) * 1.2 - y * 0.02;
+  // Whatever sits wholly above other cabinets (bookcases on a counter, uppers over bases) can't be hidden
+  // by them from above, so it draws after them, one-piece tops included: after the cabinets under it and
+  // the run they make (same height, butted end to end), keeping its own place among the others up there
+  const ordOf = (c: typeof cabs[number]) => depthKey(c.offset + c.width, c.elevation, (c.wallInset ?? 0) + c.depth);
+  const overlapX = (a: typeof cabs[number], b: typeof cabs[number]) => Math.min(a.offset + a.width, b.offset + b.width) - Math.max(a.offset, b.offset) > 0.5;
+  const stackOn = (c: typeof cabs[number]): number | null => {
+    const below = cabs.filter((b) => b !== c && b.elevation + b.height <= c.elevation + 0.01);
+    const chain = below.filter((b) => overlapX(b, c));
+    if (!chain.length) return null;
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const b of below) if (!chain.includes(b) && chain.some((k) => k.elevation === b.elevation && k.height === b.height && (Math.abs(k.offset + k.width - b.offset) < 0.5 || Math.abs(b.offset + b.width - k.offset) < 0.5))) { chain.push(b); grew = true; }
+    }
+    return Math.min(...chain.map(ordOf));
+  };
   cabs.forEach((c) => {
+    const first = items.length;
+    const M = stackOn(c);
     const allParts = partsOf(p, c);
     // This cabinet's finish: the paint, or on stain grade the species (and stain); interiors the case plywood
     const fc = finishColors(eff(c, p.settings), p.finishes, c.paint);
@@ -99,7 +116,7 @@ export function wallIso(p: Project, wall: WallId, f: Frame, L: number, H: number
     const z0run = c.wallInset ?? 0;
     const subEnd = ends.subRun ? ends.subRun.last.offset + ends.subRun.last.width : null;
     const parts = allParts.filter((x) => x.boxes.length && !['rod', 'cushion', 'nailer', 'back', 'drawerBox'].includes(x.role));
-    if (c.elevation < 1) shadows.push([[c.offset - 1, 0, Math.max(0, c.wallInset ?? 0)], [c.offset + c.width + 2, 0, Math.max(0, c.wallInset ?? 0)], [c.offset + c.width + 4, 0, Math.max(0, c.wallInset ?? 0) + c.depth + 5], [c.offset + 1, 0, Math.max(0, c.wallInset ?? 0) + c.depth + 5]]);
+    if (c.elevation < 1) shadows.push([[c.offset - 1, 0, Math.max(0, c.wallInset ?? 0)], [c.offset + c.width + 2, 0, Math.max(0, c.wallInset ?? 0)], [c.offset + c.width + 4, 0, (c.wallInset ?? 0) + c.depth + 5], [c.offset + 1, 0, (c.wallInset ?? 0) + c.depth + 5]]);
     const z0 = c.wallInset ?? 0;
     const at = (x: number, y: number, z: number): V3 => [c.offset + x, c.elevation + y, z0 + z];
     const colorOf = (x: Part) => (x.role === 'counter' ? '#9a9a9a' : x.look === 'wood' || x.role === 'woodTop' ? wood : paint);
@@ -205,6 +222,7 @@ export function wallIso(p: Project, wall: WallId, f: Frame, L: number, H: number
       polys.forEach((q, i) => items.push({ order: onRun ? depthKey(subEnd!, c.elevation, z0run + c.depth) : order, sub: (onRun ? 60 : 0) + sub + i / 1e7, s: { kind: 'poly', pts: q.pts, fill: shade(paint, q.light - 1), edge: q.edge } }));
       maxZ = Math.max(maxZ, ...polys.flatMap((q) => q.pts.map((v) => v[2])));
     }
+    if (M != null) for (const it of items.slice(first)) it.order = M - 1 + it.order / 1e4;
   });
   // The coffer's perimeter over this wall: the fascia band (the soffit behind it, up to the ceiling), the
   // picture moulding under it, sitting on the bookcase tops, and the coffer crown on its face. It's what
