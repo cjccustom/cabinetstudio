@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { live, useNav } from '../three/navigation';
 import { photoRender, type Mood } from '../three/photoRender';
+import { cleanRender } from '../three/cleanRender';
 import { createPortal } from 'react-dom';
 import { useStore } from '../store';
 import { designRenderPrompt, finishRenderPrompt, geminiModels, renderOf } from '../model/rendering';
@@ -163,8 +164,9 @@ function DesignRenderDialog({ shot, onClose }: { shot: { blob: Blob; url: string
 }
 
 const qualities = [
-  { id: 'quick', label: 'Quick look', samples: 96, long: 1600 },
-  { id: 'best', label: 'Best, for the proposal (takes longer)', samples: 420, long: 2400 },
+  { id: 'quick', label: 'Quick: clean, in a few seconds', samples: 48, long: 1600, traced: false },
+  { id: 'best', label: 'Best, for the proposal: bigger and smoother', samples: 160, long: 2400, traced: false },
+  { id: 'traced', label: 'Path traced: real bounced light (slow; needs a strong graphics card)', samples: 420, long: 1600, traced: true },
 ] as const;
 
 /**
@@ -195,7 +197,7 @@ function PhotoRenderDialog({ onClose, onGemini }: { onClose: () => void; onGemin
     const nav = useNav.getState(), lightsWere = nav.lights;
     if (mood === 'evening' && !lightsWere) { nav.setLights(true); await new Promise((ok) => setTimeout(ok, 400)); }
     try {
-      const blob = await photoRender(scene, cam, { width, height, samples: Q.samples, mood, stop: stop.current, onProgress: (done, of, canvas) => {
+      const blob = await (Q.traced ? photoRender : cleanRender)(scene, cam, { width, height, samples: Q.samples, mood, stop: stop.current, onProgress: (done, of, canvas) => {
         if (box.current && canvas.parentElement !== box.current) { box.current.innerHTML = ''; canvas.style.width = '100%'; canvas.style.height = 'auto'; box.current.appendChild(canvas); }
         setState((st) => ({ ...st, done, of }));
       } });
