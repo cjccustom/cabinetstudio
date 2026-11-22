@@ -40,7 +40,7 @@ export async function cleanRender(scene: THREE.Scene, view: THREE.Camera, o: Pho
   renderer.setPixelRatio(1);
   renderer.setSize(W, H, false);
   renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = o.mood === 'evening' ? 0.85 : 0.95;
+  renderer.toneMappingExposure = o.mood === 'evening' ? 0.9 : 1.08;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // Outlines, labels and helpers are the drawing, not the work
