@@ -446,10 +446,13 @@ function cabinetMoldingsBody(c: Cabinet, s: ShopSettings, ends: EndInfo, opts: {
     // Returns back to the wall on exposed ends, or back to the neighbour's face beside a pilaster
     for (const side of ['left', 'right'] as const) {
       if (!ends[side]) continue;
-      const z0 = zb ?? (ends.faceAt ? ends.faceAt(side, y + m.height / 2) : 0);
+      // A cabinet set into a recess, standing proud of the wall: its return stops at the wall's face
+      const wallFace = Math.max(0, -(c.wallInset ?? 0));
+      const nb = ends.faceAt ? ends.faceAt(side, y + m.height / 2) : 0;
+      const z0 = zb ?? Math.max(nb, wallFace);
       const len = r.z + m.depth - z0;
       // Mitered to the front run; at the back it dies into the wall, or meets the run beside it at an inside corner
-      if (len > 0.01) out.push({ kind: r.kind, num: p.num, along: 'z', facing: side, x: side === 'left' ? xl : xr, y, z: z0, length: len, hang: r.hang, cut: [zb != null ? 'out' : z0 > 0.01 ? 'in' : 'square', 'out'] });
+      if (len > 0.01) out.push({ kind: r.kind, num: p.num, along: 'z', facing: side, x: side === 'left' ? xl : xr, y, z: z0, length: len, hang: r.hang, cut: [zb != null ? 'out' : nb > wallFace + 0.01 ? 'in' : 'square', 'out'] });
     }
   }
   return out;

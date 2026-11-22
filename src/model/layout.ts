@@ -1,4 +1,5 @@
 import type { EndInfo } from './parts';
+import { mountShape, profileByNum } from './moldings';
 import type { Cabinet, Room, ShopSettings, WallId } from './types';
 import { crownFit, kickOf, panelExtents, topThick } from './parts';
 import { baseOf, floorStanding, fridgeBelow } from './cabinetBase';
@@ -430,14 +431,22 @@ export function baseBeside(cabinets: Cabinet[], c: Cabinet, side: 'left' | 'righ
   return { num: o.baseMold, z: (o.wallInset ?? 0) + o.depth + (boarded ? 0 : 0.75), board: (o.wallInset ?? 0) + o.depth + 0.75 };
 }
 
+/** How far a cabinet's crown stands above its top on the crown nailer (0 with none). */
+function crownRise(o: Cabinet): number {
+  const m = profileByNum(o.crown);
+  return m ? mountShape(m).height : 0;
+}
+
 export function neighbourFace(cabinets: Cabinet[], c: Cabinet, side: 'left' | 'right', y: number, tol = 0.25): number {
   const edge = side === 'left' ? c.offset : c.offset + c.width;
   let face = 0;
   for (const o of cabinets) {
-    if (o.id === c.id || o.wall !== c.wall || y < o.elevation - 1e-6 || y > o.elevation + o.height + 1e-6) continue;
+    // Crown on a nailer above a cabinet's top still stands beside it: a pilaster's crown returns into it
+    const above = o.crown && o.kind !== 'pilaster' ? crownRise(o) : 0;
+    if (o.id === c.id || o.wall !== c.wall || y < o.elevation - 1e-6 || y > o.elevation + o.height + above + 1e-6) continue;
     const touch = side === 'left' ? Math.abs(o.offset + o.width - edge) <= tol : Math.abs(o.offset - edge) <= tol;
     if (!touch) continue;
-    const front = o.kind === 'pilaster' ? o.depth : o.depth + 0.75;
+    const front = o.kind === 'pilaster' || y > o.elevation + o.height ? o.depth : o.depth + 0.75;
     face = Math.max(face, front);
   }
   return Math.min(face, c.depth);

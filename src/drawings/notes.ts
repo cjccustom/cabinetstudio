@@ -33,6 +33,8 @@ export function cabinetCallouts(p: Project, c: Cabinet): Callout[] {
   for (const side of ['left', 'right'] as const) {
     const mode = panelOn(c, s, side, ends[side]);
     if (mode !== 'none') out.push({ text: `Finished end panel, ${side}, ${panelWords[mode] ?? mode}`, for: 'both' });
+    // Set into a recess, only its face frame stands proud of the wall: the side is hidden in the recess
+    else if (ends[side] && (c.wallInset ?? 0) < 0 && (c.wallInset ?? 0) + c.depth - s.ffThickness <= 1) { /* nothing to finish: the scribed stile covers what little of the side stands out */ }
     else if (ends[side] && c.kind !== 'pilaster' && c.kind !== 'shelf' && c.kind !== 'mantel') out.push({ text: `Exposed ${side} end, finished case side`, for: 'both' });
     const scribe = side === 'left' ? c.scribeLeft : c.scribeRight;
     if (scribe) out.push({ text: `${side === 'left' ? 'Left' : 'Right'} stile extended ${fmt(scribe)}, scribe to the wall`, for: 'shop' });
