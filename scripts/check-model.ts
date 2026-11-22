@@ -7,6 +7,7 @@ import { addToJob, designPrice, newDesign } from "../src/model/furnitureDesign";
 import { metalCutList, metalMembers, newMetalBase } from "../src/model/metalBase";
 import { metalSheetHtml } from "../src/model/metalSheet";
 import { bedChecks, bedEstimate, bedParts, bedScope, bedSize, newBed } from "../src/model/bed";
+import { designKey, outOfDate, renderOf } from "../src/model/rendering";
 import { caseChecks, caseEstimate, caseOpenings, caseParts, caseScope, newCase, rowHeights } from "../src/model/casePiece";
 import { addRoom, jobRooms, removeRoom, roomTabs, switchRoom } from "../src/model/rooms";
 import { readFileSync } from "node:fs";
@@ -3075,6 +3076,20 @@ eq('sample has no layout issues', findIssues(p.room, p.cabinets, s).map((i) => i
   eq('line base: a cabinet added moves the set price by what it adds', agreementLines(more).find((l) => l.key === key)!.price, 20000 + added);
   const fixed = { ...more, quote: { ...quoteOf(more), lineBase: undefined } };
   eq('line base: without one, the set price stays put', agreementLines(fixed).find((l) => l.key === key)!.price, 20000);
+}
+
+// Photo renders know the design they were made from: a change you'd see marks them out of date, a price change doesn't
+{
+  const p = sampleProject();
+  const k = designKey(p);
+  const img = { id: 'i1', kind: 'rendering' as const, url: 'data:', name: '', note: '', at: 0, design: k };
+  const withImg = { ...p, render: { ...renderOf(p), images: [img] } };
+  eq('pictures: fresh after rendering', outOfDate(withImg).length, 0);
+  eq('pictures: a price change leaves them current', outOfDate({ ...withImg, quote: { ...withImg.quote, multiplier: 9 } } as typeof p).length, 0);
+  eq('pictures: the client and schedule leave them current', outOfDate({ ...withImg, client: { ...withImg.client, first: 'Someone' } } as typeof p).length, 0);
+  eq('pictures: a cabinet change marks them out of date', outOfDate({ ...withImg, cabinets: withImg.cabinets.map((c, i) => (i ? c : { ...c, width: c.width + 3 })) }).length, 1);
+  eq('pictures: a paint color change marks them out of date', outOfDate({ ...withImg, finishes: { ...withImg.finishes, paint: '#123456' } }).length, 1);
+  eq('pictures: one with no design key (a Gemini picture, an upload) is never flagged', outOfDate({ ...withImg, cabinets: [], render: { ...withImg.render, images: [{ ...img, design: undefined }] } }).length, 0);
 }
 
 console.log(failed ? `${failed} check(s) failed` : 'All model checks passed');

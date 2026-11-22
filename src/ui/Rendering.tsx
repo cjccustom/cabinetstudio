@@ -5,7 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useStore } from '../store';
 import { uid } from '../model/defaults';
-import { geminiModels, promptRequest, renderOf, revisionRequest, templatePrompt, type RenderImage, type RenderState } from '../model/rendering';
+import { designKey, geminiModels, outOfDate, promptRequest, renderOf, revisionRequest, templatePrompt, type RenderImage, type RenderState } from '../model/rendering';
+import { DesignRenderDialog, usePhotoAsk } from './DesignRender';
+import { createPortal } from 'react-dom';
 import { base64ToBlob, blobToDataUrl, capability, shrinkImage, type Assets, type Downloads, type Mcp, type Sample } from '../runtime';
 import { Field, Section } from './fields';
 
@@ -122,7 +124,44 @@ function CopyBox({ id, label, value, onChange, rows = 9 }: { id: string; label: 
 
 export const imageBlob = async (img: RenderImage, maxEdge = 1568) => shrinkImage(await (await fetch(img.url)).blob(), maxEdge, 0.85);
 
-/* ---------- Left: photo, brief, prompt ---------- */
+/* ---------- Left: pictures of the design; the photo-and-prompt route for before there's one ---------- */
+
+/** Pictures of the design itself: the kept views, rendered in the 3D view, and any the design has changed under. */
+function DesignPictures() {
+  const { project, r, set } = useRender();
+  const setMode = useStore((s) => s.setMode), setView = useStore((s) => s.setView);
+  const ask = usePhotoAsk((s) => s.ask);
+  const shots = r.shots ?? [];
+  const stale = outOfDate(project).filter((i) => i.pose);
+  const open = (which: 'this' | 'all' | 'stale') => { setMode('design'); setView('3d'); ask(which); };
+  const put = (id: string, name: string) => set((cur) => ({ shots: (cur.shots ?? []).map((x) => (x.id === id ? { ...x, name } : x)) }));
+  const drop = (id: string) => set((cur) => ({ shots: (cur.shots ?? []).filter((x) => x.id !== id) }));
+  return (
+    <Section title="Pictures of the design">
+      <p className="hint">In the 3D view, turn to each view you want and press <b>Save this view</b>. <b>Photo render</b> then makes a clean picture of each, exactly as designed, in seconds. Pick the one that goes with the quote on the right.</p>
+      {shots.length > 0 && (
+        <ul className="shot-list">
+          {shots.map((x) => (
+            <li key={x.id}>
+              <input aria-label="View name" value={x.name} onChange={(e) => put(x.id, e.target.value)} />
+              <button className="mini danger" onClick={() => drop(x.id)} aria-label={`Remove ${x.name}`}>Remove</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="order-actions">
+        <button className="primary" onClick={() => open(shots.length ? 'all' : 'this')}>{shots.length ? `Render the ${shots.length} kept view${shots.length > 1 ? 's' : ''}` : 'Open the 3D view to render'}</button>
+      </div>
+      {stale.length > 0 && (
+        <>
+          <p className="warn">{stale.length} picture{stale.length > 1 ? 's were' : ' was'} made before the last design change.</p>
+          <div className="order-actions"><button onClick={() => open('stale')}>Render {stale.length > 1 ? 'them' : 'it'} again</button></div>
+        </>
+      )}
+    </Section>
+  );
+}
+
 
 export function RenderInputs() {
   const { project, r, set } = useRender();
@@ -193,6 +232,11 @@ export function RenderInputs() {
   return (
     <aside className="sidebar">
       <div className="side-body">
+        <DesignPictures />
+
+        <details className="render-old">
+          <summary>From a photo of the room, before there’s a design</summary>
+          <p className="hint">For selling a job before it’s drawn: Gemini paints the work into the customer’s own photo from a description. Once there’s a design, Photo render above is exact and quicker.</p>
         <Section title="1. Photo of the space">
           <p className="hint">A straight-on photo of the wall, taken from where the customer will stand, renders best.</p>
           <AddButton kind="photo" label={photos.length ? 'Add another photo' : 'Add photo'} />
@@ -229,7 +273,9 @@ export function RenderInputs() {
           <p className="hint">{mcp ? 'Renders the first photo with this prompt and adds the result under Renderings. Or paste it into ChatGPT or Gemini yourself.' : 'Paste it into ChatGPT or Gemini with the photo. Save the image it makes, then add it under Renderings.'}</p>
         </Section>
 
-        <Section title="4. Revise">
+        </details>
+
+        <Section title="Revise a picture with Gemini">
           <Field label="What to change" htmlFor="rd-rev">
             <textarea id="rd-rev" rows={3} value={r.revision} placeholder="Make the lower cabinets 36&quot; tall, drop the crown, darker brass…" onChange={(e) => set({ revision: e.target.value })} />
           </Field>
@@ -271,13 +317,14 @@ export function RenderStage() {
     return (
       <main className="stage render-stage" {...drop}>
         <div className="render-empty">
-          <h2>Sell it with a picture of their own room</h2>
+          <h2>Pictures for the proposal</h2>
           <ol>
-            <li>Add a photo of the customer’s space.</li>
-            <li>Describe what you want to build. Claude writes the prompt.</li>
-            <li>Paste the prompt and photo into ChatGPT or Gemini, then add the rendering back here.</li>
-            <li>Pick the rendering that goes out with the quote.</li>
+            <li>In the 3D view, turn to a view you like and press <b>Save this view</b>. Do it for each view you want.</li>
+            <li>Press <b>Photo render</b> and choose every kept view: a clean picture of each, exactly as designed.</li>
+            <li>Optionally, <b>Finish with Gemini</b> for photographic polish and a little decor.</li>
+            <li>Pick the one that goes out with the quote.</li>
           </ol>
+          <p className="hint">No design yet? Add a photo of the customer’s room and use the photo-and-prompt steps on the left.</p>
           <AddButton kind="photo" label="Add photo" />
           <p className="hint">Or drag a photo here, or copy one and paste it (⌘V).{busy ? ` ${busy}` : ''}</p>
         </div>
@@ -292,6 +339,7 @@ export function RenderStage() {
           <label className="check-inline"><input id="rd-compare" type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} /> Before / after</label>
         )}
         <span className="grow" />
+        {shown.kind === 'rendering' && <FinishButton img={shown} />}
         <AddButton kind="rendering" label="Add rendering" />
       </div>
       {canCompare && compare ? (
@@ -306,6 +354,18 @@ export function RenderStage() {
         <div className="render-single"><img src={shown.url} alt={shown.kind === 'photo' ? 'Existing space' : 'Rendering'} /></div>
       )}
     </main>
+  );
+}
+
+/** Send the picture on screen to Gemini for photographic polish, keeping the cabinetry as drawn. */
+function FinishButton({ img }: { img: RenderImage }) {
+  const [shot, setShot] = useState<{ blob: Blob; url: string; photo: boolean } | null>(null);
+  const open = async () => { const blob = await (await fetch(img.url)).blob(); setShot({ blob, url: img.url, photo: true }); };
+  return (
+    <>
+      <button onClick={open} title="Gemini adds photographic polish (and decor, if you like), keeping the cabinetry as drawn">Finish with Gemini…</button>
+      {shot && createPortal(<DesignRenderDialog shot={shot} onClose={() => setShot(null)} />, document.body)}
+    </>
   );
 }
 
@@ -335,6 +395,7 @@ export function RenderSide() {
     }
   };
   const groups: [RenderImage['kind'], string][] = [['rendering', 'Renderings'], ['photo', 'Photos of the space']];
+  const key = designKey(useStore.getState().project);
   const { stored } = useAddImages('rendering');
   return (
     <aside className="panel">
@@ -343,13 +404,14 @@ export function RenderSide() {
           const list = r.images.filter((i) => i.kind === kind);
           return (
             <Section key={kind} title={title}>
-              {!list.length && <p className="hint">{kind === 'rendering' ? 'Renderings you add from ChatGPT or Gemini show here.' : 'No photo yet.'}</p>}
+              {!list.length && <p className="hint">{kind === 'rendering' ? 'Photo renders and Gemini pictures show here.' : 'No photo yet.'}</p>}
               <ul className="render-list">
                 {[...list].reverse().map((img) => (
                   <li key={img.id} className={img.id === selected ? 'on' : ''}>
                     <button className="thumb" onClick={() => select(img.id)} aria-label="Show"><img src={img.url} alt="" /></button>
                     <div className="meta">
                       <input aria-label="Note" placeholder={kind === 'rendering' ? 'Option A, white paint…' : 'Back wall…'} value={img.note} onChange={(e) => put(img.id, { note: e.target.value })} />
+                      {img.design && img.design !== key && <span className="warn small">Design changed since</span>}
                       <div className="order-actions">
                         {kind === 'rendering' && (
                           <label className="check-inline"><input type="radio" name="rd-quote" checked={r.quoteId === img.id} onChange={() => set({ quoteId: img.id })} /> With quote</label>
@@ -387,6 +449,7 @@ export function QuoteRendering() {
       {img ? (
         <>
           <img className="quote-render" src={img.url} alt="Rendering sent with the quote" />
+          {img.design && img.design !== designKey(useStore.getState().project) && <p className="warn">The design has changed since this picture was made. Render it again from the Rendering tab before it goes out.</p>}
           <div className="order-actions">{downloads && <button onClick={save}>Download for the customer</button>}<button onClick={() => setMode('render')}>Change</button></div>
         </>
       ) : (

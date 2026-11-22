@@ -1,80 +1,70 @@
 import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { create } from 'zustand';
 import { live, useNav } from '../three/navigation';
 import { photoRender, type Mood } from '../three/photoRender';
 import { cleanRender } from '../three/cleanRender';
 import { createPortal } from 'react-dom';
 import { useStore } from '../store';
-import { designRenderPrompt, finishRenderPrompt, geminiModels, renderOf } from '../model/rendering';
+import { designKey, designRenderPrompt, finishRenderPrompt, geminiModels, outOfDate, renderOf, type RenderImage, type Shot } from '../model/rendering';
+import { uid } from '../model/defaults';
 import { base64ToBlob, blobToDataUrl, shrinkImage, type Assets, type Mcp } from '../runtime';
 import { GEMINI, geminiError, storeImage, useCapability, useRender, useView } from './Rendering';
 import { Field } from './fields';
 
-/** Grab what the 3D or elevation view shows right now, without the selection highlight. */
-async function captureView(): Promise<Blob | null> {
-  useStore.getState().select(null);
-  // Two frames: one to redraw without the highlight, one to be sure it's on the canvas
-  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  const canvas = document.querySelector<HTMLCanvasElement>('.stage canvas');
-  if (!canvas) return null;
-  // The 3D canvas is transparent where the page shows through; flatten it onto the stage color
-  const flat = document.createElement('canvas');
-  flat.width = canvas.width;
-  flat.height = canvas.height;
-  const g = flat.getContext('2d')!;
-  g.fillStyle = getComputedStyle(canvas.closest('.stage') ?? document.body).backgroundColor || '#f6f5f2';
-  g.fillRect(0, 0, flat.width, flat.height);
-  g.drawImage(canvas, 0, 0);
-  return new Promise((ok) => flat.toBlob((b) => ok(b), 'image/jpeg', 0.92));
-}
-
 const toPart = async (b: Blob) => ({ data: (await blobToDataUrl(await shrinkImage(b, 1536, 0.88))).split(',')[1], mimeType: 'image/jpeg' });
 
-/** Render the design as it's drawn now: the view goes to Gemini with a prompt written from the design. */
+/** Asked from elsewhere (the Rendering tab): open the photo render on these pictures. */
+export const usePhotoAsk = create<{ open: boolean; which: Which; ask: (w: Which) => void; close: () => void }>((set) => ({
+  open: false, which: 'this', ask: (which) => set({ open: true, which }), close: () => set({ open: false }),
+}));
+type Which = 'this' | 'all' | 'stale';
+
+/** Where the live camera is, as a view to keep. */
+function poseOf(cam: THREE.Camera, el: HTMLCanvasElement | null): Omit<Shot, 'id' | 'name'> {
+  const p = cam as THREE.PerspectiveCamera;
+  return { pos: p.position.toArray() as Shot['pos'], quat: p.quaternion.toArray() as Shot['quat'], fov: p.fov ?? 50, aspect: el ? el.clientWidth / Math.max(1, el.clientHeight) : p.aspect ?? 1.5 };
+}
+/** A camera standing where a kept view stood. */
+function cameraOf(pose: Omit<Shot, 'id' | 'name'>, like: THREE.Camera | null | undefined): THREE.PerspectiveCamera {
+  const l = like as THREE.PerspectiveCamera | undefined;
+  const c = new THREE.PerspectiveCamera(pose.fov, pose.aspect, l?.near ?? 1, l?.far ?? 10000);
+  c.position.fromArray(pose.pos); c.quaternion.fromArray(pose.quat); c.updateMatrixWorld(); c.updateProjectionMatrix();
+  return c;
+}
+
+/** The 3D view's picture buttons: the photo render, and keeping this view for the proposal pictures. */
 export function DesignRenderButton() {
   const [shot, setShot] = useState<{ blob: Blob; url: string; photo?: boolean } | null>(null);
-  const [photo, setPhoto] = useState(false);
+  const ask = usePhotoAsk();
   const [msg, setMsg] = useState('');
-  const open = async () => {
-    const blob = await captureView();
-    if (!blob) { setMsg('Couldn’t capture the view.'); return; }
-    setShot({ blob, url: URL.createObjectURL(blob) });
-  };
   const close = () => { if (shot) URL.revokeObjectURL(shot.url); setShot(null); };
   return (
     <>
-      <button className="render-view-btn" onClick={() => setPhoto(true)} title="A photograph of the design exactly as drawn, from this view: real light, shadows and materials">Photo render</button>
-      <button className="render-view-btn" onClick={open} title="Send this view to Gemini as it is (quicker, but Gemini fills in more)">Gemini from view</button>
+      <button className="render-view-btn" onClick={() => ask.ask('this')} title="A clean picture of the design exactly as drawn, from this view, with soft shadows and real materials">Photo render</button>
       <SaveViewButton onMsg={setMsg} />
       {msg && <span className="render-view-msg">{msg}</span>}
       {/* On the page body: inside the view's corner the add-toolbar would sit on top of it */}
       {shot && createPortal(<DesignRenderDialog shot={shot} onClose={close} />, document.body)}
-      {photo && createPortal(<PhotoRenderDialog onClose={() => setPhoto(false)} onGemini={(blob) => { setPhoto(false); setShot({ blob, url: URL.createObjectURL(blob), photo: true }); }} />, document.body)}
+      {ask.open && createPortal(<PhotoRenderDialog which={ask.which} onClose={ask.close} onGemini={(blob) => { ask.close(); setShot({ blob, url: URL.createObjectURL(blob), photo: true }); }} />, document.body)}
     </>
   );
 }
 
-/**
- * Keep the 3D view as it looks now, as one of the proposal's images: a plain picture of the model
- * (the client never gets the model itself before signing).
- */
+/** Keep this view on the shot list: the proposal pictures are rendered from every view kept. */
 function SaveViewButton({ onMsg }: { onMsg: (m: string) => void }) {
-  const { set } = useRender();
-  const assets = useCapability<Assets>('assets');
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    setBusy(true); onMsg('');
-    try {
-      const blob = await captureView();
-      if (!blob) { onMsg('Couldn’t capture the view.'); return; }
-      const img = await storeImage(blob, 'rendering', assets, '3D view of the design');
-      set((cur) => ({ images: [...cur.images, { ...img, note: '3D view' }] }));
-      onMsg('Saved to the Rendering tab; it goes out with the proposal.');
-    } catch { onMsg('Couldn’t save the view.'); } finally { setBusy(false); }
+  const { r, set } = useRender();
+  const save = () => {
+    const cam = live.camera;
+    if (!cam) { onMsg('Open the 3D view first.'); return; }
+    const n = (r.shots?.length ?? 0) + 1;
+    set((cur) => ({ shots: [...(cur.shots ?? []), { id: uid('shot'), name: `View ${n}`, ...poseOf(cam, document.querySelector<HTMLCanvasElement>('.stage canvas')) }] }));
+    onMsg(`Kept as View ${n}. Photo render can do every kept view at once; name them on the Rendering tab.`);
   };
-  return <button className="render-view-btn" disabled={busy} onClick={save} title="Save this 3D view as a picture that goes with the proposal">Save view for proposal</button>;
+  return <button className="render-view-btn" onClick={save} title="Keep this view for the proposal pictures: Photo render can then render every kept view in one go">Save this view</button>;
 }
 
-function DesignRenderDialog({ shot, onClose }: { shot: { blob: Blob; url: string; photo?: boolean }; onClose: () => void }) {
+export function DesignRenderDialog({ shot, onClose }: { shot: { blob: Blob; url: string; photo?: boolean }; onClose: () => void }) {
   const { project, r, set } = useRender();
   const setMode = useStore((s) => s.setMode);
   const select = useView((s) => s.select);
@@ -169,67 +159,130 @@ const qualities = [
   { id: 'traced', label: 'Path traced: real bounced light (slow; needs a strong graphics card)', samples: 420, long: 1600, traced: true },
 ] as const;
 
+/** One picture to make: from a kept view (or the one on screen), in a light, replacing an older one or not. */
+interface Job { label: string; pose: Omit<Shot, 'id' | 'name'>; shotId?: string; mood: Mood; replace?: RenderImage; note: string; /** An elevation's flat camera, used as it is (it can't be kept as a view). */ direct?: THREE.Camera }
+
 /**
- * A photograph of the design exactly as drawn, from the view on screen: the scene path traced on this
- * device (light bouncing around the room, soft shadows, real paint, stone and metal), no outlines.
+ * A picture of the design exactly as drawn, from the view on screen, every kept view, or again for each
+ * picture the design has changed under. Clean (many passes averaged) by default; path traced on request.
  */
-function PhotoRenderDialog({ onClose, onGemini }: { onClose: () => void; onGemini: (b: Blob) => void }) {
-  const { set } = useRender();
+function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which; onClose: () => void; onGemini: (b: Blob) => void }) {
+  const { project, r, set } = useRender();
   const assets = useCapability<Assets>('assets');
+  const select = useView((s) => s.select);
   const [mood, setMood] = useState<Mood>('day');
   const [q, setQ] = useState<(typeof qualities)[number]['id']>('quick');
-  const [state, setState] = useState<{ busy?: boolean; done?: number; of?: number; error?: string; result?: { blob: Blob; url: string }; saved?: boolean }>({});
+  const shots = r.shots ?? [];
+  const stale = outOfDate(project).filter((i) => i.pose);
+  const [which, setWhich] = useState<Which>(which0 === 'all' && !shots.length ? 'this' : which0 === 'stale' && !stale.length ? 'this' : which0);
+  const [state, setState] = useState<{ busy?: boolean; step?: string; done?: number; of?: number; error?: string; result?: { blob: Blob; url: string; pose: Job['pose']; flat?: boolean }; saved?: boolean; batch?: number }>({});
   const box = useRef<HTMLDivElement>(null);
   const stop = useRef({ cancel: false });
   useEffect(() => () => { stop.current.cancel = true; }, []);
-  const go = async () => {
-    const scene = live.scene, cam = live.camera;
+
+  const jobsFor = (): Job[] | string => {
     const view = document.querySelector<HTMLCanvasElement>('.stage canvas');
-    if (!scene || !cam || !view) { setState({ error: 'Open the 3D view first, turned the way you want the picture.' }); return; }
+    if (which === 'this') {
+      if (!live.camera || !view) return 'Open the 3D view first, turned the way you want the picture.';
+      const flat = !(live.camera as THREE.PerspectiveCamera).isPerspectiveCamera;
+      return [{ label: 'This view', pose: poseOf(live.camera, view), mood, note: '', ...(flat ? { direct: live.camera } : {}) }];
+    }
+    if (which === 'all') return shots.map((s) => ({ label: s.name, pose: s, shotId: s.id, mood, note: s.name, replace: r.images.find((i) => i.shotId === s.id && i.mood === mood) }));
+    return stale.map((i) => ({ label: i.note || 'Picture', pose: i.pose!, shotId: i.shotId, mood: i.mood ?? 'day', note: i.note, replace: i }));
+  };
+
+  const renderOne = async (job: Job, Q: (typeof qualities)[number], k: number, n: number): Promise<Blob> => {
+    const scene = live.scene;
+    if (!scene) throw new Error('the 3D view isn’t open');
+    const a = job.pose.aspect;
+    const width = a >= 1 ? Q.long : Math.round(Q.long * a), height = a >= 1 ? Math.round(Q.long / a) : Q.long;
+    // Evening: the cabinet lighting on
+    const nav = useNav.getState(), lightsWere = nav.lights;
+    if (job.mood === 'evening' && !lightsWere) { nav.setLights(true); await new Promise((ok) => setTimeout(ok, 400)); }
+    try {
+      return await (Q.traced ? photoRender : cleanRender)(scene, job.direct ?? cameraOf(job.pose, live.camera), { width, height, samples: Q.samples, mood: job.mood, stop: stop.current, onProgress: (done, of, canvas) => {
+        if (box.current && canvas.parentElement !== box.current) { box.current.innerHTML = ''; canvas.style.width = '100%'; canvas.style.height = 'auto'; box.current.appendChild(canvas); }
+        setState((st) => ({ ...st, done, of, step: n > 1 ? `${job.label} (${k + 1} of ${n})` : undefined }));
+      } });
+    } finally {
+      if (job.mood === 'evening' && !lightsWere) useNav.getState().setLights(false);
+    }
+  };
+
+  /** Keep a picture with the job: in place of the one it replaces (keeping its note and its place with the quote), or added. */
+  const keep = async (blob: Blob, job: Job): Promise<RenderImage> => {
+    const img = await storeImage(blob, 'rendering', assets, 'Photo render');
+    const made: RenderImage = { ...img, note: job.note || `Photo render, ${job.mood}`, design: designKey(useStore.getState().project), ...(job.direct ? {} : { pose: job.pose }), shotId: job.shotId, mood: job.mood };
+    const old = job.replace;
+    if (old) {
+      if (old.assetId && assets) await assets.delete(old.assetId).catch(() => undefined);
+      set((cur) => ({ images: cur.images.map((i) => (i.id === old.id ? { ...made, id: old.id, note: old.note || made.note } : i)) }));
+      return { ...made, id: old.id };
+    }
+    set((cur) => ({ images: [...cur.images, made] }));
+    return made;
+  };
+
+  const go = async () => {
+    const jobs = jobsFor();
+    if (typeof jobs === 'string') { setState({ error: jobs }); return; }
+    if (!jobs.length) { setState({ error: which === 'all' ? 'No views kept yet. Turn the 3D view the way you want it and press Save this view.' : 'Nothing is out of date.' }); return; }
     const Q = qualities.find((x) => x.id === q)!;
-    // The picture keeps the view's shape, its long side at the chosen size
-    const r = view.clientWidth / Math.max(1, view.clientHeight);
-    const width = r >= 1 ? Q.long : Math.round(Q.long * r), height = r >= 1 ? Math.round(Q.long / r) : Q.long;
     stop.current = { cancel: false };
     setState({ busy: true, done: 0, of: Q.samples });
     useStore.getState().select(null);
-    // Evening: the cabinet lighting on
-    const nav = useNav.getState(), lightsWere = nav.lights;
-    if (mood === 'evening' && !lightsWere) { nav.setLights(true); await new Promise((ok) => setTimeout(ok, 400)); }
     try {
-      const blob = await (Q.traced ? photoRender : cleanRender)(scene, cam, { width, height, samples: Q.samples, mood, stop: stop.current, onProgress: (done, of, canvas) => {
-        if (box.current && canvas.parentElement !== box.current) { box.current.innerHTML = ''; canvas.style.width = '100%'; canvas.style.height = 'auto'; box.current.appendChild(canvas); }
-        setState((st) => ({ ...st, done, of }));
-      } });
-      setState({ result: { blob, url: URL.createObjectURL(blob) } });
+      if (jobs.length === 1 && which === 'this') {
+        const blob = await renderOne(jobs[0], Q, 0, 1);
+        setState({ result: { blob, url: URL.createObjectURL(blob), pose: jobs[0].pose, flat: !!jobs[0].direct } });
+        return;
+      }
+      let made = 0, last: RenderImage | null = null;
+      for (const [k, job] of jobs.entries()) {
+        if (stop.current.cancel) break;
+        last = await keep(await renderOne(job, Q, k, jobs.length), job);
+        made++;
+      }
+      if (last) select(last.id);
+      setState({ batch: made });
     } catch (e) {
       setState({ error: `The photo render didn’t work on this device: ${(e as Error).message}. Try Quick, or a computer with a stronger graphics card.` });
-    } finally {
-      if (mood === 'evening' && !lightsWere) useNav.getState().setLights(false);
     }
   };
   const save = async () => {
     if (!state.result) return;
-    const img = await storeImage(state.result.blob, 'rendering', assets, 'Photo render');
-    set((cur) => ({ images: [...cur.images, { ...img, note: `Photo render, ${mood}` }] }));
+    const img = await keep(state.result.blob, { label: '', pose: state.result.pose, mood, note: '', ...(state.result.flat ? { direct: live.camera ?? undefined } : {}) });
+    select(img.id);
     setState((st) => ({ ...st, saved: true }));
   };
+  const counts = { all: shots.length, stale: stale.length };
   return (
     <div className="modal-back" onClick={state.busy ? undefined : onClose}>
       <div className="modal wide design-render" role="dialog" aria-modal="true" aria-labelledby="pr-title" onClick={(e) => e.stopPropagation()}>
         <h2 id="pr-title">Photo render</h2>
-        <p className="hint">A photograph of the design exactly as drawn, from the view on screen: real light bouncing around the room, soft shadows, the paint, stone and metal as picked. Nothing is made up, so it can go to the client as is.</p>
+        <p className="hint">A picture of the design exactly as drawn: soft shadows, the paint, wood, stone and metal as picked. Nothing is made up, so it can go to the client as is.</p>
         {state.result
           ? <img src={state.result.url} alt="Photo render" style={{ width: '100%', borderRadius: 6 }} />
-          : <div ref={box} className="dr-wait" style={{ minHeight: 220 }}>{state.busy ? 'Setting up the scene…' : 'The picture appears here as it renders, getting cleaner as it goes.'}</div>}
-        {!state.result && !state.busy && (
+          : state.batch != null
+            ? <p className="ok" role="status">{state.batch} picture{state.batch === 1 ? '' : 's'} saved on the Rendering tab{which === 'stale' ? ', each in place of the out-of-date one' : ''}.</p>
+            : <div ref={box} className="dr-wait" style={{ minHeight: 220 }}>{state.busy ? 'Setting up the scene…' : 'The picture appears here as it renders.'}</div>}
+        {!state.result && !state.busy && state.batch == null && (
           <div className="grid2">
-            <Field label="Light" htmlFor="pr-mood">
-              <select id="pr-mood" value={mood} onChange={(e) => setMood(e.target.value as Mood)}>
-                <option value="day">Day: soft daylight and the cans</option>
-                <option value="evening">Evening: the cans and cabinet lighting</option>
+            <Field label="Pictures" htmlFor="pr-which">
+              <select id="pr-which" value={which} onChange={(e) => setWhich(e.target.value as Which)}>
+                <option value="this">This view</option>
+                <option value="all" disabled={!counts.all}>Every kept view ({counts.all})</option>
+                <option value="stale" disabled={!counts.stale}>Out of date since the design changed ({counts.stale})</option>
               </select>
             </Field>
+            {which !== 'stale' && (
+              <Field label="Light" htmlFor="pr-mood">
+                <select id="pr-mood" value={mood} onChange={(e) => setMood(e.target.value as Mood)}>
+                  <option value="day">Day: soft daylight and the cans</option>
+                  <option value="evening">Evening: the cans and cabinet lighting</option>
+                </select>
+              </Field>
+            )}
             <Field label="Quality" htmlFor="pr-q">
               <select id="pr-q" value={q} onChange={(e) => setQ(e.target.value as typeof q)}>
                 {qualities.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
@@ -237,7 +290,8 @@ function PhotoRenderDialog({ onClose, onGemini }: { onClose: () => void; onGemin
             </Field>
           </div>
         )}
-        {state.busy && <p className="hint" role="status">Rendering: {state.done ?? 0} of {state.of} passes. Keep this tab in front; it goes faster.</p>}
+        {!state.busy && state.batch == null && !state.result && which === 'stale' && <p className="hint">Each is rendered again from its own view and light, and takes the old one’s place, so the one picked for the quote stays picked.</p>}
+        {state.busy && <p className="hint" role="status">Rendering{state.step ? ` ${state.step}` : ''}: {state.done ?? 0} of {state.of} passes. Keep this tab in front; it goes faster.</p>}
         {state.error && <p className="warn" role="status">{state.error}</p>}
         <div className="modal-actions">
           {state.result ? (
@@ -247,8 +301,10 @@ function PhotoRenderDialog({ onClose, onGemini }: { onClose: () => void; onGemin
               <button className="primary" disabled={state.saved} onClick={save}>{state.saved ? 'Saved for the proposal' : 'Save for the proposal'}</button>
               <button onClick={onClose}>Done</button>
             </>
+          ) : state.batch != null ? (
+            <button className="primary" onClick={onClose}>Done</button>
           ) : state.busy ? (
-            <button onClick={() => { stop.current.cancel = true; }}>Stop here and keep it</button>
+            <button onClick={() => { stop.current.cancel = true; }}>{which === 'this' ? 'Stop here and keep it' : 'Stop after this one'}</button>
           ) : (
             <>
               <button onClick={onClose}>Cancel</button>

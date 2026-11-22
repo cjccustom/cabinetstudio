@@ -16,6 +16,23 @@ export interface RenderImage {
   name: string;
   note: string;
   at: number;
+  /** The design it was made from (designKey), on a photo render: when the design changes it's out of date. */
+  design?: string;
+  /** The saved view it was rendered from, and the light, so it can be rendered again the same way. */
+  shotId?: string;
+  mood?: 'day' | 'evening';
+  pose?: Omit<Shot, 'id' | 'name'>;
+}
+
+/** A view kept for the proposal pictures: where the camera stood, which way it looked, its lens. */
+export interface Shot {
+  id: string;
+  name: string;
+  pos: [number, number, number];
+  quat: [number, number, number, number];
+  fov: number;
+  /** Width over height of the view when it was saved: the picture keeps its shape. */
+  aspect: number;
 }
 
 export interface RenderState {
@@ -33,6 +50,8 @@ export interface RenderState {
   quoteId?: string;
   /** Which Gemini image model renders. */
   geminiModel?: string;
+  /** Views saved for the proposal pictures, rendered together. */
+  shots?: Shot[];
 }
 
 /** Gemini image models, best for selling first. */
@@ -157,3 +176,28 @@ export function finishRenderPrompt(p: Project, notes: string, staging: boolean, 
     ...(notes.trim() ? [`Also: ${notes.trim()}`] : []),
   ].join('\n');
 }
+
+/**
+ * A fingerprint of everything a picture of the design shows: the cabinets, room, finishes and the rest.
+ * Prices, the client, the schedule and the pictures themselves aren't in it, so only a change you'd see
+ * marks a picture out of date.
+ */
+export function designKey(p: Project): string {
+  const seen = { room: p.room, settings: p.settings, finishes: p.finishes, cabinets: p.cabinets, panels: p.panels, openings: p.openings, roomTrim: p.roomTrim,
+    wallFinishes: p.wallFinishes, lights: p.lights, floor: p.floor, faceFrame: p.faceFrame, tvs: p.tvs, furniture: p.furniture, beds: p.beds, cases: p.cases,
+    ceiling: p.ceiling, ladder: p.ladder, cabLighting: p.cabLighting, profiles: p.profiles };
+  const text = JSON.stringify(seen);
+  // FNV-1a, 32 bits, twice over (forward and back) for fewer collisions
+  let a = 0x811c9dc5, b = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    a = Math.imul(a ^ text.charCodeAt(i), 0x01000193);
+    b = Math.imul(b ^ text.charCodeAt(text.length - 1 - i), 0x01000193);
+  }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+
+/** Photo renders made from an earlier version of the design. */
+export const outOfDate = (p: Project): RenderImage[] => {
+  const k = designKey(p);
+  return renderOf(p).images.filter((i) => i.kind === 'rendering' && i.design && i.design !== k);
+};

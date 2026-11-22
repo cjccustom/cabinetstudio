@@ -903,3 +903,11 @@ textarea.text-input { resize: vertical; }
 .drawings-stage .dw-scroll.adding .dwg .hit:hover { fill: none; stroke: none; }
 .dwg .dw-snap { fill: #2563eb; stroke: #fff; stroke-width: 0.008; }
 .dwg .dw-snap-hover { fill: none; stroke: #2563eb; stroke-width: 0.012; }
+
+/* Rendering tab: the kept views, and the photo-and-prompt route tucked away */
+.shot-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.shot-list li { display: flex; gap: 6px; align-items: center; }
+.shot-list input { flex: 1; min-width: 0; }
+.render-old { margin: 12px 0; border-top: 1px solid var(--line, #ddd); padding-top: 8px; }
+.render-old > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.render-list .warn.small { font-size: 12px; display: block; margin-top: 2px; }
