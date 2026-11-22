@@ -7,6 +7,11 @@ struct ContentView: View {
     @State private var scan: ScanFile?
     @State private var files: [URL] = []
     @State private var problem: String?
+    /// Sizes taken with the tape, typed in on site; they go out with the scan
+    @State private var measurements: [SiteMeasurement] = []
+    /// The scan's file name, and its 3D model once exported
+    @State private var base = ""
+    @State private var usdz: URL?
 
     var body: some View {
         NavigationStack {
@@ -38,12 +43,45 @@ struct ContentView: View {
                             LabeledContent("Wall \(i + 1)", value: feetInches(wall.length))
                         }
                     }
+                    let off = scan.corners.filter { abs($0.angle - 90) >= 0.5 }
+                    if !scan.corners.isEmpty {
+                        Section("Corners") {
+                            if off.isEmpty {
+                                Text("Every corner is within half a degree of square.").foregroundStyle(.secondary)
+                            }
+                            ForEach(Array(off.enumerated()), id: \.offset) { _, c in
+                                LabeledContent(cornerName(c, in: scan), value: "\(String(format: "%.1f", c.angle))°, \(feetInches(c.outOver24)) out over 2'")
+                            }
+                        }
+                    }
                     if !scan.openings.isEmpty {
                         Section("Doors and windows") {
                             ForEach(scan.openings, id: \.id) { o in
                                 LabeledContent(o.kind.capitalized, value: "\(feetInches(o.width)) × \(feetInches(o.height))")
                             }
                         }
+                    }
+                    Section {
+                        ForEach($measurements) { $m in
+                            VStack(alignment: .leading, spacing: 6) {
+                                TextField("What, e.g. Back wall at 84\" high", text: $m.what)
+                                HStack {
+                                    TextField("Size, e.g. 158 3/8", text: $m.size)
+                                        .keyboardType(.numbersAndPunctuation)
+                                    TextField("Note", text: $m.note)
+                                }
+                            }
+                        }
+                        .onDelete { measurements.remove(atOffsets: $0) }
+                        Button {
+                            measurements.append(SiteMeasurement())
+                        } label: {
+                            Label("Add a measurement", systemImage: "ruler")
+                        }
+                    } header: {
+                        Text("Site measurements")
+                    } footer: {
+                        Text("Sizes from the tape: they go into the job's site measurements in Cabinet Studio with the scan. Swipe left to remove one.")
                     }
                     Section {
                         ShareLink(items: files) {
@@ -62,6 +100,7 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("CJC Room Scan")
+            .onChange(of: measurements) { writeFiles() }
         }
         .fullScreenCover(isPresented: $scanning) {
             ScanScreen(
@@ -75,27 +114,37 @@ struct ContentView: View {
     }
 
     private func save(_ room: CapturedRoom) {
-        let file = ScanFile(room: room, name: name)
         let stamp = DateFormatter()
         stamp.dateFormat = "yyyy-MM-dd HHmm"
         let label = name.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/", with: "-")
-        let base = "Room scan - \(label.isEmpty ? "room" : label) - \(stamp.string(from: Date()))"
-        let dir = FileManager.default.temporaryDirectory
+        base = "Room scan - \(label.isEmpty ? "room" : label) - \(stamp.string(from: Date()))"
+        // The 3D model too, for looking at the room later
+        let model = FileManager.default.temporaryDirectory.appendingPathComponent("\(base).usdz")
+        usdz = (try? room.export(to: model)) != nil ? model : nil
+        scan = ScanFile(room: room, name: name)
+        writeFiles()
+    }
+
+    /// The scan file with the measurements as they stand, written again whenever one changes
+    private func writeFiles() {
+        guard var file = scan else { return }
+        file.measurements = measurements.filter { !$0.what.isEmpty || !$0.size.isEmpty }
+        let json = FileManager.default.temporaryDirectory.appendingPathComponent("\(base).json")
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let json = dir.appendingPathComponent("\(base).json")
             try encoder.encode(file).write(to: json)
-            var out = [json]
-            // The 3D model too, for looking at the room later
-            let usdz = dir.appendingPathComponent("\(base).usdz")
-            if (try? room.export(to: usdz)) != nil { out.append(usdz) }
-            files = out
-            scan = file
+            files = [json] + (usdz.map { [$0] } ?? [])
             problem = nil
         } catch {
             problem = "Couldn’t save the scan: \(error.localizedDescription)"
         }
+    }
+
+    /// "Walls 1 and 2": the corner's walls, numbered as they're listed above
+    private func cornerName(_ c: ScanFile.Corner, in scan: ScanFile) -> String {
+        let n = c.walls.compactMap { id in scan.walls.firstIndex { $0.id == id }.map { $0 + 1 } }.sorted()
+        return n.count == 2 ? "Walls \(n[0]) and \(n[1])" : "Corner"
     }
 }
 

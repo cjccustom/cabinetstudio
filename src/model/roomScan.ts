@@ -6,7 +6,11 @@ import { cleanDraft, type RoomDraft } from './photoRoom';
 
 export interface ScanWall { id: string; start: [number, number]; end: [number, number]; length: number; height: number }
 export interface ScanOpening { id: string; kind: 'door' | 'window' | 'opening'; wall?: string; center: [number, number, number]; width: number; height: number; sill: number }
-export interface ScanFile { app: string; version: number; name: string; scannedAt: string; units: string; ceilingHeight: number; walls: ScanWall[]; openings: ScanOpening[] }
+/** Where two walls meet (version 2): the angle inside the room, and how far out of square over 24". */
+export interface ScanCorner { walls: [string, string]; at: [number, number]; angle: number; outOver24: number }
+/** A size taken with the tape on site, typed into Room Scan (version 2). */
+export interface ScanMeasurement { id: string; what: string; size: string; note: string }
+export interface ScanFile { app: string; version: number; name: string; scannedAt: string; units: string; ceilingHeight: number; walls: ScanWall[]; openings: ScanOpening[]; corners?: ScanCorner[]; measurements?: ScanMeasurement[] }
 
 /** Check a file is a room scan before trusting it. */
 export function readScan(text: string): ScanFile {
@@ -90,10 +94,19 @@ export function scanToDraft(scan: ScanFile, backId = defaultBackWall(scan)): Roo
     return [{ kind, wall: side, name: `${label} ${counts[kind]}`, offset: dot(c, sp.axis) - sp.start - o.width / 2, width: o.width, height: o.height, sill: kind === 'window' ? o.sill : 0, measured: true }];
   });
 
+  // Corners more than half a degree out of square: where the scribes and fillers go
+  const sideName: Record<WallId, string> = { back: 'Back', left: 'Left', right: 'Right', front: 'Front' };
+  const sixteenths = (v: number) => { const n = Math.round(v * 16); const w = Math.floor(n / 16), r = n % 16; let a = r, d = 16; while (a && a % 2 === 0) { a /= 2; d /= 2; } return `${w ? `${w}${r ? ' ' : ''}` : ''}${r ? `${a}/${d}` : w ? '' : '0'}"`; };
+  const corners = (scan.corners ?? []).filter((c) => Math.abs(c.angle - 90) >= 0.5).flatMap((c) => {
+    const [a, b] = c.walls.map((id) => sideOf.get(id));
+    if (!a || !b || a === b) return [];
+    return [`${sideName[a]} and ${sideName[b].toLowerCase()} walls meet at ${c.angle.toFixed(1)}°, ${sixteenths(c.outOver24)} out of square over 2'. Allow for a scribe or a filler at that corner.`];
+  });
   const notes = [
     `From the LiDAR scan${scan.name ? ` “${scan.name}”` : ''}${scan.scannedAt ? ` (${new Date(scan.scannedAt).toLocaleDateString('en-US')})` : ''}. Scans are good to an inch or two: field verify before ordering.`,
     ...(crooked || multi ? ['The room isn’t a simple rectangle (angled or broken walls). Each side’s length is its overall run; check the corners.'] : []),
     ...(!span.left || !span.right || !span.front ? ['Not every wall was scanned; missing sides were copied from the opposite wall.'] : []),
+    ...corners,
   ];
   const draft = cleanDraft({
     room: { width, depth, height: scan.ceilingHeight || 96 },
@@ -104,3 +117,7 @@ export function scanToDraft(scan: ScanFile, backId = defaultBackWall(scan)): Roo
   });
   return draft;
 }
+
+/** The sizes typed into Room Scan on site, ready for the job's site measurements (empty ones left out). */
+export const scanMeasurements = (scan: ScanFile): ScanMeasurement[] =>
+  (scan.measurements ?? []).filter((m) => m.what?.trim() || m.size?.trim()).map((m) => ({ id: m.id, what: m.what.trim(), size: m.size.trim(), note: (m.note ?? '').trim() }));

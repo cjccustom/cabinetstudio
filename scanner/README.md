@@ -24,6 +24,12 @@ Needs an iPhone 12 Pro or later Pro, or an iPad Pro, on iOS 17 or later.
 With a free Apple ID the app stops opening after 7 days; plug in and press Run again. With the
 $99/year Apple Developer membership it stays installed and updates come through TestFlight.
 
+## Updating it (when there's a new version)
+
+Download the ZIP again (step 3 above), open the new `CJC Room Scan.swiftpm`, plug in the iPhone and
+press **▶ Run**. It replaces the old app; nothing else to set up. The version shows in Settings →
+General → iPhone Storage → CJC Room Scan (1.1 adds corners and site measurements).
+
 ## Scanning
 
 1. Type the client and room, tap **Scan the room**, and walk slowly around the room pointing at each
@@ -34,4 +40,12 @@ $99/year Apple Developer membership it stays installed and updates come through 
 4. In Cabinet Studio: **Design → Room → Import room scan**, pick the `.json`, choose which scanned
    wall is the back wall, check the numbers and **Apply**.
 
-Scans are good to roughly an inch or two. Field verify before ordering, as always.
+5. **Corners:** after a scan, any corner more than half a degree out of square is listed with how far
+   it's out over 2'. Cabinet Studio lists them under "To check on site" when you import, so you can
+   plan scribes and fillers.
+6. **Site measurements:** under **Site measurements**, tap **Add a measurement** and type what it is
+   ("Back wall at 84" high"), the size off the tape, and a note. Type them any time before you send:
+   the scan file is updated as you go. On import they go into the job's measurements (Clients tab).
+
+Scans are good to roughly an inch or two. Field verify before ordering, as always: the measurements
+you type are the ones to build to.

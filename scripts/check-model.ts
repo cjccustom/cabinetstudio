@@ -89,7 +89,7 @@ import { designByCode, doorDrawing, proportionsFor, stockSlab, tradeSize } from 
 import { doorOrder } from "../src/model/doorOrder";
 import { applyDraft, cleanDraft, closestProfile, draftRequest } from "../src/model/photoRoom";
 import { clientInfoDoc, folderName, ordersDoc, parseFolderName, proposalLines, quoteDoc, quoteTotals, stageByFolder } from "../src/model/client";
-import { readScan, scanToDraft } from "../src/model/roomScan";
+import { readScan, scanMeasurements, scanToDraft } from "../src/model/roomScan";
 import { customerSet, drawingsOf, setDocument, sheetCss, shopSet } from "../src/drawings/sheets";
 import { cabinetCallouts, forAudience, jobCallouts } from "../src/drawings/notes";
 import { ceilingAt, slopeFit, wallCeiling } from "../src/model/ceiling";
@@ -876,6 +876,15 @@ eq('panel sticks out past frame', panelExtents(b21, s, { left: true, right: fals
   eq('scan: everything marked measured', d.openings.every((o) => o.measured) && d.measured.width, true);
   let bad = ''; try { readScan('{"app":"Polycam"}'); } catch (e) { bad = (e as Error).message; }
   eq('only CJC Room Scan files', bad.includes('CJC Room Scan'), true);
+  // Version 2: corners out of square become things to check, and the sizes typed on site come along
+  const v2 = readScan(JSON.stringify({ ...JSON.parse(JSON.stringify(scan)), version: 2,
+    corners: [{ walls: ['N', 'W'], at: at([0, 0]), angle: 91.2, outOver24: 0.5 }, { walls: ['N', 'E'], at: at([150, 0]), angle: 90.2, outOver24: 0.0625 }],
+    measurements: [{ id: 'a', what: 'Back wall at 84" high', size: '149 7/8', note: '' }, { id: 'b', what: '', size: '', note: '' }] }));
+  const d3 = scanToDraft(v2, 'N');
+  eq('scan v2: a corner out of square is noted, named by its walls', d3.notes.some((n) => n.startsWith('Back and left walls meet at 91.2°, 1/2" out of square')), true);
+  eq('scan v2: a corner within half a degree is left alone', d3.notes.filter((n) => n.includes('out of square')).length, 1);
+  eq('scan v2: site measurements, empty ones dropped', scanMeasurements(v2).map((m) => `${m.what}=${m.size}`).join(), 'Back wall at 84" high=149 7/8');
+  eq('scan v1: no measurements, no corners', `${scanMeasurements(scan).length} ${d.notes.some((n) => n.includes('out of square'))}`, '0 false');
 }
 
 {

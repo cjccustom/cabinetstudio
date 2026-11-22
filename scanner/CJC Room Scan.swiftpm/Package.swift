@@ -17,8 +17,8 @@ let package = Package(
             name: "CJC Room Scan",
             targets: ["AppModule"],
             bundleIdentifier: "com.cjccustomcarpentry.roomscan",
-            displayVersion: "1.0",
-            bundleVersion: "1",
+            displayVersion: "1.1",
+            bundleVersion: "2",
             appIcon: .placeholder(icon: .leaf),
             accentColor: .presetColor(.blue),
             supportedDeviceFamilies: [

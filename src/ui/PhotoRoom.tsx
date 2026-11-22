@@ -10,7 +10,9 @@ import { fmt } from '../units';
 import { AddButton, imageBlob, useCapability, useRender } from './Rendering';
 import { Field, LengthInput } from './fields';
 import type { Sample } from '../runtime';
-import { defaultBackWall, readScan, scanToDraft, type ScanFile } from '../model/roomScan';
+import { defaultBackWall, readScan, scanMeasurements, scanToDraft, type ScanFile } from '../model/roomScan';
+import { emptyClient } from '../model/client';
+import { uid as newId } from '../model/defaults';
 
 const failCopy = (code?: string) =>
   code === 'not_granted' ? 'Claude wasn’t allowed for this page. Allow it from the page’s permissions to build rooms from photos.'
@@ -55,7 +57,16 @@ export function PhotoRoomDialog({ onClose, scan }: { onClose: () => void; scan?:
   };
   const apply = () => {
     if (!draft) return;
-    commit((p) => applyDraft(p, draft, replace));
+    // The sizes typed into Room Scan on site go into the job's site measurements (once each)
+    const taken = scan ? scanMeasurements(scan) : [];
+    commit((p) => {
+      const out = applyDraft(p, draft, replace);
+      if (!taken.length) return out;
+      const c = { ...emptyClient, ...out.client };
+      const have = new Set(c.measurements.map((m) => `${m.what}|${m.size}`));
+      const add = taken.filter((m) => !have.has(`${m.what}|${m.size}`)).map((m) => ({ ...m, id: newId('m'), note: m.note || 'Room Scan' }));
+      return { ...out, client: { ...c, measurements: [...c.measurements, ...add] } };
+    });
     onClose();
   };
   const putRoom = (k: keyof RoomDraft['room'], v: number | null) => draft && setDraft({ ...draft, room: { ...draft.room, [k]: v ?? draft.room[k] }, measured: { ...draft.measured, [k]: true } });
@@ -148,6 +159,7 @@ export function PhotoRoomDialog({ onClose, scan }: { onClose: () => void; scan?:
               {draft.floor && <li>Floor: {draft.floor}</li>}
             </ul>
             <p className="hint">Profiles are the closest stock Brosco or A&M match by size; pick the exact ones in the Room panel.</p>
+            {scan && scanMeasurements(scan).length > 0 && <p className="hint">{scanMeasurements(scan).length} site measurement{scanMeasurements(scan).length > 1 ? 's' : ''} from Room Scan go into the job’s measurements (Clients tab) when you apply.</p>}
             {draft.notes.length > 0 && (<><h3 className="pr-h">To check on site</h3><ul className="assembly">{draft.notes.map((n) => <li key={n}>{n}</li>)}</ul></>)}
             {(project.openings?.length ?? 0) > 0 && (
               <label className="check-inline"><input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} /> Replace the {project.openings!.length} door{project.openings!.length > 1 ? 's' : ''} and window{project.openings!.length > 1 ? 's' : ''} already in the design</label>
