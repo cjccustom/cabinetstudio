@@ -303,6 +303,8 @@ export interface QuoteSettings {
    * rates (charged straight to the customer) so its price doesn't move; true switches it to the new one.
    */
   paintRates2?: boolean;
+  /** Case pieces' finish area without the old double count of the fronts, on a job that had already gone out. */
+  caseFinish2?: boolean;
   /** Work high up (on the shop's own staging): extra install time, the staging and the floor protection under it. */
   height?: Partial<HeightSettings>;
   /** Estimate rates, as charged to the customer: each door, drawer front or end panel, and each sq ft of cabinet face. */

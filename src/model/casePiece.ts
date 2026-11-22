@@ -250,6 +250,15 @@ export const caseStandards = {
   delivery: 1, deliveryPerCuFt: 0.06,
 };
 
+/**
+ * A job whose price has gone out (a proposal published or signed on the portal, a signed contract, or
+ * moved on from To quote) keeps the case-piece finish area it was priced with. caseFinish2 opts it in.
+ */
+const casePriced = (p: Project): boolean => !p.quote?.caseFinish2 && (
+  (!!p.portal?.status && ((p.portal.status.publishedAt ?? 0) > 0 || !!p.portal.status.signed))
+  || !!p.contract
+  || (!!p.dropbox?.stage && p.dropbox.stage !== 'quote'));
+
 /** Hours and materials for one case piece. */
 export function caseEstimate(c: CasePiece, p: Project): { hours: { label: string; hours: number }[]; materials: { label: string; cost: number; detail: string; missing?: string }[] } {
   const s = caseStandards;
@@ -273,7 +282,15 @@ export function caseEstimate(c: CasePiece, p: Project): { hours: { label: string
   if (shelves) hours.push({ label: `${shelves} adjustable shel${shelves > 1 ? 'ves' : 'f'}`, hours: shelves * s.shelf });
   if (c.base === 'legs' && c.baseH > 0) hours.push({ label: `Legs${c.leg === 'tapered' ? ', tapered' : c.leg === 'turned' ? ', turned' : ''}`, hours: s.legs + (c.leg === 'tapered' ? s.legTaper : c.leg === 'turned' ? s.legTurned : 0) });
   else if (c.base === 'plinth' && c.baseH > 0) hours.push({ label: 'Plinth base, leveled', hours: s.plinth });
-  const finishArea = caseSqFt * 1.2 + topSqFt * 2 + ((drawers + doors) * ((parts.find((x) => x.name === 'Drawer front')?.length ?? 0) * (parts.find((x) => x.name === 'Drawer front')?.width ?? 0))) / 144;
+  // Finished surface: the case's outside, the top both faces, and each door and drawer front at its own
+  // size. The case's front face is where the fronts are, so it's counted once, as the fronts. (A quote
+  // that's already gone out keeps the area it was priced with, which counted the face twice and sized
+  // doors as drawer fronts.)
+  const front = parts.find((x) => x.name === 'Drawer front');
+  const finishArea = casePriced(p)
+    ? caseSqFt * 1.2 + topSqFt * 2 + ((drawers + doors) * ((front?.length ?? 0) * (front?.width ?? 0))) / 144
+    : (caseSqFt - (cw * (y1 - y0)) / 144) * 1.2 + topSqFt * 2
+      + parts.filter((x) => x.name === 'Drawer front' || x.name === 'Door').reduce((t, x) => t + x.qty * x.length * x.width, 0) / 144;
   hours.push({ label: 'Sanding', hours: s.sandPerSqFt * finishArea + 1 });
   if (c.finish !== 'painter') hours.push({ label: tableFinishLabel[c.finish], hours: s.finishBase[c.finish] + s.finishPerSqFt * finishArea });
   hours.push(...editHours(c));

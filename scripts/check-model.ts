@@ -2474,6 +2474,16 @@ eq('portal: online agreement has no paper signature lines', [quoteDoc(p).include
   eq('a pair: more than one, well under two (layout once, the second faster)', h2 > h1 * 1.4 && h2 < h1 * 1.8, true);
   eq('a pair: scope says (2) matching', caseScope(pair).startsWith('Nightstand: (2) matching custom nightstands, each approx'), true);
   eq('one knob, centered, on a 22" nightstand drawer', caseParts(n).find((x) => x.name === 'Knob')?.qty, 2);
+  // Finish area: the case's front face isn't counted again under its fronts, and doors are their own size
+  const finishCost = (c: typeof sb, j: typeof job) => caseEstimate(c, j).materials.find((m) => m.label === 'Finish materials')!.cost;
+  const sbParts = caseParts(sb);
+  const fronts = sbParts.filter((x) => x.name === 'Door' || x.name === 'Drawer front').reduce((t, x) => t + x.qty * x.length * x.width, 0) / 144;
+  const sent = { ...job, contract: {} } as typeof job;
+  const before = finishCost(sb, sent), after = finishCost(sb, job);
+  eq('case finish: a new quote counts the fronts once (less than the old double count)', after < before, true);
+  eq('case finish: fronts at their own sizes are in it', after > fronts * 0.9, true);
+  eq('case finish: a quote that has gone out keeps its price', finishCost(sb, sent), before);
+  eq('case finish: opting a sent job in uses the new area', finishCost(sb, { ...sent, quote: { ...sent.quote, caseFinish2: true } } as typeof job), after);
 }
 
 // Beds: sized from the mattress, platform or frame, headboard, drawers; priced with the furniture
