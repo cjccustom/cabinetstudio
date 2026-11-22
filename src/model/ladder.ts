@@ -11,6 +11,20 @@ import { wallLength } from './layout';
 import type { Issue } from './layout';
 import { cofferOf, fasciaHeight, perimOf } from './coffer';
 
+/** The rail, brackets and hooks: the finishes Putnam offers (brass and nickel kept from before as polished brass and satin nickel). */
+export type LadderHardware = 'black' | 'brass' | 'satin-brass' | 'antique-brass' | 'nickel' | 'polished-nickel' | 'chrome' | 'bronze';
+export const ladderHardware: { v: LadderHardware; label: string; color: string; metalness: number; roughness: number }[] = [
+  { v: 'black', label: 'Black', color: '#1d1d1f', metalness: 0.3, roughness: 0.45 },
+  { v: 'brass', label: 'Polished brass', color: '#c9a24a', metalness: 0.95, roughness: 0.18 },
+  { v: 'satin-brass', label: 'Satin brass', color: '#b8954e', metalness: 0.9, roughness: 0.42 },
+  { v: 'antique-brass', label: 'Antique brass', color: '#8a6a3a', metalness: 0.85, roughness: 0.5 },
+  { v: 'nickel', label: 'Satin nickel', color: '#b9bbbb', metalness: 0.9, roughness: 0.4 },
+  { v: 'polished-nickel', label: 'Polished nickel', color: '#d3d0c8', metalness: 0.95, roughness: 0.16 },
+  { v: 'chrome', label: 'Chrome', color: '#dde0e3', metalness: 1, roughness: 0.08 },
+  { v: 'bronze', label: 'Oil-rubbed bronze', color: '#4a3a2c', metalness: 0.75, roughness: 0.5 },
+];
+export const ladderMetal = (h: LadderHardware) => ladderHardware.find((x) => x.v === h) ?? ladderHardware[0];
+
 export interface RollingLadder {
   on: boolean;
   /** The wall whose bookcases carry the rail. */
@@ -36,7 +50,15 @@ export interface RollingLadder {
   at: number;
   /** Finish: wood species of the ladder, and the rail and hardware. */
   wood: string;
-  hardware: 'black' | 'brass' | 'nickel' | 'bronze';
+  hardware: LadderHardware;
+  /**
+   * How the wood is finished: painted (to match the cabinets, or paintHex), clear, or stained (stains.ts,
+   * or 'custom' with stainHex matched to a sample). Unset = clear, as before.
+   */
+  finish?: 'paint' | 'clear' | 'stain';
+  stain?: string;
+  stainHex?: string;
+  paintHex?: string;
   /** Putnam's recommended clearance from the rail's center to the ceiling or crown (7"); a recommendation, not a limit. */
   clearAbove: number;
   /** How far the ladder's top actually rises above the rail's center: what has to fit. */

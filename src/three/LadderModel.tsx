@@ -1,11 +1,9 @@
 import type { ThreeEvent } from '@react-three/fiber';
 import type { Project } from '../model/types';
-import { ladderOf } from '../model/ladder';
+import { ladderMetal, ladderOf } from '../model/ladder';
+import { finishedColor } from '../model/stains';
 import { wallTransform } from '../model/layout';
-import { woodColor } from '../model/woodColors';
 import { useStore } from '../store';
-
-const metal = { black: '#1d1d1f', brass: '#b8913e', nickel: '#c3c5c7', bronze: '#5a4532' } as const;
 
 /**
  * The rolling ladder: the rail on its brackets across the bookcase faces, end stops, and the ladder
@@ -15,10 +13,11 @@ export function LadderModel({ project }: { project: Project }) {
   const L = ladderOf(project);
   if (!L.on) return null;
   const { pos, rotY } = wallTransform(project.room, L.wall, 0);
-  const wood = woodColor(L.wood) ?? '#b98a5a';
-  const hw = metal[L.hardware];
-  const metalMat = <meshStandardMaterial color={hw} metalness={L.hardware === 'black' ? 0.3 : 0.8} roughness={0.35} />;
-  const woodMat = <meshStandardMaterial color={wood} roughness={0.6} />;
+  // The wood under its finish: painted to match the cabinets (or its own color), clear, or stained
+  const wood = finishedColor({ finish: L.finish ?? 'clear', species: L.wood, stain: L.stain, stainHex: L.stainHex, paintHex: L.paintHex }, project.finishes.paint);
+  const hw = ladderMetal(L.hardware);
+  const metalMat = <meshStandardMaterial color={hw.color} metalness={hw.metalness} roughness={hw.roughness} />;
+  const woodMat = <meshStandardMaterial color={wood} roughness={L.finish === 'paint' ? 0.5 : 0.6} />;
   const railLen = L.to - L.from;
   const r = L.railDia / 2;
   // Brackets no more than 36" apart (Putnam), one near each end
@@ -63,10 +62,14 @@ export function LadderModel({ project }: { project: Project }) {
         </mesh>
         {/* Wheels at the foot */}
         {xs.map((x) => (
-          <mesh key={`w${x}`} position={[x, 1.25, 0]} rotation-z={Math.PI / 2} rotation-x={L.lean}>
-            <cylinderGeometry args={[1.25, 1.25, 0.9, 20]} />
-            <meshStandardMaterial color="#2a2a2a" roughness={0.8} />
-          </mesh>
+          <group key={`w${x}`} position={[x, 1.25, 0]} rotation-x={L.lean}>
+            <mesh rotation-z={Math.PI / 2}>
+              <cylinderGeometry args={[1.25, 1.25, 0.9, 20]} />
+              <meshStandardMaterial color="#2a2a2a" roughness={0.8} />
+            </mesh>
+            {/* The wheel's bracket, in the hardware finish */}
+            <mesh position={[0, 0.9, 0]}><boxGeometry args={[1.3, 0.5, 1.6]} />{metalMat}</mesh>
+          </group>
         ))}
         {/* Hooks over the rail: a strap from the back of each side rail over the top of the rail, and a lip behind it */}
         {xs.map((x) => (

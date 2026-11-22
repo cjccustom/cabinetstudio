@@ -1,6 +1,7 @@
 // Free-standing furniture, starting with dining tables: size and seating, top and base, leaves,
 // species, and the board feet, hours and materials that price it. The hours are starting
 // standards for a one-off table in a cabinet shop, meant to be adjusted as Cody builds them.
+import { finishWords } from './stains';
 import { editHours } from './pieceEdits';
 import type { Project } from './types';
 import { uid } from './defaults';
@@ -54,6 +55,10 @@ export interface DiningTable {
   /** The routed profile when edge is 'profile'. Unset = 1/4" roundover. */
   edgeProfile?: import('./edgeProfiles').EdgeProfile;
   finish: TableFinish;
+  /** Stained: which stain (stains.ts), or 'custom' with its color matched to a sample. Painted: the color. */
+  stain?: string;
+  stainHex?: string;
+  paintHex?: string;
   /** A painter's or finisher's price, when finish is "painter". */
   finishPrice: number;
   /** Turning (outsourced or not) per leg, when legs are turned. */
@@ -305,7 +310,7 @@ export function tableScope(t: DiningTable): string {
     t.metal ? metalWords(t.metal) : `${t.leg} legs with aprons${stretcherWords(t)}`,
     ...(!t.metal && t.shelf && t.shelf !== 'none' ? [`${t.shelf === 'slats' ? 'slatted' : 'solid'} lower shelf for shoes`] : []),
     ...(t.cushion ? [`upholstered ${fmt(t.cushionThick ?? 2)} seat cushion (fabric to be selected)`] : []),
-    t.finish === 'painter' ? 'finish by others' : tableFinishLabel[t.finish].replace(' (shop)', '').toLowerCase() + ' finish',
+    t.finish === 'painter' ? 'finish by others' : finishWords(t, tableFinishLabel[t.finish].replace(' (shop)', '').toLowerCase() + ' finish'),
     'delivered and set in place',
   ].join('; ');
   const bits = [
@@ -314,7 +319,7 @@ export function tableScope(t: DiningTable): string {
     ...(t.lip ? [`raised ${fmt(t.lipHeight ?? 0.75)} lip around the perimeter${t.lipStyle === 'onTop' ? '' : ' (applied to the edge of the top)'}, mitered corners`] : []),
     t.metal ? metalWords(t.metal) : t.base === 'legs' ? `${t.leg} legs with aprons${stretcherWords(t)}${t.shelf && t.shelf !== 'none' ? `, ${t.shelf === 'slats' ? 'slatted' : 'solid'} lower shelf` : ''}` : tableBaseLabel[t.base].toLowerCase() + ' base',
     ...(/dining/i.test(t.use ?? 'dining table') ? [t.leaves ? `(${t.leaves}) ${fmt(t.leafWidth)} extension ${t.leaves > 1 ? 'leaves' : 'leaf'}; seats ${seats(t)}–${seats(t, true)}` : `seats ${seats(t)}`] : t.leaves ? [`(${t.leaves}) ${fmt(t.leafWidth)} extension ${t.leaves > 1 ? 'leaves' : 'leaf'}`] : []),
-    t.finish === 'painter' ? 'finish by others' : tableFinishLabel[t.finish].replace(' (shop)', '').toLowerCase() + ' finish',
+    t.finish === 'painter' ? 'finish by others' : finishWords(t, tableFinishLabel[t.finish].replace(' (shop)', '').toLowerCase() + ' finish'),
     'delivered and set in place',
   ];
   return bits.join('; ');

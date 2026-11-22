@@ -6,6 +6,7 @@ import { edgeProfiles, type EdgeProfile } from '../model/edgeProfiles';
 import { isBench, stretchersOf, seatHeight, seats, tableBaseLabel, tableChecks, tableEstimate, tableFinishLabel, type DiningTable, type TableBase, type TableFinish, type TableLeg } from '../model/furniture';
 import { priceQuote, quoteOf } from '../model/quote';
 import { tableSpecies } from '../model/tableParts';
+import { StainFields } from './StainFields';
 import { Field, LengthInput, Section } from './fields';
 import { fmt } from '../units';
 import { designPrice, jobPieces } from '../model/furnitureDesign';
@@ -145,6 +146,7 @@ export function TableEditor({ t, put, remove }: { t: DiningTable; put: (p: Parti
         <Field label="Finish" htmlFor={id('fin')}>
           <select id={id('fin')} value={t.finish} onChange={(e) => put({ finish: e.target.value as TableFinish })}>{Object.entries(tableFinishLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         </Field>
+        <StainFields id={id('stn')} value={t} onChange={put} />
         {t.finish === 'painter' && <Field label="Finisher’s price ($)" htmlFor={id('fp')}><input id={id('fp')} inputMode="decimal" value={t.finishPrice || ''} onChange={(e) => put({ finishPrice: parseFloat(e.target.value) || 0 })} /></Field>}
       </div>
       <label className="chk-row"><input type="checkbox" checked={t.inRoom !== false} onChange={(e) => put({ inRoom: e.target.checked })} /> Show it in this room (3D, floor plan, elevations)</label>
@@ -331,6 +333,7 @@ export function BedEditor({ b, put, remove, embedded }: { b: Bed; put: (p: Parti
         <Field label="Finish" htmlFor={id('fin')}>
           <select id={id('fin')} value={b.finish} onChange={(e) => put({ finish: e.target.value as TableFinish })}>{Object.entries(tableFinishLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         </Field>
+        <StainFields id={id('stn')} value={b} onChange={put} />
         {b.finish === 'painter' && <Field label="Finisher’s price ($)" htmlFor={id('fp')}><input id={id('fp')} inputMode="decimal" value={b.finishPrice || ''} onChange={(e) => put({ finishPrice: parseFloat(e.target.value) || 0 })} /></Field>}
         <Field label="Your $/BF (blank = A&M list)" htmlFor={id('bf')}><input id={id('bf')} inputMode="decimal" value={b.pricePerBF || ''} placeholder="A&M" onChange={(e) => put({ pricePerBF: parseFloat(e.target.value) || 0 })} /></Field>
       </div>

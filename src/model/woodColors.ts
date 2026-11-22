@@ -2,10 +2,12 @@
 // for each species, close enough to read red oak from maple at a glance. Not a finish sample.
 import type { Finishes, ShopSettings } from './types';
 
+// Each under a clear coat, the way a finished sample board looks: warmer and a little deeper than the raw
+// wood, without the orange cast a flat swatch picks up under warm light
 const species: Record<string, string> = {
-  'red oak': '#c38a5a', 'white oak': '#b8955f', 'quartersawn white oak': '#b08b57', 'hard maple': '#e3cba2', maple: '#e3cba2',
-  'soft maple': '#dcc199', birch: '#e1c8a0', cherry: '#a8623d', walnut: '#6e4b33', poplar: '#cdbd8c', sapele: '#8f4b30',
-  mahogany: '#8a4a2f', 'sapele mahogany': '#8f4b30', pine: '#dcb67f', fir: '#d3a46e', hickory: '#c9a173', ash: '#d7c39c',
+  'red oak': '#c49b72', 'white oak': '#c2a47c', 'quartersawn white oak': '#bb9d74', 'quarter-sawn white oak': '#bb9d74', 'hard maple': '#e6d3b0', maple: '#e6d3b0',
+  'soft maple': '#dfc8a2', birch: '#e2cda8', cherry: '#b2724f', walnut: '#6a4a37', poplar: '#d4c7a0', sapele: '#93593c',
+  mahogany: '#975c40', 'sapele mahogany': '#93593c', pine: '#dfbd8a', fir: '#d6ad7c', hickory: '#cdae87', ash: '#dbc9a5', alder: '#c99c76',
 };
 
 /** A species' natural tone, if it's one we know (matched loosely: "Red oak, 4/4" is red oak). */

@@ -7,6 +7,7 @@ import { tableFinishLabel, type TableFinish } from '../model/furniture';
 import { tableSpecies } from '../model/tableParts';
 import { uid } from '../model/defaults';
 import { caseChecks, caseEstimate, rowHeights, slideLength, type CasePiece, type CaseRow } from '../model/casePiece';
+import { StainFields } from './StainFields';
 import { Field, LengthInput } from './fields';
 import { fmt } from '../units';
 
@@ -125,6 +126,7 @@ export function CaseEditor({ c, put }: { c: CasePiece; put: (p: Partial<CasePiec
         <Field label="Finish" htmlFor={id('fin')}>
           <select id={id('fin')} value={c.finish} onChange={(e) => put({ finish: e.target.value as TableFinish })}>{Object.entries(tableFinishLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         </Field>
+        <StainFields id={id('stn')} value={c} onChange={put} />
         {c.finish === 'painter' && <Field label="Finisher’s price ($)" htmlFor={id('fp')}><input id={id('fp')} inputMode="decimal" value={c.finishPrice || ''} onChange={(e) => put({ finishPrice: parseFloat(e.target.value) || 0 })} /></Field>}
         <Field label="Your $/BF (blank = A&M list)" htmlFor={id('bf')}><input id={id('bf')} inputMode="decimal" value={c.pricePerBF || ''} placeholder="A&M" onChange={(e) => put({ pricePerBF: parseFloat(e.target.value) || 0 })} /></Field>
       </div>

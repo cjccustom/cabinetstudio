@@ -21,6 +21,7 @@ import { FurnitureScene, type FurnitureView } from '../three/FurnitureScene';
 import { BedEditor } from './Furniture';
 import { AddPartFields, PartEditor } from './PieceEditor';
 import type { PieceEdits } from '../model/pieceEdits';
+import { StainFields } from './StainFields';
 import { Field, LengthInput } from './fields';
 import { askConfirm } from './Confirm';
 import { capability, type Downloads } from '../runtime';
@@ -306,6 +307,7 @@ function TablePanel({ t, type, put, onFab, inJob }: { t: DiningTable; type: Furn
       <div className="grid3">
         <Field label="Species" htmlFor={id('sp')}><select id={id('sp')} value={t.species} onChange={(e) => put({ species: e.target.value })}>{tableSpecies.map((x) => <option key={x.name} value={x.name}>{x.label}</option>)}</select></Field>
         <Field label="Finish" htmlFor={id('fin')}><select id={id('fin')} value={t.finish} onChange={(e) => put({ finish: e.target.value as TableFinish })}>{Object.entries(tableFinishLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+        <StainFields id={id('stn')} value={t} onChange={put} />
         <Field label="Your $/BF (blank = A&M)" htmlFor={id('bf')}><input id={id('bf')} inputMode="decimal" value={t.pricePerBF || ''} placeholder="A&M" onChange={(e) => put({ pricePerBF: parseFloat(e.target.value) || 0 })} /></Field>
       </div>
       {t.finish === 'painter' && <Field label="Finisher’s price ($)" htmlFor={id('fp')}><input id={id('fp')} inputMode="decimal" value={t.finishPrice || ''} onChange={(e) => put({ finishPrice: parseFloat(e.target.value) || 0 })} /></Field>}

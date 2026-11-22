@@ -6,6 +6,7 @@
 //
 // Piece-local coordinates: x across the width (0 at the middle), y up from the floor, z front to
 // back (0 at the middle, the front at +z).
+import { finishWords } from './stains';
 import type { Project } from './types';
 import { uid } from './defaults';
 import { amPerBF } from './faceframe';
@@ -60,6 +61,10 @@ export interface CasePiece {
   /** paint: birch plywood and poplar. stain: veneer plywood and the species. solid: the species for everything you see; plywood only for the back, bottom and web frames. */
   grade: 'paint' | 'stain' | 'solid';
   finish: TableFinish;
+  /** Stained: which stain (stains.ts), or 'custom' with its color matched to a sample. Painted: the color. */
+  stain?: string;
+  stainHex?: string;
+  paintHex?: string;
   finishPrice: number;
   /** Lumber price per board foot typed in; 0 = A&M's list price for the species. */
   pricePerBF: number;
@@ -357,7 +362,7 @@ export function caseScope(c: CasePiece): string {
     `solid ${c.grade === 'paint' ? '' : `${c.species.toLowerCase()} `}top`.replace('  ', ' '),
     c.base === 'legs' ? `on ${c.leg} legs` : 'on a set-back plinth base',
     c.hardware === 'none' ? 'no hardware' : `${c.hardware} (allowance)`,
-    c.finish === 'painter' ? 'finish by others' : tableFinishLabel[c.finish].replace(' (shop)', '').toLowerCase() + ' finish',
+    c.finish === 'painter' ? 'finish by others' : finishWords(c, tableFinishLabel[c.finish].replace(' (shop)', '').toLowerCase() + ' finish'),
     'delivered and set in place',
   ].filter(Boolean).join('; ');
 }

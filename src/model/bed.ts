@@ -6,6 +6,7 @@
 //
 // Bed-local coordinates: x across the width (0 at the middle), y up from the floor, z along the
 // length from the headboard face (0) toward the foot.
+import { finishWords } from './stains';
 import type { Project } from './types';
 import { uid } from './defaults';
 import { amPerBF } from './faceframe';
@@ -69,6 +70,10 @@ export interface Bed {
   /** Paint grade: plywood and poplar, painted. Stain grade: veneer plywood and the species. Solid: the species throughout, plywood only in the deck under the mattress. */
   grade: 'paint' | 'stain' | 'solid';
   finish: TableFinish;
+  /** Stained: which stain (stains.ts), or 'custom' with its color matched to a sample. Painted: the color. */
+  stain?: string;
+  stainHex?: string;
+  paintHex?: string;
   finishPrice: number;
   /** Lumber price per board foot typed in; 0 = A&M's list price for the species. */
   pricePerBF: number;
@@ -305,7 +310,7 @@ export function bedScope(b: Bed): string {
     b.grade === 'paint' ? 'paint grade' : b.grade === 'solid' ? `solid ${b.species.toLowerCase()} throughout` : `${b.species.toLowerCase()}`,
     b.style === 'platform' ? `solid deck on a set-back base${b.drawers ? ` with (${b.drawers * (b.drawerSides === 'both' ? 2 : 1)}) drawers` : ''}` : b.style === 'feet' ? `solid ${fmt(feetOf(b).railH)} frame on block feet at the corners, plywood deck` : `legs, rails and slats${b.footboard ? ' with a footboard' : ''}`,
     b.headboard === 'none' ? '' : `${b.headboard === 'panel' ? 'flat panel' : b.headboard === 'slab' ? 'solid' : 'upholstered (fabric to be selected)'} headboard about ${fmt(b.headH)} high${b.headMount === 'wall' ? ', wall mounted' : ''}`,
-    b.finish === 'painter' ? 'finish by others' : tableFinishLabel[b.finish].replace(' (shop)', '').toLowerCase() + ' finish',
+    b.finish === 'painter' ? 'finish by others' : finishWords(b, tableFinishLabel[b.finish].replace(' (shop)', '').toLowerCase() + ' finish'),
     'delivered and assembled in place',
   ].filter(Boolean).join('; ');
 }

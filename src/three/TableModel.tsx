@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import type { Project } from '../model/types';
 import type { DiningTable } from '../model/furniture';
 import { tablesOf, type TablePart } from '../model/tableParts';
-import { woodColor } from '../model/woodColors';
+import { finishedColor } from '../model/stains';
+import { useStore } from '../store';
 import { topSection } from '../model/edgeProfiles';
 import { grainUVs, longAxis, woodTexture } from './woodTexture';
 import { profiledBox } from './profiledBox';
@@ -30,7 +31,9 @@ export function TableModels({ project, hidden }: { project: Project; hidden: str
 
 /** One table or bench, centered on its own origin. */
 export function TablePiece({ t, parts, selected, onPick }: { t: DiningTable; parts: TablePart[] } & PickProps) {
-  const color = t.finish === 'paint' ? '#ece8df' : woodColor(t.species) ?? '#b98a5a';
+  // The wood under its finish: clear shows the species, a stain tints it, paint covers it (the cabinets' color unless picked)
+  const paint = useStore((s) => s.project.finishes.paint);
+  const color = finishedColor(t, paint);
   const map = t.finish === 'paint' ? null : woodTexture(t.species, color);
   // A routed edge on the top: drawn as its section, run the length (both long edges)
   const prof = t.edge === 'profile' && !t.lip ? t.edgeProfile ?? 'round14' : null;

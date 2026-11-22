@@ -1,14 +1,14 @@
 import { useStore } from '../store';
-import { defaultLadder, ladderIssues, ladderOf, putnamRails, roomAboveRail, type RollingLadder } from '../model/ladder';
+import { defaultLadder, ladderHardware, ladderIssues, ladderOf, putnamRails, roomAboveRail, type RollingLadder } from '../model/ladder';
+import { StainFields } from './StainFields';
 import { wallNames, wallOrder } from '../model/layout';
 import type { WallId } from '../model/types';
 import { fmt } from '../units';
 import { Field, LengthInput, Section } from './fields';
 
 const woods = ['Red oak', 'White oak', 'Quarter-sawn white oak', 'Maple', 'Cherry', 'Walnut', 'Mahogany', 'Ash', 'Alder', 'Hickory', 'Natural birch'];
-const finishes: { v: RollingLadder['hardware']; label: string }[] = [
-  { v: 'black', label: 'Black' }, { v: 'brass', label: 'Brass (polished, satin or antique)' },
-  { v: 'nickel', label: 'Nickel or chrome' }, { v: 'bronze', label: 'Oil-rubbed bronze' },
+const woodFinishes: { v: NonNullable<RollingLadder['finish']>; label: string }[] = [
+  { v: 'paint', label: 'Painted (paint-grade maple)' }, { v: 'clear', label: 'Clear coat: the wood’s own color' }, { v: 'stain', label: 'Stained' },
 ];
 
 /** The rolling library ladder: on or off, which wall's bookcases carry the rail, and its sizes. */
@@ -43,11 +43,17 @@ export function LadderSection() {
             <Field label="Parked at (center from left)" htmlFor="ld-at"><LengthInput id="ld-at" value={L.at} onChange={(v) => put({ at: v ?? 0 })} /></Field>
             <Field label="Rail from" htmlFor="ld-from"><LengthInput id="ld-from" value={L.from} allowAuto placeholder="cabinets" onChange={(v) => put({ railFrom: v ?? undefined })} /></Field>
             <Field label="Rail to" htmlFor="ld-to"><LengthInput id="ld-to" value={L.to} allowAuto placeholder="cabinets" onChange={(v) => put({ railTo: v ?? undefined })} /></Field>
-            <Field label="Wood" htmlFor="ld-wood">
-              <select id="ld-wood" value={L.wood} onChange={(e) => put({ wood: e.target.value })}>{woods.map((w) => <option key={w}>{w}</option>)}</select>
+            <Field label="Ladder finish" htmlFor="ld-fin">
+              <select id="ld-fin" value={L.finish ?? 'clear'} onChange={(e) => { const finish = e.target.value as RollingLadder['finish']; put({ finish, ...(finish === 'paint' ? { wood: 'Maple' } : {}) }); }}>{woodFinishes.map((f) => <option key={f.v} value={f.v}>{f.label}</option>)}</select>
             </Field>
-            <Field label="Hardware" htmlFor="ld-hw">
-              <select id="ld-hw" value={L.hardware} onChange={(e) => put({ hardware: e.target.value as RollingLadder['hardware'] })}>{finishes.map((f) => <option key={f.v} value={f.v}>{f.label}</option>)}</select>
+            {L.finish !== 'paint' && (
+              <Field label="Wood" htmlFor="ld-wood">
+                <select id="ld-wood" value={L.wood} onChange={(e) => put({ wood: e.target.value })}>{woods.map((w) => <option key={w}>{w}</option>)}</select>
+              </Field>
+            )}
+            <StainFields id="ld" value={{ finish: L.finish ?? 'clear', species: L.wood, stain: L.stain, stainHex: L.stainHex, paintHex: L.paintHex }} onChange={(x) => put(x as Partial<RollingLadder>)} />
+            <Field label="Rail and hardware finish" htmlFor="ld-hw">
+              <select id="ld-hw" value={L.hardware} onChange={(e) => put({ hardware: e.target.value as RollingLadder['hardware'] })}>{ladderHardware.map((f) => <option key={f.v} value={f.v}>{f.label}</option>)}</select>
             </Field>
           </div>
           <details className="overrides">
