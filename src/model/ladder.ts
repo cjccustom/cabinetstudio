@@ -59,6 +59,12 @@ export interface RollingLadder {
   stain?: string;
   stainHex?: string;
   paintHex?: string;
+  /** What the ladder kit (ladder, rail, brackets, end stops) costs you, before tax; unset = not priced yet, flagged on the quote. */
+  price?: number;
+  /** Hours to install the rail on its brackets and hang the ladder. */
+  installHours?: number;
+  /** Offered as an option on the proposal (its name): priced on its own, in only if the client ticks it. */
+  option?: string;
   /** Putnam's recommended clearance from the rail's center to the ceiling or crown (7"); a recommendation, not a limit. */
   clearAbove: number;
   /** How far the ladder's top actually rises above the rail's center: what has to fit. */
@@ -134,4 +140,14 @@ export function ladderIssues(p: Project): Issue[] {
   if (L.to - L.from < L.width + 12) say('the rail is barely longer than the ladder is wide.');
   if (!railCabinets(p, L).length) say(`nothing on the ${L.wall} wall reaches the rail height to carry it; the brackets need solid wood behind them, not drywall.`);
   return out;
+}
+
+/** Installing a rolling ladder: laying out and fastening the brackets to solid wood, cutting and setting the rail and end stops, hanging and adjusting the ladder. */
+export const LADDER_INSTALL_HOURS = 4;
+
+/** The ladder in plain words, for the proposal. */
+export function ladderScope(p: Project): string {
+  const L = ladderOf(p);
+  const fin = L.finish === 'paint' ? 'painted to match' : L.finish === 'stain' ? `${L.wood.toLowerCase()}, stained` : L.wood.toLowerCase();
+  return `${L.model} rolling library ladder, ${fin}, on a ${Math.round(L.to - L.from)}" rail with brackets and end stops, installed`;
 }

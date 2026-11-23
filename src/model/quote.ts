@@ -28,6 +28,7 @@ import { baseLabel } from './cabinetBase';
 import { defaultSupplies, supplyLines, type SupplyGroup, type SupplyItem } from './supplies';
 import { applianceKinds } from './appliances';
 import { mantelOf } from './mantel';
+import { LADDER_INSTALL_HOURS, ladderOf } from './ladder';
 import { jobRooms } from './rooms';
 
 /** Shop hours per item. Start from these and calibrate against tracked jobs. */
@@ -1192,6 +1193,12 @@ export function priceQuote(p: Project): QuoteResult {
     const e = caseEstimate(c, p);
     hours.push(...e.hours.map((h) => ({ group: 'furniture' as Group, label: `${c.name}: ${h.label}`, qty: 1, each: h.hours, hours: h.hours, install: h.label.startsWith('Delivery') })));
     materials.push(...e.materials.map((m) => ({ group: 'furniture' as Group, label: `${c.name}: ${m.label}`, cost: m.cost, detail: m.detail, ...(m.missing ? { missing: m.missing } : {}) })));
+  }
+  // The rolling ladder: the kit at your cost, and installing it (a job signed before ladders were priced keeps its price)
+  const L = ladderOf(p);
+  if (L.on && !p.contract && !p.portal?.status?.signed) {
+    hours.push({ group: 'cabinets', label: 'Rolling ladder: brackets, rail, end stops and ladder installed', qty: 1, each: L.installHours ?? LADDER_INSTALL_HOURS, hours: L.installHours ?? LADDER_INSTALL_HOURS, install: true });
+    materials.push({ group: 'cabinets', label: `Rolling ladder kit (${L.model})`, cost: L.price ?? 0, detail: 'ladder, rail, brackets and end stops', ...(L.price ? {} : { missing: 'Enter the ladder kit’s price (Design → Rolling library ladder)' }) });
   }
   for (const t of furnitureOf(p)) {
     const e = tableEstimate(t, p);

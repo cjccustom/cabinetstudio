@@ -1,5 +1,5 @@
 import { useStore } from '../store';
-import { defaultLadder, ladderHardware, ladderIssues, ladderOf, putnamRails, roomAboveRail, type RollingLadder } from '../model/ladder';
+import { defaultLadder, LADDER_INSTALL_HOURS, ladderHardware, ladderIssues, ladderOf, putnamRails, roomAboveRail, type RollingLadder } from '../model/ladder';
 import { StainFields } from './StainFields';
 import { wallNames, wallOrder } from '../model/layout';
 import type { WallId } from '../model/types';
@@ -56,6 +56,18 @@ export function LadderSection() {
               <select id="ld-hw" value={L.hardware} onChange={(e) => put({ hardware: e.target.value as RollingLadder['hardware'] })}>{ladderHardware.map((f) => <option key={f.v} value={f.v}>{f.label}</option>)}</select>
             </Field>
           </div>
+          <div className="grid3">
+            <Field label="Your cost for the kit ($)" htmlFor="ld-price" hint="Ladder, rail, brackets, end stops">
+              <input id="ld-price" inputMode="decimal" value={L.price ?? ''} placeholder="Not priced" onChange={(e) => put({ price: parseFloat(e.target.value) || undefined })} />
+            </Field>
+            <Field label="Install hours" htmlFor="ld-hours">
+              <input id="ld-hours" inputMode="decimal" value={L.installHours ?? ''} placeholder={String(LADDER_INSTALL_HOURS)} onChange={(e) => put({ installHours: parseFloat(e.target.value) || undefined })} />
+            </Field>
+            <Field label="Offered as an option" htmlFor="ld-opt">
+              <input id="ld-opt" value={L.option ?? ''} placeholder="In the base price" onChange={(e) => put({ option: e.target.value || undefined })} />
+            </Field>
+          </div>
+          {!L.price && <p className="warn">The ladder isn’t priced: enter what the kit costs you, and it goes on the quote with its install.</p>}
           <details className="overrides">
             <summary>Ladder and rail sizes</summary>
             <div className="grid3">

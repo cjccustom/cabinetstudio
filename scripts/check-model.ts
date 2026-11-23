@@ -3089,6 +3089,21 @@ eq('sample has no layout issues', findIssues(p.room, p.cabinets, s).map((i) => i
   eq('line base: without one, the set price stays put', agreementLines(fixed).find((l) => l.key === key)!.price, 20000);
 }
 
+// The rolling ladder is priced: its kit at your cost, flagged until it's entered, and installing it
+{
+  const p = sampleProject();
+  const on = { ...p, ladder: { on: true, wall: 'back' as const } } as typeof p;
+  const kit = (x: typeof p) => priceQuote(x).materials.find((m) => m.label.startsWith('Rolling ladder kit'));
+  eq('ladder: on the quote, flagged until priced', !!kit(on)?.missing, true);
+  const priced = { ...on, ladder: { ...on.ladder!, price: 1680 } } as typeof p;
+  eq('ladder: priced at your cost, with its install', `${kit(priced)?.cost} ${priceQuote(priced).hours.some((h) => h.label.startsWith('Rolling ladder'))}`, '1680 true');
+  eq('ladder: adds to the total', priceQuote(priced).total > priceQuote(p).total, true);
+  eq('ladder: not on a job without one', !!kit(p), false);
+  const opt = { ...priced, ladder: { ...priced.ladder!, option: 'Ladder' } } as typeof p;
+  eq('ladder: offered as its own item', optionPrices(opt).some((o) => o.label === 'Ladder' && o.price > 1680), true);
+  eq('ladder: a signed job keeps its price', !!kit({ ...priced, contract: {} } as typeof p), false);
+}
+
 // The automatic schedule: follows what's built
 {
   const site = (t: number) => autoSchedule(t, { furnitureShare: 0, site: true });

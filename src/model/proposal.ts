@@ -8,6 +8,7 @@ import { hardwareScope } from './pulls';
 import type { Cabinet, Project, WallId } from './types';
 import { cofferScope, electricianScopeOf, extraScope, isInterior, priceQuote, quoteOf, scopeLine, splitFor } from './quote';
 import { autoSchedule, isAuto } from './schedule';
+import { ladderScope } from './ladder';
 import { furnitureOf, tableScope } from './furniture';
 import { wallNames } from './layout';
 import { styleById } from './eagle';
@@ -31,7 +32,7 @@ const optionId = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-'
 export function optionNames(p: Project): string[] {
   const rs = jobRooms(p).map((r) => r.project);
   const names = [...rs.flatMap((r) => r.cabinets.map((c) => c.option)), ...rs.flatMap((r) => lightingOptions(r).map((o) => o.name)), ...(p.quote?.extras ?? []).map((e) => e.option),
-    ...(p.furniture ?? []).map((t) => t.option), ...(p.beds ?? []).map((b) => b.option), ...(p.cases ?? []).map((c) => c.option)].map((n) => n?.trim()).filter((n): n is string => !!n);
+    ...(p.furniture ?? []).map((t) => t.option), ...(p.beds ?? []).map((b) => b.option), ...(p.cases ?? []).map((c) => c.option), ...(p.ladder?.on ? [p.ladder.option] : [])].map((n) => n?.trim()).filter((n): n is string => !!n);
   return [...new Set(names)];
 }
 
@@ -65,6 +66,8 @@ export function withOptions(p: Project, keep: string[] = []): Project {
     ...(p.furniture ? { furniture: p.furniture.filter((t) => on(t.option)) } : {}),
     ...(p.beds ? { beds: p.beds.filter((b) => on(b.option)) } : {}),
     ...(p.cases ? { cases: p.cases.filter((c) => on(c.option)) } : {}),
+    // The ladder offered as an option: off unless kept
+    ...(p.ladder?.on && !on(p.ladder.option) ? { ladder: { ...p.ladder, on: false } } : {}),
   };
 }
 
@@ -81,6 +84,7 @@ export function optionPrices(p: Project): ProposalOption[] {
     const lights = jobRooms(p).flatMap((r) => lightingOptions(r.project)).filter((o) => o.name === name).map((o) => `${lightWords[o.kind] ?? 'LED lighting'} (${o.cabs.length === 1 ? o.cabs[0].name : `${o.cabs.map((c) => c.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}`})`);
     const pieces = [...furnitureOf(p).filter((t) => t.option?.trim() === name).map(tableScope), ...bedsOf(p).filter((b) => b.option?.trim() === name).map(bedScope), ...casesOf(p).filter((c) => c.option?.trim() === name).map(caseScope)]
       .map((x) => x.replace(/^[^:]*:\s*/, '')).map((x) => x.charAt(0).toUpperCase() + x.slice(1));
+    if (p.ladder?.on && p.ladder.option?.trim() === name) pieces.push(ladderScope(p));
     const share = isAuto(p) && price > 0 ? autoSchedule(price, splitFor(withOptions(p, [name])))[0].amount / price : undefined;
     return { id: optionId(name), label: name, price, items: [...cabItems, ...pieces, ...lights, ...extras], ...(share != null ? { share } : {}) };
   });
@@ -194,6 +198,7 @@ export function proposalSummary(p: Project): ProposalSummary {
   if (tables.length) areas.push({ title: furnitureOf(base).length === 1 ? furnitureOf(base)[0].name || 'Furniture' : 'Furniture', items: tables });
   for (const b of bedsOf(base)) { const x = bedScope(b).replace(/^[^:]*:\s*/, ''); areas.push({ title: b.name || 'Bed', items: [x.charAt(0).toUpperCase() + x.slice(1)] }); }
   for (const c of casesOf(base)) { const x = caseScope(c).replace(/^[^:]*:\s*/, ''); areas.push({ title: c.name || 'Furniture', items: [x.charAt(0).toUpperCase() + x.slice(1)] }); }
+  if (base.ladder?.on) areas.push({ title: 'Rolling library ladder', items: [ladderScope(base)] });
   const ceiling = cofferScope(base);
   if (ceiling) areas.push({ title: 'Coffered ceiling', items: [ceiling.charAt(0).toUpperCase() + ceiling.slice(1)] });
   if (base.cabinets.length) areas.push({ title: 'Finishing', items: finishingItems(base) });
