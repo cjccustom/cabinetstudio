@@ -65,7 +65,7 @@ import { defaultFaceFrameStock, faceFrameNeeds, faceFramePieces, otherSpecies, r
 import { panelAbove, panelBetween, panelOrder } from "../src/model/panels";
 import { amCatalog } from "../src/model/andersonMcquaid";
 import { cabinetMoldings, moldingOrder, mountShape, priceOf, profileByNum, profileLabel, setCustomDrawings } from "../src/model/moldings";
-import { closetRods, scopeItems, estimateHours, estimateMaterials, extraFinishes, paintCalculated, paintEstimate, priceQuote, proposalScope, newInterior, highWork, heightOf, setShopHeight, paintCostRates, paintModeOf, paintRates, quoteOf, scopeLine } from "../src/model/quote";
+import { closetRods, scopeItems, estimateHours, estimateMaterials, extraFinishes, paintCalculated, paintEstimate, priceQuote, proposalScope, newInterior, highWork, heightOf, setShopHeight, paintCostRates, paintModeOf, paintRates, quoteOf, scopeLine, legacyPaint } from "../src/model/quote";
 import { cutStock, defaultCutlist, designParts, optimizerParts } from "../src/model/cutlist";
 import { applyBook, choosePlywood, chooseSpecies, priceBook, setJobFinish, stalePrices } from "../src/model/pricebook";
 import { doorMaterials as eagleDoorMaterials, eagleWoodFactor } from "../src/model/eagle";
@@ -3087,6 +3087,16 @@ eq('sample has no layout issues', findIssues(p.room, p.cabinets, s).map((i) => i
   eq('line base: a cabinet added moves the set price by what it adds', agreementLines(more).find((l) => l.key === key)!.price, 20000 + added);
   const fixed = { ...more, quote: { ...quoteOf(more), lineBase: undefined } };
   eq('line base: without one, the set price stays put', agreementLines(fixed).find((l) => l.key === key)!.price, 20000);
+}
+
+// A proposal first published after the painting estimate came in keeps the estimate through its updates
+{
+  const p = sampleProject();
+  const pub = (at: number, signed = false) => ({ ...p, portal: { jobId: 'x', url: 'u', status: { publishedAt: at, ...(signed ? { signed: { name: 'A' } } : {}) } } }) as unknown as typeof p;
+  eq('painting: published before the estimate came in, kept on the old rates', legacyPaint(pub(Date.UTC(2026, 10, 10))), true);
+  eq('painting: published after, priced by the estimate (not dropped to the painter’s blank quote)', legacyPaint(pub(Date.UTC(2026, 10, 23))), false);
+  eq('painting: an updated proposal still has its painting', paintEstimate(pub(Date.UTC(2026, 10, 23)), quoteOf(p)).cost > 0, true);
+  eq('painting: signed, kept as signed', legacyPaint(pub(Date.UTC(2026, 10, 23), true)), true);
 }
 
 // The rolling ladder is priced: its kit at your cost, flagged until it's entered, and installing it

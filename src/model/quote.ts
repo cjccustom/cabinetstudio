@@ -615,10 +615,22 @@ export const paintCostOf = (q: QuoteSettings): PaintCostRates => ({ ...paintCost
  * out with: a proposal published or signed on the portal, a signed contract, or a job moved on from To
  * quote (sold, in progress, done).
  */
-export const legacyPaint = (p: Project): boolean => !p.quote?.paintRates2 && (
-  (!!p.portal?.status && ((p.portal.status.publishedAt ?? 0) > 0 || !!p.portal.status.signed))
-  || !!p.contract
-  || (!!p.dropbox?.stage && p.dropbox.stage !== 'quote'));
+export const legacyPaint = (p: Project): boolean => !p.quote?.paintRates2 && pricedBefore(p, PAINT_ESTIMATE_AT);
+
+/** When the painting estimate from the finisher's price came in (Nov 18, 2026). */
+export const PAINT_ESTIMATE_AT = Date.UTC(2026, 10, 18, 1, 51);
+
+/**
+ * A job whose price went out before a pricing change, so it keeps the price it went out with: signed on
+ * the portal, under a signed contract, moved on from To quote (sold, in progress, done), or published
+ * before the change. A proposal first published after it is priced the new way, and stays so through
+ * every update (only what was out before the change is held).
+ */
+export function pricedBefore(p: Project, at: number): boolean {
+  const st = p.portal?.status;
+  return !!st?.signed || !!p.contract || (!!p.dropbox?.stage && p.dropbox.stage !== 'quote')
+    || (!!st && (st.publishedAt ?? 0) > 0 && (st.publishedAt ?? 0) < at);
+}
 
 /** How painting is priced: as set, or the estimate on a job with no painter's number yet (a sent job keeps the painter's quote). */
 export const paintModeOf = (p: Project, q: QuoteSettings): 'quote' | 'estimate' | 'allowance' => q.paintMode ?? (legacyPaint(p) || q.painter > 0 ? 'quote' : 'estimate');
