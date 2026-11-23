@@ -5,20 +5,20 @@ import { useStore } from '../store';
 import { revSnapshot } from '../model/revisions';
 import { doorPhotoPath } from '../drawings/doorProfile';
 import { renderOf } from '../model/rendering';
-import { blobToDataUrl, shrinkImage } from '../runtime';
+import { blobToDataUrl, shrinkImage, urlBlob } from '../runtime';
 
 export async function withPictures(p0: Project): Promise<Project> {
   // The door style photo, put inside the file so it shows wherever the set is opened
   let p = p0;
   const door = doorPhotoPath(p);
   if (door) {
-    try { p = { ...p, drawings: { ...p.drawings, doorPhoto: await blobToDataUrl(await (await fetch(door)).blob()) } } as Project; } catch { /* the sheet goes without it */ }
+    try { p = { ...p, drawings: { ...p.drawings, doorPhoto: await blobToDataUrl(await urlBlob(door)) } } as Project; } catch { /* the sheet goes without it */ }
   }
   const imgs = renderOf(p).images.filter((x) => x.kind === 'rendering').slice(-4);
   if (!imgs.length) return p;
   const views: string[] = [];
   for (const x of imgs) {
-    try { views.push(x.url.startsWith('data:') && x.url.length < 700_000 ? x.url : await blobToDataUrl(await shrinkImage(await (await fetch(x.url)).blob(), 1200, 0.82))); } catch { /* left out */ }
+    try { views.push(x.url.startsWith('data:') && x.url.length < 700_000 ? x.url : await blobToDataUrl(await shrinkImage(await urlBlob(x.url), 1200, 0.82))); } catch { /* left out */ }
   }
   return views.length ? { ...p, drawings: { ...p.drawings, views } } as Project : p;
 }

@@ -68,3 +68,13 @@ export const base64ToBlob = (b64: string, type: string) => {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new Blob([bytes], { type });
 };
+
+/**
+ * A picture's bytes from where it's kept: a stored file's address is fetched, but a picture kept inside
+ * the design (a data: URL) is decoded here, since the page's security rules can refuse to fetch one.
+ */
+export async function urlBlob(url: string): Promise<Blob> {
+  const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(url);
+  if (m) return m[2] ? base64ToBlob(m[3], m[1] || 'application/octet-stream') : new Blob([decodeURIComponent(m[3])], { type: m[1] || 'text/plain' });
+  return (await fetch(url)).blob();
+}

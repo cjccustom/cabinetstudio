@@ -15,7 +15,7 @@ import { FileButton } from './FileButton';
 import { renderOf } from '../model/rendering';
 import { markIssued, withPictures } from './setPictures';
 import { CJC_TERMS } from '../model/terms';
-import { capability, shrinkImage, type Downloads, svgToJpeg } from '../runtime';
+import { capability, shrinkImage, type Downloads, svgToJpeg, urlBlob } from '../runtime';
 import { asciiHtml, downloadLink, whereIs, writeFile } from '../dropbox';
 import { printQuote, printQuoteFile } from '../model/printQuote';
 import {
@@ -89,7 +89,7 @@ async function renderingsFor(p: Project) {
   const pics = proposalPictures(p);
   const sources: (Blob | null)[] = [];
   for (const img of pics) {
-    try { sources.push(img.svg ? null : await (await fetch(img.url)).blob()); } catch { sources.push(undefined as never); }
+    try { sources.push(img.svg ? null : await urlBlob(img.url)); } catch { sources.push(undefined as never); }
   }
   let out: { name: string; mimeType: string; data: string }[] = [];
   for (const [edge, q] of [[1800, 0.85], [1400, 0.8], [1100, 0.75], [900, 0.7], [700, 0.65]] as const) {

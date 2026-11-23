@@ -8,7 +8,7 @@ import { uid } from '../model/defaults';
 import { designKey, geminiModels, outOfDate, promptRequest, renderOf, revisionRequest, templatePrompt, type RenderImage, type RenderState } from '../model/rendering';
 import { DesignRenderDialog, usePhotoAsk } from './DesignRender';
 import { createPortal } from 'react-dom';
-import { base64ToBlob, blobToDataUrl, capability, shrinkImage, type Assets, type Downloads, type Mcp, type Sample } from '../runtime';
+import { base64ToBlob, blobToDataUrl, capability, shrinkImage, type Assets, type Downloads, type Mcp, type Sample, urlBlob } from '../runtime';
 import { Field, Section } from './fields';
 
 /** Which picture is on screen, shared by the stage and the list. */
@@ -122,7 +122,7 @@ function CopyBox({ id, label, value, onChange, rows = 9 }: { id: string; label: 
   );
 }
 
-export const imageBlob = async (img: RenderImage, maxEdge = 1568) => shrinkImage(await (await fetch(img.url)).blob(), maxEdge, 0.85);
+export const imageBlob = async (img: RenderImage, maxEdge = 1568) => shrinkImage(await urlBlob(img.url), maxEdge, 0.85);
 
 /* ---------- Left: pictures of the design; the photo-and-prompt route for before there's one ---------- */
 
@@ -187,7 +187,7 @@ export function RenderInputs() {
     try {
       // Kept under the connector's 1 MB limit for what's sent
       const images = await Promise.all(pics.map(async (p) => {
-        const b = await shrinkImage(await (await fetch(p.url)).blob(), 1536, 0.85);
+        const b = await shrinkImage(await urlBlob(p.url), 1536, 0.85);
         return { data: (await blobToDataUrl(b)).split(',')[1], mimeType: 'image/jpeg' };
       }));
       const res = await mcp.callTool(GEMINI, 'render_image', { prompt, images, model: r.geminiModel || geminiModels[0].id }, { cache: false });
@@ -360,7 +360,7 @@ export function RenderStage() {
 /** Send the picture on screen to Gemini for photographic polish, keeping the cabinetry as drawn. */
 function FinishButton({ img }: { img: RenderImage }) {
   const [shot, setShot] = useState<{ blob: Blob; url: string; photo: boolean } | null>(null);
-  const open = async () => { const blob = await (await fetch(img.url)).blob(); setShot({ blob, url: img.url, photo: true }); };
+  const open = async () => { const blob = await urlBlob(img.url); setShot({ blob, url: img.url, photo: true }); };
   return (
     <>
       <button onClick={open} title="Gemini adds photographic polish (and decor, if you like), keeping the cabinetry as drawn">Finish with Gemini…</button>
@@ -386,7 +386,7 @@ export function RenderSide() {
   const save = async (img: RenderImage) => {
     if (!downloads) return;
     try {
-      const blob = await (await fetch(img.url)).blob();
+      const blob = await urlBlob(img.url);
       await downloads.save({ filename: `${img.note || img.name || 'rendering'}.jpg`, data: blob });
       setMsg('');
     } catch (e) {
@@ -441,7 +441,7 @@ export function QuoteRendering() {
   const downloads = useCapability<Downloads>('downloads');
   const save = async () => {
     if (!img || !downloads) return;
-    const blob = await (await fetch(img.url)).blob();
+    const blob = await urlBlob(img.url);
     await downloads.save({ filename: `${img.note || 'rendering'}.jpg`, data: blob }).catch(() => undefined);
   };
   return (

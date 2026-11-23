@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { useStore } from '../store';
 import { designKey, designRenderPrompt, finishRenderPrompt, geminiModels, outOfDate, renderOf, type RenderImage, type Shot } from '../model/rendering';
 import { uid } from '../model/defaults';
-import { base64ToBlob, blobToDataUrl, shrinkImage, type Assets, type Mcp } from '../runtime';
+import { base64ToBlob, blobToDataUrl, shrinkImage, type Assets, type Mcp, urlBlob } from '../runtime';
 import { GEMINI, geminiError, storeImage, useCapability, useRender, useView } from './Rendering';
 import { Field } from './fields';
 
@@ -83,7 +83,7 @@ export function DesignRenderDialog({ shot, onClose }: { shot: { blob: Blob; url:
     setState({ busy: true });
     try {
       const images = [await toPart(shot.blob)];
-      if (photo) images.push(await toPart(await (await fetch(photo.url)).blob()));
+      if (photo) images.push(await toPart(await urlBlob(photo.url)));
       const res = await mcp.callTool(GEMINI, 'render_image', { prompt, images, model: r.geminiModel || geminiModels[0].id }, { cache: false });
       const img = res.content.find((c) => c.type === 'image' && c.data);
       if (!img) throw { code: 'tool_error', message: res.content.find((c) => c.text)?.text || 'No image came back.' };
