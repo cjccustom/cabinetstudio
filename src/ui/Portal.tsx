@@ -8,7 +8,8 @@ import { contractTotal } from '../model/contract';
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { clientName, clientOf, COMPANY, proposalLines, proposalTitle, quoteDoc, quoteTotals } from '../model/client';
-import { optionPrices, proposalSummary } from '../model/proposal';
+import { optionPrices, pickCombos, pickOnly, proposalSummary } from '../model/proposal';
+import { paymentsOf } from '../model/schedule';
 import { Field } from './fields';
 import { drawingsOf, jobCustomerSet, setDocument, sheetCss } from '../drawings/sheets';
 import { FileButton } from './FileButton';
@@ -47,6 +48,12 @@ function cardSide(project: Project, summary: ReturnType<typeof proposalSummary>)
     options: summary.options.map((o) => ({ ...o, price: cardOf(o.price, d) })),
     pay: d ? { discount: d, checkTotal: total, checkDeposit: deposit, optionCheck: Object.fromEntries(summary.options.map((o) => [o.id, o.price])) } : undefined,
     ways: payWaysText(project) || undefined,
+    // Every item an option: the deposit is the first payment's share of whatever the client picks
+    pick: pickOnly(project) ? (() => {
+      // The exact total for each combination of items ticked together, at the card price and by check
+      const combos = pickCombos(project);
+      return { share: paymentsOf(project)[0]?.pct ?? 0.3, combos: Object.fromEntries(Object.entries(combos).map(([k, v]) => [k, cardOf(v, d)])), checkCombos: d ? combos : undefined };
+    })() : undefined,
   };
 }
 import type { Job, Shop as PortalShop } from '../../portal/src/store';
@@ -196,7 +203,8 @@ export function ClientPortal() {
 
   const publish = () => run(portal?.url ? 'Updating the client’s page…' : 'Publishing the proposal…', async () => {
     if (sold) throw new PortalError('This job is sold under its contract, so Cabinet Studio’s calculated proposal isn’t published.');
-    if (!total) throw new PortalError('The quote is $0. Price the job in the Quote tab first.');
+    // A $0 base is fine when every item is an option the client picks from
+    if (!total && !options.length) throw new PortalError('The quote is $0. Price the job in the Quote tab first.');
     if (!clientName(c).trim()) throw new PortalError('Add the client’s name above first.');
     let replaceSigned = false;
     if (st?.signed && !st.cancelled) {
@@ -209,7 +217,7 @@ export function ClientPortal() {
     const status = await publishProposal({
       job_id: jobId, project: proposalTitle(project),
       client: { first: c.first, last: c.last, email: c.email, phone: c.phone, address: c.address },
-      agreement_html: withCarried(quoteDoc(project, { online: true }), { summary: { areas: summary.areas, materials: summary.materials }, sections: card.sections, options: card.options, pay: card.pay, ways: card.ways }), total: card.total, deposit: card.deposit,
+      agreement_html: withCarried(quoteDoc(project, { online: true }), { summary: { areas: summary.areas, materials: summary.materials }, sections: card.sections, options: card.options, pay: card.pay, ways: card.ways, pick: card.pick }), total: card.total, deposit: card.deposit,
       renderings: await renderingsFor(project), replace_signed: replaceSigned,
     });
     keep(status, jobId);
@@ -231,7 +239,7 @@ export function ClientPortal() {
       client: { first: c.first, last: c.last, email: c.email, phone: c.phone, address: c.address },
       proposal: {
         agreementHtml: quoteDoc(project, { online: true }), total: card.total, deposit: card.deposit, publishedAt: Date.now(), version: (st?.version ?? 0) + 1, hash: '', terms: shop.terms,
-        summary: { areas: summary.areas, materials: summary.materials }, sections: card.sections.map(({ label, price }) => ({ label, price })), options: card.options, pay: card.pay, ways: card.ways,
+        summary: { areas: summary.areas, materials: summary.materials }, sections: card.sections.map(({ label, price }) => ({ label, price })), options: card.options, pay: card.pay, ways: card.ways, pick: card.pick,
       },
       renderings: rend.map((r, i) => ({ id: `r${i}`, name: r.name, mimeType: r.mimeType })), views: [],
     };

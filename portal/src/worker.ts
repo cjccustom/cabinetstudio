@@ -185,11 +185,15 @@ async function client(request: Request, env: Env, token: string, what: string, i
     if (pay && !payBy) return html(projectPage(job, shop, token, 'Please choose how you’ll pay: by check or bank transfer, or by card.'), 400);
     // Options ticked on the page add to the total; the deposit keeps the proposal's share of it
     const picked = (job.proposal.options ?? []).filter((o) => f.get(`opt_${o.id}`) === 'on');
+    // Every item an option: at least one has to be chosen
+    if (job.proposal.pick && !picked.length) return html(projectPage(job, shop, token, 'Please tick at least one item you’d like before signing.'), 400);
     const byCheck = !!pay && payBy === 'check';
     const base = byCheck ? pay!.checkTotal : job.proposal.total;
     const baseDep = byCheck ? pay!.checkDeposit : job.proposal.deposit;
-    const total = base + picked.reduce((t, o) => t + (byCheck ? pay!.optionCheck?.[o.id] ?? Math.round(o.price * (1 - pay!.discount)) : o.price), 0);
-    const share = base ? baseDep / base : 0.3;
+    // Several items ticked together: the exact price of doing them together, when the proposal gives one
+    const combo = picked.length > 1 ? (byCheck ? job.proposal.pick?.checkCombos : job.proposal.pick?.combos)?.[picked.map((o) => o.id).sort().join('+')] : undefined;
+    const total = combo ?? base + picked.reduce((t, o) => t + (byCheck ? pay!.optionCheck?.[o.id] ?? Math.round(o.price * (1 - pay!.discount)) : o.price), 0);
+    const share = job.proposal.pick ? job.proposal.pick.share : base ? baseDep / base : 0.3;
     job.signature = {
       name, image, at: Date.now(), ip, ua: (request.headers.get('user-agent') || '').slice(0, 200), hash: job.proposal.hash, version: job.proposal.version, consent: true,
       ...(job.proposal.options?.length || pay ? { options: picked.map((o) => o.id), total, deposit: picked.length ? Math.round(total * share) : baseDep } : {}),
@@ -600,7 +604,7 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
       // The plain-language page can ride inside the agreement (a connector that still has the old list
       // of fields drops new ones); it's taken back out before the agreement is stored and fingerprinted
       const carried = readCarried(String(a.agreement_html || ''));
-      if (carried.data) for (const k of ['summary', 'sections', 'options', 'pay', 'ways'] as const) if (a[k] == null && carried.data[k] != null) a[k] = carried.data[k];
+      if (carried.data) for (const k of ['summary', 'sections', 'options', 'pay', 'ways', 'pick'] as const) if (a[k] == null && carried.data[k] != null) a[k] = carried.data[k];
       const agreementHtml = carried.html;
       const version = (old?.proposal.version ?? 0) + 1;
       const hash = await sha256(`${agreementHtml}\n--terms--\n${shop.terms}`);
@@ -913,15 +917,18 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
 }
 
 /** The plain-language parts of a proposal as sent, kept to plain text and numbers. */
-function cleanSummary(a: Record<string, unknown>): Pick<Job['proposal'], 'summary' | 'sections' | 'options' | 'pay' | 'ways'> {
+function cleanSummary(a: Record<string, unknown>): Pick<Job['proposal'], 'summary' | 'sections' | 'options' | 'pay' | 'ways' | 'pick'> {
   const str = (v: unknown, n = 400) => String(v ?? '').slice(0, n);
   const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
   const arr = (v: unknown) => (Array.isArray(v) ? v : []) as Record<string, unknown>[];
   const sm = (a.summary ?? null) as Record<string, unknown> | null;
-  const out: Pick<Job['proposal'], 'summary' | 'sections' | 'options' | 'pay' | 'ways'> = {};
+  const out: Pick<Job['proposal'], 'summary' | 'sections' | 'options' | 'pay' | 'ways' | 'pick'> = {};
+  const pk = (a.pick ?? null) as Record<string, unknown> | null;
+  const combos = (v: unknown) => Object.fromEntries(Object.entries((v ?? {}) as Record<string, unknown>).slice(0, 63).map(([k, x]) => [k.replace(/[^a-z0-9+-]/g, ''), num(x)]).filter(([k, x]) => k && (x as number) > 0));
+  if (pk && num(pk.share) > 0 && num(pk.share) < 1) out.pick = { share: num(pk.share), combos: combos(pk.combos), checkCombos: combos(pk.checkCombos) };
   if (a.ways != null && String(a.ways).trim()) out.ways = str(a.ways, 160).trim();
   const py = (a.pay ?? null) as Record<string, unknown> | null;
-  if (py && num(py.discount) > 0 && num(py.discount) < 0.2 && num(py.checkTotal) > 0) {
+  if (py && num(py.discount) > 0 && num(py.discount) < 0.2 && (num(py.checkTotal) > 0 || out.pick)) {
     const oc = (py.optionCheck ?? {}) as Record<string, unknown>;
     out.pay = { discount: num(py.discount), checkTotal: num(py.checkTotal), checkDeposit: num(py.checkDeposit), optionCheck: Object.fromEntries(Object.entries(oc).slice(0, 12).map(([k, v]) => [k.replace(/[^a-z0-9-]/g, ''), num(v)])) };
   }

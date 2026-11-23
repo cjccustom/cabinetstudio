@@ -150,6 +150,7 @@ export function TableEditor({ t, put, remove }: { t: DiningTable; put: (p: Parti
         {t.finish === 'painter' && <Field label="Finisher’s price ($)" htmlFor={id('fp')}><input id={id('fp')} inputMode="decimal" value={t.finishPrice || ''} onChange={(e) => put({ finishPrice: parseFloat(e.target.value) || 0 })} /></Field>}
       </div>
       <label className="chk-row"><input type="checkbox" checked={t.inRoom !== false} onChange={(e) => put({ inRoom: e.target.checked })} /> Show it in this room (3D, floor plan, elevations)</label>
+      <Field label="Offered as an option (blank = in the base price)" htmlFor={id('opt')}><input id={id('opt')} value={t.option ?? ''} placeholder="In the base price" onChange={(e) => put({ option: e.target.value || undefined })} /></Field>
       {t.inRoom !== false && <div className="grid3">
         <Field label="In the room: from left wall" htmlFor={id('rx')}><LengthInput id={id('rx')} value={t.roomX ?? project.room.width / 2} onChange={(v) => v != null && put({ roomX: v })} /></Field>
         <Field label="From back wall" htmlFor={id('rz')}><LengthInput id={id('rz')} value={t.roomZ ?? project.room.depth / 2} onChange={(v) => v != null && put({ roomZ: v })} /></Field>
@@ -338,6 +339,7 @@ export function BedEditor({ b, put, remove, embedded }: { b: Bed; put: (p: Parti
         <Field label="Your $/BF (blank = A&M list)" htmlFor={id('bf')}><input id={id('bf')} inputMode="decimal" value={b.pricePerBF || ''} placeholder="A&M" onChange={(e) => put({ pricePerBF: parseFloat(e.target.value) || 0 })} /></Field>
       </div>
       <label className="chk-row"><input type="checkbox" checked={b.inRoom !== false} onChange={(e) => put({ inRoom: e.target.checked })} /> Show it in this room (3D, floor plan, elevations)</label>
+      <Field label="Offered as an option (blank = in the base price)" htmlFor={id('opt')}><input id={id('opt')} value={b.option ?? ''} placeholder="In the base price" onChange={(e) => put({ option: e.target.value || undefined })} /></Field>
       {b.inRoom !== false && <div className="grid3">
         <Field label="Headboard against" htmlFor={id('wall')}>
           <select id={id('wall')} value={b.wall ?? 'back'} onChange={(e) => put({ wall: e.target.value as Bed['wall'], offset: undefined })}>

@@ -307,6 +307,8 @@ export function QuoteSummary() {
   const rounded = proposalLines(project);
   const options = useMemo(() => optionPrices(project), [project]);
   const baseTotal = rounded.reduce((t, l) => t + l.price, 0);
+  // Every item an option: the client picks, and the total is what they pick
+  const pick = options.length > 0 && baseTotal <= 0;
   const scopeAll = scopeItems(project, true);
   const scope = scopeAll.filter((x) => x.text.trim()).map((x) => x.text);
   const text = [
@@ -341,8 +343,9 @@ export function QuoteSummary() {
                   </tr>
                 );
               })}
-              <tr className="sum"><td>Total Project Investment{options.length ? ' (before options)' : ''}</td><td className="num">{money(baseTotal)}</td></tr>
-              {options.map((o) => <tr key={o.id}><td>Option: {o.label}</td><td className="num">+{money(o.price)}</td></tr>)}
+              {!pick && <tr className="sum"><td>Total Project Investment{options.length ? ' (before options)' : ''}</td><td className="num">{money(baseTotal)}</td></tr>}
+              {pick && <tr className="sum"><td colSpan={2}>The client picks from these items; the total is what they pick</td></tr>}
+              {options.map((o) => <tr key={o.id}><td>{pick ? o.label : `Option: ${o.label}`}</td><td className="num">{pick ? '' : '+'}{money(o.price)}</td></tr>)}
             </tbody>
           </table>
           <div className="grid2" style={{ marginTop: 10 }}>
@@ -354,7 +357,7 @@ export function QuoteSummary() {
           )}
           <p className="hint">Click any line’s wording or price to set your own; ↺ puts it back. A price you set stands in for that line’s hours and materials, and changes only that line and the total: the other lines stay as they are. Your adjustment and rounding apply to the calculated prices.</p>
           <p className="hint">
-            {options.length ? `With every option ${money(r.total)}. ` : ''}Calculated {money(r.calculated)}
+            {pick ? `Every item ${money(r.total)}. Each item's price includes its share of the painting, so it stands on its own. ` : options.length ? `With every option ${money(r.total)}. ` : ''}Calculated {money(r.calculated)}
             {r.workloadAmount ? `, workload ${r.workloadAmount > 0 ? '+' : '−'}${money(Math.abs(r.workloadAmount))}` : ''}
             {q.adjustment ? `, your adjustment ${q.adjustment > 0 ? '+' : '−'}${money(Math.abs(q.adjustment))}` : ''}.
           </p>

@@ -83,6 +83,8 @@ export interface Bed {
   /** Where it stands: the headboard against a wall (unset = the back wall, centered). */
   /** Shown in this room's 3D, floor plan and elevations; false = a separate piece, quoted and drawn on its own sheet only. Unset = in the room. */
   inRoom?: boolean;
+  /** Offered as an option on the proposal (its name): priced on its own, in only if the client ticks it. */
+  option?: string;
   wall?: 'back' | 'left' | 'right' | 'front';
   offset?: number;
 }

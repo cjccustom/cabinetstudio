@@ -29,7 +29,8 @@ const optionId = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-'
 /** The option names used in a job: cabinets and extras marked as offered on top of the base price. */
 export function optionNames(p: Project): string[] {
   const rs = jobRooms(p).map((r) => r.project);
-  const names = [...rs.flatMap((r) => r.cabinets.map((c) => c.option)), ...rs.flatMap((r) => lightingOptions(r).map((o) => o.name)), ...(p.quote?.extras ?? []).map((e) => e.option)].map((n) => n?.trim()).filter((n): n is string => !!n);
+  const names = [...rs.flatMap((r) => r.cabinets.map((c) => c.option)), ...rs.flatMap((r) => lightingOptions(r).map((o) => o.name)), ...(p.quote?.extras ?? []).map((e) => e.option),
+    ...(p.furniture ?? []).map((t) => t.option), ...(p.beds ?? []).map((b) => b.option), ...(p.cases ?? []).map((c) => c.option)].map((n) => n?.trim()).filter((n): n is string => !!n);
   return [...new Set(names)];
 }
 
@@ -59,6 +60,10 @@ export function withOptions(p: Project, keep: string[] = []): Project {
     // The other rooms of the job, each with its own lighting options
     ...(p.rooms?.length ? { rooms: p.rooms.map((r) => ({ ...r, cabinets: withOptions({ ...p, rooms: undefined, cabinets: r.cabinets ?? [], cabLighting: r.cabLighting } as Project, keep).cabinets })) } : {}),
     ...(p.quote ? { quote: { ...p.quote, extras: (p.quote.extras ?? []).filter((e) => on(e.option)) } } : {}),
+    // Furniture offered as options: in only when kept
+    ...(p.furniture ? { furniture: p.furniture.filter((t) => on(t.option)) } : {}),
+    ...(p.beds ? { beds: p.beds.filter((b) => on(b.option)) } : {}),
+    ...(p.cases ? { cases: p.cases.filter((c) => on(c.option)) } : {}),
   };
 }
 
@@ -73,7 +78,9 @@ export function optionPrices(p: Project): ProposalOption[] {
     const rs = jobRooms(withOptions(p, [name])).map((r) => r.project);
     const cabItems = rs.flatMap((r) => plainItems(r, r.cabinets.filter((c) => c.option?.trim() === name)));
     const lights = jobRooms(p).flatMap((r) => lightingOptions(r.project)).filter((o) => o.name === name).map((o) => `${lightWords[o.kind] ?? 'LED lighting'} (${o.cabs.length === 1 ? o.cabs[0].name : `${o.cabs.map((c) => c.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}`})`);
-    return { id: optionId(name), label: name, price, items: [...cabItems, ...lights, ...extras] };
+    const pieces = [...furnitureOf(p).filter((t) => t.option?.trim() === name).map(tableScope), ...bedsOf(p).filter((b) => b.option?.trim() === name).map(bedScope), ...casesOf(p).filter((c) => c.option?.trim() === name).map(caseScope)]
+      .map((x) => x.replace(/^[^:]*:\s*/, '')).map((x) => x.charAt(0).toUpperCase() + x.slice(1));
+    return { id: optionId(name), label: name, price, items: [...cabItems, ...pieces, ...lights, ...extras] };
   });
 }
 
@@ -145,7 +152,7 @@ export function proposalSummary(p: Project): ProposalSummary {
     if (all.cabinets.length) areas.push({ title: 'Finishing', items: finishingItems(all) });
     if (interior.length) areas.push({ title: 'Interior work', items: interior });
     if (extras.length) areas.push({ title: 'Also included', items: extras });
-    return { areas, materials: materialsOf(all), options: optionPrices(p) };
+    return { areas, materials: materialsOf(all.cabinets.length ? all : { ...p, rooms: undefined, cabinets: rooms.flatMap((r) => r.project.cabinets) }), options: optionPrices(p) };
   }
   const base = withOptions(p);
   const groups = new Map<string, Cabinet[]>();
@@ -190,7 +197,8 @@ export function proposalSummary(p: Project): ProposalSummary {
   if (base.cabinets.length) areas.push({ title: 'Finishing', items: finishingItems(base) });
   if (interior.length) areas.push({ title: 'Interior work', items: interior });
   if (extras.length) areas.push({ title: 'Also included', items: extras });
-  return { areas, materials: materialsOf(base), options: optionPrices(p) };
+  // Everything offered as options: the materials are those of what's offered
+  return { areas, materials: materialsOf(base.cabinets.length ? base : p), options: optionPrices(p) };
 }
 
 /** The cases' plywood in words, saying which cabinets get which when they differ (birch bases, red oak bookcases). */
@@ -241,5 +249,30 @@ export function materialsOf(p: Project): { label: string; value: string }[] {
   if (p.cabinets.some((c) => c.countertop && c.topKind === 'wood')) out.push({ label: 'Tops', value: `Solid ${s.woodSpecies.toLowerCase()}` });
   else if (p.cabinets.some((c) => c.countertop && c.topKind === 'paint')) out.push({ label: 'Tops', value: 'Paint grade, painted with the cabinets' });
   if (p.cabinets.some((c) => c.cushion)) out.push({ label: 'Cushions', value: 'Custom seat cushions, fabric to be selected' });
+  return out;
+}
+
+/** Every item offered as an option and nothing in the base: the client picks what they want, and the total is what they pick. */
+export const pickOnly = (p: Project): boolean => optionNames(p).length > 0 && priceQuote(withOptions(p)).total <= 0;
+
+/**
+ * With every item an option, the exact total for each combination the client could tick (up to six
+ * items: 63 combinations). Done together, items share the drawings and setup, the load-in, the
+ * finisher's visit and the sheets, so a combination costs less than its prices added up. Keyed by the
+ * options' ids, sorted and joined with "+"; rounded to $10 like the option prices.
+ */
+export function pickCombos(p: Project): Record<string, number> {
+  const names = optionNames(p);
+  if (!names.length || names.length > 6) return {};
+  const out: Record<string, number> = {};
+  const each = new Map(optionPrices(p).map((o) => [o.id, o.price]));
+  for (let m = 1; m < 1 << names.length; m++) {
+    const pick = names.filter((_, i) => m & (1 << i));
+    if (pick.length < 2) continue;
+    const key = pick.map(optionId).sort().join('+');
+    // Never more than the items' own prices added up (rounding can push it $10 over)
+    const sum = pick.reduce((t, n) => t + (each.get(optionId(n)) ?? 0), 0);
+    out[key] = Math.min(sum, Math.round(priceQuote(withOptions(p, pick)).total / 10) * 10);
+  }
   return out;
 }

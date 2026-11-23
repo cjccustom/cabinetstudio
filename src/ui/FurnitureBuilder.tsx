@@ -322,6 +322,7 @@ function TablePanel({ t, type, put, onFab, inJob }: { t: DiningTable; type: Furn
         </div>
       )}
       {inJob && <label className="chk-row"><input type="checkbox" checked={t.inRoom !== false} onChange={(e) => put({ inRoom: e.target.checked })} /> Show it in this room (3D, floor plan, elevations)</label>}
+      {inJob && <Field label="Offered as an option (blank = in the base price)" htmlFor={id('opt')}><input id={id('opt')} value={t.option ?? ''} placeholder="In the base price" onChange={(e) => put({ option: e.target.value || undefined })} /></Field>}
       {inJob && t.inRoom !== false && (
         <div className="grid3">
           <Field label="In the room: from left wall" htmlFor={id('rx')}><LengthInput id={id('rx')} value={t.roomX ?? project.room.width / 2} onChange={(v) => v != null && put({ roomX: v })} /></Field>

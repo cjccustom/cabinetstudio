@@ -132,6 +132,7 @@ export function CaseEditor({ c, put }: { c: CasePiece; put: (p: Partial<CasePiec
       </div>
       <h3>In the room</h3>
       <label className="chk-row"><input type="checkbox" checked={c.inRoom !== false} onChange={(e) => put({ inRoom: e.target.checked })} /> Show it in this room (3D, floor plan, elevations)</label>
+      <Field label="Offered as an option (blank = in the base price)" htmlFor={id('opt')}><input id={id('opt')} value={c.option ?? ''} placeholder="In the base price" onChange={(e) => put({ option: e.target.value || undefined })} /></Field>
       {c.inRoom !== false && <div className="grid3">
         <Field label="Back against" htmlFor={id('wall')}>
           <select id={id('wall')} value={c.wall ?? 'back'} onChange={(e) => put({ wall: e.target.value as CasePiece['wall'], offset: undefined })}>

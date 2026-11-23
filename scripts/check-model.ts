@@ -8,6 +8,7 @@ import { metalCutList, metalMembers, newMetalBase } from "../src/model/metalBase
 import { metalSheetHtml } from "../src/model/metalSheet";
 import { bedChecks, bedEstimate, bedParts, bedScope, bedSize, newBed } from "../src/model/bed";
 import { designKey, outOfDate, renderOf } from "../src/model/rendering";
+import { pickCombos, pickOnly } from "../src/model/proposal";
 import { caseChecks, caseEstimate, caseOpenings, caseParts, caseScope, newCase, rowHeights } from "../src/model/casePiece";
 import { addRoom, jobRooms, removeRoom, roomTabs, switchRoom } from "../src/model/rooms";
 import { readFileSync } from "node:fs";
@@ -3085,6 +3086,27 @@ eq('sample has no layout issues', findIssues(p.room, p.cabinets, s).map((i) => i
   eq('line base: a cabinet added moves the set price by what it adds', agreementLines(more).find((l) => l.key === key)!.price, 20000 + added);
   const fixed = { ...more, quote: { ...quoteOf(more), lineBase: undefined } };
   eq('line base: without one, the set price stays put', agreementLines(fixed).find((l) => l.key === key)!.price, 20000);
+}
+
+// Every item an option: the client picks, each item priced on its own with all its own costs
+{
+  const p0 = sampleProject();
+  const p = { ...p0, cabinets: p0.cabinets.map((c) => ({ ...c, option: c.kind === 'wall' ? 'Uppers' : c.kind === 'tall' ? 'Pantry' : 'Lowers' })) };
+  eq('pick: nothing in the base, so the client picks', pickOnly(p), true);
+  eq('pick: not when some work is in the base', pickOnly({ ...p, cabinets: p.cabinets.map((c, i) => (i ? c : { ...c, option: undefined })) }), false);
+  const opts = optionPrices(p);
+  const alone = (n: string) => Math.round(priceQuote(withOptions(p, [n])).total / 10) * 10;
+  eq('pick: each item’s price is what doing only that item costs, setup and finishing included', opts.every((o) => o.price === alone(o.label)), true);
+  const combos = pickCombos(p);
+  eq('pick: a total for every combination of two or more', Object.keys(combos).length, 4);
+  const all = Object.entries(combos).find(([k]) => k.split('+').length === 3)![1];
+  eq('pick: all three together is the whole job', all, Math.round(priceQuote(p).total / 10) * 10);
+  eq('pick: together never costs more than the items added up', Object.entries(combos).every(([k, v]) => v <= k.split('+').reduce((t, id) => t + opts.find((o) => o.id === id)!.price, 0)), true);
+  const doc = quoteDoc(p, { online: true });
+  eq('pick: the agreement asks the client to choose, with no $0 base line', doc.includes('Choose the items you’d like') && !doc.includes('(before options)'), true);
+  const bed = { ...p, beds: [{ ...newBed(), id: 'b1', name: 'Bed', option: 'Bed' }] } as typeof p;
+  eq('pick: furniture can be an item too', optionPrices(bed).some((o) => o.label === 'Bed' && o.price > 0), true);
+  eq('new jobs: painted on site', sampleProject().quote?.paintWhen, 'site');
 }
 
 // An upper over a door: its underside paneled in the door style, ordered like an end panel

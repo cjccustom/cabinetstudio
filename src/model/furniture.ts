@@ -76,6 +76,8 @@ export interface DiningTable {
   /** Where it stands, its center from the left and back walls (unset = the middle of the room), and turned 90°. */
   /** Shown in this room's 3D, floor plan and elevations; false = a separate piece, quoted and drawn on its own sheet only. Unset = in the room. */
   inRoom?: boolean;
+  /** Offered as an option on the proposal (its name): priced on its own, in only if the client ticks it. */
+  option?: string;
   roomX?: number;
   roomZ?: number;
   turned?: boolean;

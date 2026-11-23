@@ -13,8 +13,8 @@ import { visitsDoc } from './meeting';
 import { releaseOf } from './release';
 import { LOGO } from '../drawings/logo';
 import { furnitureDrawingsHtml } from '../drawings/pieceViews';
-import { proposalSummary, withOptions } from './proposal';
-import { paymentSchedule, pctText } from './schedule';
+import { pickOnly, proposalSummary, withOptions } from './proposal';
+import { defaultFinalLabel, paymentSchedule, paymentsOf, pctText } from './schedule';
 
 export const JOBS_ROOT = '/CJC/Jobs';
 
@@ -138,6 +138,12 @@ export function quoteTotals(p: Project): { total: number; deposit: number } {
   return { total, deposit: paymentSchedule(p, total)[0].amount };
 }
 
+/** The schedule when the client picks every item: each payment as a share of what they choose. */
+export function pickScheduleHtml(p: Project, sep = '<br>'): string {
+  const steps = paymentsOf(p).map((s) => `${esc(s.label.trim() || 'Payment')} – ${s.amount != null ? money(s.amount) : `${pctText(s.pct ?? 0)} of the items chosen`}`);
+  return [...steps, `${esc(p.quote?.finalPaymentLabel?.trim() || defaultFinalLabel)} – the balance`].join(sep);
+}
+
 /** The schedule as agreement lines; with options, each payment's share of what's chosen is noted. */
 export function scheduleHtml(p: Project, total: number, withOptions: boolean, sep = '<br>'): string {
   return paymentSchedule(p, total).map((l) => `${esc(l.label)} – ${money(l.amount)}${withOptions ? ` (plus ${pctText(l.pct)} of options chosen)` : ''}`).join(sep);
@@ -156,6 +162,8 @@ function quoteDocRaw(p: Project, opts: { online?: boolean } = {}): string {
   const full = p.proposalDetail === 'full';
   const rounded = proposalLines(p);
   const d = checkDiscountOf(p);
+  // Every item an option: the client picks, and the total is what they pick
+  const pick = pickOnly(p);
   const head = `<div class="co"><img src="${LOGO}" alt="CJC Custom Carpentry" style="height:.62in;display:block;margin-bottom:6px">${COMPANY.slice(1).map(esc).join('<br>')}</div>`;
   const who = `<table class="who"><tr><th>Client Name</th><td>${esc(clientName(c))}</td></tr><tr><th>Project Address</th><td>${esc(c.address)}</td></tr>`;
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(clientName(c) || 'Quote')} - ${esc(p.name)}</title>
@@ -170,14 +178,15 @@ ${full ? `<ol>${proposalScope(base).map((x) => `<li>${esc(x)}</li>`).join('')}</
     : summary.areas.map((a) => `<h3>${esc(a.title)}</h3><ul>${a.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`).join('')}
 ${!full && summary.materials.length ? `<h3>Materials &amp; finishes</h3><table class="mat">${summary.materials.map((m) => `<tr><th>${esc(m.label)}</th><td>${esc(m.value)}</td></tr>`).join('')}</table>` : ''}
 ${!full ? '' : r.extras.length ? `<p><b>Additional work:</b> ${r.extras.map((e) => esc(e.label)).join('; ')}</p>` : ''}
-${summary.options.length ? `<h3>Options</h3><p>Added to the work above only when chosen at signing:</p><ul>${summary.options.map((o) => `<li><b>${esc(o.label)}</b> (${money(o.price)})${o.items.length ? `: ${o.items.map(esc).join('; ')}` : ''}</li>`).join('')}</ul>` : ''}
+${summary.options.length && pick ? `<h3>Choose the items you’d like</h3><p>Each item is priced on its own, its painting included, so you can do one now and others later. Choose more than one and the total is what doing them together costs, which is less than their prices added up, since they share setup, delivery and the painter’s visit. The total is the items you choose at signing.</p><ul>${summary.options.map((o) => `<li><b>${esc(o.label)}</b> (${money(o.price)})${o.items.length ? `: ${o.items.map(esc).join('; ')}` : ''}</li>`).join('')}</ul>` : summary.options.length ? `<h3>Options</h3><p>Added to the work above only when chosen at signing:</p><ul>${summary.options.map((o) => `<li><b>${esc(o.label)}</b> (${money(o.price)})${o.items.length ? `: ${o.items.map(esc).join('; ')}` : ''}</li>`).join('')}</ul>` : ''}
 ${furnitureDrawingsHtml(base)}
 <p>${full ? 'Final dimensions will be field verified.' : 'Sizes shown are approximate; exact sizes are set on the shop drawings you approve after signing, from measurements taken on site.'} The homeowner will approve door style, finish${hasHardware(p) ? ' and hardware' : ''} before ordering.${hardwareScope(p).map((t) => ` ${t}.`).join('')}</p></section>
 <section>${head}<h1>PURCHASE AGREEMENT</h1>${who}<tr><th>Agreement Date</th><td>${date()}</td></tr><tr><th>Estimated Start Date</th><td>${esc(p.proposalStart ?? '')}</td></tr><tr><th>Project Duration</th><td>${esc(p.proposalDuration ?? '')}</td></tr></table>
 <p style="font-size:9.5pt">The above Estimated Start Date is an approximation valid on the above listed Agreement Date and is used for planning purposes only. CJC Custom Carpentry, LLC cannot be held responsible for delays caused by weather or other unforeseen circumstances before or during the project. All pricing is valid for (14) days from agreement date.</p>
-<table class="price">${cardLines(rounded, d).map((l) => `<tr><th>${esc(l.label)}</th><td>${money(l.price)}</td></tr>`).join('')}<tr class="total"><th>Total Project Investment${summary.options.length ? ' (before options)' : ''}</th><td>${money(cardOf(r.total, d))}</td></tr>${d ? `<tr class="total"><th>Paying by check or bank transfer: ${discPct(d)} off</th><td>${money(r.total)}</td></tr>` : ''}</table>
+${pick ? `<table class="price">${summary.options.map((o) => `<tr><th>${esc(o.label)}</th><td>${money(cardOf(o.price, d))}${d ? ` (${money(o.price)} by check or bank transfer)` : ''}</td></tr>`).join('')}</table><p style="font-size:9.5pt">${opts.online ? 'The items you choose when signing make up the total and are listed with the signature; the deposit and final payment follow that total.' : 'Items chosen: ____________________ &nbsp; Total Project Investment: $__________'}</p>
+<p><b>Project Payment Schedule</b><br>${pickScheduleHtml(p)}${d ? `<br>Paying by check or bank transfer takes ${discPct(d)} off.` : ''}</p>` : `<table class="price">${cardLines(rounded, d).map((l) => `<tr><th>${esc(l.label)}</th><td>${money(l.price)}</td></tr>`).join('')}<tr class="total"><th>Total Project Investment${summary.options.length ? ' (before options)' : ''}</th><td>${money(cardOf(r.total, d))}</td></tr>${d ? `<tr class="total"><th>Paying by check or bank transfer: ${discPct(d)} off</th><td>${money(r.total)}</td></tr>` : ''}</table>
 ${summary.options.length ? `<table class="price">${summary.options.map((o) => `<tr><th>Option: ${esc(o.label)}</th><td>add ${money(cardOf(o.price, d))}${d ? ` (${money(o.price)} by check or bank transfer)` : ''}</td></tr>`).join('')}</table><p style="font-size:9.5pt">${opts.online ? 'Options chosen when signing are added to the total and listed with the signature; the deposit and final payment follow that total.' : 'Options chosen: ____________________ &nbsp; Total with options: $__________'}</p>` : ''}
-<p><b>Project Payment Schedule</b><br>${d ? paySchedule(p, r.total, d).map((l) => `${esc(l.label)} – ${money(l.card)} (${money(l.check)} by check or bank transfer)${summary.options.length ? ` (plus ${pctText(l.pct)} of options chosen)` : ''}`).join('<br>') : scheduleHtml(p, r.total, summary.options.length > 0)}</p>
+<p><b>Project Payment Schedule</b><br>${d ? paySchedule(p, r.total, d).map((l) => `${esc(l.label)} – ${money(l.card)} (${money(l.check)} by check or bank transfer)${summary.options.length ? ` (plus ${pctText(l.pct)} of options chosen)` : ''}`).join('<br>') : scheduleHtml(p, r.total, summary.options.length > 0)}</p>`}
 ${payWaysText(p) ? `<p style="font-size:9.5pt">${esc(payWaysText(p))}</p>` : ''}
 ${d ? `<p style="font-size:9.5pt">Prices listed are for paying by card. Paying by check or bank transfer takes ${discPct(d)} off every amount, as shown.${opts.online ? ' You choose how you’ll pay when you sign.' : ' Paying by: &#9744; check or bank transfer &nbsp; &#9744; card'}</p>` : ''}
 <p style="font-size:9.5pt">This agreement supersedes all conversations, statements, and agreements expressed or implied between the parties, their agents and representatives.</p>

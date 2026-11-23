@@ -5,10 +5,10 @@
 import { hardwareScope, hasHardware } from './pulls';
 import { forCustomer } from './moldings';
 import type { Project } from './types';
-import { clientName, clientOf, proposalLines, proposalTitle } from './client';
+import { clientName, clientOf, proposalLines, proposalTitle, pickScheduleHtml } from './client';
 import { paymentSchedule, pctText as schedPct } from './schedule';
 import { cardLines, cardOf, checkDiscountOf, paySchedule, payWaysText, pctText as discPct } from './payDiscount';
-import { proposalSummary, withOptions } from './proposal';
+import { pickOnly, proposalSummary, withOptions } from './proposal';
 import { priceQuote, proposalScope } from './quote';
 import { LOGO } from '../drawings/logo';
 import { furnitureDrawingsHtml } from '../drawings/pieceViews';
@@ -41,6 +41,8 @@ function printQuoteRaw(p: Project, opts: { terms: string; version?: number; publ
   const lines = proposalLines(p);
   const d = checkDiscountOf(p);
   const when = opts.publishedAt ?? Date.now();
+  // Every item an option: the client picks, and the total is what they pick
+  const pick = pickOnly(p);
   const bullets = (items: string[]) => `<ul class="dash">${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`;
 
   // Scope sections: setup, then the work by area (or cabinet by cabinet), materials, options
@@ -53,7 +55,8 @@ function printQuoteRaw(p: Project, opts: { terms: string; version?: number; publ
   const drawn = furnitureDrawingsHtml(base, 'h4');
   if (drawn) sections.push(drawn);
   if (!full && summary.materials.length) sections.push(`<h4>Materials &amp; Finishes</h4>${bullets(summary.materials.map((m) => `${m.label}: ${m.value}`))}`);
-  if (summary.options.length) sections.push(`<h4>Options</h4><p>Added to the work above only when chosen at signing:</p>${bullets(summary.options.map((o) => `${o.label} (${money(o.price)})${o.items.length ? `: ${o.items.join('; ')}` : ''}`))}`);
+  if (summary.options.length && pick) sections.push(`<h4>Choose the Items You’d Like</h4><p>Each item is priced on its own, its painting included, so you can do one now and others later. Choose more than one and the total is what doing them together costs, which is less than their prices added up, since they share setup, delivery and the painter’s visit. The total is the items you choose.</p>${bullets(summary.options.map((o) => `${o.label} (${money(o.price)})${o.items.length ? `: ${o.items.join('; ')}` : ''}`))}`);
+  else if (summary.options.length) sections.push(`<h4>Options</h4><p>Added to the work above only when chosen at signing:</p>${bullets(summary.options.map((o) => `${o.label} (${money(o.price)})${o.items.length ? `: ${o.items.join('; ')}` : ''}`))}`);
   sections.push(`<h4>*Notes*</h4>${bullets([
     full ? 'Final dimensions will be field verified' : 'Sizes shown are approximate; exact sizes are set on the shop drawings you approve after signing, from measurements taken on site',
     hasHardware(p) ? 'Homeowner to approve door style, finish and hardware before ordering' : 'Homeowner to approve door style and finish before ordering',
@@ -76,9 +79,10 @@ function printQuoteRaw(p: Project, opts: { terms: string; version?: number; publ
 <tr><th>Estimated Start Date</th><td>${esc(p.proposalStart ?? '')}</td></tr>
 <tr><th>Project Duration</th><td>${esc(p.proposalDuration ?? '')}</td></tr>
 <tr><td colspan="2" class="small">The above <b>Estimated Start Date</b> is an approximation valid on the above listed <b>Agreement Date</b> and is used for planning purposes only. CJC Custom Carpentry, LLC cannot be held responsible for delays caused by weather or other unforeseen circumstances before or during the project. All pricing is valid for (14) days from Agreement date.</td></tr></table>
-<table class="grid prices">${cardLines(lines, d).map((l) => `<tr><td class="lab">${esc(l.label)}</td><td class="amt">${money(l.price)}</td></tr>`).join('')}
+${pick ? `<table class="grid prices">${summary.options.map((o) => `<tr><td class="lab">${esc(o.label)}</td><td class="amt">${money(cardOf(o.price, d))}${d ? `<br><span class="small">${money(o.price)} by check</span>` : ''}</td></tr>`).join('')}
+<tr><td colspan="2" class="sched"><u><b>Project Payment Schedule</b></u><br>${pickScheduleHtml(p, '<br><br>')}${payWaysText(p) ? `<br><br>${esc(payWaysText(p))}` : ''}${d ? `<br><br>Prices listed are for paying by card; paying by check or bank transfer takes ${discPct(d)} off every amount.<br>Paying by: &#9744; check or bank transfer &nbsp; &#9744; card` : ''}<br><br>Items chosen: ______________________________ &nbsp; Total Project Investment: $____________</td></tr></table>` : `<table class="grid prices">${cardLines(lines, d).map((l) => `<tr><td class="lab">${esc(l.label)}</td><td class="amt">${money(l.price)}</td></tr>`).join('')}
 <tr class="tot"><td class="lab">Total Project Investment${summary.options.length ? ' (before options)' : ''}</td><td class="amt">${money(cardOf(r.total, d))}</td></tr>${d ? `<tr class="tot"><td class="lab">Paying by check or bank transfer: ${discPct(d)} off</td><td class="amt">${money(r.total)}</td></tr>` : ''}${optRows}
-<tr><td colspan="2" class="sched"><u><b>Project Payment Schedule</b></u><br>${(d ? paySchedule(p, r.total, d).map((l) => ({ label: l.label, amount: l.card, check: l.check, pct: l.pct })) : paymentSchedule(p, r.total).map((l) => ({ ...l, check: 0 }))).map((l) => `<b>${esc(l.label)} – ${money(l.amount)}</b>${d ? ` (${money(l.check)} by check or bank transfer)` : ''}${summary.options.length ? ` (plus ${schedPct(l.pct)} of options chosen)` : ''}`).join('<br><br>')}${payWaysText(p) ? `<br><br>${esc(payWaysText(p))}` : ''}${d ? `<br><br>Prices listed are for paying by card; paying by check or bank transfer takes ${discPct(d)} off every amount.<br>Paying by: &#9744; check or bank transfer &nbsp; &#9744; card` : ''}${summary.options.length ? '<br><br>Options chosen: ______________________________ &nbsp; Total with options: $____________' : ''}</td></tr></table>
+<tr><td colspan="2" class="sched"><u><b>Project Payment Schedule</b></u><br>${(d ? paySchedule(p, r.total, d).map((l) => ({ label: l.label, amount: l.card, check: l.check, pct: l.pct })) : paymentSchedule(p, r.total).map((l) => ({ ...l, check: 0 }))).map((l) => `<b>${esc(l.label)} – ${money(l.amount)}</b>${d ? ` (${money(l.check)} by check or bank transfer)` : ''}${summary.options.length ? ` (plus ${schedPct(l.pct)} of options chosen)` : ''}`).join('<br><br>')}${payWaysText(p) ? `<br><br>${esc(payWaysText(p))}` : ''}${d ? `<br><br>Prices listed are for paying by card; paying by check or bank transfer takes ${discPct(d)} off every amount.<br>Paying by: &#9744; check or bank transfer &nbsp; &#9744; card` : ''}${summary.options.length ? '<br><br>Options chosen: ______________________________ &nbsp; Total with options: $____________' : ''}</td></tr></table>`}
 <p class="supersede">This agreement supersedes all conversations, statements, and agreements expressed or implied between the parties, their agents and representatives. The Terms and Conditions that follow are part of this agreement.</p>
 <div class="sign"><div>Owner</div><div>Date</div><div>CJC Custom Carpentry, LLC</div><div>Date</div></div>
 <p class="ver">Proposal${opts.version ? ` version ${opts.version}` : ''}, ${esc(longDate(when))}</p></section>`;

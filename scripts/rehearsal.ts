@@ -101,6 +101,22 @@ async function portal() {
   await mcp('delete_job', { job_id: 'rehearsal', confirm: 'rehearsal', even_signed: true });
   check('deleted job: link gone, not listed', (await call('/p/' + token)).status === 404 && ((await mcp('list_jobs', {})) as { jobs: unknown[] }).jobs.length === 0);
 
+  // Every item an option: nothing to sign for until one is ticked; two ticked sign at their together price
+  {
+    const opts = [{ id: 'library', label: 'Library wall', price: 20000, items: ['Bookcases'] }, { id: 'recess', label: 'Recess bookcases', price: 12000, items: ['Bookcases'] }, { id: 'bed', label: 'Bed', price: 8000, items: ['Bed'] }];
+    const data = Buffer.from(JSON.stringify({ sections: [], options: opts, pick: { share: 0.3, combos: { 'library+recess': 30500 } } })).toString('base64');
+    const pb = await mcp('publish_proposal', { job_id: 'pick', project: 'Pick test', client: { first: 'Pick', last: 'Test' }, agreement_html: `<p>Test</p><!--CJC-PROPOSAL ${data} -->`, total: 0, deposit: 0 }) as { url: string };
+    const tk = pb.url.split('/p/')[1];
+    const pg = await (await call('/p/' + tk)).text();
+    check('pick: the page asks the client to choose, with no $0 base line', pg.includes('Choose the items you’d like') && !pg.includes('Base price'));
+    const sign = (extra: Record<string, string>) => call(`/p/${tk}/sign`, { method: 'POST', body: new URLSearchParams({ consent: 'on', agree: 'on', name: 'Pick Test', image: 'data:image/png;base64,iVBORw0KGgo=', ...extra }), redirect: 'manual' });
+    check('pick: signing with nothing ticked is refused', (await sign({})).status === 400);
+    check('pick: signs with two items ticked', (await sign({ opt_library: 'on', opt_recess: 'on' })).status === 303);
+    const sp = await mcp('job_status', { job_id: 'pick' }) as { signed?: { total?: number; deposit?: number; options?: string[] } };
+    check('pick: two items together sign at their together price, deposit 30% of it', sp.signed?.total === 30500 && sp.signed?.deposit === 9150, `${sp.signed?.total} / ${sp.signed?.deposit}`);
+    await mcp('delete_job', { job_id: 'pick', confirm: 'pick', even_signed: true });
+  }
+
   // The 3% discount for paying by check or bank transfer: listed prices are card prices; the client picks at signing
   for (const way of ['check', 'card'] as const) {
     const d = 0.03, cTotal = 25000, cDep = 7500, opt = { id: 'lighting', label: 'Lighting', price: cardOf(1000, d), items: [] };

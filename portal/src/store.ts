@@ -56,6 +56,7 @@ export interface Job {
     summary?: ProposalSummary; sections?: { label: string; price: number }[]; options?: ProposalOption[];
     /** The check / bank transfer price, when there's a discount for paying that way. */ pay?: PayDiscount;
     /** With one price, how the client can pay ("Payment by check or bank transfer."). */ ways?: string;
+    /** Every item an option: the client picks at least one, and the deposit is this share of what they pick. */ pick?: { share: number; /** Exact totals for ticking several items together (card price, and by check), keyed by option ids sorted and joined with +. */ combos?: Record<string, number>; checkCombos?: Record<string, number> };
   };
   renderings: { id: string; name: string; mimeType: string }[];
   views: number[];
