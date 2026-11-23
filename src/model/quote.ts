@@ -1404,3 +1404,19 @@ export function splitFor(p: Project): import('./schedule').ScheduleSplit {
   return { furnitureShare: r.calculated > 0 ? Math.min(1, furn / r.calculated) : 0, site: quoteOf(p).paintWhen === 'site' };
 }
 setScheduleSplit((p) => splitFor(withOptions(p)));
+
+/**
+ * A proposal never goes out with the finishing silently left off: when there's work to paint or finish
+ * and the quote has nothing for it, this says so (null when it's priced, or when painting is set to
+ * "Not in contract", which is saying it's knowingly left out). Checked with every option in.
+ */
+export function finishingGap(p: Project): string | null {
+  const q = quoteOf(p);
+  // Under a contract its own lines are the price (Pope's has its painting line)
+  if (q.paintWhen === 'none' || p.contract) return null;
+  const e = paintEstimate(p, q);
+  if (e.fronts + e.sqft + e.interior <= 0) return null;
+  if (priceQuote(p).painter > 0) return null;
+  const how = paintModeOf(p, q) === 'quote' ? 'it’s set to the painter’s quote, and that’s blank' : 'it comes to $0';
+  return `Painting isn’t priced: ${how}. Enter the painter’s price, use the estimate, or set painting to “Not in contract” if the client’s painter is doing it (Quote → Painting & finishing).`;
+}

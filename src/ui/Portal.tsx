@@ -29,7 +29,7 @@ import { applyPicks, picksText } from '../model/clientChoices';
 import { projectPage } from '../../portal/src/pages';
 import { forCustomer } from '../model/moldings';
 import { cardLines, cardOf, checkDiscountOf, payWaysText } from '../model/payDiscount';
-import { priceQuote } from '../model/quote';
+import { priceQuote, finishingGap } from '../model/quote';
 import { listedPrice } from '../model/selections';
 
 /** What goes on the customer's page, with no supplier names. */
@@ -206,6 +206,9 @@ export function ClientPortal() {
     // A $0 base is fine when every item is an option the client picks from
     if (!total && !options.length) throw new PortalError('The quote is $0. Price the job in the Quote tab first.');
     if (!clientName(c).trim()) throw new PortalError('Add the client’s name above first.');
+    // Never out the door with the painting silently left off
+    const gap = finishingGap(project);
+    if (gap) throw new PortalError(gap);
     let replaceSigned = false;
     if (st?.signed && !st.cancelled) {
       if (!(await askConfirm(`${st.signed.name} already signed version ${st.signed.version}. Replacing it takes the signed agreement off their page and asks them to sign everything again; change orders are for changes after signing. Replace the signed agreement anyway?`, 'Replace the signed agreement'))) return;

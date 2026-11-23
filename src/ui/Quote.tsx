@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { saveHeight, useShop } from '../shop/shop';
 import { ballpark, categoryLabel, categoryOf, comparableQuote, featureLabel, rateCardOf, type Band, type BallparkCategory, type BallparkFeature } from '../model/ballpark';
-import { interiorPresets, interiorUnits, isInterior, newInterior, type InteriorUnit, type QuoteExtra } from '../model/quote';
+import { interiorPresets, interiorUnits, isInterior, newInterior, type InteriorUnit, type QuoteExtra, finishingGap } from '../model/quote';
 import { paintCostOf, paintCostRates, paintModeOf, heightOf, highWork, electricianLabel, electricianScopeOf, type HeightSettings } from '../model/quote';
 import { lightingJobOf, lightingParts } from '../model/cabinetLighting';
 import { calculatedLines } from '../model/quote';
@@ -149,6 +149,7 @@ export function QuoteInputs() {
         <SuppliesEditor />
 
         <Section title="Painting & finishing">
+          {finishingGap(project) && <p className="warn" role="alert">{finishingGap(project)} The proposal can’t be published until this is settled.</p>}
           <div className="seg" role="group" aria-label="When it's painted">
             {([['prefinish', 'Prefinished'], ['site', 'Site finished'], ['none', 'Not in contract']] as const).map(([k, label]) => (
               <button key={k} className={(q.paintWhen ?? 'prefinish') === k ? 'on' : ''} aria-pressed={(q.paintWhen ?? 'prefinish') === k} onClick={() => set({ paintWhen: k === 'prefinish' ? undefined : k })}>{label}</button>
