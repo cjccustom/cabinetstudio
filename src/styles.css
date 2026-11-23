@@ -911,3 +911,5 @@ textarea.text-input { resize: vertical; }
 .render-old { margin: 12px 0; border-top: 1px solid var(--line, #ddd); padding-top: 8px; }
 .render-old > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 .render-list .warn.small { font-size: 12px; display: block; margin-top: 2px; }
+.part-3d-save { position: absolute; right: 10px; top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; max-width: 60%; }
+.part-3d-save .render-view-msg { font-size: 12px; background: rgba(255, 255, 255, 0.9); padding: 2px 8px; border-radius: 4px; }

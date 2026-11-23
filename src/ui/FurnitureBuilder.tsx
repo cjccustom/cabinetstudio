@@ -22,6 +22,9 @@ import { BedEditor } from './Furniture';
 import { AddPartFields, PartEditor } from './PieceEditor';
 import type { PieceEdits } from '../model/pieceEdits';
 import { StainFields } from './StainFields';
+import { storeImage, useCapability, useRender } from './Rendering';
+import { designKey } from '../model/rendering';
+import type { Assets } from '../runtime';
 import { Field, LengthInput } from './fields';
 import { askConfirm } from './Confirm';
 import { capability, type Downloads } from '../runtime';
@@ -167,7 +170,8 @@ export function FurnitureBuilder() {
               {([['3d', '3D'], ['front', 'Front'], ['side', 'Side'], ['top', 'Top']] as const).map(([v, label]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{label}</button>)}
             </div>
             <div className="part-3d"><FurnitureScene key={`${live.id}-${view}`} look={look} parts={parts} view={view} onPick={setSel}
-                selected={(key, name) => !!sel && (key === sel || (sel.slice(0, sel.lastIndexOf('#')) === name && !parts.find((p) => p.name === name)?.added && pickAll))} /><span className="part-3d-dims">{pieceSize(live)}{view === '3d' ? ' · drag to turn, scroll or pinch to zoom' : ''}</span></div>
+                selected={(key, name) => !!sel && (key === sel || (sel.slice(0, sel.lastIndexOf('#')) === name && !parts.find((p) => p.name === name)?.added && pickAll))} /><span className="part-3d-dims">{pieceSize(live)}{view === '3d' ? ' · drag to turn, scroll or pinch to zoom' : ''}</span>
+              {open?.where === 'job' && <SavePicture name={live.name} />}</div>
           </main>
           <aside className="panel">
             <div className="panel-body">
@@ -378,4 +382,37 @@ function MetalIcon({ form }: { form: MetalForm }) {
     hairpin: 'M12 10l6 34 6-34M30 10l6 34 6-34', box: 'M10 10h28v34H10z', pedestal: 'M8 44h32M24 44V10M14 10h20',
   };
   return <svg viewBox="0 0 48 54" width="40" height="44" aria-hidden="true"><path d={d[form]} {...st} /></svg>;
+}
+
+/**
+ * Keep the piece as it looks in the 3D view as one of the proposal's pictures: it goes out with the
+ * proposal and onto the drawings' 3D views sheet, like a photo render of the room.
+ */
+function SavePicture({ name }: { name: string }) {
+  const { set } = useRender();
+  const assets = useCapability<Assets>('assets');
+  const [msg, setMsg] = useState('');
+  const save = async () => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.part-3d canvas');
+    if (!canvas) { setMsg('Open the 3D view first.'); return; }
+    // On the view's own background, at the size it's drawn
+    const flat = document.createElement('canvas');
+    flat.width = canvas.width; flat.height = canvas.height;
+    const g = flat.getContext('2d')!;
+    g.fillStyle = '#f4f2ee'; g.fillRect(0, 0, flat.width, flat.height);
+    g.drawImage(canvas, 0, 0);
+    const blob = await new Promise<Blob | null>((ok) => flat.toBlob(ok, 'image/jpeg', 0.92));
+    if (!blob) { setMsg('Couldn’t capture the view.'); return; }
+    try {
+      const img = await storeImage(blob, 'rendering', assets, name);
+      set((cur) => ({ images: [...cur.images, { ...img, note: name, design: designKey(useStore.getState().project) }] }));
+      setMsg('Saved: it goes out with the proposal and on the drawings’ 3D views sheet.');
+    } catch { setMsg('Couldn’t save the picture.'); }
+  };
+  return (
+    <span className="part-3d-save">
+      <button className="render-view-btn" onClick={save} title="Keep this view of the piece as one of the proposal's pictures">Save picture for the proposal</button>
+      {msg && <span className="render-view-msg">{msg}</span>}
+    </span>
+  );
 }
