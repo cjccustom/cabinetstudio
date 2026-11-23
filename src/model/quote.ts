@@ -1305,7 +1305,9 @@ export function scopeLine(c: Cabinet, p: Project): string {
   const shoes = c.rows.filter((r) => r.type === 'shoes').reduce((t, r) => t + r.shelves, 0);
   if (shoes) bits.push(`(${shoes}) ${c.rows.some((r) => r.type === 'shoes' && !r.flatShoes) ? 'slanted ' : ''}shoe shel${shoes > 1 ? 'ves' : 'f'} with fences`);
   for (const r of c.rows) if (r.type === 'appliance' && r.appliance) bits.push(`${r.appliance.mount === 'shelf' ? 'open space' : 'built-in opening'} for owner's ${applianceKinds[r.appliance.kind].short.toLowerCase()}`);
-  if (n('endPanel')) bits.push(`(${n('endPanel')}) finished end panel${n('endPanel') > 1 ? 's' : ''}`);
+  const endPanels = parts.filter((x) => x.role === 'endPanel' && x.name !== 'Underside panel').length;
+  if (endPanels) bits.push(`(${endPanels}) finished end panel${endPanels > 1 ? 's' : ''}`);
+  if (parts.some((x) => x.name === 'Underside panel')) bits.push('paneled underside in the door style');
   if (c.countertop && c.topKind === 'wood') bits.push(`${fmtIn(c.topThickness ?? 1.25)} thick solid wood top`);
   if (c.countertop && c.topKind === 'paint') bits.push(`paint grade plywood top with solid ${(c.topEdge ?? 'poplar').toLowerCase()} edging`);
   if (c.countertop && c.cushion) bits.push(`custom ${fmtIn(c.cushion.thickness)} ${c.cushion.edge === 'boxed' ? 'boxed and welted' : 'knife edge'} seat cushion, ${c.cushion.fabric?.trim() ? c.cushion.fabric.trim() : "fabric to be selected by owner"}`);
