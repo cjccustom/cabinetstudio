@@ -426,6 +426,7 @@ export function RenderSide() {
             </Section>
           );
         })}
+        <label className="check-inline"><input id="rd-piece-drawings" type="checkbox" checked={r.pieceDrawings !== false} onChange={(e) => set({ pieceDrawings: e.target.checked ? undefined : false })} /> Send each furniture piece’s drawing (table, bed, dresser) with the proposal pictures. A piece that has its own picture here goes without its drawing.</label>
         {msg && <p className="warn">{msg}</p>}
         {!stored && <p className="hint">Pictures are kept with this design in this browser. Open the app on claude.ai to store full-size copies with the job.</p>}
       </div>

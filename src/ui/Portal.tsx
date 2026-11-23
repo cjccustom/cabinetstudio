@@ -75,8 +75,10 @@ export function proposalPictures(p: Project): { name: string; url: string; svg?:
   const chosen = r.images.filter((i) => i.kind === 'rendering').sort((a, b) => Number(b.id === r.quoteId) - Number(a.id === r.quoteId));
   const fallback = [...r.images.filter((i) => i.kind === 'photo' && /design view/i.test(`${i.note ?? ''} ${i.name ?? ''}`)), ...(drawingsOf(p).cover ? [{ name: '3D view of the design', url: drawingsOf(p).cover! }] : [])];
   // Each bed or case piece's drawing goes along too, since the client doesn't have the drawings yet
-  const drawn = proposalPieces(p).slice(0, 3).map((pc) => ({ name: `${pc.name}: drawing`, url: '', svg: pieceDrawingSvg(pc) }));
-  return [...(chosen.length ? chosen : fallback).slice(0, 6 - drawn.length).map((i) => ({ name: i.name || 'Rendering', url: i.url })), ...drawn];
+  // Unless turned off, or there's already a picture of that piece (a rendering named for it)
+  const pictured = (name: string) => r.images.some((i) => i.kind === 'rendering' && (i.note || i.name || '').trim().toLowerCase() === name.trim().toLowerCase());
+  const drawn = r.pieceDrawings === false ? [] : proposalPieces(p).filter((pc) => !pictured(pc.name)).slice(0, 3).map((pc) => ({ name: `${pc.name}: drawing`, url: '', svg: pieceDrawingSvg(pc) }));
+  return [...(chosen.length ? chosen : fallback).slice(0, 6 - drawn.length).map((i) => ({ name: ('kind' in i && i.kind === 'rendering' && i.note?.trim()) || i.name || 'Rendering', url: i.url })), ...drawn];
 }
 
 /**

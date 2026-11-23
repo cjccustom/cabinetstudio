@@ -52,6 +52,8 @@ export interface RenderState {
   geminiModel?: string;
   /** Views saved for the proposal pictures, rendered together. */
   shots?: Shot[];
+  /** Send each furniture piece's drawing (table, bed, dresser) with the proposal's pictures. Unset = yes. */
+  pieceDrawings?: boolean;
 }
 
 /** Gemini image models, best for selling first. */
