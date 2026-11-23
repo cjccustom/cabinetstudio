@@ -12,7 +12,7 @@ import { Field, Section } from './fields';
 import { DetailsSection } from './DetailsSection';
 import { cofferOf } from '../model/coffer';
 import { wallNames, wallOrder } from '../model/layout';
-import { shopPacketDocument } from '../drawings/packet';
+import { cutListDocument, shopPacketDocument } from '../drawings/packet';
 import { markIssued, withPictures } from './setPictures';
 import { revChanges, revDate, revSnapshot } from '../model/revisions';
 import { labelFormats, type LabelFormat } from '../drawings/labels';
@@ -55,13 +55,14 @@ async function exportDocument(kind: SetKind): Promise<{ name: string; html: stri
   return { name, html: asciiHtml(setDocument(name.replace(/\.html$/, ''), sheets, d.paper)) };
 }
 
-/** The full shop packet as a file: drawings, cut diagrams, face frame list and assembly, labels. */
-function exportPacket(labels: LabelFormat): { name: string; html: string } {
+/** The shop packet as a file: drawings, face frame assembly, job materials. Or the cut lists (letter): cut diagrams, face frame list, labels. */
+function exportPacket(labels: LabelFormat, what: 'packet' | 'cuts' = 'packet'): { name: string; html: string } {
   const p = useStore.getState().project;
   const d = drawingsOf(p);
   const who = clientName(clientOf(p)) || p.name;
-  const name = `${who} - Shop packet${d.rev ? ` - Rev ${d.rev}` : ''}.html`.replace(/[\\/:*?"<>|]/g, '');
-  return { name, html: asciiHtml(shopPacketDocument(p, { labels, title: name.replace(/\.html$/, '') })) };
+  const name = `${who} - ${what === 'cuts' ? 'Cut lists' : 'Shop packet'}${d.rev ? ` - Rev ${d.rev}` : ''}.html`.replace(/[\\/:*?"<>|]/g, '');
+  const title = name.replace(/\.html$/, '');
+  return { name, html: asciiHtml(what === 'cuts' ? cutListDocument(p, { labels, title }) : shopPacketDocument(p, { title })) };
 }
 
 /* ---------- Left: which set, paper, cover, and getting it out ---------- */
@@ -84,11 +85,11 @@ export function DrawingsSide() {
     put({ rev, revisions: [...(d.revisions ?? []), { rev, date: revDate(), note: (revNote ?? '').trim(), tags: revTags }], revBase: revSnapshot(project) });
     setRevNote(null);
   };
-  const download = async (packet = false) => {
+  const download = async (packet: false | 'packet' | 'cuts' = false) => {
     setBusy(true); setMsg('');
     try {
       const downloads = await capability<Downloads>('downloads');
-      const { name, html } = packet ? exportPacket(labelFmt) : await exportDocument(kind);
+      const { name, html } = packet ? exportPacket(labelFmt, packet) : await exportDocument(kind);
       markIssued();
       if (downloads) await downloads.save({ filename: name, data: new Blob([html], { type: 'text/html' }) });
       else {
@@ -102,11 +103,11 @@ export function DrawingsSide() {
       if (code !== 'declined' && code !== 'cancelled') setMsg('Couldn’t save the file.');
     } finally { setBusy(false); }
   };
-  const toDropbox = async (packet = false) => {
+  const toDropbox = async (packet: false | 'packet' | 'cuts' = false) => {
     if (!project.dropbox) return;
     setBusy(true); setMsg('');
     try {
-      const { name, html } = packet ? exportPacket(labelFmt) : await exportDocument(kind);
+      const { name, html } = packet ? exportPacket(labelFmt, packet) : await exportDocument(kind);
       await writeFile(project.dropbox.path, name, html);
       markIssued();
       setMsg(`Saved to ${project.dropbox.path}/${name}`);
@@ -218,15 +219,21 @@ export function DrawingsSide() {
           {kind === 'shop' && (
             <>
               <h3>Full shop packet</h3>
-              <p className="hint">Everything to build it, in one file: these shop drawings, a face frame assembly sheet for each different face frame, the plywood cut diagrams (every part numbered), the face frame cut list (rip widths, boards, crosscuts), then the part labels numbered to match the cut diagrams.</p>
+              <p className="hint">These shop drawings, a face frame assembly sheet for each different face frame, and the job materials, on {papers[d.paper].label}.</p>
+              <div className="order-actions">
+                <button className="primary" disabled={busy} onClick={() => download('packet')}>Download the packet</button>
+                <button disabled={busy || !project.dropbox} onClick={() => toDropbox('packet')}>Save packet to Dropbox</button>
+              </div>
+              <h3>Cut lists</h3>
+              <p className="hint">A separate file on 8-1/2 × 11: the plywood cut diagrams (every part numbered), the face frame cut list (rip widths, boards, crosscuts), then the part labels numbered to match the cut diagrams.</p>
               <Field label="Labels on" htmlFor="dw-labels">
                 <select id="dw-labels" value={labelFmt} onChange={(e) => setLabelFmt(e.target.value as LabelFormat)}>
                   {(Object.keys(labelFormats) as LabelFormat[]).map((k) => <option key={k} value={k}>{labelFormats[k].name}</option>)}
                 </select>
               </Field>
               <div className="order-actions">
-                <button className="primary" disabled={busy} onClick={() => download(true)}>Download the packet</button>
-                <button disabled={busy || !project.dropbox} onClick={() => toDropbox(true)}>Save packet to Dropbox</button>
+                <button className="primary" disabled={busy} onClick={() => download('cuts')}>Download the cut lists</button>
+                <button disabled={busy || !project.dropbox} onClick={() => toDropbox('cuts')}>Save cut lists to Dropbox</button>
               </div>
             </>
           )}

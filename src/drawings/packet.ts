@@ -1,8 +1,8 @@
-// The full shop packet: everything the shop needs to build the job, in one document to print or
-// save as a PDF. The shop drawing set, then the plywood cut diagrams (one sheet per sheet of plywood,
-// every part numbered), the face frame and solid stock cut list (rip widths, boards, crosscuts),
-// a face frame assembly sheet for each different face frame, and last the part labels on letter
-// label sheets, numbered to match the cut diagrams.
+// The shop packet and the cut lists, two documents to print or save as a PDF. The packet: the shop
+// drawing set, a face frame assembly sheet for each different face frame, and the job materials.
+// The cut lists, always on 8-1/2 x 11: the plywood cut diagrams (one sheet per sheet of plywood,
+// every part numbered), the face frame and solid stock cut list (rip widths, boards, crosscuts), and
+// last the part labels on letter label sheets, numbered to match the cut diagrams.
 import type { Cabinet, Project } from '../model/types';
 import { fmt } from '../units';
 import { cutStock, defaultCutlist, optimizerParts } from '../model/cutlist';
@@ -16,7 +16,7 @@ import { eff } from '../model/parts';
 import { moldingOrder, moldLabel, profileLabel } from '../model/moldings';
 import { hardwareOrder } from '../model/hardware';
 
-const num = (sheets: Sheet[]) => `S${sheets.length + 1}`;
+const num = (sheets: Sheet[], pre = 'S') => `${pre}${sheets.length + 1}`;
 
 /* ---------- Plywood cut diagrams ---------- */
 
@@ -51,10 +51,10 @@ function layoutSvg(sh: SheetLayout, f: Frame): string {
   return out.join('');
 }
 
-function cutSheets(p: Project, s: DrawingSettings, sheets: Sheet[], results: MaterialResult[]): Sheet[] {
+function cutSheets(p: Project, s: DrawingSettings, sheets: Sheet[], results: MaterialResult[], pre = 'S'): Sheet[] {
   const A = sheetArea(s.paper);
   const out: Sheet[] = [];
-  const fs = s.paper === 'tabloid' ? 0.085 : 0.07;
+  const fs = s.paper === 'tabloid' ? 0.085 : 0.09;
   for (const m of results) {
     m.sheets.forEach((sh, i) => {
       const draw: Frame = { x: A.x, y: A.y + 0.45, w: A.w * 0.62, h: A.h - 0.8 };
@@ -68,11 +68,11 @@ function cutSheets(p: Project, s: DrawingSettings, sheets: Sheet[], results: Mat
       const yieldPct = Math.round((100 * sh.usedArea) / (sh.stock.length * sh.stock.width));
       const head = `<h2>${esc(m.material)}: sheet ${i + 1} of ${m.sheets.length}</h2><p>${esc(sh.stock.label)}, ${fmt(sh.stock.length)} × ${fmt(sh.stock.width)}; ${sh.placed.length} parts, ${yieldPct}% used.</p>`;
       const legend = html({ x: A.x + A.w * 0.64, y: A.y, w: A.w * 0.36, h: A.h }, `<h3>Parts on this sheet</h3><table class="parts"><thead><tr><th>#</th><th>Part no.</th><th>Part</th><th>Length × width</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-        <p class="small">Length is along the grain. Rip the full-length strips first, crosscut, then rip to width. Put each part’s label on it as it comes off the saw (labels at the back of this packet, numbered the same). Shaded areas are offcuts.</p>`, fs);
-      out.push(packetSheet(p, s, num([...sheets, ...out]), `Cut diagram: ${m.material}, sheet ${i + 1}`, 'As shown', html({ x: A.x, y: A.y, w: A.w * 0.62, h: 0.45 }, head, fs) + layoutSvg(sh, draw) + legend));
+        <p class="small">Length is along the grain. Rip the full-length strips first, crosscut, then rip to width. Put each part’s label on it as it comes off the saw (labels at the back of this set, numbered the same). Shaded areas are offcuts.</p>`, fs);
+      out.push(packetSheet(p, s, num([...sheets, ...out], pre), `Cut diagram: ${m.material}, sheet ${i + 1}`, 'As shown', html({ x: A.x, y: A.y, w: A.w * 0.62, h: 0.45 }, head, fs) + layoutSvg(sh, draw) + legend));
     });
     if (m.unplaced.length) {
-      out.push(packetSheet(p, s, num([...sheets, ...out]), `Cut diagram: ${m.material}, won’t fit`, 'No scale', html({ x: A.x, y: A.y, w: A.w, h: A.h },
+      out.push(packetSheet(p, s, num([...sheets, ...out], pre), `Cut diagram: ${m.material}, won’t fit`, 'No scale', html({ x: A.x, y: A.y, w: A.w, h: A.h },
         `<h2>${esc(m.material)}: parts that don’t fit any stock sheet</h2><ul>${m.unplaced.map((u) => `<li>${esc(u.label)}: ${fmt(u.length)} × ${fmt(u.width)}</li>`).join('')}</ul><p>Add longer stock in the Sheet cutlist, or turn grain off for these parts.</p>`, fs)));
     }
   }
@@ -98,9 +98,9 @@ function crosscutRows(r: FaceFrameResult, lengthAllowance: number): TRow[] {
   }));
 }
 
-function ffCutSheets(p: Project, s: DrawingSettings, sheets: Sheet[]): Sheet[] {
+function ffCutSheets(p: Project, s: DrawingSettings, sheets: Sheet[], pre = 'S'): Sheet[] {
   const A = sheetArea(s.paper);
-  const fs = s.paper === 'tabloid' ? 0.085 : 0.07;
+  const fs = s.paper === 'tabloid' ? 0.085 : 0.09;
   const out: Sheet[] = [];
   const main = ffStockOf(p);
   const lists: { title: string; label: string; r: FaceFrameResult; st: typeof main }[] = [];
@@ -112,10 +112,10 @@ function ffCutSheets(p: Project, s: DrawingSettings, sheets: Sheet[]): Sheet[] {
     if (ps.length) lists.push({ title: `Solid stock: ${sp}`, label: `${st.species}${st.board ? `, ${st.board} boards` : ''}`, r: faceFrameNeeds(ps, st), st });
   }
   for (const l of lists) {
-    const first = num([...sheets, ...out]);
+    const first = num([...sheets, ...out], pre);
     out.push(packetSheet(p, s, first, l.title, 'No scale', html({ x: A.x, y: A.y, w: A.w, h: A.h }, ffListHtml(l.title, l.label, l.r, l.st.ripAllowance, l.st.lengthAllowance) + '<p class="small">Step 3 (crosscutting) on the next sheet.</p>', fs)));
     const pages = pageTable('<tr><th>Width</th><th>Strip</th><th>Length</th><th>Pieces off it (finished lengths, plus the crosscut allowance)</th></tr>', crosscutRows(l.r, l.st.lengthAllowance), A.w, fs, A.h - 0.5, A.h - 0.5);
-    pages.forEach((pg, i) => out.push(packetSheet(p, s, num([...sheets, ...out]), `${l.title}: crosscuts${pages.length > 1 ? ` (${i + 1} of ${pages.length})` : ''}`, 'No scale',
+    pages.forEach((pg, i) => out.push(packetSheet(p, s, num([...sheets, ...out], pre), `${l.title}: crosscuts${pages.length > 1 ? ` (${i + 1} of ${pages.length})` : ''}`, 'No scale',
       html({ x: A.x, y: A.y, w: A.w, h: A.h }, `<h2>${esc(l.title)}</h2><h3>3. Crosscut the strips${pages.length > 1 ? ` (${i + 1} of ${pages.length})` : ''}</h3>${pg}<p class="small">Boards and rip widths on ${first}.</p>`, fs))));
   }
   return out;
@@ -214,26 +214,32 @@ function materialsSheet(p: Project, s: DrawingSettings, sheets: Sheet[], results
 
 /* ---------- The packet ---------- */
 
-/** Every sheet in the packet, numbered on from the shop set. */
+function optimized(p: Project): MaterialResult[] {
+  const data = p.cutlist ?? defaultCutlist(p);
+  return optimize(optimizerParts(p, data), cutStock(p, data, undefined, { offcuts: true }), data.options);
+}
+
+/** Every sheet in the packet, numbered on from the shop set. The cut lists are their own set (cutListSheets). */
 export function packetSheets(p: Project, d = drawingsOf(p)): { sheets: Sheet[]; results: MaterialResult[] } {
   const sheets = shopSet(p, d);
-  const data = p.cutlist ?? defaultCutlist(p);
-  const results = optimize(optimizerParts(p, data), cutStock(p, data, undefined, { offcuts: true }), data.options);
+  const results = optimized(p);
   sheets.push(...ffAssemblySheets(p, d, sheets));
-  sheets.push(...cutSheets(p, d, sheets, results));
-  sheets.push(...ffCutSheets(p, d, sheets));
   sheets.push(materialsSheet(p, d, sheets, results));
   return { sheets, results };
 }
 
-/** The packet as one document: the sheets, then the labels on letter label sheets. */
-export function shopPacketDocument(p: Project, opts: { labels?: LabelFormat; title?: string } = {}): string {
-  const d = drawingsOf(p);
-  const { sheets, results } = packetSheets(p, d);
-  const P = papers[d.paper];
-  const labels = labelPages(partLabels(results, p.name), opts.labels ?? '8163');
-  const title = opts.title ?? `${p.name} - Shop packet`;
-  // A contents page up front
+/** The cut lists, always on 8-1/2 × 11 and numbered C1, C2…: plywood cut diagrams, then the face frame and solid stock lists. */
+export function cutListSheets(p: Project, d = drawingsOf(p)): { sheets: Sheet[]; results: MaterialResult[]; settings: DrawingSettings } {
+  const s: DrawingSettings = { ...d, paper: 'letter' };
+  const results = optimized(p);
+  const sheets: Sheet[] = [];
+  sheets.push(...cutSheets(p, s, sheets, results, 'C'));
+  sheets.push(...ffCutSheets(p, s, sheets, 'C'));
+  return { sheets, results, settings: s };
+}
+
+function documentOf(title: string, paper: DrawingSettings['paper'], heading: string, intro: string, sheets: Sheet[], extraToc = '', extraCss = '', extraBody = ''): string {
+  const P = papers[paper];
   const toc = sheets.map((x) => `<tr><td>${esc(x.number)}</td><td>${esc(x.title)}</td></tr>`).join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
 @page{size:${P.w}in ${P.h}in;margin:0}
@@ -244,10 +250,28 @@ html,body{margin:0;padding:0;background:#888}
 @media print{html,body{background:#fff}.page{margin:0;box-shadow:none}}
 ${sheetCss}
 .dwg .fo table.ffa td:nth-child(5){white-space:normal}
-${labels.css}
+${extraCss}
 </style></head><body>
-<div class="page toc"><h1>${esc(p.name)}: shop packet</h1><p>Drawings, plywood cut diagrams, face frame cut list and assembly, then the part labels (print those on Avery label sheets at 100%).</p><table>${toc}<tr><td>Labels</td><td>${partLabels(results, p.name).length} part labels, after the last sheet</td></tr></table></div>
+<div class="page toc"><h1>${esc(heading)}</h1><p>${intro}</p><table>${toc}${extraToc}</table></div>
 ${sheets.map((x) => `<div class="page">${x.svg}</div>`).join('')}
-${labels.body}
+${extraBody}
 </body></html>`;
+}
+
+/** The packet as one document: drawings, face frame assembly and job materials, on the drawing paper. */
+export function shopPacketDocument(p: Project, opts: { title?: string } = {}): string {
+  const d = drawingsOf(p);
+  const { sheets } = packetSheets(p, d);
+  return documentOf(opts.title ?? `${p.name} - Shop packet`, d.paper, `${p.name}: shop packet`,
+    'Drawings, face frame assembly and job materials. The plywood cut diagrams, face frame cut list and part labels are a separate file (Cut lists, on 8-1/2 × 11).', sheets);
+}
+
+/** The cut lists as one letter-size document, then the part labels on letter label sheets. */
+export function cutListDocument(p: Project, opts: { labels?: LabelFormat; title?: string } = {}): string {
+  const { sheets, results } = cutListSheets(p);
+  const list = partLabels(results, p.name);
+  const labels = labelPages(list, opts.labels ?? '8163');
+  return documentOf(opts.title ?? `${p.name} - Cut lists`, 'letter', `${p.name}: cut lists`,
+    'Plywood cut diagrams (every part numbered), the face frame and solid stock cut list, then the part labels (print those on Avery label sheets at 100%). Print everything on 8-1/2 × 11 at 100%.',
+    sheets, `<tr><td>Labels</td><td>${list.length} part labels, after the last sheet</td></tr>`, labels.css, labels.body);
 }

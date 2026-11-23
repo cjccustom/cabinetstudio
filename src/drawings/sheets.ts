@@ -143,6 +143,8 @@ function titleBlock(p: Project, s: DrawingSettings, number: string, title: strin
   const xs = [x0];
   for (const w of cols) xs.push(xs[xs.length - 1] + w);
   const t = (x: number, yy: number, str: string, size: number, weight = 400) => `<text x="${x}" y="${yy}" font-size="${size * fs}" font-weight="${weight}">${esc(str)}</text>`;
+  // A long sheet title or client name shrinks to fit its column rather than running into the next one
+  const fit = (str: string, size: number, col: number) => Math.min(size, (cols[col] - 0.24) / (fs * 0.58 * Math.max(1, str.length)));
   return [
     `<rect class="f" x="${x0}" y="${y}" width="${x1 - x0}" height="${h}"/>`,
     ...xs.slice(1, -1).map((x) => `<line class="thin" x1="${x}" y1="${y}" x2="${x}" y2="${y + h}"/>`),
@@ -153,11 +155,11 @@ function titleBlock(p: Project, s: DrawingSettings, number: string, title: strin
     t(xs[0] + 0.12, y + h * 0.73, COMPANY[2], 0.075),
     t(xs[0] + 0.12, y + h * 0.86, COMPANY[3], 0.065),
     t(xs[1] + 0.12, y + 0.2, 'CLIENT / PROJECT', 0.065, 600),
-    t(xs[1] + 0.12, y + 0.38, clientName(c) || p.name, 0.13, 700),
+    t(xs[1] + 0.12, y + 0.38, clientName(c) || p.name, fit(clientName(c) || p.name, 0.13, 1), 700),
     t(xs[1] + 0.12, y + 0.54, c.address || c.location || '', 0.09),
     t(xs[1] + 0.12, y + 0.68, number === 'A0' && jobSet?.title ? jobSet.title : p.name, 0.085),
     t(xs[2] + 0.12, y + 0.2, 'SHEET', 0.065, 600),
-    t(xs[2] + 0.12, y + 0.42, title, 0.12, 700),
+    t(xs[2] + 0.12, y + 0.42, title, fit(title, 0.12, 2), 700),
     t(xs[2] + 0.12, y + 0.62, `Scale: ${scale}`, 0.085),
     t(xs[3] + 0.12, y + 0.2, 'DATE', 0.065, 600),
     t(xs[3] + 0.12, y + 0.36, today(), 0.09),

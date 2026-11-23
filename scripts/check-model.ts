@@ -28,7 +28,7 @@ import { asciiHtml } from "../src/dropbox";
 import { cabinetFixtures, lightingCost, lightingParts, electricianHtml, hafeleStandard, hafeleFit } from "../src/model/cabinetLighting";
 import { printQuote } from "../src/model/printQuote";
 import { jobCustomerSet, shopGroups } from "../src/drawings/sheets";
-import { packetSheets, shopPacketDocument } from "../src/drawings/packet";
+import { cutListDocument, cutListSheets, packetSheets, shopPacketDocument } from "../src/drawings/packet";
 import { sidePanelLayout, wallElevation } from "../src/drawings/views";
 import { crc32, writeXlsx } from "../src/export/xlsx";
 import { pricingWorkbook } from "../src/export/pricingWorkbook";
@@ -2447,15 +2447,20 @@ eq('portal: online agreement has no paper signature lines', [quoteDoc(p).include
   const { sheets } = packetSheets(p);
   const titles = sheets.map((x) => x.title);
   eq('packet: face frame assembly sheets', titles.some((t) => t.endsWith('face frame assembly')), true);
-  eq('packet: a cut diagram for each plywood sheet', titles.filter((t) => t.startsWith('Cut diagram:')).length > 0, true);
-  eq('packet: the face frame cut list and its crosscuts', titles.some((t) => t.startsWith('Face frame and solid stock')) && titles.some((t) => t.endsWith('crosscuts')), true);
+  eq('packet: no cut lists in it', titles.some((t) => t.startsWith('Cut diagram:') || t.endsWith('crosscuts')), false);
   eq('packet: sheets numbered in order', sheets.every((x, i) => x.number === `S${i + 1}`), true);
-  const doc = shopPacketDocument(p);
-  eq('packet: labels ride along at the back on letter pages', doc.includes('class="lb-page"') && doc.includes('@page labels'), true);
+  eq('packet: no labels in it', shopPacketDocument(p).includes('class="lb-page"'), false);
+  const cuts = cutListSheets(p), ct = cuts.sheets.map((x) => x.title);
+  eq('cut lists: a cut diagram for each plywood sheet', ct.filter((t) => t.startsWith('Cut diagram:')).length > 0, true);
+  eq('cut lists: the face frame cut list and its crosscuts', ct.some((t) => t.startsWith('Face frame and solid stock')) && ct.some((t) => t.endsWith('crosscuts')), true);
+  eq('cut lists: numbered C1, C2…', cuts.sheets.every((x, i) => x.number === `C${i + 1}`), true);
+  eq('cut lists: on letter even when the drawings are 11x17', cuts.settings.paper === 'letter' && cutListDocument(p).includes('@page{size:11in 8.5in'), true);
+  const doc = cutListDocument(p);
+  eq('cut lists: labels ride along at the back on letter pages', doc.includes('class="lb-page"') && doc.includes('@page labels'), true);
   eq('packet: a job materials sheet and a 3D assembly sheet per cabinet group', titles.includes('Job materials') && titles.some((t) => / assembly$/.test(t) && !t.includes('wall') && !t.includes('face frame')), true);
   const d = designParts(p, p.cutlist ?? defaultCutlist(p));
   eq('part numbers: every case part carries cabinet-line ("B1-1")', d.filter((x) => x.material.endsWith('plywood')).every((x) => /^[A-Z]+\d+-\d+$/.test(x.pid ?? '')), true);
-  eq('part numbers: on the labels', shopPacketDocument(p).includes(`class="id">${d[0].pid}<`), true);
+  eq('part numbers: on the labels', cutListDocument(p).includes(`class="id">${d[0].pid}<`), true);
 }
 
 // Case pieces: nightstand, dresser and friends: rows on the face, fronts, base, priced as furniture
