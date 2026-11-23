@@ -6,7 +6,8 @@ import { caseScope, casesOf } from './casePiece';
 import { jobRooms } from './rooms';
 import { hardwareScope } from './pulls';
 import type { Cabinet, Project, WallId } from './types';
-import { cofferScope, electricianScopeOf, extraScope, isInterior, priceQuote, quoteOf, scopeLine } from './quote';
+import { cofferScope, electricianScopeOf, extraScope, isInterior, priceQuote, quoteOf, scopeLine, splitFor } from './quote';
+import { autoSchedule, isAuto } from './schedule';
 import { furnitureOf, tableScope } from './furniture';
 import { wallNames } from './layout';
 import { styleById } from './eagle';
@@ -16,7 +17,7 @@ import { colorText } from './paintColors';
 import { accentFinishes } from './cabinetFinish';
 import { finishingItems, finishWord, paintGradeNote, stainCoatOf } from './finishing';
 
-export interface ProposalOption { id: string; label: string; price: number; items: string[] }
+export interface ProposalOption { id: string; label: string; price: number; items: string[]; /** With the automatic schedule: the deposit's share of this item's price (built-ins 30%, furniture 50%). */ share?: number }
 export interface ProposalArea { title: string; items: string[] }
 export interface ProposalSummary {
   areas: ProposalArea[];
@@ -80,7 +81,8 @@ export function optionPrices(p: Project): ProposalOption[] {
     const lights = jobRooms(p).flatMap((r) => lightingOptions(r.project)).filter((o) => o.name === name).map((o) => `${lightWords[o.kind] ?? 'LED lighting'} (${o.cabs.length === 1 ? o.cabs[0].name : `${o.cabs.map((c) => c.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}`})`);
     const pieces = [...furnitureOf(p).filter((t) => t.option?.trim() === name).map(tableScope), ...bedsOf(p).filter((b) => b.option?.trim() === name).map(bedScope), ...casesOf(p).filter((c) => c.option?.trim() === name).map(caseScope)]
       .map((x) => x.replace(/^[^:]*:\s*/, '')).map((x) => x.charAt(0).toUpperCase() + x.slice(1));
-    return { id: optionId(name), label: name, price, items: [...cabItems, ...pieces, ...lights, ...extras] };
+    const share = isAuto(p) && price > 0 ? autoSchedule(price, splitFor(withOptions(p, [name])))[0].amount / price : undefined;
+    return { id: optionId(name), label: name, price, items: [...cabItems, ...pieces, ...lights, ...extras], ...(share != null ? { share } : {}) };
   });
 }
 

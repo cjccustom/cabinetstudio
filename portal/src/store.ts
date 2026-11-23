@@ -41,7 +41,7 @@ export interface Signature {
 }
 /** A discount for paying by check or bank transfer: the listed prices are the card prices. */
 export interface PayDiscount { discount: number; checkTotal: number; checkDeposit: number; optionCheck?: Record<string, number> }
-export interface ProposalOption { id: string; label: string; price: number; items: string[] }
+export interface ProposalOption { id: string; label: string; price: number; items: string[]; /** The deposit's share of this item's price, when items take different deposits (built-ins and furniture). */ share?: number }
 export interface ProposalSummary { areas: { title: string; items: string[] }[]; materials: { label: string; value: string }[] }
 export interface Job {
   jobId: string;

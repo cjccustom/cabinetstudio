@@ -17,7 +17,7 @@ import { jobRooms } from '../model/rooms';
 import { capability, type Downloads } from '../runtime';
 import { pricingFileName, pricingXlsx } from '../export/pricingWorkbook';
 import { XLSX_TYPE } from '../export/xlsx';
-import { defaultFinalLabel, paymentSchedule, paymentsOf, type PaymentStep } from '../model/schedule';
+import { isAuto, defaultFinalLabel, paymentSchedule, paymentsOf, type PaymentStep } from '../model/schedule';
 import { cardOf, checkDiscountOf, payWayLabel, payWaysOf } from '../model/payDiscount';
 import type { PayWay } from '../model/quote';
 import { quoteTotals } from '../model/client';
@@ -504,6 +504,13 @@ function ScheduleSection() {
   void r;
   return (
     <Section title="Payment schedule" aside={<button className="mini" onClick={() => put([...steps, { id: `pay${Date.now().toString(36)}`, label: 'Progress payment due at cabinet installation', pct: 0.4 }])}>Add a payment</button>}>
+      <label className="check-inline" style={{ marginTop: 0 }}><input type="checkbox" checked={!!q.autoSchedule && !q.payments?.length} onChange={(e) => set({ autoSchedule: e.target.checked || undefined, ...(e.target.checked ? { payments: undefined } : {}) })} /> Automatic: follows what’s built</label>
+      {isAuto(project) ? (
+        <>
+          <div className="sched-edit">{lines.map((l, i) => <div className="sched-row" key={i}><div className="sched-amt"><span>{l.label}</span><span className="muted">{Math.round(l.pct * 100)}%</span><b className="num">{money(l.amount)}</b></div></div>)}</div>
+          <p className="hint">Built-ins: 30% deposit; painted on site and over $10,000, 50% at installation and 20% on completion after painting; painted on site and smaller, the balance on completion; prefinished, the balance at installation. Furniture: 50% deposit, the balance on delivery. With both, the deposit covers both and each follows its own. Untick to set the payments yourself.</p>
+        </>
+      ) : <>
       {/* Each payment on two lines (what it's called; how it's figured and what it comes to), so nothing crowds in a narrow panel */}
       <div className="sched-edit">
         {steps.map((st, i) => (
@@ -531,6 +538,7 @@ function ScheduleSection() {
           <div className="sched-amt"><span className="muted">The rest</span><span /><b className="num">{money(lines[lines.length - 1].amount)}</b></div>
         </div>
       </div>
+      </>}
       <div className="sched-row">
         <div className="sched-top"><label className="check-inline" style={{ marginTop: 0 }}><input type="checkbox" checked={checkDiscountOf(project) > 0} onChange={(e) => set({ checkDiscount: e.target.checked ? undefined : 0 })} /> Card price with a discount for paying by check or bank transfer</label></div>
         <div className="sched-amt">

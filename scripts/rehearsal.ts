@@ -115,6 +115,15 @@ async function portal() {
     const sp = await mcp('job_status', { job_id: 'pick' }) as { signed?: { total?: number; deposit?: number; options?: string[] } };
     check('pick: two items together sign at their together price, deposit 30% of it', sp.signed?.total === 30500 && sp.signed?.deposit === 9150, `${sp.signed?.total} / ${sp.signed?.deposit}`);
     await mcp('delete_job', { job_id: 'pick', confirm: 'pick', even_signed: true });
+    // Each item its own deposit: built-ins 30%, furniture 50%
+    const own = opts.map((o) => ({ ...o, share: o.id === 'bed' ? 0.5 : 0.3 }));
+    const d2 = Buffer.from(JSON.stringify({ sections: [], options: own, pick: { share: 0.3 } })).toString('base64');
+    const p2 = await mcp('publish_proposal', { job_id: 'pick2', project: 'Pick test 2', client: { first: 'Pick', last: 'Two' }, agreement_html: `<p>Test</p><!--CJC-PROPOSAL ${d2} -->`, total: 0, deposit: 0 }) as { url: string };
+    const t2 = p2.url.split('/p/')[1];
+    await call(`/p/${t2}/sign`, { method: 'POST', body: new URLSearchParams({ consent: 'on', agree: 'on', name: 'Pick Two', image: 'data:image/png;base64,iVBORw0KGgo=', opt_library: 'on', opt_bed: 'on' }), redirect: 'manual' });
+    const s2 = await mcp('job_status', { job_id: 'pick2' }) as { signed?: { total?: number; deposit?: number } };
+    check('pick: built-in and furniture together, the deposit is 30% of one and 50% of the other', s2.signed?.total === 28000 && s2.signed?.deposit === 10000, `${s2.signed?.total} / ${s2.signed?.deposit}`);
+    await mcp('delete_job', { job_id: 'pick2', confirm: 'pick2', even_signed: true });
   }
 
   // The 3% discount for paying by check or bank transfer: listed prices are card prices; the client picks at signing

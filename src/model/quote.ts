@@ -1,5 +1,7 @@
 // Quoting: material cost from the design, labor hours from standard times, and the shop's two
 // pricing methods side by side. Every number traces back to the design or a setting.
+import { setScheduleSplit } from './schedule';
+import { withOptions } from './proposal';
 import { fmt as fmtShort } from "../units";
 import { bedEstimate, bedScope, bedsOf } from './bed';
 import { caseEstimate, caseScope, casesOf } from './casePiece';
@@ -346,6 +348,13 @@ export interface QuoteSettings {
   rateCard?: Partial<import('./ballpark').RateCard>;
   /** The payment schedule: payments before the final one (the final takes what's left). Unset = 30% deposit, balance on completion. */
   payments?: import('./schedule').PaymentStep[];
+  /**
+   * The schedule follows what's built (when no payments are set by hand): built-ins 30% deposit, then
+   * 50% at installation and 20% after site painting (site finished, over $10,000), or the balance at
+   * completion (site finished, smaller) or at installation (prefinished); furniture 50% deposit, the
+   * balance on delivery. New jobs start with it; a job saved without it keeps the plain schedule.
+   */
+  autoSchedule?: boolean;
   finalPaymentLabel?: string;
   extras: QuoteExtra[];
   /** Your own hours and material cost per unit for each kind of interior work (by preset key). */
@@ -1366,3 +1375,13 @@ export function closetRods(p: Project): { cuts: number[]; count: number; lengths
   }
   return { cuts, count: cuts.length, lengths: bins.length };
 }
+
+// The automatic payment schedule needs the job's split between built-ins and furniture (the base
+// proposal's: options are added at signing) and whether the built-ins are painted on site
+/** How this work (as it is, options and all) splits between built-ins and furniture, and whether it's painted on site. */
+export function splitFor(p: Project): import('./schedule').ScheduleSplit {
+  const r = priceQuote(p);
+  const furn = r.groups.find((g) => g.group === 'furniture')?.price ?? 0;
+  return { furnitureShare: r.calculated > 0 ? Math.min(1, furn / r.calculated) : 0, site: quoteOf(p).paintWhen === 'site' };
+}
+setScheduleSplit((p) => splitFor(withOptions(p)));

@@ -360,7 +360,7 @@ ${commentsBlock(j, base, "proposal", "Questions about the design, or something y
   const chosen = (pr.options ?? []).filter((o) => s?.options?.includes(o.id));
   const signedFor = s?.total != null ? { total: s.total, deposit: s.deposit ?? pr.deposit } : { total: pr.total, deposit: pr.deposit };
   const open = !s && !j.cancelled;
-  const optionsBlock = pr.options?.length ? open ? `<h3>${pick ? "Choose the items you\u2019d like" : "Options"}</h3><p class="muted" style="margin-top:0">${pick ? "Each item is priced on its own, its painting included, so you can do one now and others later. Tick the ones you\u2019d like: the total and deposit add up as you go, and what you tick is what you sign for. Done together, items share setup, delivery and the painter\u2019s visit, so several cost less than their prices added up." : "Tick any you\u2019d like added. The total and deposit update, and what you tick is part of what you sign."}</p>${pr.options.map((o) => `<label class="opt"><input type="checkbox" name="opt_${esc(o.id)}" form="sign" data-price="${o.price}"${pr.pay?.optionCheck?.[o.id] != null ? ` data-check="${pr.pay.optionCheck[o.id]}"` : ""}><span><b>${esc(o.label)}</b>${o.items.length ? `<span class="muted">${o.items.map(esc).join("; ")}</span>` : ""}</span><b class="add">${pick ? "" : "+"}${money(o.price)}</b></label>`).join("")}` : chosen.length ? `<h3>${pick ? "Items chosen" : "Options chosen"}</h3><ul class="items">${chosen.map((o) => `<li>${esc(o.label)} (+${money(o.price)})</li>`).join("")}</ul>` : "" : "";
+  const optionsBlock = pr.options?.length ? open ? `<h3>${pick ? "Choose the items you\u2019d like" : "Options"}</h3><p class="muted" style="margin-top:0">${pick ? "Each item is priced on its own, its painting included, so you can do one now and others later. Tick the ones you\u2019d like: the total and deposit add up as you go, and what you tick is what you sign for. Done together, items share setup, delivery and the painter\u2019s visit, so several cost less than their prices added up." : "Tick any you\u2019d like added. The total and deposit update, and what you tick is part of what you sign."}</p>${pr.options.map((o) => `<label class="opt"><input type="checkbox" name="opt_${esc(o.id)}" form="sign" data-price="${o.price}"${o.share != null ? ` data-share="${o.share}"` : ""}${pr.pay?.optionCheck?.[o.id] != null ? ` data-check="${pr.pay.optionCheck[o.id]}"` : ""}><span><b>${esc(o.label)}</b>${o.items.length ? `<span class="muted">${o.items.map(esc).join("; ")}</span>` : ""}</span><b class="add">${pick ? "" : "+"}${money(o.price)}</b></label>`).join("")}` : chosen.length ? `<h3>${pick ? "Items chosen" : "Options chosen"}</h3><ul class="items">${chosen.map((o) => `<li>${esc(o.label)} (+${money(o.price)})</li>`).join("")}</ul>` : "" : "";
   const rows = (pr.sections?.length ?? 0) > 1 ? pr.sections : [];
   const lines = pick ? "" : rows.length || pr.options?.length ? `<table class="lines">${rows.map((l) => `<tr><td>${esc(l.label)}</td><td class="num">${money(l.price)}</td></tr>`).join("")}${pr.options?.length ? `<tr class="sub"><td>${rows.length ? "Before options" : "Base price"}</td><td class="num">${money(pr.total)}</td></tr>` : ""}</table>` : "";
   const pay = pr.pay;
@@ -369,7 +369,7 @@ ${commentsBlock(j, base, "proposal", "Questions about the design, or something y
   const price = `<section class="card"><h2>Your investment</h2>${lines}${optionsBlock}${pick && open ? '<p class="muted" id="together"></p>' : ""}
 <div class="price"><div><span class="muted">Total project investment${pay && open ? " (paying by card)" : ""}</span><b id="tot">${money(signedFor.total)}</b></div><div><span class="muted">Deposit at signing (${Math.round(share * 100)}%)</span><b id="dep">${money(signedFor.deposit)}</b></div></div>
 ${payNote}${!pay && pr.ways ? `<p class="muted">${esc(pr.ways)}</p>` : ""}
-${open && pr.options?.length ? `<script>(()=>{const base=${pr.total},share=${share},cbase=${pay ? pay.checkTotal : 0},cshare=${pick ? share : pay && pay.checkTotal ? pay.checkDeposit / pay.checkTotal : 0},d=${pay ? pay.discount : 0},f=n=>'$'+Math.round(n).toLocaleString('en-US');const combos=${JSON.stringify(pr.pick?.combos ?? {})},ccombos=${JSON.stringify(pr.pick?.checkCombos ?? {})};const go=()=>{let t=base,c=cbase;const on=[];document.querySelectorAll('input[data-price]').forEach(i=>{if(i.checked){on.push(i.name.slice(4));t+=+i.dataset.price;c+=+(i.dataset.check||Math.round(i.dataset.price*(1-d)))}});const k=on.sort().join('+');if(on.length>1&&combos[k]!=null){t=combos[k];c=ccombos[k]!=null?ccombos[k]:Math.round(t*(1-d))}const tg=document.getElementById('together');if(tg){const sum=[...document.querySelectorAll('input[data-price]')].filter(i=>i.checked).reduce((s,i)=>s+ +i.dataset.price,0);tg.textContent=on.length>1&&sum>t?'Done together, these come to '+f(t)+', '+f(sum-t)+' less than their prices added up.':''}document.getElementById('tot').textContent=f(t);document.getElementById('dep').textContent=f(Math.round(t*share));const ct=document.getElementById('ctot');if(ct){ct.textContent=f(c);document.getElementById('cdep').textContent=f(Math.round(c*cshare))}};document.querySelectorAll('input[data-price]').forEach(i=>i.addEventListener('change',go));go()})();</script>` : ""}
+${open && pr.options?.length ? `<script>(()=>{const base=${pr.total},share=${share},cbase=${pay ? pay.checkTotal : 0},cshare=${pick ? share : pay && pay.checkTotal ? pay.checkDeposit / pay.checkTotal : 0},d=${pay ? pay.discount : 0},f=n=>'$'+Math.round(n).toLocaleString('en-US');const combos=${JSON.stringify(pr.pick?.combos ?? {})},ccombos=${JSON.stringify(pr.pick?.checkCombos ?? {})};const go=()=>{let t=base,c=cbase;const on=[];document.querySelectorAll('input[data-price]').forEach(i=>{if(i.checked){on.push(i.name.slice(4));t+=+i.dataset.price;c+=+(i.dataset.check||Math.round(i.dataset.price*(1-d)))}});const k=on.sort().join('+');if(on.length>1&&combos[k]!=null){t=combos[k];c=ccombos[k]!=null?ccombos[k]:Math.round(t*(1-d))}const tg=document.getElementById('together');if(tg){const sum=[...document.querySelectorAll('input[data-price]')].filter(i=>i.checked).reduce((s,i)=>s+ +i.dataset.price,0);tg.textContent=on.length>1&&sum>t?'Done together, these come to '+f(t)+', '+f(sum-t)+' less than their prices added up.':''}const ticked=[...document.querySelectorAll('input[data-price]')].filter(i=>i.checked),own=ticked.some(i=>i.dataset.share),psum=ticked.reduce((s,i)=>s+ +i.dataset.price,0),pdep=ticked.reduce((s,i)=>s+ +i.dataset.price*(i.dataset.share?+i.dataset.share:share),0),dshare=own&&t>0?(base*share+(psum?pdep*(t-base)/psum:0))/t:share;document.getElementById('tot').textContent=f(t);document.getElementById('dep').textContent=f(Math.round(t*dshare));const ct=document.getElementById('ctot');if(ct){ct.textContent=f(c);document.getElementById('cdep').textContent=f(Math.round(c*(own?dshare:cshare)))}};document.querySelectorAll('input[data-price]').forEach(i=>i.addEventListener('change',go));go()})();</script>` : ""}
 <details class="agree"><summary>Read the full proposal and agreement</summary><iframe class="doc" title="Project scope and purchase agreement" sandbox srcdoc="${esc(pr.agreementHtml)}"></iframe></details>
 <p class="row"><a href="${base}/agreement" target="_blank" rel="noopener">Open the full agreement to print or save</a></p></section>`;
   const docs = shop.docs.filter((d) => d.kind !== "terms");
@@ -1109,7 +1109,7 @@ async function client(request, env, token, what, id) {
       hash: job.proposal.hash,
       version: job.proposal.version,
       consent: true,
-      ...job.proposal.options?.length || pay ? { options: picked.map((o) => o.id), total, deposit: picked.length ? Math.round(total * share) : baseDep } : {},
+      ...job.proposal.options?.length || pay ? { options: picked.map((o) => o.id), total, deposit: picked.length ? depositFor(picked, total, share, job.proposal.pick ? 0 : base) : baseDep } : {},
       ...payBy ? { payBy } : {}
     };
     await putJob(env, job);
@@ -1894,7 +1894,7 @@ function cleanSummary(a) {
     materials: arr(sm.materials).slice(0, 20).map((x) => ({ label: str(x.label, 60), value: str(x.value, 200) }))
   };
   if (Array.isArray(a.sections)) out.sections = arr(a.sections).slice(0, 20).map((x) => ({ label: str(x.label, 80), price: num(x.price) }));
-  if (Array.isArray(a.options)) out.options = arr(a.options).slice(0, 12).map((x) => ({ id: str(x.id, 40).replace(/[^a-z0-9-]/g, "") || "option", label: str(x.label, 80), price: num(x.price), items: arr(x.items).slice(0, 30).map((i) => str(i)) }));
+  if (Array.isArray(a.options)) out.options = arr(a.options).slice(0, 12).map((x) => ({ id: str(x.id, 40).replace(/[^a-z0-9-]/g, "") || "option", label: str(x.label, 80), price: num(x.price), items: arr(x.items).slice(0, 30).map((i) => str(i)), ...num(x.share) > 0 && num(x.share) <= 1 ? { share: num(x.share) } : {} }));
   return out;
 }
 function readCarried(html2) {
@@ -1906,6 +1906,13 @@ function readCarried(html2) {
   } catch {
     return { html: html2.replace(m[0], ""), data: null };
   }
+}
+function depositFor(picked, total, share, base) {
+  if (!picked.some((o) => o.share != null)) return Math.round(total * share);
+  const sum = picked.reduce((t, o) => t + o.price, 0);
+  const dep = picked.reduce((t, o) => t + o.price * (o.share ?? share), 0);
+  const items = total - base;
+  return Math.round(base * share + (sum > 0 ? dep * items / sum : 0));
 }
 export {
   worker_default as default

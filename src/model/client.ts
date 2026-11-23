@@ -5,7 +5,7 @@ import { forCustomer } from './moldings';
 import { cardLines, cardOf, checkDiscountOf, paySchedule, payWaysText, pctText as discPct } from './payDiscount';
 import type { Project } from './types';
 import { finishingItems } from './finishing';
-import { agreementLines, priceQuote, proposalScope } from './quote';
+import { agreementLines, priceQuote, proposalScope, quoteOf } from './quote';
 import { eagleRequests, requestText } from './eagleRequest';
 import { hardwareOrder, hardwareText } from './hardware';
 import { hardwareScope, hasHardware } from './pulls';
@@ -14,7 +14,7 @@ import { releaseOf } from './release';
 import { LOGO } from '../drawings/logo';
 import { furnitureDrawingsHtml } from '../drawings/pieceViews';
 import { pickOnly, proposalSummary, withOptions } from './proposal';
-import { defaultFinalLabel, paymentSchedule, paymentsOf, pctText } from './schedule';
+import { AUTO, defaultFinalLabel, isAuto, paymentSchedule, paymentsOf, pctText } from './schedule';
 
 export const JOBS_ROOT = '/CJC/Jobs';
 
@@ -140,6 +140,19 @@ export function quoteTotals(p: Project): { total: number; deposit: number } {
 
 /** The schedule when the client picks every item: each payment as a share of what they choose. */
 export function pickScheduleHtml(p: Project, sep = '<br>'): string {
+  if (isAuto(p)) {
+    // The automatic schedule, said as the rule for each kind of item offered
+    const builtIns = [...p.cabinets.filter((c) => c.option?.trim()), ...(p.quote?.extras ?? []).filter((e) => e.option?.trim())].length > 0;
+    const furniture = [...(p.furniture ?? []), ...(p.beds ?? []), ...(p.cases ?? [])].some((x) => x.option?.trim());
+    const site = quoteOf(p).paintWhen === 'site';
+    const pc = (v: number) => `${Math.round(v * 100)}%`;
+    const out: string[] = [];
+    if (builtIns) out.push(site
+      ? `Built-ins: ${pc(AUTO.builtDeposit)} at signing; over ${money(AUTO.threeOver)} of built-ins, ${pc(AUTO.atInstall)} at installation and the balance on completion, after painting; ${money(AUTO.threeOver)} or less, the balance on completion`
+      : `Built-ins: ${pc(AUTO.builtDeposit)} at signing, the balance at installation`);
+    if (furniture) out.push(`Furniture: ${pc(AUTO.furnitureDeposit)} at signing, the balance on delivery`);
+    return out.map(esc).join(sep);
+  }
   const steps = paymentsOf(p).map((s) => `${esc(s.label.trim() || 'Payment')} – ${s.amount != null ? money(s.amount) : `${pctText(s.pct ?? 0)} of the items chosen`}`);
   return [...steps, `${esc(p.quote?.finalPaymentLabel?.trim() || defaultFinalLabel)} – the balance`].join(sep);
 }

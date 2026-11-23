@@ -196,7 +196,7 @@ async function client(request: Request, env: Env, token: string, what: string, i
     const share = job.proposal.pick ? job.proposal.pick.share : base ? baseDep / base : 0.3;
     job.signature = {
       name, image, at: Date.now(), ip, ua: (request.headers.get('user-agent') || '').slice(0, 200), hash: job.proposal.hash, version: job.proposal.version, consent: true,
-      ...(job.proposal.options?.length || pay ? { options: picked.map((o) => o.id), total, deposit: picked.length ? Math.round(total * share) : baseDep } : {}),
+      ...(job.proposal.options?.length || pay ? { options: picked.map((o) => o.id), total, deposit: picked.length ? depositFor(picked, total, share, job.proposal.pick ? 0 : base) : baseDep } : {}),
       ...(payBy ? { payBy } : {}),
     };
     await putJob(env, job);
@@ -937,7 +937,7 @@ function cleanSummary(a: Record<string, unknown>): Pick<Job['proposal'], 'summar
     materials: arr(sm.materials).slice(0, 20).map((x) => ({ label: str(x.label, 60), value: str(x.value, 200) })),
   };
   if (Array.isArray(a.sections)) out.sections = arr(a.sections).slice(0, 20).map((x) => ({ label: str(x.label, 80), price: num(x.price) }));
-  if (Array.isArray(a.options)) out.options = arr(a.options).slice(0, 12).map((x) => ({ id: str(x.id, 40).replace(/[^a-z0-9-]/g, '') || 'option', label: str(x.label, 80), price: num(x.price), items: arr(x.items).slice(0, 30).map((i) => str(i)) }));
+  if (Array.isArray(a.options)) out.options = arr(a.options).slice(0, 12).map((x) => ({ id: str(x.id, 40).replace(/[^a-z0-9-]/g, '') || 'option', label: str(x.label, 80), price: num(x.price), items: arr(x.items).slice(0, 30).map((i) => str(i)), ...(num(x.share) > 0 && num(x.share) <= 1 ? { share: num(x.share) } : {}) }));
   return out;
 }
 
@@ -949,4 +949,17 @@ function readCarried(html: string): { html: string; data: Record<string, unknown
     const bytes = Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0));
     return { html: html.replace(m[0], ''), data: JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown> };
   } catch { return { html: html.replace(m[0], ''), data: null }; }
+}
+
+/**
+ * The deposit for what was signed: the base's share of the whole, or, when items take their own deposit
+ * (built-ins 30%, furniture 50%), each item's share of its price, scaled to the total (a together price
+ * for several comes in under their prices added up). A base under picked items keeps its own share.
+ */
+function depositFor(picked: { price: number; share?: number }[], total: number, share: number, base: number): number {
+  if (!picked.some((o) => o.share != null)) return Math.round(total * share);
+  const sum = picked.reduce((t, o) => t + o.price, 0);
+  const dep = picked.reduce((t, o) => t + o.price * (o.share ?? share), 0);
+  const items = total - base;
+  return Math.round(base * share + (sum > 0 ? (dep * items) / sum : 0));
 }

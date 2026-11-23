@@ -9,6 +9,7 @@ import { metalSheetHtml } from "../src/model/metalSheet";
 import { bedChecks, bedEstimate, bedParts, bedScope, bedSize, newBed } from "../src/model/bed";
 import { designKey, outOfDate, renderOf } from "../src/model/rendering";
 import { pickCombos, pickOnly } from "../src/model/proposal";
+import { autoSchedule, isAuto } from "../src/model/schedule";
 import { caseChecks, caseEstimate, caseOpenings, caseParts, caseScope, newCase, rowHeights } from "../src/model/casePiece";
 import { addRoom, jobRooms, removeRoom, roomTabs, switchRoom } from "../src/model/rooms";
 import { readFileSync } from "node:fs";
@@ -3086,6 +3087,20 @@ eq('sample has no layout issues', findIssues(p.room, p.cabinets, s).map((i) => i
   eq('line base: a cabinet added moves the set price by what it adds', agreementLines(more).find((l) => l.key === key)!.price, 20000 + added);
   const fixed = { ...more, quote: { ...quoteOf(more), lineBase: undefined } };
   eq('line base: without one, the set price stays put', agreementLines(fixed).find((l) => l.key === key)!.price, 20000);
+}
+
+// The automatic schedule: follows what's built
+{
+  const site = (t: number) => autoSchedule(t, { furnitureShare: 0, site: true });
+  eq('schedule: site finished over $10,000 is 30 / 50 / 20', site(20000).map((l) => l.amount).join(), '6000,10000,4000');
+  eq('schedule: site finished, smaller, is deposit and the balance on completion', site(8000).map((l) => l.amount).join(), '2400,5600');
+  eq('schedule: prefinished is deposit and the balance at installation', autoSchedule(20000, { furnitureShare: 0, site: false }).map((l) => `${l.label}=${l.amount}`).join(), 'Deposit due at agreement=6000,Balance due at installation=14000');
+  eq('schedule: furniture is half down, half on delivery', autoSchedule(8000, { furnitureShare: 1, site: true }).map((l) => l.amount).join(), '4000,4000');
+  eq('schedule: both, the deposit covers both, furniture balance on delivery, built-ins their own', autoSchedule(28000, { furnitureShare: 8000 / 28000, site: true }).map((l) => l.amount).join(), '10000,4000,10000,4000');
+  const job = sampleProject();
+  eq('schedule: new jobs follow what’s built', isAuto(job), true);
+  eq('schedule: a job saved without it keeps its plain schedule', isAuto({ ...job, quote: undefined } as typeof job), false);
+  eq('schedule: payments set by hand win', isAuto({ ...job, quote: { ...job.quote, payments: [{ id: 'a', label: 'Deposit', pct: 0.5 }] } } as typeof job), false);
 }
 
 // Every item an option: the client picks, each item priced on its own with all its own costs

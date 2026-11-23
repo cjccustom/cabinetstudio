@@ -225,6 +225,6 @@ export function sampleProject(): Project {
     finishes: { paint: '#e8e6df', box: '#d8c29a', counter: '#4a4c4f', wood: '#b9875a' },
     cabinets: cabs,
     // Painted on site after install, the shop's usual way for now (a job saved without it stays prefinished)
-    quote: { paintWhen: 'site' } as Project['quote'],
+    quote: { paintWhen: 'site', autoSchedule: true } as Project['quote'],
   };
 }
