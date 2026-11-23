@@ -30,6 +30,7 @@ export function cabinetCallouts(p: Project, c: Cabinet): Callout[] {
   const s = eff(c, p.settings);
   const ends = resolveEnds(p.room, p.cabinets, c);
   const out: Callout[] = [];
+  if (c.bottomPanel && c.kind !== 'base') out.push({ text: 'Underside finished with a panel in the door style, inset flush with the face frame', for: 'both' });
   for (const side of ['left', 'right'] as const) {
     const mode = panelOn(c, s, side, ends[side]);
     if (mode !== 'none') out.push({ text: `Finished end panel, ${side}, ${panelWords[mode] ?? mode}`, for: 'both' });

@@ -992,6 +992,21 @@ function caseParts(c: Cabinet, s: ShopSettings, ends: EndInfo): Part[] {
     }
   }
 
+  // The underside finished with a panel (an upper over a door: the "tunnel" ceiling), flush with the
+  // bottom of the face frame, between the case sides and from the wall to the back of the frame
+  if (c.bottomPanel && c.kind !== 'base') {
+    const pw = xi1 - xi0, pd = D - s.ffThickness;
+    const cs = centerSplit(pw, pd, style.profile, c.noCenterRail);
+    const flat = frontBoxes(0, 0, 0, pw, pd, pt, style.profile, doorStile, raised, false, cs);
+    parts.push({
+      name: 'Underside panel', role: 'endPanel', material: 'door', length: pd, width: pw, thickness: pt, cut: false,
+      note: [`Under the case, flush with the bottom of the face frame; wall to the back of the frame, between the case sides`, centerNote(cs, pw, pd, style.profile, c.noCenterRail)].filter(Boolean).join(' · '),
+      order: { item: 'endPanel', w: pw, h: pd, spec: `${doorSpec}, underside panel${centerText(cs)}`, ...(style.profile === 'slab' ? {} : { rail: doorStile, stile: doorStile }), ...centerOrder(cs) },
+      // Face-on it runs across (u) and back (v); turned to face down under the case, its face at the cabinet's bottom
+      boxes: flat.map((bx) => { const [u, v, w0] = bx.min, [su, sv, sw0] = bx.size; return vb(xi0 + u, pt - w0 - sw0, pd - v - sv, su, sw0, sv, bx.shade); }),
+    });
+  }
+
   if (c.island) {
     // The back is finished like an end: a panel in the door style across the case and the end panels
     const ext = panelExtents(c, s, ends);

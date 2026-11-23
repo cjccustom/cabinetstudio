@@ -584,6 +584,9 @@ export function Inspector({ cab, issues, tab }: { cab: Cabinet; issues: string[]
             );
           })}
         </div>
+        {cab.kind !== 'base' && (
+          <label className="check-inline"><input id="cab-bottomPanel" type="checkbox" checked={!!cab.bottomPanel} onChange={(e) => set({ bottomPanel: e.target.checked || undefined })} /> Panel on the underside, in the door style (over a door or a walk-through, where the bottom shows)</label>
+        )}
         <p className="hint">Extending a stile widens the face frame to fill a gap. The case keeps its size, and the cut list adds {fmt(settings.scribeAllowance)} to scribe on site.</p>
       </Section>
       </>

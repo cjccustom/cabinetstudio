@@ -106,6 +106,11 @@ export interface Cabinet {
   /** End panel on an exposed end. default = the job's standard. */
   leftPanel?: PanelChoice;
   rightPanel?: PanelChoice;
+  /**
+   * A finished panel on the underside, in the door style: an upper over a door or a walk-through, where
+   * you see its bottom from below. Inset flush with the bottom of the face frame, wall to frame.
+   */
+  bottomPanel?: boolean;
   /** Extra width on the outside stiles, used instead of fillers and scribed on site. */
   scribeLeft?: number;
   scribeRight?: number;

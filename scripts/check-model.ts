@@ -3087,6 +3087,17 @@ eq('sample has no layout issues', findIssues(p.room, p.cabinets, s).map((i) => i
   eq('line base: without one, the set price stays put', agreementLines(fixed).find((l) => l.key === key)!.price, 20000);
 }
 
+// An upper over a door: its underside paneled in the door style, ordered like an end panel
+{
+  const p = sampleProject();
+  const w = p.cabinets.find((c) => c.kind === 'wall')!;
+  const parts = buildParts({ ...w, bottomPanel: true }, p.settings, resolveEnds(p.room, p.cabinets, w));
+  const u = parts.find((x) => x.name === 'Underside panel');
+  eq('underside panel: there, ordered from Eagle like an end panel', !!u && u.order?.item === 'endPanel', true);
+  eq('underside panel: face flush with the cabinet bottom', Math.min(...u!.boxes.map((b) => b.min[1])), 0);
+  eq('underside panel: not on a cabinet without it', buildParts(w, p.settings, resolveEnds(p.room, p.cabinets, w)).some((x) => x.name === 'Underside panel'), false);
+}
+
 // Photo renders know the design they were made from: a change you'd see marks them out of date, a price change doesn't
 {
   const p = sampleProject();
