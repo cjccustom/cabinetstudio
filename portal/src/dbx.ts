@@ -83,6 +83,15 @@ async function api(conn: DbxConn, endpoint: string, body: unknown): Promise<any>
 /** Header values must be ASCII; Dropbox wants anything else escaped. */
 const asciiJson = (v: unknown) => JSON.stringify(v).replace(/[\u007f-￿]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
+/** Where a folder is now, by its Dropbox id (it moves between stage folders); null if it's gone. */
+export async function dbxWhere(env: Env, id: string): Promise<string | null> {
+  const conn = await getDbx(env);
+  if (!conn) throw new Error('Dropbox isn’t connected to the portal yet. Open the portal’s /dropbox page to connect it.');
+  await accessToken(env, conn);
+  try { const m = await api(conn, 'files/get_metadata', { path: id }); return m['.tag'] === 'folder' ? (m.path_display as string) : null; }
+  catch { return null; }
+}
+
 /**
  * Upload one file into a folder, never replacing anything: a name already taken gets " (1)" and so on.
  * Dropbox makes the folder if it isn't there.
@@ -99,7 +108,7 @@ export async function dbxUpload(env: Env, folder: string, name: string, bytes: U
     body: bytes,
   });
   const text = await res.text();
-  if (!res.ok) throw new Error(`Dropbox didn’t take the photo: ${text.slice(0, 200) || res.status}`);
+  if (!res.ok) throw new Error(`Dropbox didn’t take the file: ${text.slice(0, 200) || res.status}`);
   const j = JSON.parse(text) as { path_display: string; size: number };
   return { path: j.path_display, size: j.size };
 }

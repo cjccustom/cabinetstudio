@@ -20,7 +20,7 @@ import { capability, shrinkImage, type Downloads, svgToJpeg, urlBlob } from '../
 import { asciiHtml, downloadLink, whereIs, writeFile } from '../dropbox';
 import { printQuote, printQuoteFile } from '../model/printQuote';
 import {
-  blobToBase64, restoreSigned, billChangeOrder, publishChangeOrder, voidChangeOrder, publishModel, createInvoice, deleteShopDoc, expiring, getShop, jobStatus, PortalError, publishProposal, publishDrawings, replyComment, markCommentsRead, qbItems, qbSettings, qbStatus, recordPayment, updateShop, uploadShopDoc,
+  blobToBase64, restoreSigned, saveSignedAgreement, billChangeOrder, publishChangeOrder, voidChangeOrder, publishModel, createInvoice, deleteShopDoc, expiring, getShop, jobStatus, PortalError, publishProposal, publishDrawings, replyComment, markCommentsRead, qbItems, qbSettings, qbStatus, recordPayment, updateShop, uploadShopDoc,
   type ChangeOrderStatus, type Invoice, type JobStatus, type QbStatus, type Shop, type ShopDoc,
 } from '../portal';
 import { askConfirm } from './Confirm';
@@ -217,11 +217,12 @@ export function ClientPortal() {
     const jobId = portal?.jobId ?? newJobId(project);
     const summary = clean(proposalSummary(project));
     const card = cardSide(project, summary);
+    const folder = project.dropbox ? { id: project.dropbox.id, path: project.dropbox.path } : undefined;
     const status = await publishProposal({
       job_id: jobId, project: proposalTitle(project),
       client: { first: c.first, last: c.last, email: c.email, phone: c.phone, address: c.address },
-      agreement_html: withCarried(quoteDoc(project, { online: true }), { summary: { areas: summary.areas, materials: summary.materials }, sections: card.sections, options: card.options, pay: card.pay, ways: card.ways, pick: card.pick }), total: card.total, deposit: card.deposit,
-      renderings: await renderingsFor(project), replace_signed: replaceSigned,
+      agreement_html: withCarried(quoteDoc(project, { online: true }), { summary: { areas: summary.areas, materials: summary.materials }, sections: card.sections, options: card.options, pay: card.pay, ways: card.ways, pick: card.pick, dropbox_folder: folder }), total: card.total, deposit: card.deposit,
+      renderings: await renderingsFor(project), replace_signed: replaceSigned, dropbox_folder: folder,
     });
     keep(status, jobId);
     const printed = await savePrintCopy(project, status.version);
@@ -408,6 +409,18 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
       )}
       {!sold && st?.signed && !st.cancelled && (
         <p className="hint">Signed, so the proposal stays as they signed it. Changes go in a change order below. <button disabled={!!busy} onClick={publish}>Replace the signed agreement…</button></p>
+      )}
+      {st?.signed && !st.cancelled && (
+        <p className="hint">
+          {st.signed_saved?.path ? <>Signed copy saved to Dropbox: {st.signed_saved.path}. </>
+            : st.signed_saved?.error ? <>The signed copy wasn’t saved to Dropbox ({st.signed_saved.error}). </>
+              : <>No signed copy in Dropbox yet. </>}
+          <button className="mini" disabled={!!busy || !project.dropbox} title={project.dropbox ? '' : 'Link this job to a client folder first'} onClick={() => run('Saving the signed agreement to Dropbox…', async () => {
+            const here = project.dropbox ? await whereIs(project.dropbox.id) : null;
+            const r = await saveSignedAgreement(portal!.jobId, here?.path);
+            setNote(`Saved to Dropbox: ${r.saved}${r.change_orders?.length ? `, and ${r.change_orders.length} signed change order${r.change_orders.length > 1 ? 's' : ''}` : ''}.`);
+          })}>{st.signed_saved?.path ? 'Save it again' : 'Save the signed copy to Dropbox'}</button>
+        </p>
       )}
       {st?.signed && !st.cancelled && <ChangeOrders st={st} project={project} busy={!!busy} run={run} keep={(s2) => keep(s2, portal!.jobId)} copy={copy} />}
       {st?.signed && !st.cancelled && <Invoices st={st} total={st ? total : 0} busy={!!busy} run={run} keep={(s2) => keep(s2, portal!.jobId)} />}

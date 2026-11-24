@@ -14,6 +14,8 @@ export interface JobStatus {
   signed: { name: string; at: number; version: number; current: boolean; /** Options ticked, and the total and deposit signed for. */ options?: string[]; total?: number; deposit?: number; payBy?: 'card' | 'check' } | null;
   cancelDeadline: string | null;
   cancelled: { at: number } | null;
+  /** Where the portal saved the signed agreement in Dropbox when they signed, or why it couldn't. */
+  signed_saved?: { at: number; version: number; path?: string; error?: string } | null;
   invoices?: Invoice[];
   invoiceError?: string | null;
   drawings?: { publishedAt: number; version: number; title: string } | null;
@@ -54,6 +56,8 @@ export interface Proposal {
   options?: { id: string; label: string; price: number; items: string[] }[];
   renderings?: { name: string; mimeType: string; data: string }[];
   keep_renderings?: boolean; replace_signed?: boolean;
+  /** The client's Dropbox folder: the portal saves the signed agreement there when they sign. */
+  dropbox_folder?: { id: string; path: string };
 }
 
 type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -169,6 +173,8 @@ export const qbSettings = (patch: { item_id?: string; item_name?: string; auto_d
 export const createInvoice = (jobId: string, kind: Invoice['kind'], amount?: number, description?: string) =>
   call<JobStatus>('create_invoice', { job_id: jobId, kind, ...(amount !== undefined ? { amount } : {}), ...(description ? { description } : {}) });
 export const restoreSigned = (jobId: string) => call<JobStatus>('restore_signed', { job_id: jobId });
+/** Save the signed agreement (and approved change orders) into the client's Dropbox folder. */
+export const saveSignedAgreement = (jobId: string, folder?: string) => call<{ saved?: string; change_orders?: string[] }>('save_signed_agreement', { job_id: jobId, ...(folder ? { folder } : {}) });
 export const publishChangeOrder = (jobId: string, c: NewChangeOrder) => call<JobStatus & { change_order_url: string }>('publish_change_order', { job_id: jobId, ...c });
 export const voidChangeOrder = (jobId: string, id: string) => call<JobStatus>('void_change_order', { job_id: jobId, id });
 export const billChangeOrder = (jobId: string, id: string) => call<JobStatus>('create_invoice', { job_id: jobId, kind: 'change', change_order_id: id });

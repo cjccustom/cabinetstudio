@@ -15,7 +15,7 @@ import { type DrawingSheets, type Env, type Job, type PortalComment, type Shop, 
 import { agreementPage, changeOrderPage, receiptPage, clientName, drawingsPage, esc, modelPage, projectPage, simplePage } from './pages';
 import { canCancel, cancelDeadline, easternYmd } from './cancel';
 import { calendar, deleteAppt, feedCode, listAppts, saveAppt, apptLabel, type Appointment } from './calendar';
-import { dbxChunk, dbxConnectUrl, dbxDisconnect, dbxFinish, dbxReady, dbxRedirect, dbxUpload, getDbx } from './dbx';
+import { dbxChunk, dbxConnectUrl, dbxDisconnect, dbxFinish, dbxReady, dbxRedirect, dbxUpload, dbxWhere, getDbx } from './dbx';
 import { connectUrl, disconnect, finishConnect, getConn, getQbSettings, listItems, makeInvoice, putQbSettings, qbReady, recordPayment, refreshInvoice, type QbInvoice } from './qb';
 
 const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' } });
@@ -201,6 +201,7 @@ async function client(request: Request, env: Env, token: string, what: string, i
     };
     await putJob(env, job);
     await autoDeposit(env, job);
+    await saveSignedCopy(env, job, shop);
     return Response.redirect(new URL(`/p/${token}/agreement`, request.url).href, 303);
   }
   if (what === 'cancel' && request.method === 'POST') {
@@ -238,6 +239,7 @@ async function changeOrder(request: Request, env: Env, token: string, id: string
     c.signature = { name, image, at: Date.now(), ip, ua: (request.headers.get('user-agent') || '').slice(0, 200) };
     await putJob(env, job);
     await autoChangeInvoice(env, job, c);
+    await saveSignedChange(env, job, c, shop, token);
     try { await mail(env, shop, `${name} approved change order ${c.number} on ${job.project}`, `Change order ${c.number}: ${c.title}\n${c.amount >= 0 ? 'Adds' : 'Credits'} $${Math.abs(c.amount).toLocaleString('en-US')}. Contract total now $${adjustedTotal(job).toLocaleString('en-US')}.\n\n${here}`); } catch { /* signed; email is a nicety */ }
     return Response.redirect(here, 303);
   }
@@ -297,6 +299,48 @@ async function notify(env: Env, shop: Shop, job: Job, c: PortalComment, url: URL
 }
 
 /** The deposit invoice, made and sent when the client signs (when QuickBooks is connected and that's switched on). */
+/** The client's Dropbox folder as it is now: found by its id after it moves between stages, else the path it was published with. */
+async function jobFolder(env: Env, job: Job, folder?: string): Promise<string | null> {
+  if (folder) return folder;
+  if (!job.dropbox) return null;
+  if (job.dropbox.id) { const here = await dbxWhere(env, job.dropbox.id); if (here) return here; }
+  return job.dropbox.path || null;
+}
+const fileSafe = (s: string) => s.replace(/[\\/:*?"<>|]/g, '-').trim();
+
+/**
+ * The signed agreement (scope, price, terms, Notice of Cancellation and the signature) saved into the
+ * client's Dropbox folder as a file to print or keep. Best effort: signing never waits on Dropbox
+ * failing, and what happened is kept on the job for the shop to see.
+ */
+async function saveSignedCopy(env: Env, job: Job, shop: Shop, folder?: string): Promise<Job['signedSaved']> {
+  const s = job.signature;
+  if (!s) throw new Error('This agreement isn’t signed.');
+  let result: NonNullable<Job['signedSaved']>;
+  try {
+    const where = await jobFolder(env, job, folder);
+    if (!where) throw new Error('No Dropbox folder for this job yet (publish it again from Cabinet Studio, or give a folder).');
+    const name = `Signed agreement v${s.version} - ${fileSafe(s.name)} ${easternYmd(s.at)}.html`;
+    const up = await dbxUpload(env, where, name, new TextEncoder().encode(agreementPage(job, shop)));
+    result = { at: Date.now(), version: s.version, path: up.path };
+  } catch (e) {
+    result = { at: Date.now(), version: s.version, error: (e as Error).message.slice(0, 300) };
+  }
+  job.signedSaved = result;
+  await putJob(env, job);
+  return result;
+}
+
+/** An approved change order saved beside the agreement, the same way. */
+async function saveSignedChange(env: Env, job: Job, c: ChangeOrder, shop: Shop, token: string, folder?: string): Promise<string> {
+  try {
+    const where = await jobFolder(env, job, folder);
+    if (!where || !c.signature) return '';
+    const up = await dbxUpload(env, where, `Change order ${c.number} signed - ${fileSafe(c.signature.name)} ${easternYmd(c.signature.at)}.html`, new TextEncoder().encode(changeOrderPage(job, c, shop, token)));
+    return up.path;
+  } catch { return ''; }
+}
+
 async function autoDeposit(env: Env, job: Job) {
   if (!qbReady(env) || !(signedTotals(job).deposit > 0) || job.invoices?.some((i) => i.kind === 'deposit')) return;
   const [conn, s] = [await getConn(env), await getQbSettings(env)];
@@ -448,6 +492,7 @@ const TOOLS = [
         job_id: { type: 'string' }, project: { type: 'string' },
         client: { type: 'object', properties: { first: { type: 'string' }, last: { type: 'string' }, email: { type: 'string' }, phone: { type: 'string' }, address: { type: 'string' } } },
         agreement_html: { type: 'string' }, total: { type: 'number' }, deposit: { type: 'number' },
+        dropbox_folder: { type: 'object', description: 'The client\'s Dropbox folder (id and path): the signed agreement is saved there when they sign.', properties: { id: { type: 'string' }, path: { type: 'string' } } },
         summary: { type: 'object', description: 'The plain-language page: areas (title, items) and materials (label, value).' },
         sections: { type: 'array', description: 'The base price in sections (label, price).', items: { type: 'object' } },
         options: { type: 'array', description: 'Options the client can tick when signing (id, label, price, items).', items: { type: 'object' } },
@@ -476,6 +521,7 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { job_id: { type: 'string' }, title: { type: 'string' }, lines: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, amount: { type: 'number' } }, required: ['label', 'amount'] } }, days: { type: 'number' }, hours: { type: 'number' }, note: { type: 'string' }, billing: { type: 'string', enum: ['now', 'final'] } }, required: ['job_id', 'title', 'lines'] },
   },
   { name: 'void_change_order', description: 'Take back a change order the client hasn’t answered yet.', inputSchema: { type: 'object', properties: { job_id: { type: 'string' }, id: { type: 'string' } }, required: ['job_id', 'id'] } },
+  { name: 'save_signed_agreement', description: 'Save the signed agreement (and any approved change orders) into the client\'s Dropbox folder as files to print or keep. Uses the job\'s folder from publishing, or the folder given. Never replaces a file.', inputSchema: { type: 'object', properties: { job_id: { type: 'string' }, folder: { type: 'string', description: 'Dropbox folder path, when the job doesn\'t know its folder yet.' } }, required: ['job_id'] } },
   { name: 'restore_signed', description: 'Undo replacing a signed agreement: put the signed version and its signature back on the client’s page, while the new version is unsigned.', inputSchema: { type: 'object', properties: { job_id: { type: 'string' } }, required: ['job_id'] } },
   { name: 'reply_comment', description: 'Answer the client on their page. Marks their comments read.', inputSchema: { type: 'object', properties: { job_id: { type: 'string' }, text: { type: 'string' }, about: { type: 'string' } }, required: ['job_id', 'text'] } },
   { name: 'mark_comments_read', description: 'Mark the client’s comments on a job as read.', inputSchema: { type: 'object', properties: { job_id: { type: 'string' } }, required: ['job_id'] } },
@@ -541,6 +587,7 @@ const status = (j: Job, url: URL) => ({
   job_id: j.jobId, project: j.project, url: `${url.origin}/p/${j.token}`, version: j.proposal.version, publishedAt: j.proposal.publishedAt,
   views: (j.views ?? []).length, lastViewed: j.views?.length ? j.views[j.views.length - 1] : null,
   signed: j.signature ? { name: j.signature.name, at: j.signature.at, version: j.signature.version, current: j.signature.hash === j.proposal.hash, total: signedTotals(j).total, deposit: signedTotals(j).deposit, ...(j.signature.total != null ? { options: (j.proposal.options ?? []).filter((o) => j.signature!.options?.includes(o.id)).map((o) => o.label) } : {}), ...(j.signature.payBy ? { payBy: j.signature.payBy } : {}) } : null,
+  signed_saved: j.signedSaved ?? null,
   cancelDeadline: j.signature ? cancelDeadline(easternYmd(j.signature.at)) : null,
   cancelled: j.cancelled ? { at: j.cancelled.at } : null,
   invoices: (j.invoices ?? []).map((i) => ({ id: i.id, kind: i.kind, number: i.docNumber ?? null, amount: i.amount, balance: i.balance, paid: i.balance <= 0, emailed: !!i.emailed, payLink: !!i.link, createdAt: i.createdAt, payments: i.payments ?? [] })),
@@ -604,7 +651,9 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
       // The plain-language page can ride inside the agreement (a connector that still has the old list
       // of fields drops new ones); it's taken back out before the agreement is stored and fingerprinted
       const carried = readCarried(String(a.agreement_html || ''));
-      if (carried.data) for (const k of ['summary', 'sections', 'options', 'pay', 'ways', 'pick'] as const) if (a[k] == null && carried.data[k] != null) a[k] = carried.data[k];
+      if (carried.data) for (const k of ['summary', 'sections', 'options', 'pay', 'ways', 'pick', 'dropbox_folder'] as const) if (a[k] == null && carried.data[k] != null) a[k] = carried.data[k];
+      const dbxIn = a.dropbox_folder as { id?: unknown; path?: unknown } | undefined;
+      const dropbox = dbxIn && typeof dbxIn.path === 'string' && dbxIn.path.startsWith('/') ? { path: dbxIn.path.slice(0, 500), ...(typeof dbxIn.id === 'string' && /^id:[A-Za-z0-9_-]+$/.test(dbxIn.id) ? { id: dbxIn.id } : {}) } : undefined;
       const agreementHtml = carried.html;
       const version = (old?.proposal.version ?? 0) + 1;
       const hash = await sha256(`${agreementHtml}\n--terms--\n${shop.terms}`);
@@ -631,6 +680,7 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
         ...(old?.changeOrders ? { changeOrders: old.changeOrders } : {}),
         ...(old?.replacedSigned && !old.signature ? { replacedSigned: old.replacedSigned } : {}),
         ...(old?.designShared ? { designShared: old.designShared } : {}),
+        ...(dropbox ?? old?.dropbox ? { dropbox: dropbox ?? old!.dropbox } : {}),
       };
       // A cancelled or replaced signature leaves the page but stays on record in the job's history
       if (old?.signature) job.history!.push({ ...old.signature, ...(old.cancelled ? { cancelled: old.cancelled } : {}) });
@@ -642,6 +692,20 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
       await putJob(env, job);
       await env.PORTAL.put(`tok:${token}`, JSON.stringify(jobId));
       return status(job, url);
+    }
+    case 'save_signed_agreement': {
+      const j = await getJob(env, String(a.job_id || ''));
+      if (!j) throw new Error('No portal page for that job yet.');
+      if (!j.signature) throw new Error('This agreement isn’t signed yet.');
+      const folder = str('folder');
+      if (folder && !folder.startsWith('/')) throw new Error('The folder is a Dropbox path starting with /.');
+      if (folder) j.dropbox = { ...(j.dropbox?.id && j.dropbox.path === folder ? { id: j.dropbox.id } : {}), path: folder };
+      const shop = await getShop(env);
+      const saved = await saveSignedCopy(env, j, shop, folder);
+      if (saved?.error) throw new Error(`Not saved: ${saved.error}`);
+      const changes: string[] = [];
+      for (const c of j.changeOrders ?? []) if (c.signature && !c.voided) { const p = await saveSignedChange(env, j, c, shop, j.token, folder); if (p) changes.push(p); }
+      return { saved: saved?.path, change_orders: changes };
     }
     case 'restore_signed': {
       const j = await getJob(env, String(a.job_id || ''));

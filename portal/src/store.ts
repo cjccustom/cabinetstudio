@@ -76,6 +76,10 @@ export interface Job {
   comments?: PortalComment[];
   /** Written changes to the signed agreement, each approved (signed) or declined by the client. */
   changeOrders?: ChangeOrder[];
+  /** The client's Dropbox folder (its id finds it after it moves between stages), for saving the signed agreement there. */
+  dropbox?: { id?: string; path: string };
+  /** Where the signed agreement was saved in Dropbox, or why it couldn't be. */
+  signedSaved?: { at: number; version: number; path?: string; error?: string };
   /** A signed agreement replaced by a new version (kept whole under prev:<jobId>), until the new one is signed: it can be put back. */
   replacedSigned?: { version: number; name: string; at: number };
   /**
