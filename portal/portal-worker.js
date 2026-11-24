@@ -685,6 +685,14 @@ async function dbxWhere(env, id) {
     return null;
   }
 }
+async function dbxFindFolders(env, under, startsWith) {
+  const conn = await getDbx(env);
+  if (!conn) throw new Error("Dropbox isn\u2019t connected to the portal yet. Open the portal\u2019s /dropbox page to connect it.");
+  await accessToken(env, conn);
+  const r = await api(conn, "files/search_v2", { query: startsWith, options: { path: under, filename_only: true, file_status: "active", max_results: 50 } });
+  const want = startsWith.toLowerCase();
+  return (r.matches ?? []).map((m) => m.metadata?.metadata).filter((m) => m?.[".tag"] === "folder" && String(m.name).toLowerCase().startsWith(want)).map((m) => ({ id: m.id, path: m.path_display }));
+}
 async function dbxUpload(env, folder, name, bytes) {
   const conn = await getDbx(env);
   if (!conn) throw new Error("Dropbox isn\u2019t connected to the portal yet. Open the portal\u2019s /dropbox page to connect it.");
@@ -1239,12 +1247,25 @@ Answer from Cabinet Studio (Clients \u2192 Client portal).` })
 }
 async function jobFolder(env, job, folder) {
   if (folder) return folder;
-  if (!job.dropbox) return null;
-  if (job.dropbox.id) {
+  if (job.dropbox?.id) {
     const here = await dbxWhere(env, job.dropbox.id);
     if (here) return here;
   }
-  return job.dropbox.path || null;
+  if (job.dropbox?.path) return job.dropbox.path;
+  const { last: last2, first } = job.client;
+  if (!last2 || !first) return null;
+  const found = (await dbxFindFolders(env, "/CJC/Jobs", `${last2.trim()}, ${first.trim()}`)).filter((f) => !/\/Completed\//i.test(f.path));
+  if (found.length !== 1) return null;
+  job.dropbox = found[0];
+  return found[0].path;
+}
+async function catchUpSignedCopy(env, job) {
+  if (!job.signature || job.cancelled) return;
+  const s = job.signedSaved;
+  if (s?.path && s.version === job.signature.version) return;
+  if (s?.error && s.version === job.signature.version && Date.now() - s.at < 36e5) return;
+  if (!await getDbx(env)) return;
+  await saveSignedCopy(env, job, await getShop(env));
 }
 var fileSafe = (s) => s.replace(/[\\/:*?"<>|]/g, "-").trim();
 async function saveSignedCopy(env, job, shop, folder) {
@@ -1673,6 +1694,7 @@ ${shop.terms}`);
     case "job_status": {
       const j = await getJob(env, String(a.job_id || ""));
       if (!j) throw new Error("No portal page for that job yet.");
+      await catchUpSignedCopy(env, j);
       await freshInvoices(env, j, 0);
       return status(j, url);
     }

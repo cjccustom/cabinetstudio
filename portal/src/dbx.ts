@@ -92,6 +92,17 @@ export async function dbxWhere(env: Env, id: string): Promise<string | null> {
   catch { return null; }
 }
 
+/** Folders under a path whose name starts with the given text (a client's "Last, First"), with their ids. */
+export async function dbxFindFolders(env: Env, under: string, startsWith: string): Promise<{ id: string; path: string }[]> {
+  const conn = await getDbx(env);
+  if (!conn) throw new Error('Dropbox isn’t connected to the portal yet. Open the portal’s /dropbox page to connect it.');
+  await accessToken(env, conn);
+  const r = await api(conn, 'files/search_v2', { query: startsWith, options: { path: under, filename_only: true, file_status: 'active', max_results: 50 } });
+  const want = startsWith.toLowerCase();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return ((r.matches ?? []) as any[]).map((m) => m.metadata?.metadata).filter((m) => m?.['.tag'] === 'folder' && String(m.name).toLowerCase().startsWith(want)).map((m) => ({ id: m.id as string, path: m.path_display as string }));
+}
+
 /**
  * Upload one file into a folder, never replacing anything: a name already taken gets " (1)" and so on.
  * Dropbox makes the folder if it isn't there.

@@ -418,6 +418,7 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
           <button className="mini" disabled={!!busy || !project.dropbox} title={project.dropbox ? '' : 'Link this job to a client folder first'} onClick={() => run('Saving the signed agreement to Dropbox…', async () => {
             const here = project.dropbox ? await whereIs(project.dropbox.id) : null;
             const r = await saveSignedAgreement(portal!.jobId, here?.path);
+            if (!r?.saved) throw new PortalError('The portal didn’t say where it saved the signed copy, so it may not have saved. Try again in a minute; if it keeps happening, reconnect the CJC Portal connector in claude.ai settings.');
             setNote(`Saved to Dropbox: ${r.saved}${r.change_orders?.length ? `, and ${r.change_orders.length} signed change order${r.change_orders.length > 1 ? 's' : ''}` : ''}.`);
           })}>{st.signed_saved?.path ? 'Save it again' : 'Save the signed copy to Dropbox'}</button>
         </p>

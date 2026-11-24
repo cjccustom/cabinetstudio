@@ -15,7 +15,7 @@ import { type DrawingSheets, type Env, type Job, type PortalComment, type Shop, 
 import { agreementPage, changeOrderPage, receiptPage, clientName, drawingsPage, esc, modelPage, projectPage, simplePage } from './pages';
 import { canCancel, cancelDeadline, easternYmd } from './cancel';
 import { calendar, deleteAppt, feedCode, listAppts, saveAppt, apptLabel, type Appointment } from './calendar';
-import { dbxChunk, dbxConnectUrl, dbxDisconnect, dbxFinish, dbxReady, dbxRedirect, dbxUpload, dbxWhere, getDbx } from './dbx';
+import { dbxChunk, dbxConnectUrl, dbxDisconnect, dbxFinish, dbxFindFolders, dbxReady, dbxRedirect, dbxUpload, dbxWhere, getDbx } from './dbx';
 import { connectUrl, disconnect, finishConnect, getConn, getQbSettings, listItems, makeInvoice, putQbSettings, qbReady, recordPayment, refreshInvoice, type QbInvoice } from './qb';
 
 const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' } });
@@ -302,9 +302,26 @@ async function notify(env: Env, shop: Shop, job: Job, c: PortalComment, url: URL
 /** The client's Dropbox folder as it is now: found by its id after it moves between stages, else the path it was published with. */
 async function jobFolder(env: Env, job: Job, folder?: string): Promise<string | null> {
   if (folder) return folder;
-  if (!job.dropbox) return null;
-  if (job.dropbox.id) { const here = await dbxWhere(env, job.dropbox.id); if (here) return here; }
-  return job.dropbox.path || null;
+  if (job.dropbox?.id) { const here = await dbxWhere(env, job.dropbox.id); if (here) return here; }
+  if (job.dropbox?.path) return job.dropbox.path;
+  // Published before the app sent its folder: the client's "Last, First" folder among the jobs, if there's
+  // exactly one outside Completed (old finished jobs with the same name stay out of it)
+  const { last, first } = job.client;
+  if (!last || !first) return null;
+  const found = (await dbxFindFolders(env, '/CJC/Jobs', `${last.trim()}, ${first.trim()}`)).filter((f) => !/\/Completed\//i.test(f.path));
+  if (found.length !== 1) return null;
+  job.dropbox = found[0];
+  return found[0].path;
+}
+
+/** A signed agreement not in Dropbox yet (signed before saving was added, or Dropbox was down): try again, at most hourly. */
+async function catchUpSignedCopy(env: Env, job: Job) {
+  if (!job.signature || job.cancelled) return;
+  const s = job.signedSaved;
+  if (s?.path && s.version === job.signature.version) return;
+  if (s?.error && s.version === job.signature.version && Date.now() - s.at < 3600e3) return;
+  if (!(await getDbx(env))) return;
+  await saveSignedCopy(env, job, await getShop(env));
 }
 const fileSafe = (s: string) => s.replace(/[\\/:*?"<>|]/g, '-').trim();
 
@@ -724,6 +741,7 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
     case 'job_status': {
       const j = await getJob(env, String(a.job_id || ''));
       if (!j) throw new Error('No portal page for that job yet.');
+      await catchUpSignedCopy(env, j);
       await freshInvoices(env, j, 0);
       return status(j, url);
     }
