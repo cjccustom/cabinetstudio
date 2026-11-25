@@ -440,3 +440,64 @@ export function mantelNotes(c: Cabinet): { text: string; for: 'both' | 'shop' | 
   for (const w of mantelClearances(c)) out.push({ text: w, for: 'both' });
   return out;
 }
+
+/**
+ * The faux chimney's 2x4 framing as pieces to draw (cabinet coordinates: x across, y up, z out from the
+ * wall), for the 3D view's Framing switch. The way the shop builds it: a lower box to the underside of
+ * the shelf, 12" out (the face less its 3/4" skin), with the insert opening framed (studs each side,
+ * a flat header, a flat sill under a 3/4" deck at the opening's bottom, cripples, and a ledger and two
+ * joists to the wall for the platform); an upper box standing on the shelf, set back like the face, with
+ * studs at 16" on center; a back stud on the wall each side joined to the front by three blocks. The
+ * framing runs up to `top` (the ceiling, or the underside of the ceiling's nailers); `ceilingLayer`, when
+ * given, adds the two flat 2x4s on the ceiling over the chimney (wall ledger and fascia backer).
+ */
+export function chimneyFraming(c: Cabinet, top: number, ceilingLayer?: { y: number; fasciaBack: number }): Part[] {
+  const m = mantelOf(c);
+  if (!m.chimney) return [];
+  const W = c.width, T = 1.5, D = 3.5;
+  const lowFace = chimneyFace(c, m) - 0.75, upFace = lowFace - upperSetback(m);
+  const lowTop = c.height - m.shelfThickness, upBot = c.height;
+  const out: Part[] = [];
+  const add = (name: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, material: Part['material'] = 'box') => {
+    if (sx > 0.01 && sy > 0.01 && sz > 0.01) out.push({ name, role: 'nailer', material, length: Math.max(sx, sy, sz), width: D, thickness: T, cut: false, boxes: [vb(x, y, z, sx, sy, sz)] });
+  };
+  // Lower front frame
+  const zf = lowFace - D;
+  const ox0 = (W - m.openingW) / 2, ox1 = ox0 + m.openingW;
+  const deck = m.openingY, sillTop = deck - 0.75, hdr = m.openingY + m.openingH;
+  add('Bottom plate', 0, 0, zf, W, T, D);
+  add('Top plate', 0, lowTop - T, zf, W, T, D);
+  for (const x of [0, W - T]) add('Corner stud', x, T, zf, T, lowTop - 2 * T, D);
+  for (const x of [ox0 - T, ox1]) add('Opening stud', x, T, zf, T, lowTop - 2 * T, D);
+  add('Header (flat)', ox0, hdr, zf, ox1 - ox0, T, D);
+  add('Sill (flat)', ox0, sillTop - T, zf, ox1 - ox0, T, D);
+  for (const k of [1, 2]) {
+    const x = ox0 + (k * (ox1 - ox0)) / 3 - T / 2;
+    add('Cripple', x, hdr + T, zf, T, lowTop - T - hdr - T, D);
+    add('Cripple', x, T, zf, T, sillTop - 2 * T, D);
+  }
+  // Insert platform: ledger on the wall, two joists to the sill, a 3/4" deck
+  add('Platform ledger', ox0, sillTop - D, 0, ox1 - ox0, D, T);
+  for (const x of [ox0 + 2, ox1 - 2 - T]) add('Platform joist', x, sillTop - D, T, T, D, zf - T);
+  add('Platform deck, 3/4"', ox0, sillTop, 0, ox1 - ox0, 0.75, lowFace, 'back');
+  // Upper front frame, on the shelf, studs at 16" on center
+  const zu = upFace - D;
+  add('Bottom plate', 0, upBot, zu, W, T, D);
+  add('Top plate', 0, top - T, zu, W, T, D);
+  const xs = [0, W - T];
+  for (let at = 16; at < W - T - 2; at += 16) xs.push(at - T / 2);
+  for (const x of xs) add('Stud', x, upBot + T, zu, T, top - upBot - 2 * T, D);
+  // Sides: a back stud on the wall each side, three blocks to the front frame, lower and upper
+  for (const x of [0, W - D]) {
+    add('Back stud', x, 0, 0, D, lowTop, T);
+    add('Back stud', x, upBot, 0, D, top - upBot, T);
+    for (const y of [0, (lowTop - T) / 2, lowTop - T]) add('Side block', x, y, T, D, T, zf - T);
+    for (const y of [upBot, (upBot + top - T) / 2, top - T]) add('Side block', x, y, T, D, T, zu - T);
+  }
+  // On the ceiling over the chimney: the wall ledger and the fascia backer the chimney's top plate screws into
+  if (ceilingLayer) {
+    add('Ceiling ledger (2x4 flat)', -0.75, ceilingLayer.y, 0, W + 1.5, T, D);
+    add('Fascia backer (2x4 flat)', -0.75, ceilingLayer.y, ceilingLayer.fasciaBack - D, W + 1.5, T, D);
+  }
+  return out;
+}

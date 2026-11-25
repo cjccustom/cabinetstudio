@@ -27,7 +27,8 @@ import { CofferModel } from './CofferModel';
 import { LadderModel } from './LadderModel';
 import { BedModels, CaseModels, TableModels } from './TableModel';
 import { tvSize, tvsOf, type WallTV } from '../model/tv';
-import { opposite, underFascia } from '../model/coffer';
+import { cofferOf, opposite, perimOf, underFascia } from '../model/coffer';
+import { chimneyFraming, mantelOf } from '../model/mantel';
 import { buildParts } from '../model/parts';
 import { alongWall, footprint, resolveEnds, shiftInRoom, snapOffset, wallAxes, wallLength, wallTransform } from '../model/layout';
 import { buildCabinetGeometry } from './cabinetGeometry';
@@ -331,11 +332,23 @@ function CabinetModel(props: {
   // Under a coffer's perimeter fascia the fascia carries the crown, not the cabinet
   const noCrown = useStore((st) => underFascia(st.project, cab));
   const ends = resolveEnds(room, allCabs, cab);
-  const parts = useMemo(
+  const built = useMemo(
     () => buildParts(cab, settings, ends),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [cab, settings, ends.left, ends.right],
   );
+  // The Framing switch: a faux chimney as its studs and plates, up to the ceiling (or under the coffer's
+  // ceiling nailers, drawn over it), with only the shelf kept to show where it sits
+  const framing = useNav((n) => n.framing) && view === '3d' && cab.kind === 'mantel' && !!mantelOf(cab).chimney;
+  const roomH = room.height, ceilingSpec = useStore((st) => st.project.ceiling);
+  const parts = useMemo(() => {
+    if (!framing) return built;
+    const coffer = cofferOf(useStore.getState().project);
+    const P = coffer.on ? perimOf(coffer, cab.wall) : 0;
+    const layer = P > coffer.fascia + 0.01 ? { y: roomH - 1.5 - cab.elevation, fasciaBack: P - coffer.fascia } : undefined;
+    return [...chimneyFraming(cab, (layer ? roomH - 1.5 : roomH) - cab.elevation, layer), ...built.filter((p) => p.name === 'Mantel shelf')];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [framing, built, cab, ceilingSpec, roomH]);
   // Doors and drawer fronts drawn on their own, so they can swing open and slide out
   const geo = useMemo(() => buildCabinetGeometry(fixedParts(parts)), [parts]);
   const project0 = useStore((st) => st.project);
@@ -527,7 +540,7 @@ function CabinetModel(props: {
           {m.box && <DrawerBox {...m.box} />}
         </Moving>
       ))}
-      {(cab.crown || cab.lightRail || cab.baseMold) && (
+      {!framing && (cab.crown || cab.lightRail || cab.baseMold) && (
         <group name={s.finish === "stain" ? "cjc-wood" : "cjc-paint"}><MoldingModel pieces={cabinetMoldings(cab, eff(cab, settings), ends, { noCrown })} color={plain ? "#e6e3dc" : fc.paint} edgeColor={edgeColor} /></group>
       )}
       <PullModel spots={fixedSpots} look={hardwareLook(s)} />

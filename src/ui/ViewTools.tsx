@@ -7,6 +7,7 @@ export function ViewTools() {
   const nav = useNav();
   const hasCeiling = useStore((s) => !!s.project.ceiling?.on);
   const hasLights = useStore((s) => s.project.cabinets.some((c) => c.lighting?.length));
+  const hasChimney = useStore((s) => s.project.cabinets.some((c) => c.kind === 'mantel' && !!c.mantel?.chimney));
   const flat = view !== '3d';
   return (
     <div className="view-tools" role="toolbar" aria-label="View">
@@ -25,6 +26,7 @@ export function ViewTools() {
       {!flat && <label className="check-inline" style={{ marginTop: 0 }} title="Hide the room's walls to see the work from any side"><input type="checkbox" checked={nav.walls} onChange={(e) => nav.setWalls(e.target.checked)} /> Walls</label>}
       <label className="check-inline" style={{ marginTop: 0 }} title="Flat light gray instead of the wood and finish colors, to see the build while you edit (Present and renderings keep the real colors)"><input type="checkbox" checked={nav.plain} onChange={(e) => nav.setPlain(e.target.checked)} /> Plain</label>
       {!flat && hasLights && <label className="check-inline" style={{ marginTop: 0 }} title="Show the cabinet lighting turned on"><input type="checkbox" checked={nav.lights} onChange={(e) => nav.setLights(e.target.checked)} /> Lights</label>}
+      {!flat && hasChimney && <label className="check-inline" style={{ marginTop: 0 }} title="Show the fireplace chimney as its 2x4 framing: studs, plates, header, insert platform and the ceiling nailers over it"><input type="checkbox" checked={nav.framing} onChange={(e) => nav.setFraming(e.target.checked)} /> Framing</label>}
       {!flat && <label className="check-inline" style={{ marginTop: 0 }} title="Open every door and pull out every drawer to show the inside"><input type="checkbox" checked={nav.allOpen} onChange={(e) => nav.setAllOpen(e.target.checked)} /> Open doors</label>}
       {nav.hidden.length > 0 && <button onClick={nav.showAll} title="Show everything hidden in this view">Show {nav.hidden.length} hidden</button>}
       <select aria-label="Pointing device" value={nav.pointer} onChange={(e) => nav.setPointer(e.target.value as 'mouse' | 'trackpad', true)}

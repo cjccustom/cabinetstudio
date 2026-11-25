@@ -349,12 +349,17 @@ export function cofferParts(p: Project, c = cofferOf(p)): Part[] {
       const box = (w0: number, w: number, y: number, h: number, a = r.r0, l = len) => (r.along === 'z' ? vb(w0, y, a, w, h, l) : vb(a, y, w0, l, h, w));
       const wall0 = r.wallSide < 0 ? 0 : r.at + t;
       const nailW = r.P - t;
-      const ps = nailW + tongueW;
+      // With picture moulding under the fascia, the soffit comes down behind it: its underside one reveal
+      // above the moulding's bottom edge, so the moulding covers the soffit's front edge and there's no
+      // step up into the soffit (nor a gap over a chimney or cabinet that stops at the moulding)
+      const dropped = pictureHeight(c) > 0 && !bead;
+      const sy = dropped ? perimeterBottom(p, c) + c.reveal : soffitY;
+      const ps = dropped ? nailW : nailW + tongueW;
       const wallId = r.name.split(', ')[1] as WallId;
       // Over the bookcases when the fascia sits on their line, give or take an inch (it's applied to their extended top rail)
       const backed = cabinetLine(p, wallId, c) != null && Math.abs(cabinetLine(p, wallId, c)! - r.P) <= 1;
       const sized = (r.P !== c.perimeterWidth ? ` (${fmt(r.P)} wall to fascia face)` : '') + (backed ? `; over the cabinets, proud of the face frame by ${fmt(t)} and fastened to their extended top rail` : '');
-      out.push({ name: `${r.name} fascia`, role: 'trim', material: 'faceframe', species: sp, length: len, width: fh, thickness: t, cut: true, note: r.P > t + 0.01 ? dadoNote + sized : 'Fastened directly to the wall; no soffit' + (backed ? '; over the cabinets' : ''), boxes: [box(r.at, t, fy, fh)] });
+      out.push({ name: `${r.name} fascia`, role: 'trim', material: 'faceframe', species: sp, length: len, width: fh, thickness: t, cut: true, note: r.P > t + 0.01 ? (dropped ? 'No dado: the soffit sits lower, behind the picture moulding' : dadoNote) + sized : 'Fastened directly to the wall; no soffit' + (backed ? '; over the cabinets' : ''), boxes: [box(r.at, t, fy, fh)] });
       // Over full-height cabinets the cabinet top closes it off: no soffit, nailer or blocking there
       const span = (k: Project['cabinets'][number], pad = 0) => { const f = footprint(p.room, k); return (r.along === 'x' ? [f.x0 - pad, f.x1 + pad] : [f.z0 - pad, f.z1 + pad]) as [number, number]; };
       // A full-height faux chimney runs up to the soffit and closes it off too (its sides are 3/4" MDF outside the mantel)
@@ -379,11 +384,19 @@ export function cofferParts(p: Project, c = cofferOf(p)): Part[] {
       (r.P > t + 0.01 ? segs : []).forEach(([a, b], k) => {
         const slen = b - a;
         out.push({ name: `${r.name} nailer (2x)`, role: 'nailer', material: 'faceframe', species: '2x framing', length: slen, width: nailW, thickness: c.nailer, cut: true, note: 'Ripped from 2x stock; against the wall' + part(k), boxes: [box(wall0, nailW, H - c.nailer, c.nailer, a, slen)] });
-        const edge = bead ? `hangs ${fmt(g)} below the fascia on the blocking, ${beadName} bead in the corner` : `${fmt(c.tongue)} tongue on the bottom face at the fascia edge`;
+        const edge = bead ? `hangs ${fmt(g)} below the fascia on the blocking, ${beadName} bead in the corner` : dropped ? `front edge behind the picture moulding, ${fmt(c.reveal)} above its bottom edge` : `${fmt(c.tongue)} tongue on the bottom face at the fascia edge`;
         const pan = c.panels?.[wallId];
-        if (pan) out.push(...soffitPanelParts(r.name, pan, slen, ps, c.soffit, sp, edge, sized + part(k), (w0, w, y, h, a0, l) => box(r.wallSide < 0 ? wall0 + w0 : wall0 + nailW - w0 - w, w, y, h, a + a0, l), soffitY));
-        else out.push({ name: `${r.name} soffit`, role: 'trim', material: 'faceframe', species: sp, length: slen, width: ps, thickness: c.soffit, cut: true, note: (bead ? `Wall to the fascia; ${edge}; scribed to the wall` : `${edge}; scribed to the wall`) + sized + part(k), boxes: [box(wall0, nailW, soffitY, c.soffit, a, slen)] });
-        blocks(r.name, slen, nailW, (u) => (r.along === 'z' ? vb(wall0, soffitY + c.soffit, a + u, nailW, blockH, 1.5) : vb(a + u, soffitY + c.soffit, wall0, 1.5, blockH, nailW)));
+        if (pan) out.push(...soffitPanelParts(r.name, pan, slen, ps, c.soffit, sp, edge, sized + part(k), (w0, w, y, h, a0, l) => box(r.wallSide < 0 ? wall0 + w0 : wall0 + nailW - w0 - w, w, y, h, a + a0, l), sy));
+        else out.push({ name: `${r.name} soffit`, role: 'trim', material: 'faceframe', species: sp, length: slen, width: ps, thickness: c.soffit, cut: true, note: (bead ? `Wall to the fascia; ${edge}; scribed to the wall` : `${edge}; scribed to the wall`) + sized + part(k), boxes: [box(wall0, nailW, sy, c.soffit, a, slen)] });
+        if (dropped) {
+          // Blocks ripped from 2x between the ceiling nailer and the dropped soffit, about every 16"
+          const bh = H - c.nailer - (sy + c.soffit);
+          const n = Math.max(2, Math.ceil(slen / c.blocking) + 1);
+          if (bh > 0.25) for (let i = 0; i < n; i++) {
+            const u = Math.min(slen - 1.5, Math.max(0, (i * (slen - 1.5)) / (n - 1)));
+            out.push({ name: `${r.name} blocking (2x)`, role: 'nailer', material: 'faceframe', species: '2x framing', length: nailW, width: bh, thickness: 1.5, cut: true, note: `Ripped from 2x to ${fmt(bh)}; about ${fmt(c.blocking)} apart, the soffit nailed up into it`, boxes: [r.along === 'z' ? vb(wall0, sy + c.soffit, a + u, nailW, bh, 1.5) : vb(a + u, sy + c.soffit, wall0, 1.5, bh, nailW)] });
+          }
+        } else blocks(r.name, slen, nailW, (u) => (r.along === 'z' ? vb(wall0, soffitY + c.soffit, a + u, nailW, blockH, 1.5) : vb(a + u, soffitY + c.soffit, wall0, 1.5, blockH, nailW)));
       });
     }
   }

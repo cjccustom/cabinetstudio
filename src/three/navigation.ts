@@ -31,6 +31,9 @@ export const useNav = create<{
   /** Flat light gray instead of wood grain and finish colors, to see the build while editing. */
   plain: boolean;
   setPlain: (on: boolean) => void;
+  /** A faux chimney drawn as its 2x4 framing (skins, trim and mouldings off), to see how it's built. */
+  framing: boolean;
+  setFraming: (on: boolean) => void;
   /** Hidden in the 3D view to see past them (this browser session only): items by id, and the walls. */
   hidden: string[];
   walls: boolean;
@@ -62,6 +65,8 @@ export const useNav = create<{
   setLights: (on) => { save('cabinet-studio.lights', on ? 'on' : 'off'); set({ lights: on }); },
   plain: false,
   setPlain: (plain) => set({ plain }),
+  framing: false,
+  setFraming: (framing) => set({ framing }),
   hidden: [],
   walls: true,
   hide: (id) => set((s) => ({ hidden: s.hidden.includes(id) ? s.hidden : [...s.hidden, id] })),
