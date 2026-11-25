@@ -51,6 +51,8 @@ export function Scene({ issueIds }: { issueIds: Set<string> }) {
   const select = useStore((s) => s.select);
   const { room, settings, finishes } = project;
   const showCeiling = useNav((n) => n.ceiling);
+  // The Framing switch also shows the ceiling's framing (nailers, ledgers, rungs) with its trim off
+  const framingOn = useNav((n) => n.framing) && view === '3d';
   // Things hidden to see past them (a mantel in front of the bookcases), and the walls, in the 3D view
   const hidden = useNav((n) => n.hidden);
   const showWalls = useNav((n) => n.walls) || view !== '3d';
@@ -91,7 +93,7 @@ export function Scene({ issueIds }: { issueIds: Set<string> }) {
           <directionalLight position={[-room.width, room.height, room.depth]} intensity={0.35} />
         </>}
       <RoomModel project={project} view={view} walls={showWalls} />
-      {showCeiling && <CofferModel project={project} view={view} />}
+      {(showCeiling || framingOn) && <CofferModel project={project} view={view} framing={framingOn} />}
       {/* Not in the elevation of the wall across from it, where it would stand in front of the view */}
       {(!elevWall || elevWall !== opposite[project.ladder?.wall ?? 'back']) && <LadderModel project={project} />}
       {/* Tables stand in the room: shown in 3D and plan, left out of the wall elevations they'd block */}
@@ -344,9 +346,10 @@ function CabinetModel(props: {
   const parts = useMemo(() => {
     if (!framing) return built;
     const coffer = cofferOf(useStore.getState().project);
+    // Under the coffer's ceiling layer (drawn with the ceiling's framing), or up to the ceiling
     const P = coffer.on ? perimOf(coffer, cab.wall) : 0;
-    const layer = P > coffer.fascia + 0.01 ? { y: roomH - 1.5 - cab.elevation, fasciaBack: P - coffer.fascia } : undefined;
-    return [...chimneyFraming(cab, (layer ? roomH - 1.5 : roomH) - cab.elevation, layer), ...built.filter((p) => p.name === 'Mantel shelf')];
+    const top = P > coffer.fascia + 0.01 ? roomH - coffer.nailer : roomH;
+    return [...chimneyFraming(cab, top - cab.elevation), ...built.filter((p) => p.name === 'Mantel shelf')];
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [framing, built, cab, ceilingSpec, roomH]);
   // Doors and drawer fronts drawn on their own, so they can swing open and slide out

@@ -371,30 +371,61 @@ export function cofferParts(p: Project, c = cofferOf(p)): Part[] {
       if (r.s1 > at + 0.5) segs.push([at, r.s1]);
       // Over the bookcases: no soffit, but the fascia's top still needs a 2x nailer on the ceiling behind it
       // (its bottom laps the bookcases' top rail, run up about 1" past the fascia's bottom edge)
-      if (backed) for (const k of fullHeight(p, wallId, c)) {
+      if (backed && !dropped) for (const k of fullHeight(p, wallId, c)) {
         const [a, b] = span(k);
         const lo = Math.max(a, r.s0), hi = Math.min(b, r.s1);
         if (hi - lo < 0.5) continue;
         out.push({ name: `${r.name} nailer over the cabinets (2x)`, role: 'nailer', material: 'faceframe', species: '2x framing', length: hi - lo, width: OVER_NAILER, thickness: c.nailer, cut: true,
           note: `On the ceiling behind the fascia, over ${k.name}; the fascia's bottom laps the top rail`, boxes: [box(r.wallSide < 0 ? r.at - OVER_NAILER : r.at + t, OVER_NAILER, H - c.nailer, c.nailer, lo, hi - lo)] });
       }
+      // Dropped behind picture moulding: framed the way it's built, 2x4s throughout. Layer 1 flat on the
+      // ceiling: a fascia backer the whole wall (the fascia's top nails to it, a chimney's top plate screws
+      // up into it) and a wall ledger wherever cabinets don't close the top off. Layer 2 under it, down to
+      // the soffit, beside the cabinets and chimneys only (below)
+      const T4 = 3.5, ly = H - c.nailer;
+      const fasciaBackW0 = r.wallSide < 0 ? r.at - T4 : r.at + t;
+      const ledgerW0 = r.wallSide < 0 ? 0 : wall0 + nailW - T4;
+      if (dropped && r.P > t + 0.01) {
+        out.push({ name: `${r.name} fascia backer (2x4 flat)`, role: 'nailer', material: 'faceframe', species: '2x framing', length: r.s1 - r.s0, width: T4, thickness: c.nailer, cut: true,
+          note: 'Layer 1, on the ceiling the whole wall behind the fascia: the fascia\'s top nails to its edge; into the joists', boxes: [box(fasciaBackW0, T4, ly, c.nailer, r.s0, r.s1 - r.s0)] });
+        const shut = backed ? fullHeight(p, wallId, c).map((k) => span(k)).sort((x, y) => x[0] - y[0]) : [];
+        let from = r.s0;
+        const ledger = (a0: number, b0: number) => { if (b0 - a0 > 0.5) out.push({ name: `${r.name} ceiling ledger (2x4 flat)`, role: 'nailer', material: 'faceframe', species: '2x framing', length: b0 - a0, width: T4, thickness: c.nailer, cut: true, note: 'Layer 1, on the ceiling against the wall; into the joists', boxes: [box(ledgerW0, T4, ly, c.nailer, a0, b0 - a0)] }); };
+        for (const [a0, b0] of shut) { ledger(from, Math.min(a0, r.s1)); from = Math.max(from, b0); }
+        ledger(from, r.s1);
+      }
       const beside = chimneys.length && !backed ? 'the chimney' : chimneys.length ? 'the cabinets and chimney' : 'the cabinets';
       const part = segs.length > 1 || covered.length ? (k: number) => ` (${k + 1} of ${segs.length}, beside ${beside})` : () => '';
       // A fascia set right against the wall has no soffit behind it
       (r.P > t + 0.01 ? segs : []).forEach(([a, b], k) => {
         const slen = b - a;
-        out.push({ name: `${r.name} nailer (2x)`, role: 'nailer', material: 'faceframe', species: '2x framing', length: slen, width: nailW, thickness: c.nailer, cut: true, note: 'Ripped from 2x stock; against the wall' + part(k), boxes: [box(wall0, nailW, H - c.nailer, c.nailer, a, slen)] });
+        if (!dropped) out.push({ name: `${r.name} nailer (2x)`, role: 'nailer', material: 'faceframe', species: '2x framing', length: slen, width: nailW, thickness: c.nailer, cut: true, note: 'Ripped from 2x stock; against the wall' + part(k), boxes: [box(wall0, nailW, H - c.nailer, c.nailer, a, slen)] });
         const edge = bead ? `hangs ${fmt(g)} below the fascia on the blocking, ${beadName} bead in the corner` : dropped ? `front edge behind the picture moulding, ${fmt(c.reveal)} above its bottom edge` : `${fmt(c.tongue)} tongue on the bottom face at the fascia edge`;
         const pan = c.panels?.[wallId];
         if (pan) out.push(...soffitPanelParts(r.name, pan, slen, ps, c.soffit, sp, edge, sized + part(k), (w0, w, y, h, a0, l) => box(r.wallSide < 0 ? wall0 + w0 : wall0 + nailW - w0 - w, w, y, h, a + a0, l), sy));
         else out.push({ name: `${r.name} soffit`, role: 'trim', material: 'faceframe', species: sp, length: slen, width: ps, thickness: c.soffit, cut: true, note: (bead ? `Wall to the fascia; ${edge}; scribed to the wall` : `${edge}; scribed to the wall`) + sized + part(k), boxes: [box(wall0, nailW, sy, c.soffit, a, slen)] });
         if (dropped) {
-          // Blocks ripped from 2x between the ceiling nailer and the dropped soffit, about every 16"
-          const bh = H - c.nailer - (sy + c.soffit);
-          const n = Math.max(2, Math.ceil(slen / c.blocking) + 1);
-          if (bh > 0.25) for (let i = 0; i < n; i++) {
-            const u = Math.min(slen - 1.5, Math.max(0, (i * (slen - 1.5)) / (n - 1)));
-            out.push({ name: `${r.name} blocking (2x)`, role: 'nailer', material: 'faceframe', species: '2x framing', length: nailW, width: bh, thickness: 1.5, cut: true, note: `Ripped from 2x to ${fmt(bh)}; about ${fmt(c.blocking)} apart, the soffit nailed up into it`, boxes: [r.along === 'z' ? vb(wall0, sy + c.soffit, a + u, nailW, bh, 1.5) : vb(a + u, sy + c.soffit, wall0, 1.5, bh, nailW)] });
+          // Layer 2, from under layer 1 down to the soffit: 2x4s on edge ripped to the depth (flat when it's
+          // only 1-1/2"): a rung under each soffit stile, wall to fascia, ends tight to the wall or chimney,
+          // and a wall strip and a fascia strip between each pair for the soffit's rails
+          const bh = ly - (sy + c.soffit);
+          if (bh > 0.25) {
+            const rw = bh > 1.75 ? 1.5 : T4, how = bh > 1.75 ? `2x4 on edge, ripped to ${fmt(bh)}` : '2x4 flat';
+            const L = pan ? soffitPanelLayout(pan, slen, ps) : null;
+            const centers = L ? Array.from({ length: L.n + 1 }, (_, i) => i * (pan!.stile + L.w) + pan!.stile / 2)
+              : (() => { const n = Math.max(2, Math.ceil(slen / 16) + 1); return Array.from({ length: n }, (_, i) => (i * slen) / (n - 1)); })();
+            // End rungs tight to the ends (the wall, a chimney, a cabinet); the rest centered under their stiles
+            const xs = centers.map((m, i) => (i === 0 ? 0 : i === centers.length - 1 ? slen - rw : Math.min(slen - rw, Math.max(0, m - rw / 2))));
+            const y2 = sy + c.soffit;
+            const along = (w0: number, w: number, a0: number, l: number) => box(w0, w, y2, bh, a + a0, l);
+            for (const x0 of xs) out.push({ name: `${r.name} rung`, role: 'nailer', material: 'faceframe', species: '2x framing', length: nailW, width: bh, thickness: rw, cut: true, note: `Layer 2: ${how}, under a soffit stile, wall to the fascia` + part(k), boxes: [along(wall0, nailW, x0, rw)] });
+            const wallStripW0 = r.wallSide < 0 ? 0 : wall0 + nailW - rw, fasciaStripW0 = r.wallSide < 0 ? wall0 + nailW - rw : wall0;
+            for (let i = 0; i + 1 < xs.length; i++) {
+              const s0 = xs[i] + rw, l = xs[i + 1] - s0;
+              if (l < 0.5) continue;
+              out.push({ name: `${r.name} wall strip`, role: 'nailer', material: 'faceframe', species: '2x framing', length: l, width: bh, thickness: rw, cut: true, note: `Layer 2: ${how}, against the wall between rungs, for the soffit's wall rail`, boxes: [along(wallStripW0, rw, s0, l)] });
+              out.push({ name: `${r.name} fascia strip`, role: 'nailer', material: 'faceframe', species: '2x framing', length: l, width: bh, thickness: rw, cut: true, note: `Layer 2: ${how}, behind the fascia between rungs: the soffit's front rail, the fascia's bottom and the picture moulding nail to it`, boxes: [along(fasciaStripW0, rw, s0, l)] });
+            }
           }
         } else blocks(r.name, slen, nailW, (u) => (r.along === 'z' ? vb(wall0, soffitY + c.soffit, a + u, nailW, blockH, 1.5) : vb(a + u, soffitY + c.soffit, wall0, 1.5, blockH, nailW)));
       });
