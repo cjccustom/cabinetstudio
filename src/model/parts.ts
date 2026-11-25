@@ -793,6 +793,13 @@ function caseParts(c: Cabinet, s: ShopSettings, ends: EndInfo): Part[] {
   const dt = s.doorThickness;
   const zFront = inset ? D - dt : D;
   const addFront = (name: string, role: 'door' | 'drawerFront', x: number, y: number, w: number, h: number, note?: string, specExtra = '') => {
+    // Inset fronts on whole sixteenths, since Eagle rounds to the nearest 1/16 anyway: rounded down so no
+    // gap closes up past the reveal, and centered in the space so the extra splits evenly
+    if (inset) {
+      const f16 = (v: number) => Math.floor(v * 16 + 1e-6) / 16;
+      const w16 = f16(w), h16 = f16(h);
+      x += (w - w16) / 2; y += (h - h16) / 2; w = w16; h = h16;
+    }
     // Short drawer fronts can't be built 5-piece; they go on the order as slabs.
     // Eagle drops short drawer fronts to 1 1/2" rails.
     const rail = role === 'drawerFront' && h < narrowRailBelow ? Math.min(narrowRail, doorStile) : doorStile;
@@ -855,8 +862,16 @@ function caseParts(c: Cabinet, s: ShopSettings, ends: EndInfo): Part[] {
       } else {
         // Eagle's pair formula: (opening + both overlays - gap) / 2
         const dw = (fullW - pairGap) / 2;
-        addFront('Door', 'door', ox0 - side, fy, dw, fh);
-        addFront('Door', 'door', ox0 - side + dw + pairGap, fy, dw, fh);
+        if (inset) {
+          // Down to a whole 1/16, the extra shared by all three gaps alike (each still at least the reveal)
+          const d16 = Math.floor(dw * 16 + 1e-6) / 16;
+          const g = (ox1 - ox0 - 2 * d16) / 3;
+          addFront('Door', 'door', ox0 + g, fy, d16, fh);
+          addFront('Door', 'door', ox0 + 2 * g + d16, fy, d16, fh);
+        } else {
+          addFront('Door', 'door', ox0 - side, fy, dw, fh);
+          addFront('Door', 'door', ox0 - side + dw + pairGap, fy, dw, fh);
+        }
       }
     }
     if (row.type === 'drawer') {

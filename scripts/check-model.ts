@@ -293,7 +293,13 @@ const half = buildParts(b, { ...s, doorOverlay: 0.5 });
 eq('1/2 overlay drawer front', half.find((x) => x.name === 'Drawer front')!.length, 7);
 const ins = buildParts(b, { ...s, doorMount: 'inset' });
 eq('inset drawer front width', ins.find((x) => x.name === 'Drawer front')!.width, 27 - 2 * 0.09375);
-eq('inset pair width', ins.find((x) => x.name === 'Door')!.width, (27 - 3 * 0.09375) / 2);
+// 3/32 around and between, then down to a whole 1/16 (Eagle rounds to the nearest 1/16): 13.359 -> 13 5/16
+eq('inset pair width, on a sixteenth', ins.find((x) => x.name === 'Door')!.width, 13.3125);
+{
+  const ds = ins.filter((x) => x.name === 'Door').map((x) => x.boxes[0]).sort((a, b) => a.min[0] - b.min[0]);
+  const gapMid = ds[1].min[0] - (ds[0].min[0] + ds[0].size[0]);
+  eq('inset pair: gaps never under the 3/32 reveal, extra split evenly', gapMid >= 0.09375 - 1e-9 && Math.abs(ds[0].size[0] * 16 - Math.round(ds[0].size[0] * 16)) < 1e-9, true);
+}
 const w1 = p.cabinets.find((c) => c.kind === 'wall')!;
 const wf = buildParts({ ...w1, bottomFlush: true }, s).find((x) => x.name === 'Bottom')!.boxes[0];
 eq('flush wall bottom sits at face frame bottom', wf.min[1], 0);
