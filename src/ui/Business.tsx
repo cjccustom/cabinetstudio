@@ -11,6 +11,10 @@ import { advance, newItem, newOrder, orderKindLabel, orderLead, orderStatusLabel
 import { defaultCosts } from '../model/ledger';
 import { uid } from '../model/defaults';
 import { Section } from './fields';
+import { DayCheck } from './DayCheck';
+import { checkDay, trackingCompleteness } from '../model/reconcile';
+import { PERIOD_LABELS, periodReport } from '../model/ownerTime';
+import { SHOP_JOB, activitiesNow } from '../shop/clockSync';
 
 const money = (v: number) => (Number.isFinite(v) ? `$${Math.round(v).toLocaleString('en-US')}` : '—');
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -280,8 +284,20 @@ function TimePart() {
   const runs = Object.values(shop.runs).sort((a, b2) => b2.start - a.start).slice(0, 12);
   const [run, setRun] = useState({ date: today(), hours: '', attended: false, jobId: '', note: '' });
   const order: OwnerActivity[] = ['consult', 'design', 'purchasing', 'cncSetup', 'attended', 'assembly', 'finishPrep', 'finishing', 'install', 'admin', 'rework', 'other'];
+  const tracking = useMemo(() => {
+    const days = [];
+    const proj = new Set(activitiesNow().filter((a) => a.project).map((a) => a.id));
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    for (let k = 1; k <= 28; k++) { const day = d0.getTime() - k * 864e5; days.push(checkDay({ entries: Object.values(shop.entries), timer: null, appointments: [], presence: (shop.clock.presence ?? []).map((p) => ({ kind: p.kind, place: p.place, at: p.at })), runs: Object.values(shop.runs), dayStart: day, dayEnd: day + 864e5, now: Date.now(), projectActivities: proj, shopJob: SHOP_JOB })); }
+    return trackingCompleteness(days);
+  }, [shop.entries, shop.runs, shop.clock.presence]);
+  const periods = periodReport(Object.values(shop.jobs), Object.values(shop.entries), Object.values(shop.runs), o.periods ?? {});
   return (
     <>
+      <DayCheck />
+      <Section title="Tracking, the last four weeks">
+        <p>{tracking.days} days with time on the clock; <b>{Math.round(tracking.completeness * 100)}%</b> of the working days accounted for ({tracking.tracked.toFixed(1)} h on the clock, {tracking.gaps.toFixed(1)} h missing between); {Math.round(tracking.confirmedShare * 100)}% of it confirmed. {tracking.openIssues} thing{tracking.openIssues === 1 ? '' : 's'} still to look at.</p>
+      </Section>
       <div className="dash-cards">
         <div className="qs-card"><span className="qs-label">Production hours left (4 weeks)</span><span className={`qs-num${left.left < 0 ? ' warn-text' : ''}`}>{Math.round(left.left)} h</span><span className="muted">{Math.round(left.available)} available ({left.perWeek} a week, from the {left.from === 'clock' ? 'clock' : 'settings'}) less {Math.round(left.planned)} sold</span></div>
         <div className="qs-card"><span className="qs-label">CNC load (4 weeks)</span><span className="qs-num">{pct(cnc.utilization)}</span><span className="muted">{sheets} sheets ≈ {Math.round(cnc.hours)} h of {cnc.capacity}; {Math.round(cnc.attendedHours)} h attended</span></div>
@@ -306,6 +322,20 @@ function TimePart() {
           <button className="mini" disabled={!(num(run.hours) > 0)} onClick={() => { const start = new Date(`${run.date}T08:00`).getTime(); void saveRun({ id: uid('run'), start, end: start + num(run.hours) * 36e5, attended: run.attended, ...(run.jobId ? { jobId: run.jobId, jobKey: shop.jobs[run.jobId]?.jobKey } : {}), ...(run.note ? { note: run.note } : {}) }); setRun({ ...run, hours: '', note: '' }); }}>Add run</button>
         </div>
         {runs.length > 0 && <ul className="dash-list">{runs.map((r) => <li key={r.id}>{new Date(r.start).toLocaleDateString('en-US')}: {((r.end - r.start) / 36e5).toFixed(1)} h {r.attended ? 'attended' : 'unattended'}{r.jobId ? ` · ${shop.jobs[r.jobId]?.name ?? ''}` : ''}{r.note ? ` · ${r.note}` : ''} <button className="mini" onClick={() => void deleteRun(r.id)}>×</button></li>)}</ul>}
+      </Section>
+      <Section title="Across operating periods">
+        <div className="grid3">
+          <label>Cabinet Studio from <input type="date" defaultValue={o.periods?.studio ?? ''} onBlur={(e) => void saveOwner({ ...shop.owner, periods: { ...o.periods, studio: e.target.value || undefined } })} /></label>
+          <label>New shop and CNC from <input type="date" defaultValue={o.periods?.shop ?? ''} onBlur={(e) => void saveOwner({ ...shop.owner, periods: { ...o.periods, shop: e.target.value || undefined } })} /></label>
+          <label>Established CNC production from <input type="date" defaultValue={o.periods?.cncEstablished ?? ''} onBlur={(e) => void saveOwner({ ...shop.owner, periods: { ...o.periods, cncEstablished: e.target.value || undefined } })} /></label>
+        </div>
+        {periods.length ? (
+          <table className="doc-table">
+            <thead><tr><th /><th className="num">Your hours</th><th className="num">Production</th><th className="num">Not billable</th><th className="num">Rework</th><th className="num">Material handling</th><th className="num">CNC h</th><th className="num">Jobs done</th><th className="num">Revenue / your hour</th><th className="num">Gross profit / your hour</th><th className="num">Actual ÷ estimate</th></tr></thead>
+            <tbody>{periods.map((r) => <tr key={r.period}><td>{PERIOD_LABELS[r.period]}</td><td className="num">{Math.round(r.ownerHours)}</td><td className="num">{pct(r.ownerHours ? r.production / r.ownerHours : 0)}</td><td className="num">{pct(r.ownerHours ? r.nonbillable / r.ownerHours : 0)}</td><td className="num">{r.rework.toFixed(1)}</td><td className="num">{r.materialHandling.toFixed(1)}</td><td className="num">{Math.round(r.machineHours)}</td><td className="num">{r.jobs}</td><td className="num">{money(r.revenuePerHour)}</td><td className="num">{money(r.profitPerHour)}</td><td className="num">{r.estimateRatio ? `${Math.round(r.estimateRatio * 100)}%` : '—'}</td></tr>)}</tbody>
+          </table>
+        ) : <p className="hint">Set the dates above; each period’s hours and finished jobs show here.</p>}
+        <p className="hint">Revenue and gross profit (price less materials) of jobs finished in the period, over every hour you worked in it (selling, buying and the books included). When jobs take fewer hours, prices stay as they are unless you change them: lower hours show up as more profit an hour.</p>
       </Section>
       <Section title="Before and after the CNC">
         {!o.cncSince ? <p className="hint">Set the date the CNC went into use (on the left) to compare finished jobs before and after.</p> : (

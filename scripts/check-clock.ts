@@ -9,7 +9,8 @@ import { livePayload } from '../portal/src/apns';
 import { readFileSync } from 'node:fs';
 import { AutoTracker } from '../src/shop/autoTrack';
 import { estimatePhaseOf } from '../src/shop/shop';
-import { activityOf, timeBreakdown, defaultOwner } from '../src/model/ownerTime';
+import { activityOf, timeBreakdown, defaultOwner, periodReport, periodOf } from '../src/model/ownerTime';
+import { checkDay, trackingCompleteness } from '../src/model/reconcile';
 
 let failed = 0, passed = 0;
 const eq = (what: string, got: unknown, want: unknown) => { if (got !== want) { failed++; console.log(`FAIL ${what}: got ${String(got)}, want ${String(want)}`); } else passed++; };
@@ -343,6 +344,50 @@ const label = (e: Entry) => `${e.phase}@${e.jobId}:${Math.round((e.start - T0) /
     const tr5 = new AutoTracker();
     for (let i = 0; i < 40; i++) { tr5.input(T0 + i * 15e3); tr5.tick({ ...base, now: T0 + i * 15e3, auto: { ...auto, enabled: false } }); }
     eq('turned off: nothing', tr5.seg, null);
+  }
+
+  /* ---------- Checking a day ---------- */
+  {
+    const day = startOfDay(T0, 'America/New_York');
+    const e = (id: string, phase: string, s0: number, s1: number, x: Partial<Entry> = {}): Entry => ({ id, jobId: 'jobA', phase, start: T0 + s0 * MIN, end: T0 + s1 * MIN, status: 'confirmed', ...x });
+    const entries = [
+      e('a', 'Casework', 0, 120),
+      e('b', 'Face frames', 150, 240),                                         // a 30-minute gap before it
+      e('c', 'Design & layout', 240, 300, { jobId: SHOP_JOB, status: 'provisional', note: 'Synthetic Library' }), // detected, on the shop's time
+      e('d', 'Finishing', 280, 320),                                           // over the one before (from an old import)
+      e('e', 'Install', 330, 330 + 5 * 60, { review: 'Changed afterwards by tablet (offline): switchActivity Install' }),
+    ];
+    const proj = new Set(['Casework', 'Face frames', 'Design & layout', 'Finishing', 'Install']);
+    const d = checkDay({ entries, timer: null, appointments: [{ kind: 'measure', start: T0 - 120 * MIN, end: T0 - 60 * MIN, who: 'Test Client' }], presence: [{ kind: 'arrive', place: 'shop', at: T0 - 150 * MIN }], runs: [{ id: 'r', start: T0, end: T0 + 90 * MIN, attended: false }], dayStart: day, dayEnd: day + 864e5, now: T0 + 14 * H, projectActivities: proj, shopJob: SHOP_JOB });
+    const kinds = d.issues.map((x) => x.kind).sort().join(' ');
+    eq('a day checked: missing time, an overlap, a long stretch, unassigned and unconfirmed desk time, an offline change, an appointment with nothing on the clock', kinds, 'appointment changed gap gap long overlap unassigned unconfirmed');
+    eq('…the working day starts at the confirmed arrival, so the time before the first entry counts as missing', `${(d.workingFrom! - T0) / MIN}|${d.issues.filter((x) => x.kind === 'gap').map((x) => `${(x.start - T0) / MIN}-${(x.end - T0) / MIN}`).join(',')}`, '-150|-150-0,120-150');
+    eq('…confirmed, provisional and the CNC kept apart', `${d.hours.provisional}|${d.hours.machine}|${d.hours.gaps}`, '1|1.5|3');
+    eq('…and the share of the working day on the clock', Math.round(d.completeness * 100), Math.round((d.hours.confirmed + d.hours.provisional) / (d.hours.confirmed + d.hours.provisional + 3) * 100));
+    const f = checkDay({ entries: [], timer: { jobId: 'jobA', phase: 'Casework', start: T0 - 12 * H }, appointments: [], presence: [], runs: [], dayStart: day, dayEnd: day + 864e5, now: T0 + 2 * H, projectActivities: proj, shopJob: SHOP_JOB });
+    eq('a timer running since yesterday is a forgotten timer', f.issues.some((x) => x.kind === 'forgotten'), true);
+    const tc = trackingCompleteness([d, f]);
+    eq('tracking over several days: days with time, the share accounted for', `${tc.days}|${tc.completeness > 0 && tc.completeness < 1}`, '2|true');
+  }
+
+  /* ---------- Across operating periods ---------- */
+  {
+    const p = { studio: '2026-03-01', shop: '2026-09-01', cncEstablished: '2027-01-01' };
+    eq('the period a day falls in', ['2026-01-15', '2026-05-01', '2026-10-01', '2027-02-01'].map((x) => periodOf(new Date(`${x}T12:00`).getTime(), p)).join(''), '0123');
+    eq('…a period with no date is skipped', periodOf(new Date('2026-10-01T12:00').getTime(), { studio: '2026-03-01' }), 1);
+    const at = (d: string, h: number) => new Date(`${d}T08:00`).getTime() + h * H;
+    const jobs = [{ id: 'old', name: 'Old', client: '', quote: 10000, materials: 4000, estHours: 80, status: 'done' as const, createdAt: 0 }, { id: 'new', name: 'New', client: '', quote: 10000, materials: 4000, estHours: 80, status: 'done' as const, createdAt: 0 }];
+    const es: Entry[] = [
+      { id: '1', jobId: 'old', phase: 'Casework', start: at('2026-01-10', 0), end: at('2026-01-10', 100) },
+      { id: '2', jobId: SHOP_JOB, phase: 'Admin', start: at('2026-01-20', 0), end: at('2026-01-20', 20) },
+      { id: '3', jobId: 'new', phase: 'Casework', start: at('2027-02-10', 0), end: at('2027-02-10', 50) },
+      { id: '4', jobId: 'new', phase: 'Material handling', start: at('2027-02-11', 0), end: at('2027-02-11', 5) },
+      { id: '5', jobId: 'new', phase: 'Rework', start: at('2027-02-12', 0), end: at('2027-02-12', 5) },
+    ];
+    const rows = periodReport(jobs, es, [{ id: 'r', jobId: 'new', start: at('2027-02-10', 0), end: at('2027-02-10', 20), attended: false }], p);
+    eq('periods with time: before, and established CNC', rows.map((r) => r.period).join(','), '0,3');
+    eq('before: 120 owner hours (admin included), revenue $83 and gross profit $50 an owner hour, 125% of the estimate', `${rows[0].ownerHours}|${rows[0].revenuePerHour.toFixed(2)}|${rows[0].profitPerHour}|${rows[0].nonbillable}|${rows[0].estimateRatio}`, '120|83.33|50|20|1.25');
+    eq('with the CNC: fewer hours, more an hour; material handling, rework and the CNC counted', `${rows[1].ownerHours}|${rows[1].revenuePerHour}|${rows[1].materialHandling}|${rows[1].rework}|${rows[1].machineHours}|${rows[1].hoursPerThousand}`, '60|166.66666666666666|5|5|20|6');
   }
 
   /* ---------- Activities against estimates and the owner's reports ---------- */

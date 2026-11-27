@@ -46,7 +46,10 @@ export interface OwnerSettings {
   cash?: { amount: number; asOf: string };
   /** The revenue a month the business needs (from the baseline or the expansion plan), for the pipeline warnings. */
   targetRevenuePerMonth?: number;
+  /** When each operating period began (YYYY-MM-DD): Cabinet Studio, the new shop and CNC, established CNC production. */
+  periods?: Periods;
 }
+export interface Periods { studio?: string; shop?: string; cncEstablished?: string }
 export const defaultOwner: OwnerSettings = { hoursPerWeek: 50, nonProductionPerWeek: 14, machineHoursPerWeek: 40, minutesPerSheet: 18, attendedShare: 0.3 };
 export const ownerOf = (o?: Partial<OwnerSettings> | null): OwnerSettings => ({ ...defaultOwner, ...o });
 
@@ -132,4 +135,58 @@ export function benchmarks(jobs: ShopJob[], entries: Entry[], runs: MachineRun[]
   }
   for (const b of [before, after]) { b.revenuePerHour = b.hours ? b.revenue / b.hours : 0; b.hoursPerThousand = b.revenue ? b.hours / (b.revenue / 1000) : 0; }
   return { before, after, ...(since ? { since } : {}) };
+}
+
+/* ---------- Across operating periods ---------- */
+
+export const PERIOD_LABELS = ['Before Cabinet Studio', 'With Cabinet Studio', 'New shop and CNC commissioning', 'Established CNC production'] as const;
+const dayMs = (d?: string) => (d ? new Date(`${d}T00:00`).getTime() : NaN);
+/** Which period a time falls in (0 to 3), from the dates set; a period with no date is skipped. */
+export function periodOf(t: number, p: Periods): number {
+  const marks = [dayMs(p.studio), dayMs(p.shop), dayMs(p.cncEstablished)];
+  let k = 0;
+  for (let i = 0; i < 3; i++) if (Number.isFinite(marks[i]) && t >= marks[i]) k = i + 1;
+  return k;
+}
+export interface PeriodRow {
+  period: number; label: string;
+  ownerHours: number; production: number; nonbillable: number; rework: number; materialHandling: number; machineHours: number;
+  /** Jobs finished in the period (by their last hour), with their price, materials, estimated and actual hours. */
+  jobs: number; revenue: number; grossProfit: number; estHours: number; actualHours: number;
+  revenuePerHour: number; profitPerHour: number; hoursPerThousand: number; estimateRatio: number;
+}
+/**
+ * Productivity in each operating period: the owner's hours (all of them: selling, buying and the books
+ * too), what share went to production, rework and material handling, the CNC's hours, and for jobs
+ * finished in the period, revenue and gross profit (price less materials) per owner hour, hours per
+ * $1,000 and actual against estimated hours. Lower labor needs never change prices by themselves.
+ */
+export function periodReport(jobs: ShopJob[], entries: Entry[], runs: MachineRun[], periods: Periods): PeriodRow[] {
+  const rows: PeriodRow[] = PERIOD_LABELS.map((label, period) => ({ period, label, ownerHours: 0, production: 0, nonbillable: 0, rework: 0, materialHandling: 0, machineHours: 0, jobs: 0, revenue: 0, grossProfit: 0, estHours: 0, actualHours: 0, revenuePerHour: 0, profitPerHour: 0, hoursPerThousand: 0, estimateRatio: 0 }));
+  for (const e of entries) {
+    const r = rows[periodOf(e.start, periods)];
+    const h = (e.end - e.start) / H;
+    const a = activityOf(e.phase);
+    const k = activityKind[a];
+    r.ownerHours += h;
+    if (k === 'production') r.production += h;
+    else if (k === 'rework') r.rework += h;
+    else r.nonbillable += h;
+    if (a === 'materialHandling') r.materialHandling += h;
+  }
+  for (const x of runs) rows[periodOf(x.start, periods)].machineHours += (x.end - x.start) / H;
+  for (const j of jobs.filter((x) => x.status === 'done')) {
+    const es = entries.filter((e) => e.jobId === j.id);
+    if (!es.length) continue;
+    const r = rows[periodOf(Math.max(...es.map((e) => e.end)), periods)];
+    r.jobs++; r.revenue += j.quote || 0; r.grossProfit += (j.quote || 0) - (j.materials || 0); r.estHours += j.estHours || 0;
+    r.actualHours += es.reduce((s, e) => s + (e.end - e.start) / H, 0);
+  }
+  for (const r of rows) {
+    r.revenuePerHour = r.ownerHours ? r.revenue / r.ownerHours : 0;
+    r.profitPerHour = r.ownerHours ? r.grossProfit / r.ownerHours : 0;
+    r.hoursPerThousand = r.revenue ? r.actualHours / (r.revenue / 1000) : 0;
+    r.estimateRatio = r.estHours ? r.actualHours / r.estHours : 0;
+  }
+  return rows.filter((r) => r.ownerHours > 0 || r.jobs > 0);
 }

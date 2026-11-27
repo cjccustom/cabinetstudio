@@ -977,3 +977,7 @@ select.mixed, input.mixed { font-style: italic; color: var(--muted, #6b7280); }
 .clock-setup { margin-top: 14px; }
 .clock-setup summary { cursor: pointer; }
 .pair-code b { font-size: 22px; letter-spacing: .15em; }
+.day-table td { padding: 4px 8px; }
+.day-table tr.muted td { color: var(--muted, #777); }
+.qa-list .order-actions { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 2px 0 2px 6px; }
+.qa-list select, .qa-list input[type=time] { width: auto; display: inline-block; max-width: 220px; }

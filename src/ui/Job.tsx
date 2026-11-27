@@ -138,7 +138,10 @@ export function JobClock() {
       {portal && <MachineCard />}
       <div className="row-between" style={{ marginTop: 14 }}>
         <h4 className="sub" style={{ margin: 0 }}>Today</h4>
-        {active.length > 0 && <button className="mini" onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add time by hand'}</button>}
+        <span>
+          <button className="mini" onClick={() => { try { localStorage.setItem('cabinet-studio.biz.part.v1', 'time'); } catch { /* fine */ } useStore.getState().setMode('biz'); }}>Check the day</button>
+          {active.length > 0 && <button className="mini" onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add time by hand'}</button>}
+        </span>
       </div>
       {adding && <EntryForm jobId={job} onDone={() => setAdding(false)} />}
       {todays.length ? <div className="entries">{todays.map((e) => <EntryRow key={e.id} e={e} />)}</div> : <p className="hint">Nothing logged yet today.</p>}
