@@ -969,3 +969,11 @@ select.mixed, input.mixed { font-style: italic; color: var(--muted, #6b7280); }
 .season-bar em { font-style: normal; font-size: 11px; color: var(--muted, #666); }
 .link-btn.on { font-weight: 600; text-decoration: underline; }
 @media (max-width: 700px) { .cell-in { width: 4.5em; } .doc-table { display: block; overflow-x: auto; } }
+
+/* Shop Clock on the portal */
+.warn-card { border: 2px solid var(--warn, #b5541b); }
+.machine-row { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: var(--panel-2, rgba(0,0,0,.04)); }
+.mini-check { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
+.clock-setup { margin-top: 14px; }
+.clock-setup summary { cursor: pointer; }
+.pair-code b { font-size: 22px; letter-spacing: .15em; }

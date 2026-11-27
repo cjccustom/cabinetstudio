@@ -25,6 +25,7 @@ import { SaveStatus } from './ui/SaveStatus';
 import { AltTabs } from './ui/AltTabs';
 import { CommandSearch } from './ui/Commands';
 import { DashMain, DashSide } from './ui/Dashboard';
+import { startAutoTrack } from './shop/autoTrack';
 import { BizMain, BizSide } from './ui/Business';
 import { EagleRequests } from './ui/EagleRequests';
 import { MoneyMain, MoneySide } from './ui/Money';
@@ -57,7 +58,7 @@ const views: { v: ViewMode; label: string }[] = [
 
 export default function App() {
   // The shop's shared data (machine, work-at-height prices, saved cabinets...) from the start, whatever tab opens first
-  useEffect(() => { void startShop(); }, []);
+  useEffect(() => { void startShop(); startAutoTrack(); }, []);
   const project = useStore((s) => s.project);
   const selectedId = useStore((s) => s.selectedId);
   const view = useStore((s) => s.view);

@@ -6,6 +6,9 @@ import worker from '../portal/src/worker';
 import { Clock, SHOP_JOB, alerts, defaultSettings, startOfDay, type Entry, type Store } from '../portal/src/clockCore';
 import { ShopClock } from '../portal/src/clockDO';
 import { livePayload } from '../portal/src/apns';
+import { AutoTracker } from '../src/shop/autoTrack';
+import { estimatePhaseOf } from '../src/shop/shop';
+import { activityOf, timeBreakdown, defaultOwner } from '../src/model/ownerTime';
 
 let failed = 0, passed = 0;
 const eq = (what: string, got: unknown, want: unknown) => { if (got !== want) { failed++; console.log(`FAIL ${what}: got ${String(got)}, want ${String(want)}`); } else passed++; };
@@ -274,6 +277,47 @@ const label = (e: Entry) => `${e.phase}@${e.jobId}:${Math.round((e.start - T0) /
     const r = await worker.fetch(new Request(`https://portal.test/${shopCode}`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'clock_state', arguments: {} } }) }), noDo as never);
     eq('before the clock is set up on the portal: a plain answer saying so', /isn’t set up on the portal/.test(JSON.stringify(await r.json())), true);
     globalThis.fetch = realFetch;
+  }
+
+  /* ---------- Noticing work in Cabinet Studio ---------- */
+  {
+    const auto = { enabled: true, idleMinutes: 5, minMinutes: 3 };
+    const base = { visible: true, focused: true, timer: false, auto, key: 'design|jobA|', jobId: 'jobA', phase: 'Design & layout' };
+    const tr = new AutoTracker();
+    const out: { phase: string; start: number; end: number }[] = [];
+    let t = T0;
+    // 10 minutes designing, input every minute
+    for (let i = 0; i <= 40; i++) { if (i % 4 === 0) tr.input(t); out.push(...tr.tick({ ...base, now: t })); t += 15e3; }
+    eq('designing for 10 minutes: one stretch, still open', `${out.length}|${!!tr.seg}`, '0|true');
+    // Then the quote tab for 6 minutes
+    for (let i = 0; i <= 24; i++) { if (i % 4 === 0) tr.input(t); out.push(...tr.tick({ ...base, now: t, key: 'quote|jobA|', phase: 'Estimating' })); t += 15e3; }
+    eq('switching tabs ends the stretch (design) and starts another (estimating)', `${out.length}|${out[0]?.phase}|${Math.round((out[0].end - out[0].start) / MIN)}|${tr.seg?.phase}`, '1|Design & layout|10|Estimating');
+    // Left open, nobody touching it, for 20 minutes
+    const lastInput = tr.last;
+    for (let i = 0; i < 80; i++) { out.push(...tr.tick({ ...base, now: t, key: 'quote|jobA|', phase: 'Estimating' })); t += 15e3; }
+    eq('left open with no input: the stretch ends a minute after the last input, not when the page is closed', `${out.length}|${out[1].end - lastInput}`, `2|${MIN}`);
+    // Active but the window in the background, or the timer running: nothing
+    const tr2 = new AutoTracker();
+    for (let i = 0; i < 40; i++) { tr2.input(T0 + i * 15e3); tr2.tick({ ...base, now: T0 + i * 15e3, focused: false }); }
+    const tr3 = new AutoTracker();
+    for (let i = 0; i < 40; i++) { tr3.input(T0 + i * 15e3); tr3.tick({ ...base, now: T0 + i * 15e3, timer: true }); }
+    eq('in the background, or while the timer runs: nothing noted', `${tr2.seg}|${tr3.seg}`, 'null|null');
+    // A two-minute look: shorter than the minimum, dropped
+    const tr4 = new AutoTracker(); const o4 = [];
+    for (let i = 0; i <= 8; i++) { tr4.input(T0 + i * 15e3); o4.push(...tr4.tick({ ...base, now: T0 + i * 15e3 })); }
+    o4.push(...tr4.tick({ ...base, now: T0 + 20 * MIN }));
+    eq('a glance shorter than the minimum is dropped', o4.length, 0);
+    const tr5 = new AutoTracker();
+    for (let i = 0; i < 40; i++) { tr5.input(T0 + i * 15e3); tr5.tick({ ...base, now: T0 + i * 15e3, auto: { ...auto, enabled: false } }); }
+    eq('turned off: nothing', tr5.seg, null);
+  }
+
+  /* ---------- Activities against estimates and the owner's reports ---------- */
+  {
+    eq('new activities count under the quote’s estimate tasks', ['Engineering', 'Face frames', 'Delivery', 'Casework', 'Marketing', 'Consultation', 'Anything new'].map(estimatePhaseOf).join('|'), 'Design & layout|Casework|Install|Casework|Admin|Consult & estimate|Other');
+    eq('…and as the owner’s activities', ['Material handling', 'CNC loading', 'Face frames', 'Estimating', 'Equipment maintenance'].map(activityOf).join('|'), 'materialHandling|cncLoading|faceFrames|estimating|maintenance');
+    const b = timeBreakdown([{ id: 'a', jobId: 'j', phase: 'Material handling', start: T0, end: T0 + H }, { id: 'b', jobId: 'j', phase: 'Face frames', start: T0 + H, end: T0 + 3 * H }], [], T0, T0 + 4 * H, defaultOwner);
+    eq('material handling is support time, face frames production', `${b.support}|${b.production}`, '1|2');
   }
 
   console.log(failed ? `${failed} of ${failed + passed} clock checks FAILED` : `All ${passed} clock checks passed`);

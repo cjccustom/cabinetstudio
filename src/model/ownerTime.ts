@@ -6,18 +6,23 @@
 // and before-and-after benchmarks across the day the CNC arrived.
 import type { Entry, Phase, ShopJob } from '../shop/shop';
 
-export type OwnerActivity = 'consult' | 'design' | 'purchasing' | 'cncSetup' | 'attended' | 'assembly' | 'finishPrep' | 'finishing' | 'install' | 'admin' | 'rework' | 'other';
+export type OwnerActivity = 'consult' | 'estimating' | 'design' | 'engineering' | 'purchasing' | 'materialHandling' | 'cncProgramming' | 'cncSetup' | 'cncLoading' | 'attended' | 'faceFrames' | 'assembly' | 'finishPrep' | 'finishing' | 'delivery' | 'install' | 'admin' | 'marketing' | 'software' | 'maintenance' | 'rework' | 'other';
 export const activityLabel: Record<OwnerActivity, string> = {
-  consult: 'Consultation and estimating', design: 'Design and engineering', purchasing: 'Material purchasing', cncSetup: 'Machine setup', attended: 'Attended machining',
-  assembly: 'Assembly', finishPrep: 'Finishing prep', finishing: 'Finishing', install: 'Installation', admin: 'Administration', rework: 'Rework', other: 'Other',
+  consult: 'Consultation', estimating: 'Estimating', design: 'Design', engineering: 'Engineering', purchasing: 'Material purchasing', materialHandling: 'Material handling', cncProgramming: 'CNC programming',
+  cncSetup: 'Machine setup', cncLoading: 'CNC loading and unloading', attended: 'Machining (attended)', faceFrames: 'Face frames', assembly: 'Assembly', finishPrep: 'Sanding and prep', finishing: 'Finishing',
+  delivery: 'Delivery', install: 'Installation', admin: 'Business administration', marketing: 'Marketing', software: 'Software development', maintenance: 'Shop and equipment maintenance', rework: 'Rework', other: 'Other',
 };
 /** What each kind of hour is: production (it builds what's sold), selling, or overhead. Rework is production nobody pays for. */
-export const activityKind: Record<OwnerActivity, 'production' | 'selling' | 'overhead' | 'rework'> = {
-  consult: 'selling', design: 'production', purchasing: 'overhead', cncSetup: 'production', attended: 'production', assembly: 'production', finishPrep: 'production', finishing: 'production', install: 'production', admin: 'overhead', rework: 'rework', other: 'overhead',
+export const activityKind: Record<OwnerActivity, 'production' | 'selling' | 'support' | 'overhead' | 'rework'> = {
+  consult: 'selling', estimating: 'selling', design: 'production', engineering: 'production', purchasing: 'support', materialHandling: 'support', cncProgramming: 'production', cncSetup: 'production', cncLoading: 'production',
+  attended: 'production', faceFrames: 'production', assembly: 'production', finishPrep: 'production', finishing: 'production', delivery: 'support', install: 'production',
+  admin: 'overhead', marketing: 'overhead', software: 'overhead', maintenance: 'overhead', rework: 'rework', other: 'overhead',
 };
 const BY_PHASE: Record<string, OwnerActivity> = {
   'Design & layout': 'design', 'Material run': 'purchasing', Milling: 'attended', Casework: 'assembly', 'Doors & drawers': 'assembly', Finishing: 'finishing', Install: 'install', Trim: 'install', Other: 'other',
   'Consult & estimate': 'consult', 'CNC setup': 'cncSetup', 'CNC run (attended)': 'attended', 'Finish prep': 'finishPrep', Admin: 'admin', Rework: 'rework',
+  Consultation: 'consult', Estimating: 'estimating', Engineering: 'engineering', 'Material handling': 'materialHandling', 'CNC programming': 'cncProgramming', 'CNC loading': 'cncLoading',
+  'Face frames': 'faceFrames', Delivery: 'delivery', Marketing: 'marketing', 'Software development': 'software', 'Shop maintenance': 'maintenance', 'Equipment maintenance': 'maintenance',
 };
 export const activityOf = (ph: Phase | string): OwnerActivity => BY_PHASE[ph] ?? 'other';
 
@@ -51,6 +56,8 @@ export interface TimeBreakdown {
   byActivity: Record<OwnerActivity, number>;
   production: number;
   selling: number;
+  /** Buying, handling material, delivering: for a project, not building it. */
+  support: number;
   overhead: number;
   rework: number;
   /** Share of the owner's hours that were production. */
@@ -67,7 +74,7 @@ export function timeBreakdown(entries: Entry[], runs: MachineRun[], from: number
   const own = entries.filter((e) => e.end > from && e.start < to);
   for (const e of own) by[activityOf(e.phase)] += clip(e.start, e.end) / H;
   const total = Object.values(by).reduce((t, v) => t + v, 0);
-  const kind = (k: 'production' | 'selling' | 'overhead' | 'rework') => (Object.keys(by) as OwnerActivity[]).filter((a) => activityKind[a] === k).reduce((t, a) => t + by[a], 0);
+  const kind = (k: 'production' | 'selling' | 'support' | 'overhead' | 'rework') => (Object.keys(by) as OwnerActivity[]).filter((a) => activityKind[a] === k).reduce((t, a) => t + by[a], 0);
   const rs = runs.filter((r) => r.end > from && r.start < to);
   const runH = rs.reduce((t, r) => t + clip(r.start, r.end) / H, 0);
   const un = rs.filter((r) => !r.attended);
@@ -76,7 +83,7 @@ export function timeBreakdown(entries: Entry[], runs: MachineRun[], from: number
   for (const r of un) for (const e of own) concurrent += Math.max(0, Math.min(r.end, e.end, to) - Math.max(r.start, e.start, from)) / H;
   const weeks = Math.max(1 / 7, (to - from) / (7 * 24 * H));
   return {
-    total, byActivity: by, production: kind('production'), selling: kind('selling'), overhead: kind('overhead'), rework: kind('rework'), productionShare: total ? kind('production') / total : 0,
+    total, byActivity: by, production: kind('production'), selling: kind('selling'), support: kind('support'), overhead: kind('overhead'), rework: kind('rework'), productionShare: total ? kind('production') / total : 0,
     weeks, perWeek: total / weeks,
     machine: { hours: runH, unattended: unH, attended: runH - unH, concurrent: Math.min(concurrent, unH), utilization: owner.machineHoursPerWeek ? runH / (owner.machineHoursPerWeek * weeks) : 0 },
   };

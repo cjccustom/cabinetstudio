@@ -362,8 +362,16 @@ export class Clock {
   }
 
   /** The CNC's run time, apart from the owner's: start and stop (or a run typed in). */
-  async machineOp(opId: string, op: 'start' | 'stop', o: { jobId?: string; attended?: boolean; at?: number; source?: Source } = {}) {
+  async machineOp(opId: string, op: 'start' | 'stop' | 'add' | 'delete', o: { jobId?: string; attended?: boolean; at?: number; source?: Source; start?: number; end?: number; id?: string } = {}) {
     return this.once(opId, async () => {
+      if (op === 'add') {
+        if (!(Number(o.end) > Number(o.start))) throw new ClockError('A run has to end after it starts.');
+        const id = uid('r');
+        await this.s.put(`r:${id}`, { id, ...(o.jobId ? { jobId: o.jobId } : {}), start: Number(o.start), end: Number(o.end), attended: !!o.attended, source: o.source, createdAt: this.now() } satisfies MachineRun);
+        const m = await this.meta(); await this.bump(m, this.now());
+        return { ok: true, id };
+      }
+      if (op === 'delete') { await this.s.delete(`r:${o.id}`); const m = await this.meta(); await this.bump(m, this.now()); return { ok: true }; }
       const at = Math.min(o.at ?? this.now(), this.now());
       const cur = await this.machine();
       if (op === 'start') {

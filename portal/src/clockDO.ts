@@ -40,7 +40,7 @@ export class ShopClock {
       case 'deleteEntry': return c.deleteEntry(String(a.opId), String(a.id));
       case 'assign': return c.assign(String(a.opId), (a.ids ?? []) as string[], a.patch ?? {});
       case 'provisional': return c.provisional(String(a.opId), a.list ?? [], device);
-      case 'machine': return c.machineOp(String(a.opId), a.op === 'stop' ? 'stop' : 'start', { jobId: a.jobId, attended: a.attended, at: a.at, source });
+      case 'machine': return c.machineOp(String(a.opId), (['stop', 'add', 'delete'].includes(a.op) ? a.op : 'start') as 'start', { jobId: a.jobId, attended: a.attended, at: a.at, source, start: a.start, end: a.end, id: a.id });
       case 'presence': return c.presenceOp(String(a.opId), { kind: a.kind === 'depart' ? 'depart' : 'arrive', place: a.place === 'jobsite' ? 'jobsite' : 'shop', ...(a.jobId ? { jobId: String(a.jobId) } : {}), at: Number(a.at) || Date.now(), confirmed: !!a.confirmed, source });
       case 'syncJobs': return c.syncJobs(a.jobs ?? []);
       case 'settings': return a.patch ? c.saveSettings(a.patch as Partial<Settings>) : c.settings();

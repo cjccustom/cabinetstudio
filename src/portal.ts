@@ -206,3 +206,35 @@ export const blobToBase64 = (b: Blob) => new Promise<string>((ok, fail) => {
   r.onerror = () => fail(r.error);
   r.readAsDataURL(b);
 });
+
+/* ---------- The Shop Clock on the portal (portal/src/clockCore.ts): the one timer every device shares ---------- */
+
+import type { Activity, ClockJob, Entry as ClockEntry, MachineRun as ClockRun, Presence, Settings as ClockSettings, Timer as ClockTimer } from '../portal/src/clockCore';
+export type { Activity, ClockJob, ClockEntry, ClockRun, Presence, ClockSettings, ClockTimer };
+export interface ClockState {
+  rev: number; now: number; timer: ClockTimer | null; last: { jobId: string; activity: string } | null; machine: { jobId?: string; since: number; attended: boolean } | null;
+  jobs: ClockJob[]; activities: Activity[]; favorites: string[];
+  settings: Pick<ClockSettings, 'auto' | 'maxHours' | 'dayEnd' | 'tz' | 'lockScreen' | 'remindAt' | 'places' | 'periods'>;
+  today: ClockEntry[]; alerts: { kind: string; text: string; since: number }[];
+}
+export type ClockOpName = 'start' | 'switchActivity' | 'switchJob' | 'pause' | 'break' | 'resume' | 'resumeLast' | 'stop';
+const opId = () => `cs-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+export const clockState = () => call<ClockState>('clock_state');
+export const clockOp = (op: ClockOpName, a: { jobId?: string; activity?: string; at?: number; opId?: string } = {}) =>
+  call<{ ok: boolean; state: ClockState }>('clock_op', { op, op_id: a.opId ?? opId(), ...(a.jobId ? { job_id: a.jobId } : {}), ...(a.activity ? { activity: a.activity } : {}), ...(a.at ? { at: a.at } : {}) });
+export const clockEntries = (from: number, to: number) => call<{ entries: ClockEntry[]; runs: ClockRun[]; presence: Presence[] }>('clock_entries', { from, to });
+export const clockSaveEntry = (e: { id?: string; jobId: string; phase: string; start: number; end: number; note?: string; status?: ClockEntry['status'] }, mode: 'refuse' | 'trim' | 'fit' = 'refuse') =>
+  call<{ ok: boolean; entry: ClockEntry }>('clock_save_entry', { op_id: opId(), mode, entry: e });
+export const clockDeleteEntry = (id: string) => call('clock_delete_entry', { op_id: opId(), id });
+export const clockAssign = (ids: string[], patch: { jobId?: string; activity?: string; status?: ClockEntry['status'] }) =>
+  call<{ changed: number }>('clock_assign', { op_id: opId(), ids, ...(patch.jobId ? { job_id: patch.jobId } : {}), ...(patch.activity ? { activity: patch.activity } : {}), ...(patch.status ? { status: patch.status } : {}) });
+export const clockProvisional = (key: string, list: { jobId: string; phase: string; start: number; end: number; note?: string }[]) =>
+  call<{ added: number }>('clock_provisional', { op_id: key, list, device: 'Cabinet Studio' });
+export const clockMachine = (op: 'start' | 'stop' | 'add' | 'delete', a: { jobId?: string; attended?: boolean; at?: number; start?: number; end?: number; id?: string } = {}) =>
+  call('clock_machine', { op_id: opId(), op, ...(a.jobId ? { job_id: a.jobId } : {}), ...(a.attended != null ? { attended: a.attended } : {}), ...(a.at ? { at: a.at } : {}), ...(a.start ? { start: a.start, end: a.end } : {}), ...(a.id ? { id: a.id } : {}) });
+export const clockSyncJobs = (jobs: { id: string; name: string; client?: string; status: 'active' | 'done' }[]) => call<{ changed: number }>('clock_sync_jobs', { jobs });
+export const clockSettings = async (patch?: Partial<ClockSettings>) => (await call<{ settings: ClockSettings }>('clock_settings', patch ? { patch } : {})).settings;
+export const clockImport = (entries: unknown[], runs: unknown[] = []) => call<{ added: number; replaced: number }>('clock_import', { entries, runs });
+export const clockExport = () => call<{ entries: ClockEntry[]; runs: ClockRun[]; presence: Presence[]; settings: ClockSettings }>('clock_export');
+export const clockDevices = (a: { pair?: boolean; label?: string; revoke?: string } = {}) =>
+  call<{ devices: { id: string; label: string; kind: string; createdAt: number; lastSeen?: number }[]; kiosk: string; live_activity_push: boolean; pairing?: { code: string; expires: number }; revoked?: number }>('clock_devices', a);
