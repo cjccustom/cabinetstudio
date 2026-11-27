@@ -8,6 +8,14 @@ import { alignDepth, alignVertical, equalGaps, fitRun, matchRows, pack, runSpan 
 import { layoutRows } from '../src/model/parts';
 import { blocking, designChecks } from '../src/model/validate';
 import type { Cabinet, CabinetKind, Project } from '../src/model/types';
+import { addAlt, altTabs, removeAlt, renameAlt, switchAlt } from '../src/model/alternatives';
+import { priceQuote } from '../src/model/quote';
+import { hardwareOrder } from '../src/model/hardware';
+import { optimizerParts, defaultCutlist } from '../src/model/cutlist';
+import { eagleRequests } from '../src/model/eagleRequest';
+import { designFingerprint } from '../src/model/revisions';
+import { releasedChanged } from '../src/model/release';
+import { addRoom, jobRooms } from '../src/model/rooms';
 import { columnWidths, makeAssembly, placeAssembly, placedWidth, resizePlaced, resized } from '../src/model/assembly';
 
 let failed = 0, passed = 0;
@@ -165,6 +173,38 @@ const strip = (c: Cabinet, ...keys: string[]) => JSON.stringify(Object.fromEntri
   eq('C4 a locked width holds its equal set: it can’t grow, and it says so', `${!held.project}|${/too wide/.test(held.problem ?? '')}`, 'true|true');
   eq('C4 ... and at the width it can be, it is', widthsOf(resizePlaced(lockedOne, inst, 68).project!.cabinets.filter((c) => c.asm?.inst === inst)).join(), '4,30,30,4');
   eq('C4 an older saved cabinet (no assembly) still reads as one cabinet', makeAssembly([mk('tall', 0, 30)], 'One').problem !== undefined, true);
+}
+
+/* ---------- C6: design alternatives ---------- */
+{
+  const a = base();
+  const fpA = designFingerprint(a);
+  const two = addAlt(a, 'Without the tall cabinets');
+  eq('C6 a new alternative is a copy, on screen', `${altTabs(two).length}|${altTabs(two).find((t) => t.active)!.name}|${two.cabinets.length === a.cabinets.length}`, `2|Without the tall cabinets|true`);
+  // Alternative B: no tall cabinets, inset doors
+  const b = { ...two, cabinets: two.cabinets.filter((c) => c.kind !== 'tall'), settings: { ...two.settings, doorMount: 'inset' as const } };
+  const priceB = priceQuote(b).total, priceA = priceQuote(a).total;
+  eq('C6 the price is the alternative on screen only', priceB !== priceA && priceB < priceA, true);
+  const backToA = switchAlt(b, altTabs(b).find((t) => !t.active)!.id);
+  eq('C6 switching back: A’s design and price exactly', `${backToA.cabinets.length}|${backToA.settings.doorMount}|${priceQuote(backToA).total}`, `${a.cabinets.length}|${a.settings.doorMount}|${priceA}`);
+  const parts = (p: Project) => optimizerParts(p, p.cutlist ?? defaultCutlist(p)).length;
+  eq('C6 the cut list leaves out the alternative not on screen', `${parts(backToA)}|${parts(b)}`, `${parts(a)}|${parts(b)}`);
+  eq('C6 hardware and Eagle orders leave it out', `${hardwareOrder(backToA).hinges === hardwareOrder(a).hinges}|${JSON.stringify(eagleRequests(backToA)) === JSON.stringify(eagleRequests(a))}`, 'true|true');
+  eq('C6 nothing from B leaks into A (inset doors stay in B)', backToA.alts!.find((x) => x.name === 'Without the tall cabinets')!.settings!.doorMount, 'inset');
+  // Approvals and releases stay with the alternative they were for
+  const fpB = designFingerprint(b);
+  eq('C6 each alternative has its own fingerprint', fpB !== designFingerprint(backToA), true);
+  eq('C6 switching away and back gives the same fingerprint', designFingerprint(switchAlt(switchAlt(backToA, altTabs(backToA).find((t) => !t.active)!.id), altTabs(backToA).find((t) => t.active)!.id)), designFingerprint(backToA));
+  eq('C6 a job without alternatives keeps its fingerprint as before', designFingerprint(a), fpA);
+  const released = { ...backToA, release: { depositDate: '', depositAmount: 0, measured: {}, accepted: {}, released: { at: 1, fingerprint: designFingerprint(backToA) } } };
+  eq('C6 released as A: switching to B says the released design isn’t on screen', `${releasedChanged(released)}|${releasedChanged(switchAlt(released, altTabs(released).find((t) => !t.active)!.id))}`, 'false|true');
+  // Rooms travel with their alternative
+  const roomy = addRoom(backToA, 'Pantry');
+  const withAlt = addAlt(roomy, 'Pantry only');
+  const onlyPantry = removeAlt(withAlt, altTabs(withAlt).find((t) => !t.active && t.name !== 'Pantry only' && t.name !== 'Without the tall cabinets')!.id);
+  eq('C6 an alternative keeps every room', jobRooms(withAlt).length, 2);
+  eq('C6 removing an alternative leaves the others', altTabs(onlyPantry).length, 2);
+  eq('C6 renaming', altTabs(renameAlt(onlyPantry, altTabs(onlyPantry)[0].id, 'Option 1')).some((t) => t.name === 'Option 1'), true);
 }
 
 export const report = () => {

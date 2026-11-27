@@ -3,6 +3,7 @@ import { useStore } from '../store';
 import { writeFile } from '../dropbox';
 import { ordersDoc } from '../model/client';
 import { designFingerprint } from '../model/revisions';
+import { altRef } from '../model/alternatives';
 import { checkKindName, releasedChanged, releaseOf, releaseStatus, toleranceFor, TOLERANCE, type CheckKind, type ReleaseState } from '../model/release';
 import { fmt } from '../units';
 import { Field, LengthInput } from './fields';
@@ -147,7 +148,7 @@ function ReleaseRecord() {
         await writeFile(folder, 'Orders.md', ordersDoc(project));
         await writeFile(folder, 'Release.md', [`# Released to production ${d.toLocaleString('en-US')}`, '', `Design fingerprint: ${fingerprint}`, '', 'The design and orders as they were released. Later changes to the job don’t touch this folder.', ''].join('\n'));
       }
-      commit((p) => ({ ...p, release: { ...releaseOf(p), released: { at, fingerprint, ...(folder ? { folder } : {}) } } }));
+      commit((p) => ({ ...p, release: { ...releaseOf(p), released: { at, fingerprint, ...altRef(project), ...(folder ? { folder } : {}) } } }));
       setMsg(folder ? `Released. A frozen copy is in ${folder}.` : 'Released. Open the job from Clients to keep a frozen copy in its Dropbox folder next time.');
     } catch (e) {
       setMsg(`Not released: ${(e as Error).message}`);
@@ -155,7 +156,7 @@ function ReleaseRecord() {
   };
   return (
     <div className="release-record">
-      {rel && <p className={changed ? 'warn' : 'hint'}>Released {new Date(rel.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}{rel.folder ? ` (copy in ${rel.folder})` : ''}.{changed ? ' The design has changed since: release it again before ordering from it.' : ''}</p>}
+      {rel && <p className={changed ? 'warn' : 'hint'}>Released {new Date(rel.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}{rel.altName ? ` (${rel.altName})` : ''}{rel.folder ? ` (copy in ${rel.folder})` : ''}.{changed ? ' The design has changed since: release it again before ordering from it.' : ''}</p>}
       {(!rel || changed) && (
         <div className="order-actions">
           <button disabled={!!busy || others.length > 0} onClick={release}>{rel ? 'Release again' : 'Release to production'}</button>

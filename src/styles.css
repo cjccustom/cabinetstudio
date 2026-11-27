@@ -941,3 +941,5 @@ select.mixed, input.mixed { font-style: italic; color: var(--muted, #6b7280); }
 .lock-toggle { font-size: 11px; display: inline-flex; gap: 4px; align-items: center; color: var(--muted, #6b7280); }
 .match-cat summary { cursor: pointer; font-size: 13px; }
 .match-cat .checks { padding-left: 18px; display: grid; gap: 2px; font-size: 12px; }
+.alts { display: inline-flex; gap: 2px; align-items: center; margin-left: 6px; }
+.alts select { font-size: 12px; padding: 2px 4px; }

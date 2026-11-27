@@ -22,6 +22,7 @@ import { AddToolbar } from './ui/AddToolbar';
 import { OrderList, PartsTable } from './ui/PartsTable';
 import { ReleasePanel } from './ui/Release';
 import { SaveStatus } from './ui/SaveStatus';
+import { AltTabs } from './ui/AltTabs';
 import { EagleRequests } from './ui/EagleRequests';
 import { MoneyMain, MoneySide } from './ui/Money';
 import { HardwareOrder } from './ui/HardwareOrder';
@@ -96,6 +97,7 @@ export default function App() {
           <span className="brand-name" title={`Build ${__BUILD__}`}>Cabinet Studio</span>
           <span className="job">{project.name}</span>
           <RoomTabs />
+          <AltTabs />
         </div>
         <div className="seg mode" role="tablist" aria-label="Workspace">
           <button role="tab" aria-selected={mode === 'clients'} className={mode === 'clients' ? 'on' : ''} onClick={() => setMode('clients')}>Clients</button>

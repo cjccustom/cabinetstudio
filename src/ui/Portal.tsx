@@ -31,6 +31,7 @@ import { forCustomer } from '../model/moldings';
 import { cardLines, cardOf, checkDiscountOf, payWaysText } from '../model/payDiscount';
 import { priceQuote, finishingGap } from '../model/quote';
 import { designFingerprint } from '../model/revisions';
+import { altRef } from '../model/alternatives';
 import { listedPrice } from '../model/selections';
 
 /** What goes on the customer's page, with no supplier names. */
@@ -233,7 +234,7 @@ export function ClientPortal() {
     });
     keep(status, jobId);
     // What went out with this version: the design's fingerprint (so a later change shows) and any missing prices you okayed
-    const sent = { at: Date.now(), fingerprint: designFingerprint(project), ...(missingAck ? { missingAck } : {}) };
+    const sent = { at: Date.now(), fingerprint: designFingerprint(project), ...altRef(project), ...(missingAck ? { missingAck } : {}) };
     commit((p) => (p.portal ? { ...p, portal: { ...p.portal, published: { ...p.portal.published, [String(status.version)]: sent } } } : p));
     const printed = await savePrintCopy(project, status.version);
     setNote(`Published version ${status.version}. Send ${c.first || 'the client'} the link below.${printed}${lastDropped.length ? ` Too many pictures to send at once: left off ${lastDropped.join(', ')}.` : ''}`);
@@ -291,7 +292,7 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
     const sheets = jobCustomerSet(await withPictures(project));
     const s2 = await publishDrawings(portal!.jobId, setDocument(title, sheets, d.paper), 'Drawings for your review', sheetCss, sheets.map((x) => ({ number: x.number, title: x.title, svg: x.svg })), (i, of) => setNote(`Sending the drawings… ${Math.round((i / of) * 100)}%`));
     keep(s2, portal!.jobId);
-    if (s2.drawings) { const v = String(s2.drawings.version), fp = designFingerprint(project); commit((p) => (p.portal ? { ...p, portal: { ...p.portal, drawingsSent: { ...p.portal.drawingsSent, [v]: { at: Date.now(), fingerprint: fp } } } } : p)); }
+    if (s2.drawings) { const v = String(s2.drawings.version), fp = designFingerprint(project); commit((p) => (p.portal ? { ...p, portal: { ...p.portal, drawingsSent: { ...p.portal.drawingsSent, [v]: { at: Date.now(), fingerprint: fp, ...altRef(project) } } } } : p)); }
     markIssued();
     // The 3D model goes with them, for the customer to look around and pin notes on
     let sent3d = '';

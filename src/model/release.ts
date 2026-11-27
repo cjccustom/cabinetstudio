@@ -27,7 +27,7 @@ export interface ReleaseState {
   /** An appliance opening that comes in smaller than drawn: flagged past this (unset: the opening tolerance). */
   openingUnder?: number;
   /** Released to production: when, and the design's fingerprint then. A later change to the design shows. */
-  released?: { at: number; fingerprint: string; folder?: string };
+  released?: { at: number; fingerprint: string; folder?: string; altId?: string; altName?: string };
 }
 
 export const emptyRelease: ReleaseState = { depositDate: '', depositAmount: 0, measured: {}, accepted: {} };

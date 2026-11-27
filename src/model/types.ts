@@ -575,9 +575,9 @@ export interface Project {
   portal?: {
     jobId: string; url?: string; status?: import('../portal').JobStatus; checkedAt?: number;
     /** Each published version: the design's fingerprint as it went out, and any missing prices you published with. */
-    published?: Record<string, { at: number; fingerprint: string; missingAck?: { at: number; labels: string[] } }>;
+    published?: Record<string, { at: number; fingerprint: string; missingAck?: { at: number; labels: string[] }; altId?: string; altName?: string }>;
     /** Each drawing set sent for review, by its version on the portal: the design's fingerprint as it went out. */
-    drawingsSent?: Record<string, { at: number; fingerprint: string }>;
+    drawingsSent?: Record<string, { at: number; fingerprint: string; altId?: string; altName?: string }>;
   };
   /** A returning client: the design (drawings and 3D) can go on their page as a draft before there's a price. */
   designFirst?: boolean;
@@ -588,6 +588,11 @@ export interface Project {
   clientChoices?: { doors?: string[]; paints?: string[]; hardware?: string[] };
   /** The other rooms of a multi-room job (the one on screen lives in the fields above); see rooms.ts. */
   rooms?: import('./rooms').RoomTab[];
+  /** Design alternatives not on screen (model/alternatives.ts); the one on screen is the project's own fields. */
+  alts?: import('./alternatives').AltTab[];
+  altId?: string;
+  altName?: string;
+  altIndex?: number;
   /** The room on screen: its id, name and where its tab sits among the others. */
   roomId?: string;
   roomName?: string;
