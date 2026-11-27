@@ -113,6 +113,9 @@ export function Inspector({ cab, issues, tab }: { cab: Cabinet; issues: string[]
           <Field label="Height" htmlFor="cab-h"><LengthInput id="cab-h" value={cab.height} min={6} onChange={(v) => set({ height: v! })} /></Field>
           <Field label="Depth" htmlFor="cab-d"><LengthInput id="cab-d" value={cab.depth} min={4} onChange={(v) => set({ depth: v! })} /></Field>
         </div>
+        <div className="checks lock-row">{(['width', 'height', 'depth'] as const).map((d) => (
+          <label key={d} className="lock-toggle"><input type="checkbox" checked={!!cab.locks?.[d]} onChange={(e) => { const locks = { ...cab.locks, [d]: e.target.checked || undefined }; set({ locks: Object.values(locks).some(Boolean) ? locks : undefined }); }} /> Lock {d}</label>
+        ))}</div>
         <FitButtons cab={cab} />
         <SlopeFit cab={cab} set={set} />
       </Section>}
@@ -246,6 +249,7 @@ export function Inspector({ cab, issues, tab }: { cab: Cabinet; issues: string[]
                 {rowTypes.map((t) => <option key={t.v} value={t.v}>{t.label}</option>)}
               </select>
               <LengthInput id={`row-h-${r.id}`} value={r.height} allowAuto placeholder={`auto ${fmt(layout[i]?.height ?? 0)}`} onChange={(v) => setRow(r.id, { height: v })} />
+              <label className="lock-toggle" title="Matching rows across cabinets and resizing leave a locked row's height alone"><input type="checkbox" checked={!!r.locked} onChange={(e) => setRow(r.id, { locked: e.target.checked || undefined, ...(e.target.checked && r.height == null ? { height: layout[i]?.height ?? null } : {}) })} /> Lock</label>
               {r.type === 'doors' ? (
                 <select id={`row-doors-${r.id}`} aria-label="Door count" value={r.lift ? 'lift' : r.doors} onChange={(e) => setRow(r.id, e.target.value === 'lift' ? { doors: 1, lift: true } : { doors: Number(e.target.value) as 1 | 2, lift: undefined })}>
                   <option value={1}>1 door</option>
@@ -535,7 +539,7 @@ export function Inspector({ cab, issues, tab }: { cab: Cabinet; issues: string[]
         <p className="hint">Runs across the face and returns to the wall on exposed ends. Lineal footage and cost are on the Orders tab.</p>
       </Section>}
 
-      {show('build') && cab.kind !== 'mantel' && <OverridesSection cab={cab} settings={settings} set={set} />}
+      {show('build') && cab.kind !== 'mantel' && <OverridesSection cabs={[cab]} settings={settings} />}
       </>
       )}
 
@@ -1616,10 +1620,11 @@ function FitButtons({ cab }: { cab: Cabinet }) {
   if (cab.corner || cab.kind === 'shelf' || cab.island) return null;
   const { room, cabinets, settings } = project;
   const same = (a: Pick<Cabinet, 'offset' | 'width'>) => Math.abs(a.width - cab.width) < 1 / 32 && Math.abs(a.offset - cab.offset) < 1 / 32;
-  const fills = (['right', 'left', 'both'] as const).map((side) => ({ side, to: fillSpan(room, cabinets, cab, settings, side) }))
+  // A locked width isn't filled out; a run with a locked width is fitted from the group panel (Arrange), which keeps it
+  const fills = (cab.locks?.width ? [] : (['right', 'left', 'both'] as const)).map((side) => ({ side, to: fillSpan(room, cabinets, cab, settings, side) }))
     .filter((f, i, all) => f.to.width >= 6 && !same(f.to) && all.findIndex((g) => Math.abs(g.to.width - f.to.width) < 1 / 32 && Math.abs(g.to.offset - f.to.offset) < 1 / 32) === i);
   const run = runOf(cabinets, cab);
-  const even = run.length > 1 ? evenRun(room, cabinets, cab, settings) : null;
+  const even = run.length > 1 && !run.some((r) => r.locks?.width) ? evenRun(room, cabinets, cab, settings) : null;
   const evenW = even ? [...new Set(run.map((r) => fmt(even.get(r.id)!.width)))] : [];
   const evenChanges = even && run.some((r) => { const n = even.get(r.id)!; return Math.abs(n.width - r.width) > 1 / 32 || Math.abs(n.offset - r.offset) > 1 / 32; });
   const apply = (moves: Map<string, Pick<Cabinet, 'offset' | 'width'>>) => commit((p) => ({ ...p, cabinets: p.cabinets.map((c) => (moves.has(c.id) ? { ...c, ...moves.get(c.id)! } : c)) }));

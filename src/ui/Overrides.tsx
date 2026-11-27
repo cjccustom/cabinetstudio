@@ -1,69 +1,78 @@
-import type { Cabinet, PanelMode, ShopSettings } from '../model/types';
-import { centerPanels, doorStyles, hingeTypes, outsideEdges, panelLabel, sideThicknesses, stileWidths, styleById, type HingeType } from '../model/eagle';
+// A cabinet's own construction (any shop standard changed for it alone), for one cabinet or several
+// picked together. The fields come from the shared property list (model/cabinetProps), so the
+// Inspector, the group panel and Match properties never disagree. With several cabinets, a field
+// they don't agree on says "mixed"; changing it changes only that field, on all of them, as one undo.
+import type { Cabinet, ShopSettings } from '../model/types';
+import { cabinetProps, shared, type CabProp, type PropCategory } from '../model/cabinetProps';
+import { useStore } from '../store';
 import { fmt } from '../units';
 import { Field, LengthInput } from './fields';
 
-type NumKey = { [K in keyof ShopSettings]-?: ShopSettings[K] extends number ? K : never }[keyof ShopSettings];
+const SECTIONS: PropCategory[] = ['construction', 'doors', 'drawers', 'hardware', 'finish'];
+const sectionTitle: Partial<Record<PropCategory, string>> = { construction: 'Case & face frame', doors: 'Doors', drawers: 'Drawers', hardware: 'Hardware', finish: 'Finish' };
 
-const groups: { title: string; fields: [NumKey, string][] }[] = [
-  { title: 'Face frame', fields: [['stileWidth', 'Stile width'], ['topRailWidth', 'Top rail'], ['bottomRailWidth', 'Bottom rail'], ['midRailWidth', 'Mid rail'], ['ffThickness', 'Thickness'], ['ffOverhang', 'Extra overhang per side']] },
-  { title: 'Case', fields: [['backThickness', 'Back'], ['bottomReveal', 'Bottom below rail'], ['stretcherWidth', 'Stretcher width'], ['shelfSetback', 'Shelf setback']] },
-  { title: 'Toe kick', fields: [['toeKickHeight', 'Height'], ['toeKickDepth', 'Finished depth']] },
-  { title: 'Doors & panels', fields: [['doorOverlay', 'Overlay'], ['doorGap', 'Gap between fronts'], ['insetReveal', 'Inset reveal'], ['endPanelReveal', 'End panel held back']] },
-];
+/** Set one property on these cabinets, one undo. */
+export function useApplyProp(cabs: Cabinet[]) {
+  const commit = useStore((s) => s.commit);
+  return (p: CabProp, v: unknown) => commit((proj) => ({ ...proj, cabinets: proj.cabinets.map((c) => (cabs.some((x) => x.id === c.id) ? p.write(c, v) : c)) }));
+}
 
-/** Change any shop standard for this one cabinet. Blank fields follow the job's shop standards. */
-export function OverridesSection({ cab, settings, set }: { cab: Cabinet; settings: ShopSettings; set: (p: Partial<Cabinet>) => void }) {
-  const o = cab.overrides ?? {};
-  const count = Object.keys(o).length;
-  const put = (patch: Partial<ShopSettings>) => {
-    const next: Partial<ShopSettings> = { ...o, ...patch };
-    for (const k of Object.keys(next) as (keyof ShopSettings)[]) if (next[k] === undefined) delete next[k];
-    set({ overrides: Object.keys(next).length ? next : undefined });
+/** Change any shop standard for these cabinets only. Blank fields follow the job's shop standards. */
+export function OverridesSection({ cabs, settings }: { cabs: Cabinet[]; settings: ShopSettings }) {
+  const apply = useApplyProp(cabs);
+  const many = cabs.length > 1;
+  const count = new Set(cabs.flatMap((c) => Object.keys(c.overrides ?? {}))).size;
+  const props = cabinetProps.filter((p) => p.override && SECTIONS.includes(p.category) && (p.kind === 'choice' || p.kind === 'length') && (!p.applies || cabs.some((c) => p.applies!(c, settings))));
+  // The yes/no fields have their own places in the single-cabinet Inspector; here only for a group
+  const bools = many ? cabinetProps.filter((p) => !p.override && p.kind === 'bool' && SECTIONS.includes(p.category)) : [];
+  const id = (p: CabProp) => `ov-${p.id.replace(/\W/g, '-')}`;
+  const editor = (p: CabProp) => {
+    const { mixed, value } = shared(cabs, p);
+    const job = settings[p.override!];
+    const cls = mixed ? 'mixed' : value !== undefined ? 'overridden' : '';
+    if (p.kind === 'choice') {
+      const opts = p.options!();
+      return (
+        <Field key={p.id} label={p.label} htmlFor={id(p)}>
+          <select id={id(p)} className={cls} value={mixed ? '__mixed' : value === undefined ? '' : String(value)} onChange={(e) => {
+            if (e.target.value === '__mixed') return;
+            const opt = opts.find((x) => String(x.v) === e.target.value);
+            apply(p, opt ? opt.v : undefined);
+          }}>
+            {mixed && <option value="__mixed">Mixed</option>}
+            <option value="">Job ({opts.find((x) => x.v === (job ?? opts[0].v))?.label ?? String(job)})</option>
+            {opts.map((x) => <option key={String(x.v)} value={String(x.v)}>{x.label}</option>)}
+          </select>
+        </Field>
+      );
+    }
+    return (
+      <Field key={p.id} label={p.label} htmlFor={id(p)}>
+        <LengthInput id={id(p)} value={mixed ? null : (value as number | undefined) ?? null} allowAuto placeholder={mixed ? 'mixed' : fmt(job as number)} onChange={(v) => apply(p, v ?? undefined)} />
+      </Field>
+    );
   };
-  const choice = <K extends keyof ShopSettings>(k: K, label: string, options: { v: ShopSettings[K]; label: string }[]) => (
-    <Field label={label} htmlFor={`ov-${k}`}>
-      <select id={`ov-${k}`} className={o[k] !== undefined ? 'overridden' : ''} value={o[k] === undefined ? '' : String(o[k])} onChange={(e) => {
-        const opt = options.find((x) => String(x.v) === e.target.value);
-        put({ [k]: opt ? opt.v : undefined } as Partial<ShopSettings>);
-      }}>
-        <option value="">Job ({options.find((x) => x.v === (settings[k] ?? options[0].v))?.label ?? String(settings[k])})</option>
-        {options.map((x) => <option key={String(x.v)} value={String(x.v)}>{x.label}</option>)}
-      </select>
-    </Field>
-  );
-  const style = styleById(o.doorStyleId ?? settings.doorStyleId);
   return (
-    <details className="overrides" open={count > 0}>
-      <summary>Construction for this cabinet{count > 0 && <span className="badge-on">{count} changed</span>}</summary>
-      <p className="hint">Blank fields follow the job’s shop standards. Fill one in to change it for this cabinet only.</p>
-      <div className="grid2">
-        {choice('construction', 'Case', [{ v: 'faceframe', label: 'Face frame' }, { v: 'frameless', label: 'Frameless' }])}
-        {choice('finish', 'Finish', [{ v: 'paint', label: 'Paint grade' }, { v: 'stain', label: 'Stain grade' }])}
-        {choice('doorStyleId', 'Door style (framing bead)', doorStyles.map((d) => ({ v: d.id, label: d.bead ? `${d.name} (${d.bead})` : d.name })))}
-        {style.panelChoice && choice('centerPanel', 'Center panel', centerPanels.map((c) => ({ v: c.code, label: `${c.code} ${c.name}` })))}
-        {style.panelChoice && choice('frontPanel', 'Drawer front panel', centerPanels.map((c) => ({ v: c.code, label: `${c.code} ${c.name}` })))}
-        {style.profile !== 'slab' && choice('outsideEdge', 'Outside edge', outsideEdges.map((e) => ({ v: e.code, label: `${e.code} ${e.name}` })))}
-        {choice('hingeType', 'Hinges', (Object.keys(hingeTypes) as HingeType[]).map((k) => ({ v: k, label: hingeTypes[k].name })))}
-        {style.profile !== 'slab' && !style.fixedStile && choice('doorStile', 'Door rail & stile', stileWidths.map((w) => ({ v: w, label: fmt(w) })))}
-        {choice('doorMount', 'Doors', [{ v: 'overlay', label: 'Overlay' }, { v: 'inset', label: 'Inset' }])}
-        {choice('drawerFronts', 'Drawer fronts', [{ v: 'match', label: 'Match doors' }, { v: 'slab', label: 'Slab' }])}
-        {choice('endPanel', 'End panels', (Object.keys(panelLabel) as PanelMode[]).map((m) => ({ v: m, label: panelLabel[m] })))}
-        {choice('drawerSide', 'Drawer sides', sideThicknesses.map((t) => ({ v: t, label: fmt(t) })))}
-      </div>
-      {groups.map((g) => (
-        <div key={g.title} className="ov-group">
-          <h4>{g.title}</h4>
-          <div className="grid3">
-            {g.fields.map(([k, label]) => (
-              <Field key={k} label={label} htmlFor={`ov-${k}`}>
-                <LengthInput id={`ov-${k}`} value={o[k] ?? null} allowAuto placeholder={fmt(settings[k])} onChange={(v) => put({ [k]: v ?? undefined } as Partial<ShopSettings>)} />
-              </Field>
-            ))}
+    <details className="overrides" open={count > 0 || many}>
+      <summary>Construction for {many ? `these ${cabs.length} cabinets` : 'this cabinet'}{count > 0 && <span className="badge-on">{count} changed</span>}</summary>
+      <p className="hint">Blank fields follow the job’s shop standards. Fill one in to change it for {many ? 'these cabinets' : 'this cabinet'} only.{many ? ' “Mixed” means they differ now; changing it sets it on all of them and leaves everything else as it is.' : ''}</p>
+      {SECTIONS.map((sec) => {
+        const mine = props.filter((p) => p.category === sec);
+        const flags = bools.filter((p) => p.category === sec);
+        if (!mine.length && !flags.length) return null;
+        return (
+          <div key={sec} className="ov-group">
+            <h4>{sectionTitle[sec]}</h4>
+            <div className="grid2">{mine.filter((p) => p.kind === 'choice').map(editor)}</div>
+            <div className="grid3">{mine.filter((p) => p.kind === 'length').map(editor)}</div>
+            {flags.map((p) => {
+              const { mixed, value } = shared(cabs, p);
+              return <div key={p.id} className="checks"><label><input type="checkbox" checked={!mixed && !!value} ref={(el) => { if (el) el.indeterminate = mixed; }} onChange={(e) => apply(p, e.target.checked)} /> {p.label}{mixed ? ' (mixed)' : ''}</label></div>;
+            })}
           </div>
-        </div>
-      ))}
-      {count > 0 && <button className="mini" onClick={() => set({ overrides: undefined })}>Reset to job standards</button>}
+        );
+      })}
+      {count > 0 && <button className="mini" onClick={() => useStore.getState().commit((proj) => ({ ...proj, cabinets: proj.cabinets.map((c) => (cabs.some((x) => x.id === c.id) ? { ...c, overrides: undefined } : c)) }))}>Reset to job standards</button>}
     </details>
   );
 }

@@ -10,6 +10,8 @@ export interface FaceRow {
   type: 'drawer' | 'doors' | 'falseFront' | 'open' | 'appliance' | 'hang' | 'shoes';
   /** Face frame opening height. null = share the leftover height with other auto rows. */
   height: number | null;
+  /** The row's height stays put when rows are matched or a cabinet is resized. */
+  locked?: boolean;
   doors: 1 | 2;
   /** One lift-up door across the opening, hinged at the top on a Blum Aventos HK top lift system (no hinge cups). */
   lift?: boolean;
@@ -123,6 +125,8 @@ export interface Cabinet {
   corner?: { side: 'left' | 'right'; width2: number; lazySusan: boolean };
   /** Any shop standard changed for just this cabinet. */
   overrides?: Partial<ShopSettings>;
+  /** Sizes that stay put: arranging, fitting a run and resizing an assembly leave a locked one alone. */
+  locks?: { width?: boolean; height?: boolean; depth?: boolean };
   /** How this case goes together, where it differs from the usual way. */
   build?: CaseBuild;
   /** End panels split into pieces that line up with the doors and openings on the front (tall cabinets). */

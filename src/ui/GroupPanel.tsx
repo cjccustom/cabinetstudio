@@ -11,6 +11,8 @@ import { baseOf, baseStyles, floorStanding } from '../model/cabinetBase';
 import { wallNames, wallLength } from '../model/layout';
 import { fmt } from '../units';
 import { Field, LengthInput, Section } from './fields';
+import { OverridesSection } from './Overrides';
+import { ArrangeSection, GroupSizes, MatchProperties } from './GroupTools';
 
 export function GroupPanel() {
   const project = useStore((s) => s.project);
@@ -55,6 +57,10 @@ export function GroupPanel() {
           <button className="mini" style={{ alignSelf: 'end' }} disabled={!up} onClick={() => moveGroup(0, -up)}>Lower {fmt(Math.abs(up))}</button>
         </div>
       </Section>
+      <GroupSizes cabs={cabs} />
+      {one && <ArrangeSection cabs={cabs} primary={selectedId ?? cabs[0].id} />}
+      <MatchProperties cabs={cabs} primary={selectedId ?? cabs[0].id} />
+      <OverridesSection cabs={cabs.filter((c) => c.kind !== 'mantel')} settings={project.settings} />
       <Section title="Case plywood">
         <CasePlywoodField cabs={cabs.filter((c) => c.kind !== 'pilaster' && c.kind !== 'mantel' && c.kind !== 'shelf')} />
         <p className="hint">For cabinets whose insides never show (bases on a stain grade job), prefinished birch; exposed sides, toe kick skins and stained open sections stay in the job's showing plywood.</p>
