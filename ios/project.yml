@@ -1,0 +1,73 @@
+# The Shop Clock iPhone app, as an XcodeGen project: on a Mac, `brew install xcodegen`, then
+# `xcodegen` in this folder makes ShopClock.xcodeproj. Set DEVELOPMENT_TEAM (your Apple Developer
+# team id) below, or in Xcode under Signing & Capabilities. See README.md.
+name: ShopClock
+options:
+  bundleIdPrefix: com.cjccustomcarpentry
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: ""            # your 10-character team id
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.10"
+    SHOPCLOCK_APP_GROUP: group.com.cjccustomcarpentry.shopclock
+targets:
+  ShopClock:
+    type: application
+    platform: iOS
+    sources:
+      - ShopClock/App
+      - ShopClock/Shared
+    resources: []
+    info:
+      path: ShopClock/App/Info.plist
+      properties:
+        CFBundleDisplayName: Shop Clock
+        UILaunchScreen: {}
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: false
+        NSLocationWhenInUseUsageDescription: Shop Clock can remind you to start or stop the clock when you arrive at or leave the shop or a jobsite. It doesn’t keep a location history.
+        NSLocationAlwaysAndWhenInUseUsageDescription: To remind you when you arrive at or leave the shop or a jobsite, even with the app closed. Only the arrival or departure you confirm is recorded.
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [shopclock]
+        AppGroup: $(SHOPCLOCK_APP_GROUP)
+        KeychainGroup: $(AppIdentifierPrefix)com.cjccustomcarpentry.shopclock.shared
+        BGTaskSchedulerPermittedIdentifiers: [com.cjccustomcarpentry.shopclock.sync]
+        UIBackgroundModes: [fetch]
+    entitlements:
+      path: ShopClock/App/ShopClock.entitlements
+      properties:
+        com.apple.security.application-groups: [$(SHOPCLOCK_APP_GROUP)]
+        keychain-access-groups: [$(AppIdentifierPrefix)com.cjccustomcarpentry.shopclock.shared]
+        aps-environment: development
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.cjccustomcarpentry.shopclock
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - target: ShopClockWidgets
+  ShopClockWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - ShopClock/Widgets
+      - path: ShopClock/Shared
+    info:
+      path: ShopClock/Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Shop Clock
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        AppGroup: $(SHOPCLOCK_APP_GROUP)
+        KeychainGroup: $(AppIdentifierPrefix)com.cjccustomcarpentry.shopclock.shared
+    entitlements:
+      path: ShopClock/Widgets/ShopClockWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [$(SHOPCLOCK_APP_GROUP)]
+        keychain-access-groups: [$(AppIdentifierPrefix)com.cjccustomcarpentry.shopclock.shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.cjccustomcarpentry.shopclock.widgets
