@@ -14,7 +14,8 @@
     "deploy:portal": "bash scripts/deploy-portal.sh",
     "check:audit": "esbuild scripts/check-audit.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/check-audit.mjs && node node_modules/.cache/check-audit.mjs",
     "bench": "esbuild scripts/bench.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/bench.mjs && node node_modules/.cache/bench.mjs",
-    "check:failures": "esbuild scripts/check-failures.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/check-failures.mjs && node node_modules/.cache/check-failures.mjs"
+    "check:failures": "esbuild scripts/check-failures.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/check-failures.mjs && node node_modules/.cache/check-failures.mjs",
+    "check:browser": "esbuild scripts/browser-saves.ts --bundle --platform=node --format=esm --external:playwright --log-level=warning --outfile=node_modules/.cache/browser-saves.mjs && NODE_PATH=/usr/local/lib/node_modules_global node node_modules/.cache/browser-saves.mjs"
   },
   "dependencies": {
     "@react-three/drei": "9.114.0",
