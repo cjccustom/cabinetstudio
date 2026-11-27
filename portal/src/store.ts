@@ -17,7 +17,11 @@ export interface KV {
   list(opts?: { prefix?: string; cursor?: string }): Promise<{ keys: { name: string }[]; list_complete: boolean; cursor?: string }>;
 }
 
-export interface Env { PORTAL: KV; SHOP_KEY?: string; /** While rotating the shop key: the new one, accepted alongside SHOP_KEY until it replaces it. */ SHOP_KEY_NEXT?: string; RESEND_API_KEY?: string; MAIL_FROM?: string; QB_CLIENT_ID?: string; QB_CLIENT_SECRET?: string; QB_ENV?: string; DBX_APP_KEY?: string; DBX_APP_SECRET?: string }
+export interface Env { PORTAL: KV; SHOP_KEY?: string; /** While rotating the shop key: the new one, accepted alongside SHOP_KEY until it replaces it. */ SHOP_KEY_NEXT?: string; RESEND_API_KEY?: string; MAIL_FROM?: string; QB_CLIENT_ID?: string; QB_CLIENT_SECRET?: string; QB_ENV?: string; DBX_APP_KEY?: string; DBX_APP_SECRET?: string;
+  /** The Shop Clock's Durable Object (clockDO.ts). */
+  CLOCK?: { idFromName(n: string): unknown; get(id: unknown): { fetch(url: string, init?: RequestInit): Promise<Response> } };
+  /** Apple push for the iPhone's Live Activity (optional): the .p8 key's text, its key id, the team id, the app's bundle id. */
+  APNS_KEY_P8?: string; APNS_KEY_ID?: string; APNS_TEAM_ID?: string; APNS_TOPIC?: string }
 
 export interface ShopDoc { id: string; title: string; kind: 'license' | 'insurance' | 'terms' | 'other'; mimeType: string; size: number; expires?: string; uploadedAt: number }
 export interface Shop {
