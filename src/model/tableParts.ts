@@ -1,6 +1,7 @@
 // A table's parts, sized and placed: one list that the 3D view draws, the shop drawing dimensions
 // and the cut list counts. Table-local coordinates: x along the length (0 at the middle), y up from
 // the floor, z across the width (0 at the middle).
+import { partOutline } from './customParts';
 import type { Project } from './types';
 import { fmt } from '../units';
 import { baseFootprint, furnitureOf, isBench, lipStock, stretchersOf, topOutline, type DiningTable } from './furniture';
@@ -9,7 +10,7 @@ import { applyEdits } from './pieceEdits';
 import { amSizes, boardSize } from './amLumber';
 
 export type TableRole = 'top' | 'breadboard' | 'lip' | 'leg' | 'apron' | 'post' | 'foot' | 'cleat' | 'stretcher' | 'column' | 'leaf' | 'shelf' | 'slat' | 'cushion' | 'metal';
-export interface TableBox { min: [number, number, number]; size: [number, number, number]; /** Routed edges, from a hand change. */ profile?: import('./pieceEdits').BoxProfile }
+export interface TableBox { min: [number, number, number]; size: [number, number, number]; /** Routed edges, from a hand change. */ profile?: import('./pieceEdits').BoxProfile; /** A shaped leg on the left: its profile turned to sweep the other way. */ mirror?: boolean }
 export interface TablePart {
   role: TableRole;
   name: string;
@@ -26,6 +27,12 @@ export interface TablePart {
   turned?: boolean;
   /** Added by hand (a block, round post, or part builder part). */
   added?: import('./pieceEdits').AddedPart;
+  /**
+   * A shaped leg or an arched rail: its profile in the part's own side view (u along the part's long
+   * horizontal or its height, v up from its bottom), extruded through its thickness. Legs: u across the
+   * leg (0 = the inner face), so a box marked mirror flips it to sweep the other way.
+   */
+  sideProfile?: [number, number][];
   /** A shaped top: its outline in plan (x, z), extruded through its thickness. */
   outline?: [number, number][];
   /** A metal base: members as centerlines, with the stock, and plates. */
@@ -37,7 +44,46 @@ const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: num
 /** Leg inset from the edge of the top, and the apron's setback from the leg face. */
 export const LEG_INSET = 1.5, APRON_SET = 0.75, APRON_T = 0.875, BB_W = 3;
 
+/** A shaped leg's profile (u across the leg from its inner face, v up from the floor), or none for the plain ones. */
+export function legProfile(t: DiningTable, s: number, legH: number): [number, number][] | undefined {
+  const knee = legH - t.apron;
+  if (t.leg === 'sabre') {
+    const flare = s * 0.8, foot = s * 0.7, n = 16;
+    const out: [number, number][] = [[0, legH], [s, legH], [s, knee]];
+    for (let i = 1; i <= n; i++) { const f = i / n; out.push([s + flare * f * f, knee * (1 - f)]); }
+    out.push([s + flare - foot, 0]);
+    for (let i = n - 1; i >= 1; i--) { const f = i / n; out.push([(s + flare - foot) * f * f, knee * (1 - f)]); }
+    out.push([0, knee]);
+    return out;
+  }
+  if (t.leg === 'custom' && t.legPart?.points?.length) {
+    const pts = partOutline(t.legPart);
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const minX = Math.min(...xs), w = Math.max(...xs) - minX || 1, minY = Math.min(...ys), h = Math.max(...ys) - minY || 1;
+    return pts.map(([x, y]) => [((x - minX) / w) * s, ((y - minY) / h) * legH] as [number, number]);
+  }
+  return undefined;
+}
+/** An arched rail's side profile: straight top, the bottom rising by `rise` at the middle (between 1" tenons). */
+export function archProfile(length: number, height: number, rise: number): [number, number][] {
+  const n = 24, out: [number, number][] = [[0, 0]];
+  for (let i = 0; i <= n; i++) { const x = 1 + ((length - 2) * i) / n; const u = (x - length / 2) / ((length - 2) / 2); out.push([x, Math.min(height - 0.5, rise * (1 - u * u))]); }
+  out.push([length, 0], [length, height], [0, height]);
+  return out;
+}
+
 export function tableParts(t: DiningTable): TablePart[] {
+  return withArches(t, baseParts(t));
+}
+/** Arched aprons and stretchers: their side profile. */
+function withArches(t: DiningTable, parts: TablePart[]): TablePart[] {
+  if (!t.apronArch && !t.stretcherArch) return parts;
+  return parts.map((p) => {
+    const rise = p.role === 'apron' ? t.apronArch ?? 0 : p.role === 'stretcher' && !/shelf rail/i.test(p.name) ? t.stretcherArch ?? 0 : 0;
+    return rise > 0 ? { ...p, sideProfile: archProfile(p.length, p.width, rise), note: `${p.note ?? ''}${p.note ? '; ' : ''}bottom edge arched ${fmtIn(rise)} at the middle, from a template` } : p;
+  });
+}
+function baseParts(t: DiningTable): TablePart[] {
   const L = t.length, W = t.width, H = t.height, T = t.top;
   const out: TablePart[] = [];
   const lip = !!t.lip, ls = lipStock(t), lw = ls.w, edge = (t.lipStyle ?? 'edge') === 'edge';
@@ -67,7 +113,9 @@ export function tableParts(t: DiningTable): TablePart[] {
     const s = t.legSize;
     const lx = L / 2 - LEG_INSET - s, lz = W / 2 - LEG_INSET - s;
     const legs = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => box(a < 0 ? -L / 2 + LEG_INSET : lx, 0, b < 0 ? -W / 2 + LEG_INSET : lz, a < 0 ? -L / 2 + LEG_INSET + s : lx + s, legH, b < 0 ? -W / 2 + LEG_INSET + s : lz + s));
-    out.push({ role: 'leg', name: `Leg, ${t.leg}`, qty: 4, length: legH, width: s, thick: s, note: t.leg === 'tapered' ? `Taper the two inside faces from below the apron to ${fmtIn(s * 0.6)} at the floor` : t.leg === 'turned' ? 'Turned; leave the top square to the bottom of the apron' : 'Square; chamfer the foot', boxes: legs, ...(t.leg === 'tapered' ? { taperTo: s * 0.6 } : {}), ...(t.leg === 'turned' ? { turned: true } : {}) });
+    const prof = legProfile(t, s, legH);
+    const legNote = t.leg === 'tapered' ? `Taper the two inside faces from below the apron to ${fmtIn(s * 0.6)} at the floor` : t.leg === 'tapered4' ? `Taper all four faces from below the apron to ${fmtIn(s * 0.6)} at the floor` : t.leg === 'turned' ? 'Turned; leave the top square to the bottom of the apron' : t.leg === 'sabre' ? `Sabre: square to the bottom of the apron, then sweeping out ${fmtIn(s * 0.8)} to the foot; from a template, bandsaw and flush trim` : t.leg === 'custom' ? `Shaped to the ${t.legPart?.name ?? 'part builder'} profile, from a template` : 'Square; chamfer the foot';
+    out.push({ role: 'leg', name: `Leg, ${t.leg}`, qty: 4, length: legH, width: s, thick: s, note: legNote, boxes: prof ? legs.map((bx, i) => ({ ...bx, mirror: i % 2 === 0 })) : legs, ...(t.leg === 'tapered' || t.leg === 'tapered4' ? { taperTo: s * 0.6 } : {}), ...(t.leg === 'turned' ? { turned: true } : {}), ...(prof ? { sideProfile: prof } : {}) });
     const ay0 = topY - t.apron;
     const between = (span: number) => span - 2 * LEG_INSET - 2 * s;
     const longA = between(L), endA = between(W);

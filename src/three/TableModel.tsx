@@ -55,6 +55,17 @@ function PartMesh({ part, b, color, map, seed, section, onClick }: { part: Table
       g.computeBoundingBox();
       const bb = g.boundingBox!;
       g.translate(-(bb.min.x + bb.max.x) / 2, -(bb.min.y + bb.max.y) / 2, -(bb.min.z + bb.max.z) / 2);
+    } else if (part.sideProfile) {
+      // A shaped leg or an arched rail: its side profile extruded through its thickness
+      const along = part.role === 'leg' ? (sx >= sz ? 0 : 2) : sx >= sz ? 0 : 2;
+      const span = along === 0 ? sx : sz, depth = along === 0 ? sz : sx;
+      const u0 = part.role === 'leg' ? Math.min(...part.sideProfile.map((q) => q[0])) : 0;
+      const pts = part.sideProfile.map(([u, v]) => new THREE.Vector2((b.mirror ? span - u : u) - span / 2 + (b.mirror ? u0 : -u0) * 0, v - sy / 2));
+      const shape = new THREE.Shape(pts);
+      g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 1 }).toNonIndexed();
+      g.translate(0, 0, -depth / 2);
+      if (along === 2) g.rotateY(-Math.PI / 2);
+      g.computeVertexNormals();
     } else if (b.profile && !part.turned && !part.taperTo) {
       g = profiledBox([sx, sy, sz], b.profile);
     } else if (section) {
@@ -72,7 +83,7 @@ function PartMesh({ part, b, color, map, seed, section, onClick }: { part: Table
     grainUVs(g, longAxis([sx, sy, sz]), seed);
     g.translate(-c[0], -c[1], -c[2]);
     return g;
-  }, [part.turned, part.taperTo, sx, sy, sz, c[0], c[1], c[2], seed, section ? JSON.stringify(section) : '', JSON.stringify(b.profile ?? null), part.added?.part?.updatedAt, part.added?.turned]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [part.turned, part.taperTo, JSON.stringify(part.sideProfile ?? null), b.mirror, sx, sy, sz, c[0], c[1], c[2], seed, section ? JSON.stringify(section) : '', JSON.stringify(b.profile ?? null), part.added?.part?.updatedAt, part.added?.turned]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <mesh position={c} geometry={geo} castShadow receiveShadow onClick={onClick}>
       <meshStandardMaterial key={map ? 'grain' : 'flat'} map={map} color={map ? '#ffffff' : color} roughness={map ? 0.62 : 0.55} />

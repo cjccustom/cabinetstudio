@@ -1,0 +1,228 @@
+// How a table-type piece (tables, benches, desks, consoles, stools) goes together, worked out from its
+// parts: each joint (mortise and tenon, loose tenon, dowels, wedged through tenons, breadboard ends,
+// bolts), its sizes and fit clearances; each component's finished and rough size, nominal stock and
+// board feet with the milling allowances, its grain direction and its joints; how much the top will
+// move with the seasons, and how it's held on so it can (buttons, figure-8s, Z-clips, with the slot
+// each needs); the hardware; geometry checks; the labor minutes, as an engineering estimate beside the
+// shop's standards (used for the price only when the owner chooses); and flat outlines for a CNC.
+//
+// The checks are geometry and rules of thumb (tenon proportions, wall thickness, leg slenderness,
+// clearances). They are not an engineering rating: nothing here says a piece is strong enough.
+import type { DiningTable } from './furniture';
+import { isBench, movementCoef, stretchersOf, tableStandards } from './furniture';
+import { APRON_T, tableParts, type TablePart } from './tableParts';
+import { fmt } from '../units';
+const fmtIn = (v: number) => fmt(Math.round(v * 16) / 16);
+
+export type BaseJoinery = 'mortise-tenon' | 'loose-tenon' | 'dowel';
+export const baseJoineryLabel: Record<BaseJoinery, string> = { 'mortise-tenon': 'Mortise and tenon', 'loose-tenon': 'Loose tenons (Domino style)', dowel: 'Dowels' };
+export type TopAttach = 'buttons' | 'figure8' | 'zclips';
+export const topAttachLabel: Record<TopAttach, string> = { buttons: 'Wood buttons in a groove', figure8: 'Figure-8 fasteners', zclips: 'Z-clips in a kerf' };
+export const ENGINEERING_NOTE = 'Joinery sizes and checks are geometry and rules of thumb for the shop, not an engineering rating: they don’t establish that a piece is strong enough for its use.';
+
+export interface Joint { id: string; kind: BaseJoinery | 'through-tenon' | 'breadboard' | 'bolt' | 'screws'; label: string; from: string; into: string; count: number; detail: string; clearance: number; minutesEach: number }
+export interface Component {
+  name: string; role: TablePart['role']; qty: number;
+  finished: { l: number; w: number; t: number };
+  rough: { l: number; w: number; t: number; nominal: string; laminations: number };
+  bfEach: number; grain: string; joints: string[]; note?: string;
+}
+export interface Fastener { name: string; qty: number; spec: string; for: string }
+export interface Engineering {
+  joints: Joint[];
+  components: Component[];
+  fasteners: Fastener[];
+  movement: { top: number; slot: number; note: string };
+  checks: string[];
+  minutes: { label: string; minutes: number }[];
+  hours: number;
+  /** The standards' hours for the same work (legs, aprons, stretchers, attachment), for comparison. */
+  standardsHours: number;
+  bf: { finished: number; rough: number; withWaste: number };
+  note: string;
+}
+
+export interface Allowance { length: number; width: number; waste: number }
+export const defaultAllowance: Allowance = { length: 1, width: 0.25, waste: 0.15 };
+
+/** Nominal rough thickness for a finished thickness (in quarters), and how many layers a thick part is glued up from. */
+export function roughThickness(finished: number): { t: number; nominal: string; laminations: number } {
+  const steps: [number, number, string][] = [[0.8125, 1, '4/4'], [1.0625, 1.25, '5/4'], [1.3125, 1.5, '6/4'], [1.75, 2, '8/4'], [2.5, 3, '12/4'], [3.25, 4, '16/4']];
+  for (const [max, t, nominal] of steps) if (finished <= max) return { t, nominal, laminations: 1 };
+  // Thicker than 16/4 mills to: glued up from 8/4
+  const n = Math.ceil(finished / 1.75);
+  return { t: n * 2, nominal: `${n} × 8/4 glued up`, laminations: n };
+}
+const r16 = (v: number) => Math.round(v * 16) / 16;
+/** A tenon a third of the stock's thickness, to the nearest 1/16", at least 1/4". */
+export const tenonThickness = (stock: number) => Math.max(0.25, r16(stock / 3));
+
+/** Everything about how the piece goes together. */
+export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance): Engineering {
+  const parts = tableParts(t).filter((p) => p.role !== 'cushion' && p.role !== 'metal');
+  const kind: BaseJoinery = t.joinery ?? 'mortise-tenon';
+  const attach: TopAttach = t.topAttach ?? 'buttons';
+  const joints: Joint[] = [];
+  const checks: string[] = [];
+  const fasteners: Fastener[] = [];
+  const jointsOf = new Map<string, string[]>();
+  const add = (j: Omit<Joint, 'id'>) => {
+    const id = `J${joints.length + 1}`;
+    joints.push({ ...j, id });
+    for (const n of [j.from, j.into]) jointsOf.set(n, [...(jointsOf.get(n) ?? []), id]);
+  };
+  const legs = parts.find((p) => p.role === 'leg');
+  const tt = tenonThickness(APRON_T);
+  // Rails (aprons, stretchers, shelf rails) into the legs
+  const rails = parts.filter((p) => (p.role === 'apron' || p.role === 'stretcher') && legs);
+  for (const r of rails) {
+    const ends = 2 * r.qty;
+    const height = r.width;
+    if (kind === 'mortise-tenon') {
+      const len = 1, w = Math.max(0.75, height - (r.role === 'apron' ? 0.75 : 0.5));
+      add({ kind, label: `${r.name} into the legs`, from: r.name, into: legs!.name, count: ends, detail: `Tenon ${fmtIn(tt)} thick × ${fmtIn(w)} wide × ${fmtIn(len)} long${r.role === 'apron' ? ', with a 3/8" haunch at the top' : ''}; mortise ${fmtIn(len + 1 / 16)} deep`, clearance: 0.005, minutesEach: 18 });
+    } else if (kind === 'loose-tenon') {
+      const n = height >= 4.5 ? 2 : 1;
+      add({ kind, label: `${r.name} into the legs`, from: r.name, into: legs!.name, count: ends * n, detail: `${n} loose tenon${n > 1 ? 's' : ''} per end, 10 × 50 mm (about 3/8" × 2"), mortises 1" deep each side`, clearance: 0.005, minutesEach: 6 });
+    } else {
+      const n = Math.max(2, Math.floor((height - 1) / 1.5) + 1);
+      add({ kind, label: `${r.name} into the legs`, from: r.name, into: legs!.name, count: ends * n, detail: `${n} dowels per end, 3/8" × 2", holes 1-1/16" deep each side`, clearance: 0.01, minutesEach: 5 });
+      fasteners.push({ name: 'Fluted dowels', qty: ends * n, spec: '3/8" × 2"', for: r.name });
+    }
+  }
+  // Two tenons meeting inside a leg: mitre their ends
+  if (legs && kind === 'mortise-tenon' && parts.some((p) => p.role === 'apron')) {
+    const room = legs.width - (0.75 + (APRON_T + tt) / 2);
+    if (1 + 1 / 16 > room) checks.push(`The apron tenons meet inside a ${fmtIn(legs.width)} leg: mitre their ends (or shorten them to ${fmtIn(Math.max(0.5, r16(room - 1 / 16)))}).`);
+    const wall = (legs.width - tt) / 2 - 0.0625;
+    if (APRON_T - tt < 0.375) checks.push('Tenon shoulders under 3/16" a side: thin cheeks.');
+    if (wall < 0.25) checks.push(`Mortise walls under 1/4" in a ${fmtIn(legs.width)} leg.`);
+  }
+  if (legs && kind === 'mortise-tenon' && tt < 0.3125 && (t.legSize ?? 0) >= 2) checks.push(`Tenons ${fmtIn(tt)} thick: at the thin end of the rule of thumb (a third of the rail).`);
+  // Trestle and pedestal bases
+  const post = parts.find((p) => p.role === 'post');
+  if (post) {
+    add({ kind: 'through-tenon', label: 'Trestle posts through the feet and the top cleats', from: post.name, into: 'Foot / cleat', count: 2 * post.qty, detail: `Through tenons ${fmtIn(r16(post.thick / 3))} thick, wedged; ${fmtIn(1 / 32)} wider at the outside for the wedges`, clearance: 0.005, minutesEach: 40 });
+    const str = parts.find((p) => p.role === 'stretcher');
+    if (str) { add({ kind: 'bolt', label: 'Stretcher to the posts (knock-down)', from: str.name, into: post.name, count: 2, detail: 'Bed bolts with barrel nuts, the stretcher tenoned 3/4" into the posts', clearance: 0.01, minutesEach: 25 }); fasteners.push({ name: 'Bed bolts with barrel nuts', qty: 2, spec: '3/8" × 6"', for: 'Stretcher' }); }
+  }
+  const col = parts.find((p) => p.role === 'column');
+  if (col) { add({ kind: 'bolt', label: 'Pedestal column to its feet', from: col.name, into: 'Feet', count: col.qty, detail: 'Feet half-lapped in a cross, bolted up through the column with a 1/2" threaded rod', clearance: 0.01, minutesEach: 60 }); fasteners.push({ name: 'Threaded rod, washers and nuts', qty: col.qty, spec: '1/2" × length to suit', for: 'Pedestal' }); }
+  // Breadboard ends: the tongue glued at the middle only, pegged through elongated holes outside it
+  const bb = parts.find((p) => p.role === 'breadboard');
+  const mv = t.width * movementCoef(t.species) * 4;
+  if (bb) add({ kind: 'breadboard', label: 'Breadboard ends on the top', from: 'Top', into: bb.name, count: bb.qty, detail: `Full-width tongue 3/8" × 1-1/2" with three 2" tenons; glued only at the center tenon; pegs through holes elongated ${fmtIn(r16(mv / 2 + 1 / 16))} each way outside the center`, clearance: 0.01, minutesEach: 120 });
+  // The top held on so it can move
+  const top = parts.find((p) => p.role === 'top');
+  const aprons = parts.filter((p) => p.role === 'apron');
+  const slot = r16(mv / 2 + 1 / 16);
+  if (top && !t.metal) {
+    const perimeter = aprons.reduce((s, a) => s + a.length * a.qty, 0) || (t.length + t.width) * 2 * 0.6;
+    const n = Math.max(aprons.length ? 2 * aprons.reduce((s, a) => s + a.qty, 0) : 6, Math.ceil(perimeter / 12));
+    if (attach === 'buttons') {
+      fasteners.push({ name: 'Wood buttons (shop-made)', qty: n, spec: `3/4" × 1-1/4" × 2", tongue 1/4"; ${fmtIn(slot)} gap at the back on the long aprons`, for: 'Top' }, { name: 'Screws for the buttons', qty: n, spec: '#8 × 1-1/4" flat head', for: 'Top' });
+      add({ kind: 'screws', label: 'Top to the base: buttons', from: 'Top', into: 'Aprons', count: n, detail: `1/4" × 1/4" groove 3/8" below the apron tops; buttons on the long aprons stand ${fmtIn(slot)} off the groove's bottom so the top can grow and shrink across its width`, clearance: slot, minutesEach: 6 });
+    } else if (attach === 'figure8') {
+      fasteners.push({ name: 'Figure-8 desktop fasteners', qty: n, spec: 'steel, with #8 × 5/8" screws', for: 'Top' });
+      add({ kind: 'screws', label: 'Top to the base: figure-8 fasteners', from: 'Top', into: 'Aprons', count: n, detail: `Recessed in the apron tops with a Forstner bit; each pivots up to ${fmtIn(slot)} as the top moves`, clearance: slot, minutesEach: 4 });
+    } else {
+      fasteners.push({ name: 'Z-clip tabletop fasteners', qty: n, spec: 'steel, with #8 × 5/8" screws', for: 'Top' });
+      add({ kind: 'screws', label: 'Top to the base: Z-clips', from: 'Top', into: 'Aprons', count: n, detail: `Kerf 1/8" × 3/8" deep, 3/8" below the apron tops; clips set ${fmtIn(slot)} back from the kerf bottom on the long aprons`, clearance: slot, minutesEach: 3 });
+    }
+  }
+  if (t.leaves) fasteners.push({ name: 'Table slides (equalizer)', qty: 1, spec: `to open ${t.leaves * t.leafWidth}"`, for: 'Leaves' }, { name: 'Leaf alignment pins and sockets', qty: 4 * (t.leaves + 1), spec: 'brass', for: 'Leaves' }, { name: 'Table locks', qty: 2, spec: '', for: 'Leaves' });
+  fasteners.push({ name: 'Felt or nylon glides', qty: t.base === 'legs' ? 4 : t.base === 'trestle' ? 4 : t.base === 'pedestal' ? 4 : 8, spec: 'nail-in or screw-in', for: 'Feet' });
+  // Components: finished and rough
+  const components: Component[] = parts.filter((p) => p.role !== 'leaf' || t.leaves).map((p) => {
+    const thin = Math.min(p.width, p.thick), wide = Math.max(p.width, p.thick);
+    const rt = roughThickness(thin);
+    const rough = { l: p.length + allowance.length, w: wide + allowance.width, t: rt.t, nominal: rt.nominal, laminations: rt.laminations };
+    return { name: p.name, role: p.role, qty: p.qty, finished: { l: p.length, w: wide, t: thin }, rough, bfEach: Math.round((rough.l * rough.w * rough.t) / 144 * 100) / 100, grain: p.role === 'top' || p.role === 'leaf' ? 'Along the top’s length; boards edge-glued, growth rings alternated' : 'Along the length', joints: jointsOf.get(p.name) ?? [], ...(p.note ? { note: p.note } : {}) };
+  });
+  const bfFinished = parts.reduce((s, p) => s + (p.length * p.width * p.thick) / 144 * p.qty, 0);
+  const bfRough = components.reduce((s, c) => s + c.bfEach * c.qty, 0);
+  // Checks: rules of thumb
+  if (legs) {
+    const ratio = legs.length / Math.max(0.5, legs.width);
+    if (ratio > 14 && stretchersOf(t) === 'none') checks.push(`Legs ${fmtIn(legs.width)} square and ${fmtIn(legs.length)} long (${Math.round(ratio)}:1) with no stretchers: may rack; consider stretchers or a heavier leg (rule of thumb).`);
+  }
+  if (t.base === 'legs' && aprons.length) {
+    const over = (t.length - (aprons[0]?.length ?? t.length)) / 2;
+    if (over > 14) checks.push(`The top overhangs the base about ${fmtIn(over)} at the ends: check it doesn’t tip under a weight at the edge.`);
+    if ((t.apronArch ?? 0) > t.apron * 0.45) checks.push(`The apron arch rises ${fmtIn(t.apronArch!)} of a ${fmtIn(t.apron)} apron: leave at least half the apron at the middle.`);
+  }
+  if (mv > 0.375 && !bb && t.width > 30) checks.push(`The top will move about ${fmtIn(r16(mv))} across its width through the year: every fastener has to allow it.`);
+  if (isBench(t) && t.length > 60 && stretchersOf(t) === 'none' && (!t.shelf || t.shelf === 'none')) checks.push('A long bench with no stretchers or shelf rails: may rack when sat on from the end.');
+  // Labor: joints, plus milling and fitting by component
+  const minutes = joints.map((j) => ({ label: `${j.label} (${j.count} × ${j.minutesEach} min)`, minutes: j.count * j.minutesEach }));
+  const shaped = (t.leg === 'sabre' || t.leg === 'custom') ? 4 * 45 : t.leg === 'tapered' || t.leg === 'tapered4' ? 4 * (t.leg === 'tapered4' ? 30 : 20) : 0;
+  if (shaped) minutes.push({ label: `Shaping the legs (${t.leg})`, minutes: shaped });
+  if ((t.apronArch ?? 0) > 0) minutes.push({ label: 'Arching the aprons (template, bandsaw, flush trim)', minutes: 30 + 10 * aprons.reduce((s, a) => s + a.qty, 0) });
+  if ((t.stretcherArch ?? 0) > 0) minutes.push({ label: 'Arching the stretchers', minutes: 20 + 10 * parts.filter((p) => p.role === 'stretcher').reduce((s, a) => s + a.qty, 0) });
+  minutes.push({ label: `Milling the base parts from rough (${Math.round(bfRough - (components.find((c) => c.role === 'top')?.bfEach ?? 0))} BF)`, minutes: Math.round(12 * components.filter((c) => c.role !== 'top' && c.role !== 'leaf' && c.role !== 'breadboard').reduce((s, c) => s + c.qty, 0)) });
+  const hours = Math.round(minutes.reduce((s, m) => s + m.minutes, 0) / 6) / 10;
+  const S = tableStandards;
+  const standardsHours = t.base === 'legs' ? 4 * (t.leg === 'square' ? S.legSquare : t.leg === 'turned' ? S.legTurned : S.legTapered) + 4 * S.apronEach + (stretchersOf(t) === 'none' ? 0 : 3 * S.stretcherEach + (stretchersOf(t) === 'box' ? S.stretcherEach : 0)) + S.attach + (t.breadboard ? S.breadboard : 0)
+    : (t.base === 'trestle' ? S.trestle : t.base === 'pedestal' ? S.pedestal : S.doublePedestal) + S.attach + (t.breadboard ? S.breadboard : 0);
+  return {
+    joints, components, fasteners,
+    movement: { top: r16(mv), slot, note: `${t.species}, ${fmtIn(t.width)} wide: about ${fmtIn(r16(mv))} of seasonal movement across the width (a 4% change in moisture). Each fastener allows ${fmtIn(slot)} either way.` },
+    checks, minutes, hours, standardsHours: Math.round(standardsHours * 10) / 10,
+    bf: { finished: Math.round(bfFinished * 10) / 10, rough: Math.round(bfRough * 10) / 10, withWaste: Math.round(bfRough * (1 + allowance.waste) * 10) / 10 },
+    note: ENGINEERING_NOTE,
+  };
+}
+
+/** A floating panel's gap: how much it moves across its width, and the room to leave each side. */
+export function panelGap(width: number, species: string): { movement: number; eachSide: number } {
+  const m = width * movementCoef(species) * 4;
+  return { movement: r16(m), eachSide: Math.max(1 / 16, r16(m / 2)) };
+}
+
+/* ---------- Flat outlines for a CNC (prepared now, for when there is one) ---------- */
+
+export interface Outline { name: string; qty: number; thick: number; pts: [number, number][]; holes?: { x: number; y: number; w: number; h: number; depth: number; note: string }[] }
+/** A part's flat shape, in inches: aprons (with any arch) and stretchers with their tenons, shaped legs, the top. */
+export function componentOutlines(t: DiningTable): Outline[] {
+  const out: Outline[] = [];
+  for (const p of tableParts(t)) {
+    if (p.role === 'apron' || p.role === 'stretcher') {
+      const rise = p.role === 'apron' ? t.apronArch ?? 0 : t.stretcherArch ?? 0;
+      const L = p.length, H = p.width, ten = 1;
+      const pts: [number, number][] = [[0, 0.375], [ten, 0.375], [ten, 0]];
+      // The bottom edge between the tenons: straight, or a shallow arc
+      const n = rise > 0 ? 24 : 1;
+      for (let i = 0; i <= n; i++) { const x = ten + ((L - 2 * ten) * i) / n; const u = (x - L / 2) / ((L - 2 * ten) / 2); pts.push([x, rise > 0 ? rise * (1 - u * u) : 0]); }
+      pts.push([L - ten, 0], [L - ten, 0.375], [L, 0.375], [L, H - 0.375], [L - ten, H - 0.375], [L - ten, H], [ten, H], [ten, H - 0.375], [0, H - 0.375]);
+      out.push({ name: p.name, qty: p.qty, thick: p.thick, pts: rise > 0 ? pts : pts.filter((q, i, a) => i === 0 || q[0] !== a[i - 1][0] || q[1] !== a[i - 1][1]) });
+    } else if (p.role === 'leg' && p.sideProfile) {
+      out.push({ name: p.name, qty: p.qty, thick: p.thick, pts: p.sideProfile.map(([x, y]) => [x, y] as [number, number]), holes: [{ x: 0, y: p.length - (t.apron - 0.375), w: tenonThickness(APRON_T), h: t.apron - 0.75, depth: 1 + 1 / 16, note: 'Mortise for the apron' }] });
+    } else if (p.role === 'top' && !p.outline) {
+      out.push({ name: p.name, qty: p.qty, thick: p.thick, pts: [[0, 0], [p.length, 0], [p.length, p.width], [0, p.width]] });
+    } else if (p.role === 'top' && p.outline) {
+      const minX = Math.min(...p.outline.map((q) => q[0])), minZ = Math.min(...p.outline.map((q) => q[1]));
+      out.push({ name: p.name, qty: p.qty, thick: p.thick, pts: p.outline.map(([x, z]) => [x - minX, z - minZ] as [number, number]) });
+    }
+  }
+  return out;
+}
+
+/** The outlines as a DXF (inches), each part on its own layer, laid out side by side. */
+export function outlinesDxf(list: Outline[]): string {
+  const lines: string[] = ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '1', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES'];
+  let ox = 0;
+  for (const o of list) {
+    const layer = o.name.replace(/[^A-Za-z0-9]+/g, '_').slice(0, 30) || 'PART';
+    const w = Math.max(...o.pts.map((p) => p[0])) - Math.min(...o.pts.map((p) => p[0]));
+    lines.push('0', 'LWPOLYLINE', '8', layer, '90', String(o.pts.length), '70', '1');
+    for (const [x, y] of o.pts) lines.push('10', (x + ox).toFixed(4), '20', y.toFixed(4));
+    for (const h of o.holes ?? []) {
+      lines.push('0', 'LWPOLYLINE', '8', `${layer}_POCKET_${String(h.depth).replace('.', 'p')}`, '90', '4', '70', '1');
+      for (const [x, y] of [[h.x, h.y], [h.x + h.w, h.y], [h.x + h.w, h.y + h.h], [h.x, h.y + h.h]]) lines.push('10', (x + ox).toFixed(4), '20', y.toFixed(4));
+    }
+    lines.push('0', 'TEXT', '8', `${layer}_LABEL`, '10', ox.toFixed(4), '20', '-1.5', '40', '0.5', '1', `${o.name} x${o.qty}, ${o.thick.toFixed(3)} thick`);
+    ox += w + 4;
+  }
+  lines.push('0', 'ENDSEC', '0', 'EOF');
+  return lines.join('\n');
+}

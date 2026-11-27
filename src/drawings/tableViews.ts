@@ -15,6 +15,11 @@ export function drawParts(view: View, parts: TablePart[], pr: Proj) {
   items.sort((a, b) => a.d - b.d);
   for (const { part, b } of items) {
     const u0 = b.min[pr.u], v0 = b.min[pr.v], du = b.size[pr.u], dv = b.size[pr.v];
+    // A shaped leg or an arched rail, seen square to its profile: the profile itself
+    if (part.sideProfile && pr.v === 1 && pr.u === (b.size[0] >= b.size[2] ? 0 : 2)) {
+      view.poly(part.sideProfile.map(([u, v]) => [u0 + (b.mirror ? du - u : u), v0 + v] as [number, number]), 'o');
+      continue;
+    }
     if (part.role === 'leg' && pr.v === 1 && (part.taperTo || part.turned)) {
       // Seen from the side: the taper on the inside face (the one toward the middle of the table)
       const bottom = part.turned ? du * 0.7 : part.taperTo!;

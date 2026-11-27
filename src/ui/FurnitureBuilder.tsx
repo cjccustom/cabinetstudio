@@ -3,6 +3,9 @@
 // turns in 3D or shows straight on from the front, side and top; its estimate updates as you go.
 // Designs go in the shop's library; "Add to this job" puts a copy on the job, where the quote,
 // proposal, room and client page pick it up.
+import { baseJoineryLabel, componentOutlines, engineer, outlinesDxf, topAttachLabel, type BaseJoinery, type TopAttach } from '../model/joinery';
+import { engineeringHtml } from '../drawings/furnitureEng';
+import { tableLegLabel } from '../model/furniture';
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { useStore } from '../store';
@@ -268,7 +271,7 @@ function TablePanel({ t, type, put, onFab, inJob }: { t: DiningTable; type: Furn
             <Field label="Style" htmlFor={id('base')}>
               <select id={id('base')} value={t.base} onChange={(e) => put({ base: e.target.value as TableBase })}>{(Object.keys(tableBaseLabel) as TableBase[]).filter((b) => !seat || b === 'legs' || b === 'trestle').map((b) => <option key={b} value={b}>{tableBaseLabel[b]}</option>)}</select>
             </Field>
-            {t.base === 'legs' && <Field label="Legs" htmlFor={id('leg')}><select id={id('leg')} value={t.leg} onChange={(e) => put({ leg: e.target.value as TableLeg })}><option value="square">Square</option><option value="tapered">Tapered</option><option value="turned">Turned</option></select></Field>}
+            {t.base === 'legs' && <Field label="Legs" htmlFor={id('leg')}><select id={id('leg')} value={t.leg} onChange={(e) => put({ leg: e.target.value as TableLeg })}>{(Object.keys(tableLegLabel) as TableLeg[]).map((k) => <option key={k} value={k}>{tableLegLabel[k]}</option>)}</select></Field>}
             {t.base === 'legs' && len('legSize', 'Leg size', 1)}
           </div>
           {t.base === 'legs' && (
@@ -277,6 +280,13 @@ function TablePanel({ t, type, put, onFab, inJob }: { t: DiningTable; type: Furn
               <Field label="Stretchers" htmlFor={id('str')}><select id={id('str')} value={t.stretchers ?? 'none'} onChange={(e) => put({ stretchers: e.target.value as DiningTable['stretchers'] })}><option value="none">None</option><option value="h">H stretcher</option><option value="box">All around</option></select></Field>
               <Field label="Lower shelf" htmlFor={id('sh')}><select id={id('sh')} value={t.shelf ?? 'none'} onChange={(e) => put({ shelf: e.target.value as DiningTable['shelf'] })}><option value="none">None</option><option value="slats">Slats</option><option value="solid">Solid panel</option></select></Field>
               {t.shelf && t.shelf !== 'none' && len('shelfHeight', 'Shelf height', 2)}
+            </div>
+          )}
+          {t.base === 'legs' && t.leg === 'custom' && <CustomLegPick t={t} put={put} />}
+          {t.base === 'legs' && (
+            <div className="grid3">
+              <Field label="Apron arch (rise)" htmlFor={id('arch')}><LengthInput id={id('arch')} value={t.apronArch ?? 0} min={0} onChange={(v) => put({ apronArch: v ?? 0 })} /></Field>
+              {t.stretchers && t.stretchers !== 'none' && <Field label="Stretcher arch (rise)" htmlFor={id('sarch')}><LengthInput id={id('sarch')} value={t.stretcherArch ?? 0} min={0} onChange={(v) => put({ stretcherArch: v ?? 0 })} /></Field>}
             </div>
           )}
           {t.base === 'legs' && t.leg === 'turned' && <Field label="Turning, each leg ($)" htmlFor={id('turn')}><input id={id('turn')} inputMode="decimal" value={t.turningEach || ''} onChange={(e) => put({ turningEach: parseFloat(e.target.value) || 0 })} /></Field>}
@@ -331,6 +341,7 @@ function TablePanel({ t, type, put, onFab, inJob }: { t: DiningTable; type: Furn
         </div>
       )}
       <ul className="table-checks">{tableChecks(t).map((c) => <li key={c}>{c}</li>)}</ul>
+      {!m && <EngineeringPanel t={t} put={put} />}
       <details>
         <summary>Hours and materials</summary>
         <table className="totals"><tbody>
@@ -415,5 +426,54 @@ function SavePicture({ name }: { name: string }) {
       <button className="render-view-btn" onClick={save} title="Keep this view of the piece as one of the proposal's pictures">Save picture for the proposal</button>
       {msg && <span className="render-view-msg">{msg}</span>}
     </span>
+  );
+}
+
+/** A custom leg: a part drawn in the part builder, used as the leg's profile (a copy, so the leg stays as designed). */
+function CustomLegPick({ t, put }: { t: DiningTable; put: (p: Partial<DiningTable>) => void }) {
+  const parts = Object.values(useShop((s) => s.parts));
+  return (
+    <Field label="Leg profile (part builder)" htmlFor="fb-legpart">
+      <select id="fb-legpart" value={t.legPart?.id ?? ''} onChange={(e) => { const p = parts.find((x) => x.id === e.target.value); put({ legPart: p ? structuredClone(p) : undefined }); }}>
+        <option value="">{parts.length ? 'Pick a part…' : 'No parts yet: draw one in the Part builder'}</option>
+        {parts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+    </Field>
+  );
+}
+
+/** How it goes together: joinery, top attachment, the stock, the checks, the labor against the standards; the engineering set and CNC outlines to download. */
+function EngineeringPanel({ t, put }: { t: DiningTable; put: (p: Partial<DiningTable>) => void }) {
+  const project = useStore((s) => s.project);
+  const e = useMemo(() => engineer(t), [t]);
+  const [msg, setMsg] = useState('');
+  const save = async (name: string, data: string, type: string) => {
+    try { await saveFile(name, new Blob([type === 'text/html' ? asciiHtml(data) : data], { type })); setMsg(`${name} saved.`); }
+    catch (x) { const code = (x as { code?: string }).code; if (code !== 'declined' && code !== 'cancelled') setMsg('Couldn’t save it.'); }
+  };
+  return (
+    <details className="fb-eng">
+      <summary>Engineering: joinery, stock, hardware</summary>
+      <div className="grid3">
+        {t.base === 'legs' && <Field label="Joinery" htmlFor="fb-join"><select id="fb-join" value={t.joinery ?? 'mortise-tenon'} onChange={(x) => put({ joinery: x.target.value as BaseJoinery })}>{(Object.keys(baseJoineryLabel) as BaseJoinery[]).map((k) => <option key={k} value={k}>{baseJoineryLabel[k]}</option>)}</select></Field>}
+        <Field label="Top held on with" htmlFor="fb-attach"><select id="fb-attach" value={t.topAttach ?? 'buttons'} onChange={(x) => put({ topAttach: x.target.value as TopAttach })}>{(Object.keys(topAttachLabel) as TopAttach[]).map((k) => <option key={k} value={k}>{topAttachLabel[k]}</option>)}</select></Field>
+      </div>
+      <p className="hint">{e.movement.note}</p>
+      <table className="totals"><tbody>
+        <tr><td>Board feet: finished, rough, to buy (15% waste)</td><td className="num">{e.bf.finished} · {e.bf.rough} · <b>{e.bf.withWaste}</b></td></tr>
+        <tr><td>Joints</td><td className="num">{e.joints.reduce((s, j) => s + j.count, 0)}</td></tr>
+        <tr><td>Hardware</td><td className="num">{e.fasteners.map((f) => `${f.qty} ${f.name.toLowerCase()}`).join(', ')}</td></tr>
+        <tr><td>Base, joinery and top attachment: from the joinery</td><td className="num">{e.hours.toFixed(1)} h</td></tr>
+        <tr><td>…the shop’s standards for the same</td><td className="num">{e.standardsHours.toFixed(1)} h</td></tr>
+      </tbody></table>
+      <label className="chk-row"><input type="checkbox" checked={t.estimateFrom === 'joinery'} onChange={(x) => put({ estimateFrom: x.target.checked ? 'joinery' : undefined })} /> Price this piece’s base from its joinery (otherwise the standards)</label>
+      {e.checks.length > 0 && <ul className="table-checks">{e.checks.map((c) => <li key={c}>{c}</li>)}</ul>}
+      <p className="hint">{e.note}</p>
+      <div className="order-actions">
+        <button className="mini" onClick={() => void save(`${t.name} - engineering set.html`, engineeringHtml(t, { company: COMPANY, job: project.name, client: clientName(clientOf(project)) || undefined }), 'text/html')}>Engineering set (drawings, stock, hardware)</button>
+        <button className="mini" onClick={() => void save(`${t.name} - outlines.dxf`, outlinesDxf(componentOutlines(t)), 'application/dxf')}>CNC outlines (DXF)</button>
+      </div>
+      {msg && <p className="hint">{msg}</p>}
+    </details>
   );
 }

@@ -11,6 +11,12 @@ import { logPresentation, newPlan, packageHtml, presentationData, presentedSumma
 import { summarize } from '../src/model/dashboard';
 import { presentationEffect, type LeadRow } from '../src/model/pipeline';
 import type { Project } from '../src/model/types';
+import { newTable, tableEstimate, type DiningTable } from '../src/model/furniture';
+import { APRON_T, tableParts } from '../src/model/tableParts';
+import { componentOutlines, engineer, outlinesDxf, panelGap, roughThickness, tenonThickness } from '../src/model/joinery';
+import { engineeringHtml } from '../src/drawings/furnitureEng';
+import { tableViews } from '../src/drawings/tableViews';
+import { partPresets, type CustomPart } from '../src/model/customParts';
 
 let failed = 0, passed = 0;
 export const eq = (what: string, got: unknown, want: unknown) => { if (got !== want) { failed++; console.log(`FAIL ${what}: got ${String(got)}, want ${String(want)}`); } else passed++; };
@@ -96,6 +102,60 @@ export const later = (f: () => void | Promise<void>) => extra.push(f);
   eq('presented against not: close rate and average contract (open quotes left out)', `${eff.rows[0].quoted}|${eff.rows[0].sold}|${eff.rows[0].avgValue}|${eff.rows[1].quoted}|${eff.rows[1].sold}`, '3|2|50000|3|1');
   eq('several designs against one', `${eff.rows[2].closeRate}|${eff.rows[3].closeRate}`, `1|${1 / 4}`);
   eq('too few quotes: said so', /too few/.test(eff.note), true);
+}
+
+/* ---------- Groups 4–6: furniture design and engineering ---------- */
+{
+  const base = { ...newTable(), id: 't1', name: 'Fictional dining table', length: 84, width: 40, height: 30, species: 'White oak', legSize: 2.5, apron: 4 } as DiningTable;
+  const proj = normalize(sampleProject());
+  // Existing designs: prices and parts exactly as before
+  const before = tableEstimate(base, proj), std = tableEstimate({ ...base, estimateFrom: 'standards' }, proj);
+  eq('a table without the new choices: hours as before (the standards price it)', JSON.stringify(before.hours), JSON.stringify(std.hours));
+  eq('…and its legs and aprons are plain boxes as before', tableParts(base).some((p) => p.sideProfile), false);
+  // Legs
+  const sabre = tableParts({ ...base, leg: 'sabre' }).find((p) => p.role === 'leg')!;
+  eq('sabre legs: a profile sweeping out below the apron, the left pair mirrored', `${!!sabre.sideProfile}|${Math.max(...sabre.sideProfile!.map((q) => q[0])) > base.legSize}|${sabre.boxes.filter((b) => b.mirror).length}`, 'true|true|2');
+  const t4 = tableParts({ ...base, leg: 'tapered4' }).find((p) => p.role === 'leg')!;
+  eq('legs tapered on all four faces', `${t4.taperTo}|${/all four faces/.test(t4.note ?? '')}`, `${base.legSize * 0.6}|true`);
+  const part = { ...partPresets[0].make(), id: 'pp1', updatedAt: 1, name: 'Fictional leg profile' } as CustomPart;
+  const custom = tableParts({ ...base, leg: 'custom', legPart: part }).find((p) => p.role === 'leg')!;
+  const xs = custom.sideProfile!.map((q) => q[0]), ys = custom.sideProfile!.map((q) => q[1]);
+  eq('a part builder profile as the leg: scaled to the leg’s size and height', `${Math.round(Math.max(...xs) - Math.min(...xs))}|${Math.round(Math.max(...ys) - Math.min(...ys))}`, `${Math.round(base.legSize)}|${Math.round(base.height - base.top)}`);
+  eq('the new legs are priced as shaped work (more than square)', tableEstimate({ ...base, leg: 'sabre' }, proj).hours.reduce((s, h) => s + h.hours, 0) > tableEstimate({ ...base, leg: 'square' }, proj).hours.reduce((s, h) => s + h.hours, 0), true);
+  // Arches
+  const arched = tableParts({ ...base, apronArch: 1 }).filter((p) => p.role === 'apron');
+  eq('arched aprons: a side profile rising 1" at the middle, straight at the tenons', `${arched.every((p) => !!p.sideProfile)}|${Math.max(...arched[0].sideProfile!.map((q) => q[1]).slice(1, -3))}`, 'true|1');
+  // Joinery
+  const e = engineer(base);
+  eq('mortise and tenon: four aprons, eight joints, tenons a third of the apron (5/16")', `${e.joints.filter((j) => /into the legs/.test(j.label)).reduce((s, j) => s + j.count, 0)}|${tenonThickness(APRON_T)}`, '8|0.3125');
+  eq(`rough stock: 2-1/2" legs from 12/4, the ${base.top}" top from ${roughThickness(base.top).nominal} (rough 1" longer)`, `${e.components.find((c) => c.role === 'leg')!.rough.nominal}|${e.components.find((c) => c.role === 'top')!.rough.nominal}|${e.components.find((c) => c.role === 'leg')!.rough.l - e.components.find((c) => c.role === 'leg')!.finished.l}`, `12/4|${roughThickness(base.top).nominal}|1`);
+  eq('thick legs glued up from 8/4', roughThickness(4.5).nominal, '3 × 8/4 glued up');
+  eq('board feet: rough with 15% waste to buy', Math.abs(e.bf.withWaste - e.bf.rough * 1.15) < 0.11, true);
+  eq('the top moves across its width with the seasons; each fastener allows half of it', `${e.movement.top > 0.25}|${e.movement.slot >= e.movement.top / 2}`, 'true|true');
+  eq('buttons by default, at least two per apron', (e.fasteners.find((f) => /buttons/i.test(f.name))?.qty ?? 0) >= 8, true);
+  eq('figure-8s or Z-clips when chosen', `${engineer({ ...base, topAttach: 'figure8' }).fasteners.some((f) => /Figure-8/.test(f.name))}|${engineer({ ...base, topAttach: 'zclips' }).fasteners.some((f) => /Z-clip/.test(f.name))}`, 'true|true');
+  const dw = engineer({ ...base, joinery: 'dowel' });
+  eq('dowels: counted per end, and on the hardware list', `${dw.joints.every((j) => j.kind !== 'mortise-tenon')}|${dw.fasteners.filter((f) => /dowels/i.test(f.name)).reduce((s, f) => s + f.qty, 0) >= 16}`, 'true|true');
+  eq('slender legs: the tenons would meet inside the leg: mitre them, said', engineer({ ...base, legSize: 1.75 }).checks.some((c) => /mitre their ends/.test(c)), true);
+  eq('a deep arch is pointed out', engineer({ ...base, apronArch: 2.5 }).checks.some((c) => /arch/.test(c)), true);
+  const tr = engineer({ ...base, base: 'trestle' });
+  eq('trestle: wedged through tenons, a knock-down stretcher on bed bolts', `${tr.joints.some((j) => j.kind === 'through-tenon')}|${tr.fasteners.some((f) => /Bed bolts/.test(f.name))}`, 'true|true');
+  eq('the checks never claim strength', /not an engineering rating/.test(e.note), true);
+  eq('a floating panel’s gap from its width and species', panelGap(20, 'White oak').eachSide > 0, true);
+  // Estimating from the joinery: only when chosen
+  const byJ = tableEstimate({ ...base, estimateFrom: 'joinery' }, proj);
+  eq('priced from the joinery when chosen: the base lines become one, from the joints', `${byJ.hours.some((h) => /from the joinery/.test(h.label))}|${byJ.hours.some((h) => /legs$|aprons/.test(h.label))}|${Math.abs((byJ.hours.find((h) => /from the joinery/.test(h.label))?.hours ?? 0) - e.hours) < 0.01}`, 'true|false|true');
+  // Drawings and the CNC
+  const html = engineeringHtml({ ...base, leg: 'sabre', apronArch: 1, breadboard: true }, { company: ['CJC Custom Carpentry LLC'], job: 'Fictional job' });
+  eq('the engineering set: overall views, exploded, components rough and finished, component drawings, joinery details, hardware, movement, assembly, checks, labor', ['Overall', 'Exploded', 'Components: finished and rough', 'Component drawings', 'Joinery details', 'Hardware schedule', 'Wood movement', 'Assembly', 'Checks', 'Labor'].every((h) => html.includes(`<h2>${h}`)), true);
+  eq('…with the breadboard detail and the disclaimer', `${html.includes('Breadboard end')}|${html.includes('not an engineering rating')}`, 'true|true');
+  const outs = componentOutlines({ ...base, leg: 'sabre', apronArch: 1 });
+  const ap = outs.find((o) => /Apron/.test(o.name))!;
+  eq('CNC outlines: aprons with their tenons (full length), shaped legs with their mortises, the top', `${Math.round(Math.max(...ap.pts.map((q) => q[0])))}|${outs.some((o) => /Leg/.test(o.name) && (o.holes?.length ?? 0) > 0)}|${outs.some((o) => /Top/.test(o.name))}`, `${Math.round(tableParts(base).find((p) => p.role === 'apron')!.length)}|true|true`);
+  const dxf = outlinesDxf(outs);
+  eq('…as a DXF in inches, a layer per part, mortises as pockets', `${dxf.includes('$INSUNITS')}|${(dxf.match(/LWPOLYLINE/g) ?? []).length >= outs.length}|${/POCKET/.test(dxf)}|${dxf.trim().endsWith('EOF')}`, 'true|true|true|true');
+  const sv = tableViews({ ...base, leg: 'sabre' }, { plan: { x: 0, y: 0, w: 6, h: 3 }, side: { x: 0, y: 3, w: 6, h: 3 }, end: { x: 6, y: 3, w: 3, h: 3 }, section: null }).svg;
+  eq('the side elevation draws the sabre profile', (sv.match(/<polygon/g) ?? []).length >= 2, true);
 }
 
 (async () => {
