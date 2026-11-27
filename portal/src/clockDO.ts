@@ -9,6 +9,7 @@ import type { Env } from './store';
 import { randomToken, sha256 } from './store';
 import { Clock, ClockError, SHOP_JOB, type Op, type Store, type Settings } from './clockCore';
 import { pushLive, putToken, apnsReady, type LiveState } from './apns';
+import { listAppts } from './calendar';
 
 interface DOState { storage: Store }
 
@@ -155,12 +156,18 @@ export async function clockApi(request: Request, env: Env, method: string, wait?
       const tok = String(args.token ?? '');
       if (!/^[0-9a-f]{32,200}$/i.test(tok)) return jres({ ok: false, error: 'Bad token' }, 400);
       await putToken(env, { kind: args.kind === 'activity' ? 'activity' : 'start', token: tok, ...(args.activityId ? { activityId: String(args.activityId).slice(0, 80) } : {}), sandbox: !!args.sandbox, device: d.id, updatedAt: Date.now() });
-      return jres({ ok: true, live: apnsReady(env) });
+      return jres({ ok: true, result: { live: apnsReady(env) } });
     }
     if (method === 'settings' && args.patch) {
       const patch = Object.fromEntries(Object.entries(args.patch as Record<string, unknown>).filter(([k]) => (DEVICE_SETTINGS as readonly string[]).includes(k)));
       return jres({ ok: true, result: await clockCall(env, 'settings', { patch }, { device: d.dev.label, source }, wait) });
     }
-    return jres({ ok: true, result: await clockCall(env, method, args, { device: d.dev.label, source }, wait) });
+    const result = await clockCall<Record<string, unknown>>(env, method, args, { device: d.dev.label, source }, wait);
+    // The phone's jobsite reminders: today's and tomorrow's appointments (kind, time, place, who); no notes or phone numbers
+    if (method === 'state' && d.dev.kind === 'ios') {
+      const from = new Date(Date.now() - 12 * 36e5).toISOString(), to = new Date(Date.now() + 36 * 36e5).toISOString();
+      result.appointments = (await listAppts(env).catch(() => [])).filter((a) => a.start >= from && a.start <= to && !a.cancelled).map((a) => ({ id: a.id, kind: a.kind, start: a.start, ...(a.location ? { location: a.location } : {}), who: a.who }));
+    }
+    return jres({ ok: true, result });
   } catch (e) { const ce = e as ClockError; return jres({ ok: false, error: ce.message, detail: ce.detail }, ce.status ?? 500); }
 }

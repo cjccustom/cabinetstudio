@@ -6,6 +6,7 @@ import worker from '../portal/src/worker';
 import { Clock, SHOP_JOB, alerts, defaultSettings, startOfDay, type Entry, type Store } from '../portal/src/clockCore';
 import { ShopClock } from '../portal/src/clockDO';
 import { livePayload } from '../portal/src/apns';
+import { readFileSync } from 'node:fs';
 import { AutoTracker } from '../src/shop/autoTrack';
 import { estimatePhaseOf } from '../src/shop/shop';
 import { activityOf, timeBreakdown, defaultOwner } from '../src/model/ownerTime';
@@ -277,6 +278,38 @@ const label = (e: Entry) => `${e.phase}@${e.jobId}:${Math.round((e.start - T0) /
     const r = await worker.fetch(new Request(`https://portal.test/${shopCode}`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'clock_state', arguments: {} } }) }), noDo as never);
     eq('before the clock is set up on the portal: a plain answer saying so', /isn’t set up on the portal/.test(JSON.stringify(await r.json())), true);
     globalThis.fetch = realFetch;
+  }
+
+  /* ---------- The iPhone app reads what the portal sends (its Swift models against real answers) ---------- */
+  {
+    const swift = readFileSync('ios/ShopClock/Shared/Models.swift', 'utf8') + readFileSync('ios/ShopClock/Shared/LiveActivity.swift', 'utf8');
+    const fields = (name: string) => {
+      const at = swift.search(new RegExp(`struct ${name}\\b`));
+      if (at < 0) return null;
+      let i = swift.indexOf('{', at), depth = 0, end = i;
+      for (; end < swift.length; end++) { if (swift[end] === '{') depth++; else if (swift[end] === '}' && --depth === 0) break; }
+      // Only this struct's own lines (nested structs and functions skipped)
+      let body = '', d = 0;
+      for (const ch of swift.slice(i + 1, end)) { if (ch === '{') { if (d === 0) body += '{'; d++; } else if (ch === '}') d--; else if (d === 0) body += ch; }
+      return body.split(/[\n;]/).map((l) => l.replace(/\/\/.*$/, '').trim().match(/^var (\w+): ([^={]+?)\s*$/)).filter(Boolean).map((x) => ({ name: x![1], type: x![2].trim() })).filter((f) => !f.type.endsWith('?'));
+    };
+    const kind = (t: string) => (/^(Double|Int)$/.test(t) ? 'number' : t === 'String' ? 'string' : t === 'Bool' ? 'boolean' : t.startsWith('[') ? 'array' : 'object');
+    const fits = (name: string, obj: Record<string, unknown> | undefined) => {
+      const fs = fields(name);
+      if (!fs || !obj) return `${name}: ${fs ? 'no sample' : 'no struct'}`;
+      const bad = fs.filter((f) => !(f.name in obj) || (kind(f.type) === 'array' ? !Array.isArray(obj[f.name]) : typeof obj[f.name] !== kind(f.type)));
+      return bad.length ? `${name}: ${bad.map((b) => `${b.name} (${b.type})`).join(', ')}` : 'ok';
+    };
+    NOW = T0 + 11 * H;
+    const c = new Clock(mem(), clockNow);
+    await c.syncJobs([{ id: 'jobA', name: 'A', client: 'C', status: 'active' }]);
+    await c.saveSettings({ places: [{ id: 'shop', name: 'Shop', lat: 43.1, lon: -70.9, radius: 100, kind: 'shop' }] });
+    await c.apply({ opId: id(), op: 'start', jobId: 'jobA', activity: 'Casework', at: T0 });
+    await c.saveEntry(id(), { jobId: 'jobA', phase: 'Finishing', start: T0 - 3 * H, end: T0 - 2 * H });
+    await c.machineOp(id(), 'start', { jobId: 'jobA' });
+    const st = JSON.parse(JSON.stringify(await c.state()));
+    const results = [fits('ClockState', st), fits('ClockTimer', st.timer), fits('ClockJob', st.jobs[0]), fits('ClockActivity', st.activities[0]), fits('ClockEntry', st.today[0]), fits('PublicSettings', st.settings), fits('Place', st.settings.places[0]), fits('ClockAlert', st.alerts[0]), fits('LastWork', st.last), fits('MachineState', st.machine), fits('ContentState', livePayload('update', { project: 'A', activity: 'Assembly', startedAt: 1, running: true, dayStart: 1 }).aps['content-state'] as Record<string, unknown>)];
+    eq('every field the iPhone app needs is in what the portal sends, with the right type', results.filter((r) => r !== 'ok').join('; '), '');
   }
 
   /* ---------- Noticing work in Cabinet Studio ---------- */
