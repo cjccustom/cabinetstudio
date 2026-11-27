@@ -1,4 +1,5 @@
 import { PhotoRoomButton } from './PhotoRoom';
+import { PresentationPlanPanel } from './PresentationPlan';
 import { AI_DISCLAIMER, sourceOf } from '../model/renderLook';
 import { FileButton } from './FileButton';
 import { askConfirm } from './Confirm';
@@ -401,6 +402,7 @@ export function RenderSide() {
   return (
     <aside className="panel">
       <div className="panel-body">
+        <PresentationPlanPanel />
         {groups.map(([kind, title]) => {
           const list = r.images.filter((i) => i.kind === kind);
           return (

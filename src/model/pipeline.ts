@@ -49,6 +49,35 @@ export interface LeadRow {
   inBacklog?: boolean;
   /** Owner hours left in it, when in the backlog. */
   hoursLeft?: number;
+  /** How it was sold: presented (in person, a package, the portal), how many design alternatives and upgrades were shown, a 3D walk-through; the proposal viewed. */
+  presented?: number;
+  alternativesShown?: number;
+  optionsOffered?: number;
+  threeD?: boolean;
+  viewed?: boolean;
+}
+
+export interface EffectRow { group: string; quoted: number; sold: number; closeRate: number; avgValue: number }
+/**
+ * Whether presenting helps: close rate and average contract among decided quotes, presented against
+ * not, and with several design alternatives against one. Says when the numbers are too few to mean much.
+ */
+export function presentationEffect(rows: LeadRow[]): { rows: EffectRow[]; note: string } {
+  const decided = rows.filter((r) => (r.quoteOn || r.quoteValue || r.outcome === 'sold') && r.outcome !== 'open');
+  const make = (group: string, f: (r: LeadRow) => boolean): EffectRow => {
+    const g = decided.filter(f), sold = g.filter((r) => r.outcome === 'sold');
+    const vals = sold.map((r) => r.revenue ?? r.quoteValue ?? 0).filter((v) => v > 0);
+    return { group, quoted: g.length, sold: sold.length, closeRate: g.length ? sold.length / g.length : 0, avgValue: vals.length ? vals.reduce((t, v) => t + v, 0) / vals.length : 0 };
+  };
+  const out = [
+    make('Presented (in person, package or portal)', (r) => (r.presented ?? 0) > 0),
+    make('Not presented', (r) => !(r.presented ?? 0)),
+    make('Two or more design alternatives', (r) => (r.alternativesShown ?? 0) > 1),
+    make('One design', (r) => (r.alternativesShown ?? 0) <= 1),
+    make('Optional upgrades offered', (r) => (r.optionsOffered ?? 0) > 0),
+  ];
+  const few = out.slice(0, 2).some((g) => g.quoted < 5);
+  return { rows: out, note: few ? 'Fewer than five decided quotes on a side: too few to say whether presenting changes the result yet.' : 'Compared over every decided quote on record; other things differ between jobs too, so read it as a pointer, not proof.' };
 }
 
 const days = (a: string, b: string) => Math.round((new Date(`${b}T12:00`).getTime() - new Date(`${a}T12:00`).getTime()) / 864e5);

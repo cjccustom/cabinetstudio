@@ -1,6 +1,8 @@
 // The client portal from Cabinet Studio's side: publish the proposal and renderings to the
 // client's private page, send them the link, see whether they've looked and signed, and keep
 // the shop profile (about, terms, licenses, insurance) every client page shows.
+import { optionNames } from '../model/proposal';
+import { logPresentation } from '../model/presentation';
 import { AI_LABEL, presentablePictures, sourceOf } from '../model/renderLook';
 import { exportModel } from '../three/exportModel';
 import { Scene } from '../three/Scene';
@@ -252,7 +254,7 @@ export function ClientPortal() {
     keep(status, jobId);
     // What went out with this version: the design's fingerprint (so a later change shows) and any missing prices you okayed
     const sent = { at: Date.now(), fingerprint: designFingerprint(project), ...altRef(project), ...(missingAck ? { missingAck } : {}), schedule: paymentSchedule(project, total).map((l) => ({ label: l.label, pct: l.pct })) };
-    commit((p) => (p.portal ? logActivity({ ...p, portal: { ...p.portal, published: { ...p.portal.published, [String(status.version)]: sent } } }, 'proposal', `Proposal version ${status.version} published${missingAck ? ` (with ${missingAck.labels.length} price${missingAck.labels.length > 1 ? 's' : ''} missing)` : ''}`) : p));
+    commit((p) => (p.portal ? logPresentation(logActivity({ ...p, portal: { ...p.portal, published: { ...p.portal.published, [String(status.version)]: sent } } }, 'proposal', `Proposal version ${status.version} published${missingAck ? ` (with ${missingAck.labels.length} price${missingAck.labels.length > 1 ? 's' : ''} missing)` : ''}`), { how: 'portal', altIds: [altRef(p).altId ?? 'alt-1'], optionNames: optionNames(p), pictures: proposalPictures(p).length, ai: proposalPictures(p).filter((x) => x.ai).length, threeD: !!p.portal?.status?.model }) : p));
     const printed = await savePrintCopy(project, status.version);
     setNote(`Published version ${status.version}. Send ${c.first || 'the client'} the link below.${printed}${lastDropped.length ? ` Too many pictures to send at once: left off ${lastDropped.join(', ')}.` : ''}`);
   });

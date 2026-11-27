@@ -983,3 +983,18 @@ select.mixed, input.mixed { font-style: italic; color: var(--muted, #6b7280); }
 .qa-list select, .qa-list input[type=time] { width: auto; display: inline-block; max-width: 220px; }
 .tag-ai { display: inline-block; font-size: 11px; color: #6b4a12; background: #fdf3df; border: 1px solid #ecd3a0; border-radius: 4px; padding: 1px 5px; margin: 2px 0; }
 .tag-model { display: inline-block; font-size: 11px; color: var(--muted, #666); }
+/* Presentation pages */
+.present-page { padding: 24px max(16px, 4vw); overflow: auto; height: 100%; box-sizing: border-box; max-width: 1200px; margin: 0 auto; }
+.present-pics { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.present-pics figure { margin: 0; width: 100%; }
+.present-pics img { width: 100%; max-height: calc(100vh - 190px); object-fit: contain; border-radius: 8px; }
+.present-pics figcaption, .present-pair figcaption { font-size: 14px; color: var(--muted, #666); margin-top: 6px; }
+.ai-cap { display: block; margin-top: 4px; font-size: 12.5px; color: #6b4a12; background: #fdf3df; border: 1px solid #ecd3a0; border-radius: 5px; padding: 3px 6px; }
+.present-nav { display: flex; align-items: center; gap: 14px; font-size: 15px; }
+.present-nav button { font-size: 26px; width: 52px; height: 44px; }
+.present-cmp { width: 100%; border-collapse: collapse; font-size: 16px; margin: 10px 0 24px; }
+.present-cmp th, .present-cmp td { text-align: left; vertical-align: top; padding: 10px; border-bottom: 1px solid var(--line, #ddd); }
+.present-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.present-pair figure { margin: 0; } .present-pair img { width: 100%; border-radius: 6px; }
+.present-price { display: inline-block; margin: 0 32px 16px 0; } .present-price .big { font-size: 34px; font-weight: 700; margin: 4px 0; }
+.present-notes { margin-top: 18px; font-size: 16px; max-width: 720px; }

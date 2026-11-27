@@ -3,6 +3,7 @@
 // one portal listing and the calendar, never every design file; "Refresh from Dropbox" rebuilds the
 // summaries on purpose, with the time it was done. Sales and production each have their own status,
 // apart from the stage folders (which stay as they are). Each job keeps a history of what happened.
+import { presentedSummary } from './presentation';
 import type { Project } from './types';
 import { priceQuote } from './quote';
 import { contractTotal } from './contract';
@@ -142,6 +143,7 @@ export function leadOf(p: Project, stage: StageId | undefined, quoteTotal: numbe
     ...(l.qualification ? { qualification: l.qualification } : {}), ...(l.consultation ? { consultation: l.consultation } : {}), ...(quoteOn ? { quoteOn } : {}),
     ...(l.quoteValue ?? (quoteOn && quoteTotal) ? { quoteValue: l.quoteValue ?? quoteTotal } : {}), ...(l.estValue ? { estValue: l.estValue } : {}), ...(l.followUp ? { followUp: l.followUp } : {}),
     outcome, ...(outcomeOn ? { outcomeOn } : {}), ...(l.lostReason ? { lostReason: l.lostReason } : {}), ...(outcome === 'sold' && (sold ?? quoteTotal) ? { revenue: sold ?? quoteTotal } : {}),
+    ...presentedFields(p),
   };
 }
 
@@ -210,3 +212,10 @@ export function buildDashboard(a: {
   };
 }
 const addDaysIso = (s: string, n: number) => { const d = new Date(`${s}T12:00`); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+
+/** How the job was presented, for the pipeline (presentation.ts keeps the log). */
+function presentedFields(p: Project) {
+  const ps = presentedSummary(p);
+  const viewed = (p.portal?.status?.views ?? 0) > 0;
+  return { ...(ps.presented ? { presented: ps.presented, alternativesShown: ps.alternatives, optionsOffered: ps.options, threeD: ps.threeD } : {}), ...(viewed ? { viewed } : {}) };
+}

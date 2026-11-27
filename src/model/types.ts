@@ -581,6 +581,9 @@ export interface Project {
   doorAdjust?: number;
   /** Photo-based renderings for selling the job. */
   render?: Partial<import('./rendering').RenderState>;
+  /** Presenting to the customer: the plan (what to show), and what was presented, when and how (for the sales record). */
+  presentation?: import('./presentation').PresentationPlan;
+  presentations?: import('./presentation').PresentationLog[];
   /** The customer, and their folder in Dropbox. */
   client?: Partial<import('./client').ClientInfo>;
   dropbox?: import('./client').DropboxLink;
