@@ -269,6 +269,13 @@ function RoomPanel() {
           </div>
         )}
         {!stain && <PaintColorPicker k="paint" />}
+        {stain && (
+          <Field label="Topcoat (as photographs show it)" htmlFor="topcoat">
+            <select id="topcoat" value={finishes.topcoat ?? 'satin'} onChange={(e) => commit((p) => ({ ...p, finishes: { ...p.finishes, topcoat: e.target.value as NonNullable<typeof p.finishes.topcoat> } }))}>
+              <option value="oil">Oil / hardwax (no film)</option><option value="matte">Matte lacquer</option><option value="satin">Satin lacquer</option><option value="semi-gloss">Semi-gloss</option>
+            </select>
+          </Field>
+        )}
         <PaintColorPicker k="wall" />
         <PaintColorPicker k="trim" />
         {stain && (

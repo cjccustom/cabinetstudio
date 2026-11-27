@@ -2,6 +2,8 @@
 // (right or middle button, Shift-drag, or Pan mode), and on a trackpad, two-finger swipe to pan
 // and pinch to zoom. The view buttons reach the live camera through here.
 import * as THREE from 'three';
+import { Box3 } from 'three';
+import { composeShot } from '../model/renderLook';
 import { create } from 'zustand';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 
@@ -161,3 +163,38 @@ if (typeof window !== 'undefined' && window.location.hash.includes('debug')) {
 
 /** Is this cabinet shown open? */
 export const isOpenIn = (n: { allOpen: boolean; open: string[]; shut: string[] }, id: string) => (n.allOpen ? !n.shut.includes(id) : n.open.includes(id));
+
+/**
+ * Put the camera where a kind of shot stands (renderLook.composeShot), for the wall being looked at:
+ * the camera's heading picks the wall, the cabinetry in view sets the frame, and the camera stays level
+ * so verticals stay vertical, inside the room.
+ */
+export function composeView(kind: import('../model/renderLook').ShotKind): boolean {
+  const c = live.controls, sc = live.scene, cam = live.camera as THREE.PerspectiveCamera | undefined;
+  if (!c || !sc || !cam || !cam.isPerspectiveCamera) return false;
+  cam.updateMatrixWorld();
+  const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  const work = new Box3(), seen = new Box3(), room = new Box3(), ctr = new THREE.Vector3();
+  sc.traverse((o) => {
+    const m = o as THREE.Mesh; if (!m.isMesh || !o.visible) return;
+    const b = new Box3().setFromObject(m); room.union(b);
+    if (!m.name.startsWith('cjc-m:')) return;
+    work.union(b);
+    if (fr.containsPoint(b.getCenter(ctr))) seen.union(b);
+  });
+  const run = seen.isEmpty() ? work : seen;
+  if (run.isEmpty()) return false;
+  // The wall faced: the camera's heading, squared to the nearer axis
+  const f = new THREE.Vector3(); cam.getWorldDirection(f);
+  const a: 'x' | 'z' = Math.abs(f.x) > Math.abs(f.z) ? 'x' : 'z', b: 'x' | 'z' = a === 'x' ? 'z' : 'x';
+  const sgn = Math.sign(f[a]) || 1;
+  const wallA = sgn > 0 ? run.max[a] : run.min[a];
+  const farA = sgn > 0 ? room.min[a] : room.max[a];
+  const shot = composeShot(kind, { centerX: (run.min[b] + run.max[b]) / 2 - room.min[b], width: run.max[b] - run.min[b], height: run.max.y - run.min.y }, { width: room.max[b] - room.min[b], depth: Math.abs(wallA - farA) }, cam.aspect);
+  const toWorld = (p: [number, number, number]) => { const v = new THREE.Vector3(); v[b] = room.min[b] + p[0]; v.y = room.min.y + p[1]; v[a] = wallA - sgn * p[2]; return v; };
+  cam.fov = shot.fov; cam.updateProjectionMatrix();
+  cam.position.copy(toWorld(shot.pos));
+  c.target.copy(toWorld(shot.target));
+  c.update();
+  return true;
+}

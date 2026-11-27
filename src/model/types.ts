@@ -404,7 +404,7 @@ export interface ShopSettings {
   /** Length of a finger pull grip; 0 = the full width of the front. Unset = 6". */
   fingerPullLength?: number;
   /** The hardware's color in the 3D view and renderings. Unset = satin nickel. */
-  pullFinish?: 'nickel' | 'black' | 'brass' | 'bronze';
+  pullFinish?: 'nickel' | 'black' | 'brass' | 'bronze' | 'polished-nickel' | 'chrome' | 'stainless' | 'satin-brass' | 'polished-brass' | 'unlacquered-brass' | 'copper';
   /** Species for Anderson & McQuaid mouldings, as they list it (Maple, Poplar…). */
   moldSpecies: string;
   /** Extra moulding for miters and defects. 0.15 = 15%. */
@@ -434,6 +434,8 @@ export interface Finishes {
   named?: Partial<Record<'paint' | 'wall' | 'trim', { brand: string; code: string; name: string }>>;
   /** Sheen proposed for painted cabinetry. */
   paintSheen?: string;
+  /** Stain grade's clear topcoat, as it shows in photographs (unset: satin). */
+  topcoat?: import('./renderLook').Topcoat;
   /** What the stone top is and how it's finished, for the 3D (its color is counter). */
   stone?: import('./surfaces').StoneLook;
 }

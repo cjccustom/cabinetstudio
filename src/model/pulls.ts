@@ -22,6 +22,13 @@ export const pullFinishes: { v: PullFinish; label: string; color: string }[] = [
   { v: 'black', label: 'Matte black', color: '#26272a' },
   { v: 'brass', label: 'Brass', color: '#b8933f' },
   { v: 'bronze', label: 'Oil-rubbed bronze', color: '#4a3528' },
+  { v: 'polished-nickel', label: 'Polished nickel', color: '#d6d0c2' },
+  { v: 'chrome', label: 'Polished chrome', color: '#dfe1e4' },
+  { v: 'stainless', label: 'Brushed stainless', color: '#c6c8cb' },
+  { v: 'satin-brass', label: 'Satin brass', color: '#cfae6b' },
+  { v: 'polished-brass', label: 'Polished brass', color: '#e3c27a' },
+  { v: 'unlacquered-brass', label: 'Unlacquered (living) brass', color: '#b99a5c' },
+  { v: 'copper', label: 'Copper', color: '#d39a73' },
 ];
 
 export const pullStyleOf = (s: ShopSettings): PullStyle => s.pulls ?? 'standard';

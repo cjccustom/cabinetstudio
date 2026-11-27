@@ -539,7 +539,7 @@ const TOOLS = [
         summary: { type: 'object', description: 'The plain-language page: areas (title, items) and materials (label, value).' },
         sections: { type: 'array', description: 'The base price in sections (label, price).', items: { type: 'object' } },
         options: { type: 'array', description: 'Options the client can tick when signing (id, label, price, items).', items: { type: 'object' } },
-        renderings: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, mimeType: { type: 'string' }, data: { type: 'string' } }, required: ['data'] } },
+        renderings: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, mimeType: { type: 'string' }, data: { type: 'string' }, ai: { type: 'boolean', description: 'An AI-enhanced picture: labelled on the page as possibly differing from the engineered design.' } }, required: ['data'] } },
         keep_renderings: { type: 'boolean', description: 'Leave the renderings already published as they are.' },
         replace_signed: { type: 'boolean' },
       },
@@ -729,10 +729,10 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
       if (!a.keep_renderings && Array.isArray(a.renderings)) {
         for (const r of renderings) await env.PORTAL.delete(`img:${jobId}:${r.id}`);
         renderings = [];
-        for (const r of (a.renderings as { name?: string; mimeType?: string; data: string }[]).slice(0, 12)) {
+        for (const r of (a.renderings as { name?: string; mimeType?: string; data: string; ai?: boolean }[]).slice(0, 12)) {
           const rid = randomToken(9);
           await env.PORTAL.put(`img:${jobId}:${rid}`, b64ToBytes(r.data), { metadata: { mimeType: r.mimeType || 'image/jpeg' } });
-          renderings.push({ id: rid, name: r.name || 'Rendering', mimeType: r.mimeType || 'image/jpeg' });
+          renderings.push({ id: rid, name: r.name || 'Rendering', mimeType: r.mimeType || 'image/jpeg', ...(r.ai ? { ai: true } : {}) });
         }
       }
       const token = old?.token ?? randomToken(18);

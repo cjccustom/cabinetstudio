@@ -6,7 +6,9 @@ import * as THREE from 'three';
 import { DenoiseMaterial, GradientEquirectTexture, WebGLPathTracer } from 'three-gpu-pathtracer';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
-export type Mood = 'day' | 'evening';
+export type Mood = import('../model/renderLook').LightMood;
+import { moodSky } from '../model/renderLook';
+import { upgradeForPhoto, type PhotoLooks } from './photoMaterials';
 
 export interface PhotoOptions {
   width: number;
@@ -14,6 +16,8 @@ export interface PhotoOptions {
   /** More samples, less grain. */
   samples: number;
   mood: Mood;
+  /** The finishes, for physically based materials while the picture is taken. */
+  looks?: PhotoLooks;
   /** Called as it goes, with the canvas it draws on (to show as a preview). */
   onProgress?: (done: number, of: number, canvas: HTMLCanvasElement) => void;
   /** Set cancel to stop early; whatever is done comes back. */
@@ -34,12 +38,14 @@ export async function photoRender(scene: THREE.Scene, view: THREE.Camera, o: Pho
   // The room's light from outside: a soft sky by day, near dark in the evening
   const was = { env: scene.environment, envI: scene.environmentIntensity, bg: scene.background };
   const sky = new GradientEquirectTexture(128);
-  sky.topColor.set(o.mood === 'day' ? '#ffffff' : '#20232b');
-  sky.bottomColor.set(o.mood === 'day' ? '#d9d2c5' : '#0d0e10');
+  const ms = moodSky[o.mood] ?? moodSky.day;
+  sky.topColor.set(ms.top);
+  sky.bottomColor.set(ms.bottom);
   sky.update();
   scene.environment = sky;
-  scene.environmentIntensity = o.mood === 'day' ? 1 : 0.15;
-  scene.background = new THREE.Color(o.mood === 'day' ? '#f3f1ec' : '#1a1c20');
+  scene.environmentIntensity = ms.env;
+  scene.background = new THREE.Color(ms.background);
+  const restore = o.looks ? upgradeForPhoto(scene, o.looks) : () => {};
   const cam = (view as THREE.PerspectiveCamera).clone();
   if ((cam as THREE.PerspectiveCamera).isPerspectiveCamera) { cam.aspect = o.width / o.height; cam.updateProjectionMatrix(); }
   const pt = new WebGLPathTracer(renderer);
@@ -76,6 +82,7 @@ export async function photoRender(scene: THREE.Scene, view: THREE.Camera, o: Pho
     try { pt.dispose(); } catch { /* half set up */ }
     try { renderer.dispose(); sky.dispose(); } catch { /* already gone */ }
     hidden.forEach((x) => { x.visible = true; });
+    restore();
     scene.environment = was.env; scene.environmentIntensity = was.envI; scene.background = was.bg;
   }
 }

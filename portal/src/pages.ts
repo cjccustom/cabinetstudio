@@ -44,6 +44,7 @@ h1{font-size:26px;line-height:1.2;margin:28px 0 4px}h2{font-size:19px;margin:0 0
 .price{display:flex;gap:24px;flex-wrap:wrap;margin:6px 0 12px}.price div{min-width:140px}.price b{display:block;font-size:24px}
 iframe.doc{width:100%;height:70vh;border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:10px}
 .design{margin:16px 0}.design .hero{display:block;border-radius:12px;overflow:hidden;background:#ddd;box-shadow:0 2px 14px rgba(0,0,0,.12)}.design .hero img{width:100%;display:block}.design .gallery{margin-top:10px}.design p{font-size:14px;margin:8px 2px 0}
+.pic{margin:0}.ai-label{font-size:12.5px;line-height:1.35;color:#6b4a12;background:#fdf3df;border:1px solid #ecd3a0;border-radius:6px;padding:6px 8px;margin-top:6px}
 h3{font-size:16px;margin:16px 0 6px}ul.items{margin:0;padding-left:20px}ul.items li{margin:5px 0}
 dl.mat{margin:0;display:grid;gap:10px}dl.mat div{display:grid;grid-template-columns:170px 1fr;gap:12px;border-top:1px solid var(--line);padding-top:10px}dl.mat div:first-child{border-top:0;padding-top:0}dt{color:var(--muted)}dd{margin:0}
 @media (max-width:520px){dl.mat div{grid-template-columns:1fr;gap:2px}}
@@ -185,7 +186,7 @@ export function projectPage(j: Job, shop: Shop, token: string, flash = '', visit
   const s = j.signature;
   // The design leads: the first rendering large, the rest below it
   const [hero, ...more] = j.renderings;
-  const img = (r: { id: string; name: string }, cls = '') => `<a href="${base}/img/${esc(r.id)}" target="_blank" rel="noopener"${cls ? ` class="${cls}"` : ''}><img src="${base}/img/${esc(r.id)}" alt="${esc(r.name)}"${cls ? '' : ' loading="lazy"'}></a>`;
+  const img = (r: { id: string; name: string; ai?: boolean }, cls = '') => `<figure class="pic${r.ai ? ' ai' : ''}"><a href="${base}/img/${esc(r.id)}" target="_blank" rel="noopener"${cls ? ` class="${cls}"` : ''}><img src="${base}/img/${esc(r.id)}" alt="${esc(r.name)}"${cls ? '' : ' loading="lazy"'}></a>${r.ai ? '<figcaption class="ai-label"><b>AI-enhanced visualization.</b> It may differ from the engineered design; the drawings, the model renderings and the written scope are what will be built.</figcaption>' : ''}</figure>`;
   const shots = hero
     ? `<section class="design">${img(hero, 'hero')}${more.length ? `<div class="gallery">${more.map((r) => img(r)).join('')}</div>` : ''}<p class="muted">${isDraft(j) ? 'Renderings show the look of the work; the design draft below has the sizes.' : 'Renderings show the look of the work. Exact sizes come with the shop drawings you approve after signing.'}</p></section>`
     : '';

@@ -1,6 +1,7 @@
 // The client portal from Cabinet Studio's side: publish the proposal and renderings to the
 // client's private page, send them the link, see whether they've looked and signed, and keep
 // the shop profile (about, terms, licenses, insurance) every client page shows.
+import { AI_LABEL, presentablePictures, sourceOf } from '../model/renderLook';
 import { exportModel } from '../three/exportModel';
 import { Scene } from '../three/Scene';
 const noIssues = new Set<string>();
@@ -82,15 +83,20 @@ export const newJobId = (p: Project) => {
  * for the quote first). With none saved, the 3D views kept beside Gemini renderings and the
  * drawings' cover picture stand in, so the proposal never goes out without the design.
  */
-export function proposalPictures(p: Project): { name: string; url: string; svg?: string }[] {
+export function proposalPictures(p: Project): { name: string; url: string; svg?: string; ai?: boolean }[] {
   const r = renderOf(p);
-  const chosen = r.images.filter((i) => i.kind === 'rendering').sort((a, b) => Number(b.id === r.quoteId) - Number(a.id === r.quoteId));
+  // An AI-enhanced picture goes only with a rendering of the model, and always labelled (renderLook.ts)
+  const chosen = presentablePictures(r.images.filter((i) => i.kind === 'rendering')).pictures.sort((a, b) => Number(b.id === r.quoteId) - Number(a.id === r.quoteId) || Number(sourceOf(a) === 'ai') - Number(sourceOf(b) === 'ai'));
   const fallback = [...r.images.filter((i) => i.kind === 'photo' && /design view/i.test(`${i.note ?? ''} ${i.name ?? ''}`)), ...(drawingsOf(p).cover ? [{ name: '3D view of the design', url: drawingsOf(p).cover! }] : [])];
   // Each bed or case piece's drawing goes along too, since the client doesn't have the drawings yet
   // Unless turned off, or there's already a picture of that piece (a rendering named for it)
   const pictured = (name: string) => r.images.some((i) => i.kind === 'rendering' && (i.note || i.name || '').trim().toLowerCase() === name.trim().toLowerCase());
   const drawn = r.pieceDrawings === false ? [] : proposalPieces(p).filter((pc) => !pictured(pc.name)).slice(0, 3).map((pc) => ({ name: `${pc.name}: drawing`, url: '', svg: pieceDrawingSvg(pc) }));
-  return [...(chosen.length ? chosen : fallback).slice(0, 6 - drawn.length).map((i) => ({ name: ('kind' in i && i.kind === 'rendering' && i.note?.trim()) || i.name || 'Rendering', url: i.url })), ...drawn];
+  return [...(chosen.length ? chosen : fallback).slice(0, 6 - drawn.length).map((i) => {
+    const ai = 'kind' in i && i.kind === 'rendering' && sourceOf(i) === 'ai';
+    const name = ('kind' in i && i.kind === 'rendering' && i.note?.trim()) || i.name || 'Rendering';
+    return { name: ai ? `${AI_LABEL}: ${name}` : name, url: i.url, ...(ai ? { ai: true } : {}) };
+  }), ...drawn];
 }
 
 /**
@@ -112,8 +118,9 @@ async function renderingsFor(p: Project) {
       const img = pics[i];
       try {
         if (!img.svg && !sources[i]) continue;
-        const blob = await watermark(img.svg ? await svgToJpeg(img.svg, edge) : await shrinkImage(sources[i]!, edge, q), mark);
-        out.push({ name: img.name, mimeType: 'image/jpeg', data: await blobToBase64(blob) });
+        // An AI-enhanced picture says so on the picture itself, wherever it ends up
+        const blob = await watermark(img.svg ? await svgToJpeg(img.svg, edge) : await shrinkImage(sources[i]!, edge, q), img.ai ? `${AI_LABEL}: may differ from the engineered design · ${mark}` : mark);
+        out.push({ name: img.name, mimeType: 'image/jpeg', data: await blobToBase64(blob), ...(img.ai ? { ai: true } : {}) });
       } catch { /* a picture that can't be read is left out rather than stopping the proposal */ }
     }
     if (out.reduce((t, x) => t + x.data.length, 0) <= PICTURE_BUDGET) break;
