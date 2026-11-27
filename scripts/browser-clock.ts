@@ -37,7 +37,7 @@ async function tool(name: string, args: Record<string, unknown> = {}) {
 }
 
 const H = 36e5;
-const t0 = Date.now() - 30 * H;
+const t0 = Math.floor((Date.now() - 30 * H) / 6e4) * 6e4;
 const seed = {
   jobs: { jobA: { id: 'jobA', name: 'Synthetic Kitchen', client: 'Test Client', quote: 20000, materials: 6000, estHours: 80, status: 'active', createdAt: t0 } },
   entries: { 'time-old1': { id: 'time-old1', jobId: 'jobA', phase: 'Casework', start: t0, end: t0 + 2 * H }, 'time-old2': { id: 'time-old2', jobId: 'jobA', phase: 'Milling', start: t0 + 2 * H, end: t0 + 3 * H, note: 'from before' } },
@@ -66,10 +66,21 @@ const seed = {
   await page.goto(pathToFileURL(resolve('dist-preview/index.html')).href);
   await page.waitForSelector('text=Share the clock with the shop tablet', { timeout: 15000 });
   eq('the portal’s clock is there: Cabinet Studio offers to move the clock', true, true);
+  eq('the move waits for a backup', await page.locator('button:has-text("Move the clock to the portal")').isDisabled(), true);
+  const downloads: { name: string; text: string }[] = [];
+  page.on('download', async (d) => { const p = await d.path(); downloads.push({ name: d.suggestedFilename(), text: p ? (await import('node:fs')).readFileSync(p, 'utf8') : '' }); });
+  await page.click('text=Save a backup first');
+  await page.waitForSelector('text=Backup saved');
+  await page.waitForTimeout(800);
+  const json = downloads.find((d) => d.name.endsWith('.json')), csv = downloads.find((d) => d.name.endsWith('.csv'));
+  const bk = JSON.parse(json?.text ?? '{}') as { data?: { entries?: Record<string, { start: number; end: number; jobId: string; phase: string }> } };
+  eq('the backup: every entry with its exact times, project and activity; and the time log as a spreadsheet', `${Object.keys(bk.data?.entries ?? {}).length}|${bk.data?.entries?.['time-old2']?.start === seed.entries['time-old2'].start}|${bk.data?.entries?.['time-old2']?.phase}|${(csv?.text ?? '').split('\n').length}|${/time-old1/.test(csv?.text ?? '')}`, '2|true|Milling|3|true');
+  // As if an earlier try had copied one entry and then lost the connection
+  await tool('clock_import', { entries: [seed.entries['time-old1']] });
   await page.click('text=Move the clock to the portal');
-  await page.waitForSelector('text=/Moved: 2 entries/', { timeout: 15000 });
+  await page.waitForSelector('text=/Moved and checked: all 2 entries/', { timeout: 15000 });
   const ex = await tool('clock_export');
-  eq('moved: the entries are on the portal exactly as they were', `${ex.entries.length}|${ex.entries.find((e: { id: string }) => e.id === 'time-old2')?.note}|${ex.jobs[0]?.name}`, '2|from before|Synthetic Kitchen');
+  eq('moved after a half-finished try: no duplicates, the entries exactly as they were', `${ex.entries.length}|${ex.entries.find((e: { id: string }) => e.id === 'time-old2')?.note}|${ex.jobs[0]?.name}`, '2|from before|Synthetic Kitchen');
   eq('…and still kept in Cabinet Studio’s own store', Object.keys(JSON.parse((await page.evaluate(() => localStorage.getItem('cabinet-studio.shop.v1'))) ?? '{}').entries ?? {}).length, 2);
   await page.reload();
   await page.waitForSelector('.shop-clock .chips', { timeout: 15000 });
