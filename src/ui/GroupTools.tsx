@@ -7,7 +7,7 @@ import type { Cabinet, Project } from '../model/types';
 import { cabinetProps, categoryLabel, matchProps, PLACEMENT_CATEGORIES, setProp, shared, type PropCategory } from '../model/cabinetProps';
 import { alignDepth, alignVertical, equalGaps, fitRun, matchRows, pack, runSpan, type ArrangeResult } from '../model/arrange';
 import { cabinetChecks } from '../model/validate';
-import { columnsOf, makeAssembly, placedWidth, resizePlaced, type Assembly } from '../model/assembly';
+import { assemblyIssues, columnsOf, detachFromAssembly, lockAssembly, makeAssembly, placedWidth, resizePlaced, type Assembly } from '../model/assembly';
 import { saveCabinet } from '../shop/shop';
 import { fmt } from '../units';
 import { Field, LengthInput, Section } from './fields';
@@ -202,6 +202,7 @@ export function AssemblyResize({ inst }: { inst: string }) {
   const [msg, setMsg] = useState('');
   if (!def) return null;
   const now = placedWidth(project, inst);
+  const issues = assemblyIssues(project).find((x) => x.inst === inst);
   return (
     <Section title={`Assembly: ${def.name}`}>
       <Field label="Overall width" htmlFor={`asm-w-${inst}`}>
@@ -214,7 +215,15 @@ export function AssemblyResize({ inst }: { inst: string }) {
         }} />
       </Field>
       <p className="hint">Its fixed columns (pilasters, a mantel) and locked widths stay; the flexible ones share the change within their limits.</p>
+      <div className="checks"><label><input type="checkbox" checked={!!def.locked} onChange={(e) => commit((p) => lockAssembly(p, inst, e.target.checked))} /> Locked: its cabinets’ widths change only here</label></div>
+      {issues && <p className="warn">Its rules no longer all hold: {issues.problems.join('; ')}. Setting the overall width puts them back.</p>}
       {msg && <p className="hint">{msg}</p>}
     </Section>
   );
+}
+
+/** One cabinet taken out of its assembly on purpose (it keeps everything else). */
+export function DetachButton({ cabId }: { cabId: string }) {
+  const commit = useStore((s) => s.commit);
+  return <button className="mini" title="It keeps its size and construction; the assembly's rules no longer move it" onClick={() => commit((p) => detachFromAssembly(p, cabId))}>Detach from the assembly</button>;
 }

@@ -18,7 +18,8 @@
     "check:browser": "esbuild scripts/browser-saves.ts --bundle --platform=node --format=esm --external:playwright --log-level=warning --outfile=node_modules/.cache/browser-saves.mjs && NODE_PATH=/usr/local/lib/node_modules_global node node_modules/.cache/browser-saves.mjs",
     "check:design": "esbuild scripts/check-design.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/check-design.mjs && node node_modules/.cache/check-design.mjs",
     "check:browser-design": "esbuild scripts/browser-design.ts --bundle --platform=node --format=esm --external:playwright --log-level=warning --outfile=node_modules/.cache/browser-design.mjs && NODE_PATH=/usr/local/lib/node_modules_global node node_modules/.cache/browser-design.mjs",
-    "check:drawings": "esbuild scripts/check-drawings.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/check-drawings.mjs && node node_modules/.cache/check-drawings.mjs"
+    "check:drawings": "esbuild scripts/check-drawings.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/check-drawings.mjs && node node_modules/.cache/check-drawings.mjs",
+    "check:phase4": "esbuild scripts/check-phase4.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/check-phase4.mjs && node node_modules/.cache/check-phase4.mjs"
   },
   "dependencies": {
     "@react-three/drei": "9.114.0",

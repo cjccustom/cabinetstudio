@@ -30,9 +30,11 @@ export interface Assembly {
   symmetric?: boolean;
   /** Overall width as saved. */
   width: number;
+  /** Placed and locked: its cabinets' widths and places change only through the assembly's overall width. */
+  locked?: boolean;
 }
 /** On a placed cabinet: which placed assembly it belongs to, and its column. */
-export interface AsmTag { inst: string; col: number }
+export interface AsmTag { inst: string; col: number; /** The assembly is locked: this cabinet's width changes only through the assembly. */ locked?: boolean }
 
 const r16 = (v: number) => Math.round(v * 16) / 16;
 export const MIN_COLUMN = 6;
@@ -165,9 +167,10 @@ export function resizePlaced(p: Project, inst: string, width: number): { project
   const def = p.assemblies?.[inst];
   const mine = p.cabinets.filter((c) => c.asm?.inst === inst);
   if (!def || !mine.length) return { problem: 'That assembly isn’t in this job any more.' };
-  // The rules with the cabinets as they are now (their own edits kept), columns from the saved layout
+  // The cabinets as they are now (their own edits kept), placed by the assembly's saved layout: its
+  // columns, spaces and proportions, so a cabinet widened by itself is brought back into its rules
   const left = Math.min(...mine.map((c) => c.offset));
-  const now: Assembly = { ...def, cabs: def.cabs.filter((d) => mine.some((c) => c.id === d.id)).map((d) => { const c = mine.find((x) => x.id === d.id)!; return { ...c, offset: r16(c.offset - left), asmCol: c.asm!.col } as Cabinet; }) };
+  const now: Assembly = { ...def, cabs: def.cabs.filter((d) => mine.some((c) => c.id === d.id)).map((d) => { const c = mine.find((x) => x.id === d.id)!; return { ...c, offset: d.offset, width: d.width, asmCol: c.asm!.col } as Cabinet; }) };
   const locked = new Set(mine.filter((c) => c.locks?.width).map((c) => c.asm!.col));
   const r = resized(now, width, locked);
   if (!r.cabs) return { problem: r.problem };
@@ -179,4 +182,66 @@ export function resizePlaced(p: Project, inst: string, width: number): { project
 export function placedWidth(p: Project, inst: string): number {
   const mine = p.cabinets.filter((c) => c.asm?.inst === inst);
   return mine.length ? r16(Math.max(...mine.map((c) => c.offset + c.width)) - Math.min(...mine.map((c) => c.offset))) : 0;
+}
+
+/**
+ * Whether a placed assembly still keeps its rules after its cabinets were edited one at a time: fixed
+ * columns at their width, equal groups equal, mirrored widths mirrored, the columns side by side with
+ * their spaces, and cabinets stacked in a column still the same span. Each problem in words.
+ */
+export function assemblyIssues(p: Project): { inst: string; name: string; problems: string[] }[] {
+  const out: { inst: string; name: string; problems: string[] }[] = [];
+  for (const [inst, def] of Object.entries(p.assemblies ?? {})) {
+    const mine = p.cabinets.filter((c) => c.asm?.inst === inst);
+    if (!mine.length) continue; // another room's, or none left
+    const problems: string[] = [];
+    const gone = def.cabs.filter((d) => !mine.some((c) => c.id === d.id)).length;
+    if (gone) problems.push(`${gone} of its cabinets ${gone === 1 ? 'was' : 'were'} taken out`);
+    const savedCols = columnsOf(def.cabs);
+    const byCol = new Map<number, Cabinet[]>();
+    for (const c of mine) byCol.set(c.asm!.col, [...(byCol.get(c.asm!.col) ?? []), c]);
+    const span = (col: number) => { const cs = byCol.get(col); return cs ? { from: Math.min(...cs.map((c) => c.offset)), to: Math.max(...cs.map((c) => c.offset + c.width)), cs } : null; };
+    for (const [col, cs] of byCol) {
+      if (new Set(cs.map((c) => `${r16(c.offset)}|${r16(c.width)}`)).size > 1) problems.push(`${cs.map((c) => c.name).join(' and ')} no longer line up in their column`);
+      const rule = def.columns[col];
+      const saved = savedCols[col];
+      if (rule?.rule === 'fixed' && saved && Math.abs((cs[0].width) - (saved.to - saved.from)) > 1 / 32) problems.push(`${cs[0].name} is ${fmt(cs[0].width)}; its column is fixed at ${fmt(saved.to - saved.from)}`);
+      if (rule?.min != null && cs[0].width < rule.min - 1 / 32) problems.push(`${cs[0].name} is under its ${fmt(rule.min)} minimum`);
+      if (rule?.max != null && cs[0].width > rule.max + 1 / 32) problems.push(`${cs[0].name} is over its ${fmt(rule.max)} maximum`);
+    }
+    const groups = new Map<string, Cabinet[]>();
+    def.columns.forEach((c, i) => { const s0 = span(i); if (c.group && s0) groups.set(c.group, [...(groups.get(c.group) ?? []), s0.cs[0]]); });
+    for (const [g, cs] of groups) if (new Set(cs.map((c) => r16(c.width))).size > 1) problems.push(`${cs.map((c) => c.name).join(', ')} should be equal (${g}) and aren’t`);
+    const n = def.columns.length;
+    if (def.symmetric) for (let i = 0; i < n / 2; i++) { const a = span(i), b = span(n - 1 - i); if (a && b && Math.abs((a.to - a.from) - (b.to - b.from)) > 1 / 32) problems.push(`${a.cs[0].name} and ${b.cs[0].name} should mirror each other`); }
+    const order = [...byCol.keys()].sort((a, b) => a - b);
+    for (let k = 1; k < order.length; k++) {
+      const a = span(order[k - 1])!, b = span(order[k])!;
+      const want = savedCols[order[k]] && savedCols[order[k - 1]] ? savedCols[order[k]].from - savedCols[order[k - 1]].to : 0;
+      if (Math.abs((b.from - a.to) - want) > 1 / 32) { problems.push(`${a.cs[0].name} and ${b.cs[0].name} have moved apart from their places in it`); break; }
+    }
+    if (problems.length) out.push({ inst, name: def.name, problems });
+  }
+  return out;
+}
+
+/** Take a cabinet out of its assembly on purpose: it keeps everything but the tie. The assembly goes when its last cabinet does. */
+export function detachFromAssembly(p: Project, cabId: string): Project {
+  const c = p.cabinets.find((x) => x.id === cabId);
+  const inst = c?.asm?.inst;
+  if (!inst) return p;
+  const cabinets = p.cabinets.map((x) => (x.id === cabId ? { ...x, asm: undefined } : x));
+  const def = p.assemblies?.[inst];
+  const left = cabinets.some((x) => x.asm?.inst === inst);
+  const assemblies = { ...p.assemblies };
+  if (!left) delete assemblies[inst];
+  else if (def) assemblies[inst] = { ...def, cabs: def.cabs.filter((d) => d.id !== cabId) };
+  return { ...p, cabinets, assemblies: Object.keys(assemblies).length ? assemblies : undefined };
+}
+
+/** Lock or unlock a placed assembly: its cabinets' widths then change only through its overall width. */
+export function lockAssembly(p: Project, inst: string, locked: boolean): Project {
+  const def = p.assemblies?.[inst];
+  if (!def) return p;
+  return { ...p, cabinets: p.cabinets.map((c) => (c.asm?.inst === inst ? { ...c, asm: { ...c.asm, locked: locked || undefined } } : c)), assemblies: { ...p.assemblies, [inst]: { ...def, locked: locked || undefined } } };
 }

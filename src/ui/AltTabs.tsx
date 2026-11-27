@@ -17,10 +17,14 @@ export function AltTabs() {
   };
   if (tabs.length < 2) return <button className="mini room-add" onClick={add} title="Another version of the whole design in this job (inset vs overlay, with or without the island). Only the one on screen is priced, ordered and released.">+ Alternative</button>;
   const active = tabs.find((t) => t.active)!;
+  // Which one went to production, and which the client approved: never the same as "on screen" by accident
+  const released = project.release?.released?.altId;
+  const sv = project.portal?.status?.signed?.version;
+  const signed = sv != null ? project.portal?.published?.[String(sv)]?.altId : undefined;
   return (
     <span className="alts" title="Only the alternative on screen is priced, proposed, cut, ordered and released">
       <select aria-label="Design alternative" value={active.id} onChange={(e) => { clear(); commit((p) => switchAlt(p, e.target.value)); }}>
-        {tabs.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        {tabs.map((t) => <option key={t.id} value={t.id}>{t.name}{released === t.id ? ' (released)' : ''}{signed === t.id ? ' (signed)' : ''}</option>)}
       </select>
       <button className="mini" title="A copy of this alternative" onClick={add}>+</button>
       <button className="mini" title="Rename this alternative" onClick={() => { const n = window.prompt('Alternative name:', active.name); if (n?.trim()) commit((p) => renameAlt(p, active.id, n)); }}>✎</button>

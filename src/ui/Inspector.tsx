@@ -23,7 +23,7 @@ import { Field, LengthInput, Section } from './fields';
 import { edgeProfiles, type EdgeProfile } from '../model/edgeProfiles';
 import { OrderList, PartsTable } from './PartsTable';
 import { OverridesSection } from './Overrides';
-import { AssemblyResize } from './GroupTools';
+import { AssemblyResize, DetachButton } from './GroupTools';
 import { MoldSlot } from './ProfilePicker';
 import { ModelField } from './ModelField';
 import { friezeHeight, shelfFor, fuelLabel, hearthRequired, legWidth, mantelClearances, mantelCodeBasis, mantelOf, needsManualChart, usesListing, usesMasonryRules, widthFor, type Fuel, type MantelSpec } from '../model/mantel';
@@ -110,7 +110,7 @@ export function Inspector({ cab, issues, tab }: { cab: Cabinet; issues: string[]
 
       {show('size', true) && <Section title="Size">
         <div className="grid3">
-          <Field label="Width" htmlFor="cab-w"><LengthInput id="cab-w" value={cab.width} min={6} onChange={(v) => set({ width: v! })} /></Field>
+          <Field label="Width" htmlFor="cab-w"><LengthInput id="cab-w" value={cab.width} min={6} disabled={!!cab.asm?.locked} title={cab.asm?.locked ? 'Part of a locked assembly: change its overall width below, or detach it' : undefined} onChange={(v) => set({ width: v! })} /></Field>
           <Field label="Height" htmlFor="cab-h"><LengthInput id="cab-h" value={cab.height} min={6} onChange={(v) => set({ height: v! })} /></Field>
           <Field label="Depth" htmlFor="cab-d"><LengthInput id="cab-d" value={cab.depth} min={4} onChange={(v) => set({ depth: v! })} /></Field>
         </div>
@@ -120,7 +120,7 @@ export function Inspector({ cab, issues, tab }: { cab: Cabinet; issues: string[]
         <FitButtons cab={cab} />
         <SlopeFit cab={cab} set={set} />
       </Section>}
-      {show('size', true) && cab.asm && <AssemblyResize inst={cab.asm.inst} />}
+      {show('size', true) && cab.asm && <><AssemblyResize inst={cab.asm.inst} /><div className="order-actions"><DetachButton cabId={cab.id} /></div></>}
 
       {show('size', true) && cab.kind !== 'pilaster' && cab.kind !== 'mantel' && cab.kind !== 'shelf' && <CabinetFinishSection cabs={[cab]} />}
       {show('proposal') && <Section title="On the proposal">

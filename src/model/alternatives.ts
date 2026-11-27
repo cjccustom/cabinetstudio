@@ -11,7 +11,24 @@ import { uid } from './defaults';
 /** What an alternative holds: every room, and the design-wide choices. */
 export const ALT_KEYS = [...ROOM_KEYS, 'rooms', 'roomId', 'roomName', 'roomIndex', 'settings', 'finishes', 'assemblies', 'profiles', 'furniture', 'beds', 'cases'] as const;
 export type AltKey = (typeof ALT_KEYS)[number];
-export type AltTab = { id: string; name: string } & Partial<Pick<Project, AltKey>>;
+/**
+ * The estimating choices that belong to an alternative, not the job: the finisher's and electrician's
+ * prices and how painting is priced, allowances, hours and costs set by hand, prices set on lines,
+ * extras, scope wording and the final adjustment. The shop's rates, method, markup, workload, labor
+ * standards, payment schedule and supplies stay the job's, shared by every alternative.
+ */
+export const ALT_QUOTE_KEYS = ['painter', 'painterMarkup', 'electrician', 'electricianMarkup', 'electricianScope', 'paintMode', 'paintCost', 'paintPerFront', 'paintPerSqFt', 'paintPerInteriorSqFt', 'paintAllowance', 'paintPerExtraColor', 'paintWhen', 'stainCoat', 'finishingText', 'paintLabel', 'lineLabels', 'linePrices', 'lineBase', 'scopeText', 'scopeExtra', 'extras', 'interiorRates', 'hourOverrides', 'costOverrides', 'excludedLines', 'adjustment', 'height'] as const;
+type AltQuote = Partial<Pick<NonNullable<Project['quote']>, (typeof ALT_QUOTE_KEYS)[number]>>;
+export type AltTab = { id: string; name: string; /** Its own estimating choices (see ALT_QUOTE_KEYS); absent on alternatives made before they were kept apart, which take the job's. */ quote?: AltQuote } & Partial<Pick<Project, AltKey>>;
+
+const pickQuote = (q: Project['quote']): AltQuote => { const out: Record<string, unknown> = {}; for (const k of ALT_QUOTE_KEYS) if (q && (q as Record<string, unknown>)[k] !== undefined) out[k] = structuredClone((q as Record<string, unknown>)[k]); return out as AltQuote; };
+/** The job's quote with an alternative's own estimating choices in place of the ones on screen. */
+const withAltQuote = (q: Project['quote'], alt: AltQuote | undefined): Project['quote'] => {
+  if (!alt || !q) return q;
+  const base: Record<string, unknown> = { ...q };
+  for (const k of ALT_QUOTE_KEYS) delete base[k];
+  return { ...base, ...alt } as Project['quote'];
+};
 
 export const activeAltId = (p: Project) => p.altId ?? 'alt-1';
 export const activeAltName = (p: Project) => p.altName?.trim() || 'Design A';
@@ -26,7 +43,7 @@ export function altTabs(p: Project): { id: string; name: string; active: boolean
 }
 
 function pack(p: Project): AltTab {
-  const t: AltTab = { id: activeAltId(p), name: activeAltName(p) };
+  const t: AltTab = { id: activeAltId(p), name: activeAltName(p), quote: pickQuote(p.quote) };
   for (const k of ALT_KEYS) if (p[k] !== undefined) (t as Record<string, unknown>)[k] = structuredClone(p[k]);
   return t;
 }
@@ -40,6 +57,8 @@ export function switchAlt(p: Project, id: string): Project {
   const others = tabs.map((t) => (t.active ? pack(p) : (p.alts ?? []).find((a) => a.id === t.id)!)).filter((a) => a.id !== id);
   const next: Project = { ...p, altId: target.id, altName: target.name, alts: others, altIndex: tabs.findIndex((t) => t.id === id) };
   for (const k of ALT_KEYS) (next as unknown as Record<string, unknown>)[k] = (target as Record<string, unknown>)[k];
+  // Its own estimating choices come with it (one made before they were kept apart keeps the job's)
+  next.quote = withAltQuote(p.quote, target.quote);
   if (!next.cabinets) next.cabinets = [];
   return next;
 }
