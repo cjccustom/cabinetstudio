@@ -2,8 +2,10 @@ import { memo, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { useStore } from '../store';
-import { customerSet, drawingsOf, papers, setDocument, sheetCss, shopSet, type DrawingSettings, type Paper, type Sheet, type SheetText } from '../drawings/sheets';
-import { scaleName, scales, type AddedDim, type DimEdit } from '../drawings/draw';
+import { customerSet, drawingsOf, installSet, jobCustomerSet, papers, setDocument, sheetCss, shopSet, type DrawingSettings, type Paper, type Sheet, type SheetText } from '../drawings/sheets';
+import { drawingQA, orphanEdits, type QaFinding } from '../drawings/qa';
+import type { Project } from '../model/types';
+import { drawnDimIds, scaleName, scales, type AddedDim, type DimEdit } from '../drawings/draw';
 import { renderOf } from '../model/rendering';
 import { clientName, clientOf } from '../model/client';
 import { blobToDataUrl, capability, shrinkImage, type Downloads } from '../runtime';
@@ -14,10 +16,12 @@ import { cofferOf } from '../model/coffer';
 import { wallNames, wallOrder } from '../model/layout';
 import { cutListDocument, shopPacketDocument } from '../drawings/packet';
 import { markIssued, withPictures } from './setPictures';
-import { revChanges, revDate, revSnapshot } from '../model/revisions';
+import { designFingerprint, issueJobRevision, jobRevisionPlan, revChanges, revDate, revSnapshot } from '../model/revisions';
+import { altRef } from '../model/alternatives';
+import { jobRooms } from '../model/rooms';
 import { labelFormats, type LabelFormat } from '../drawings/labels';
 
-type SetKind = 'customer' | 'shop';
+type SetKind = 'customer' | 'shop' | 'install';
 const useSetKind = create<{ kind: SetKind; set: (k: SetKind) => void }>((set) => ({ kind: 'customer', set: (kind) => set({ kind }) }));
 
 function useDrawings() {
@@ -29,18 +33,34 @@ function useDrawings() {
   return { project, d, put };
 }
 
-function useSheets(): Sheet[] {
+const buildSet = (kind: SetKind, p: Project, d: DrawingSettings) => (kind === 'customer' ? customerSet(p, d) : kind === 'install' ? installSet(p, d) : shopSet(p, d));
+
+/** The set on screen, and the dimension ids drawn while building it (for orphaned dimension edits). */
+/**
+ * The sheets for one design and set, built once and shared by the panels that show them (the sheets,
+ * the list, the checks). Keyed on the project object itself: any change makes a new one, so a set is
+ * never shown for a design it wasn't drawn from.
+ */
+let lastSet: { kind: SetKind; project: Project; value: { sheets: Sheet[]; drawn: Set<string> } } | null = null;
+function useSheetsAndDims(): { sheets: Sheet[]; drawn: Set<string> } {
   const { project, d } = useDrawings();
   const kind = useSetKind((s) => s.kind);
-  return useMemo(() => (kind === 'customer' ? customerSet(project, d) : shopSet(project, d)), [project, d, kind]);
+  return useMemo(() => {
+    if (lastSet && lastSet.kind === kind && lastSet.project === project) return lastSet.value;
+    const sheets = buildSet(kind, project, d);
+    const value = { sheets, drawn: new Set(drawnDimIds()) };
+    lastSet = { kind, project, value };
+    return value;
+  }, [project, d, kind]);
 }
+function useSheets(): Sheet[] { return useSheetsAndDims().sheets; }
 
 /** One sheet's drawing, set into the page only when it changes (so what's under the pointer stays put). */
 const SheetSvg = memo(function SheetSvg({ svg, zoom, w, h }: { svg: string; zoom: number; w: number; h: number }) {
   return <div style={{ transform: `scale(${zoom})`, transformOrigin: '0 0', width: `${w}in`, height: `${h}in` }} dangerouslySetInnerHTML={{ __html: svg }} />;
 });
 
-const setTitle = (kind: SetKind, name: string) => `${name} - ${kind === 'customer' ? 'Drawings' : 'Shop drawings'}`;
+const setTitle = (kind: SetKind, name: string) => `${name} - ${kind === 'customer' ? 'Drawings' : kind === 'install' ? 'Installation drawings' : 'Shop drawings'}`;
 
 /** The set as a file: the cover picture is put inside it, so the file stands on its own. */
 async function exportDocument(kind: SetKind): Promise<{ name: string; html: string }> {
@@ -49,7 +69,7 @@ async function exportDocument(kind: SetKind): Promise<{ name: string; html: stri
   if (d.cover && !d.cover.startsWith('data:')) {
     try { d = { ...d, cover: await blobToDataUrl(await shrinkImage(await (await fetch(d.cover)).blob(), 2000, 0.85)) }; } catch { d = { ...d, cover: undefined }; }
   }
-  const sheets = kind === 'customer' ? customerSet(p, d) : shopSet(p, d);
+  const sheets = buildSet(kind, p, d);
   const who = clientName(clientOf(p)) || p.name;
   const name = `${setTitle(kind, who)}${d.rev ? ` - Rev ${d.rev}` : ''}.html`.replace(/[\\/:*?"<>|]/g, '');
   return { name, html: asciiHtml(setDocument(name.replace(/\.html$/, ''), sheets, d.paper)) };
@@ -121,8 +141,9 @@ export function DrawingsSide() {
           <div className="seg" role="radiogroup" aria-label="Set">
             <button role="radio" aria-checked={kind === 'customer'} className={kind === 'customer' ? 'on' : ''} onClick={() => set('customer')}>For the customer</button>
             <button role="radio" aria-checked={kind === 'shop'} className={kind === 'shop' ? 'on' : ''} onClick={() => set('shop')}>Shop drawings</button>
+            <button role="radio" aria-checked={kind === 'install'} className={kind === 'install' ? 'on' : ''} onClick={() => set('install')}>Installation</button>
           </div>
-          <p className="hint">{kind === 'customer' ? 'Cover, floor plan and a dimensioned elevation of each wall with cabinets.' : 'An assembly sheet for each wall, then a sheet for every cabinet: face frame, section and parts.'}</p>
+          <p className="hint">{kind === 'install' ? 'For the install crew: the floor plan, then each wall with placements from the corner, heights, fillers, scribes, blocking, pulls, power and what gets cut on site. No box parts.' : kind === 'customer' ? 'Cover, floor plan and a dimensioned elevation of each wall with cabinets.' : 'An assembly sheet for each wall, then a sheet for every cabinet: face frame, section and parts.'}</p>
           <div className="grid2">
             <Field label="Paper" htmlFor="dw-paper">
               <select id="dw-paper" value={d.paper} onChange={(e) => put({ paper: e.target.value as Paper })}>
@@ -132,7 +153,7 @@ export function DrawingsSide() {
             <Field label="Revision" htmlFor="dw-rev">
               <div className="order-actions" style={{ margin: 0 }}>
                 <span id="dw-rev">{d.rev ? `Rev ${d.rev}` : 'Original'}</span>
-                {revNote == null && <button className="mini" onClick={startRev}>New revision</button>}
+                {revNote == null && jobRooms(project).length < 2 && <button className="mini" onClick={startRev}>New revision</button>}
               </div>
             </Field>
           </div>
@@ -153,6 +174,8 @@ export function DrawingsSide() {
             <ul className="rev-list">{[...(d.revisions ?? [])].reverse().map((r) => <li key={r.rev}><b>Rev {r.rev}</b> {r.date}: {r.note.split('\n').join('; ')}</li>)}</ul>
           )}
         </Section>
+
+        {jobRooms(project).length > 1 && <JobRevision />}
 
         <DetailsSection />
 
@@ -470,6 +493,97 @@ export function DrawingsMain() {
 
 /* ---------- Right: the sheet index ---------- */
 
+/**
+ * A revision across the whole job: every room's drawings to the same number, each room's changes
+ * listed and its cabinets marked, the issue kept on the job with stable cabinet ids, and the issued
+ * customer set saved into the client's Dropbox folder (Drawings issued) so it's kept as it went out.
+ */
+function JobRevision() {
+  const project = useStore((s) => s.project);
+  const commit = useStore((s) => s.commit);
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const [msg, setMsg] = useState('');
+  const plan = useMemo(() => jobRevisionPlan(project), [project]);
+  const issues = project.drawingIssues ?? [];
+  const issue = async () => {
+    const p = useStore.getState().project;
+    const next = issueJobRevision(p, note, designFingerprint(p), altRef(p));
+    commit(() => next);
+    setOpen(false); setNote('');
+    if (!next.dropbox) { setMsg(`Rev ${plan.rev} issued for every room.`); return; }
+    try {
+      const d = drawingsOf(next);
+      const stamp = new Date().toISOString().slice(0, 10);
+      const name = `Rev ${plan.rev} ${stamp} - Drawings.html`;
+      const folder = `${next.dropbox.path}/Drawings issued`;
+      await writeFile(folder, name, asciiHtml(setDocument(`${next.name} - Drawings - Rev ${plan.rev}`, jobCustomerSet(await withPictures(next)), d.paper)));
+      commit((cur) => ({ ...cur, drawingIssues: (cur.drawingIssues ?? []).map((x) => (x.rev === plan.rev ? { ...x, saved: [`${folder}/${name}`] } : x)) }));
+      setMsg(`Rev ${plan.rev} issued for every room; the set as issued is in ${folder}.`);
+    } catch (e) { setMsg(`Rev ${plan.rev} issued, but the set wasn’t saved to Dropbox: ${(e as Error).message}`); }
+  };
+  return (
+    <Section title="Revision for the whole job">
+      <p className="hint">Every room’s drawings go to the same revision, each listing its own changes; the cabinets that changed are marked by tag and kept by their permanent ids.</p>
+      {!open ? <button className="mini" onClick={() => setOpen(true)}>Issue Rev {plan.rev}…</button> : (
+        <div className="rev-form">
+          <ul className="rev-list">{plan.rooms.map((r) => <li key={r.id}><b>{r.name}</b>: {r.lines.length ? r.lines.join('; ') : 'no changes'}</li>)}</ul>
+          <Field label="Note for every room (optional; prints first)" htmlFor="jr-note"><textarea id="jr-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+          <div className="order-actions"><button className="mini primary" onClick={() => void issue()}>Issue Rev {plan.rev}</button><button className="mini" onClick={() => setOpen(false)}>Cancel</button></div>
+        </div>
+      )}
+      {issues.length > 0 && <ul className="rev-list">{[...issues].reverse().map((x) => <li key={x.rev}><b>Rev {x.rev}</b> {x.date}{x.altName ? ` (${x.altName})` : ''}: {x.rooms.filter((r) => r.lines.length).map((r) => `${r.name} ${r.tags.join(', ') || 'changed'}`).join('; ') || 'no changes'}{x.saved ? ' · kept in Dropbox' : ''}</li>)}</ul>}
+      {msg && <p className="hint">{msg}</p>}
+    </Section>
+  );
+}
+
+/** Drawing QA for the set on screen, sheet by sheet, each with a way to go to its sheet; orphaned dimension edits with remove and reattach. */
+function DrawingQaSection() {
+  const { sheets, drawn } = useSheetsAndDims();
+  const { d, put } = useDrawings();
+  const findings = useMemo(() => drawingQA(sheets, d.paper, d.edits, drawn), [sheets, d, drawn]);
+  const orphans = useMemo(() => orphanEdits(d.edits, drawn), [d.edits, drawn]);
+  const go = (n: string) => document.getElementById(`sheet-${n}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const dims = (fn: (m: Record<string, DimEdit>) => Record<string, DimEdit>) => { const next = fn({ ...d.edits?.dims }); put({ edits: { ...d.edits, dims: Object.keys(next).length ? next : undefined } }); };
+  const count = (l: QaFinding['level']) => findings.filter((f) => f.level === l && f.kind !== 'orphan').length;
+  const shown = findings.filter((f) => f.kind !== 'orphan');
+  return (
+    <Section title="Check the drawings">
+      <p className={count('block') ? 'warn' : 'hint'}>{count('block')} to fix before printing · {count('warn')} to look at · {count('info')} notes</p>
+      {shown.length > 0 && (
+        <ul className="qa-list">
+          {shown.slice(0, 40).map((f, i) => (
+            <li key={i} className={`qa-${f.level}`}>
+              <button className="link-btn" onClick={() => go(f.sheet)}>{f.sheet}</button> {f.level === 'block' ? 'Fix: ' : f.level === 'warn' ? 'Check: ' : ''}{f.message}
+            </li>
+          ))}
+        </ul>
+      )}
+      {orphans.length > 0 && (
+        <>
+          <h4>Dimension edits that no longer fit the design</h4>
+          <p className="hint">The design changed under these, so they’re not applied (never shown on a dimension they weren’t made for). Move one to the dimension now there, or remove it.</p>
+          <ul className="qa-list">
+            {orphans.map((o) => {
+              const e = d.edits!.dims![o.id];
+              const [view, dir, a, b] = o.id.split('|');
+              return (
+                <li key={o.id}>
+                  {view} {dir === 'h' ? 'width' : 'height'} {a}–{b}: {e.text ? `“${e.text}”` : e.hidden ? 'hidden' : 'moved'}{' '}
+                  {o.nearest && <button className="mini" title={`Move it to ${o.nearest}`} onClick={() => dims((m) => { m[o.nearest!] = { ...m[o.nearest!], ...e }; delete m[o.id]; return m; })}>Move to the dimension there now</button>}{' '}
+                  <button className="mini" onClick={() => dims((m) => { delete m[o.id]; return m; })}>Remove</button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+      <p className="hint">Checked as drawn: anything past the sheet border, the scale each view is drawn at against what the sheet says, the scale bar, dimension figures over each other, runs with no overall, and dimension text typed over the model’s (printed in italics).</p>
+    </Section>
+  );
+}
+
 export function DrawingsPanel() {
   const sheets = useSheets();
   const { d, put } = useDrawings();
@@ -485,6 +599,7 @@ export function DrawingsPanel() {
   return (
     <aside className="panel">
       <div className="panel-body">
+        <DrawingQaSection />
         <Section title="Sheets">
           <ul className="sheet-list">
             {sheets.map((s) => (

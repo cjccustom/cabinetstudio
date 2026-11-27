@@ -80,6 +80,14 @@ async function main() {
   await page.waitForTimeout(500);
   const alts = await page.locator('.alts select option').allInnerTexts();
   check('alternative: a second one, on screen', alts.length === 2 && alts.includes('Option B'), alts.join(', '));
+  // Drawings: the installation set and the checks
+  await page.getByRole('tab', { name: 'Drawings', exact: true }).click();
+  await page.waitForTimeout(1200);
+  await page.getByRole('radio', { name: 'Installation' }).click();
+  await page.waitForTimeout(1500);
+  const qa = await page.locator('section:has(h3:text("Check the drawings"))').innerText().catch(() => '');
+  check('drawings: the checks are listed for the set on screen', /to fix before printing/.test(qa), qa.slice(0, 80));
+  check('drawings: the installation set is drawn', await page.locator('#sheet-I1').count() === 1 && /from the left corner/.test(await page.locator('#sheet-I2').innerText().catch(() => '')));
   check('no crashes', errors.length === 0, errors.slice(0, 2).join(' | '));
   await browser.close();
   console.log(failed ? `${failed} of ${failed + passed} browser design checks FAILED` : `All ${passed} browser design checks passed`);

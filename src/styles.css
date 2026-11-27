@@ -950,3 +950,6 @@ select.mixed, input.mixed { font-style: italic; color: var(--muted, #6b7280); }
 .cmd-list li.on { background: var(--hover, rgba(0,0,0,.06)); }
 .cmd-run { flex: 1; text-align: left; background: none; border: 0; padding: 6px 8px; display: flex; justify-content: space-between; gap: 8px; cursor: pointer; font: inherit; color: inherit; }
 .cmd-star { background: none; border: 0; cursor: pointer; font-size: 15px; color: var(--muted, #6b7280); }
+.qa-list { list-style: none; padding: 0; margin: 4px 0; font-size: 12px; display: grid; gap: 3px; }
+.qa-list .qa-block { color: var(--warn); }
+.qa-list .qa-info { color: var(--muted, #6b7280); }

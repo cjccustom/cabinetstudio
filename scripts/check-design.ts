@@ -217,6 +217,16 @@ const strip = (c: Cabinet, ...keys: string[]) => JSON.stringify(Object.fromEntri
   eq('C7 starred ones come first', ranked(cmds, ['c']).map((c) => c.id).join(), 'c,a,b');
 }
 
+/* ---------- Cached checks never go stale ---------- */
+{
+  const p = base();
+  const first = designChecks(p);
+  eq('cache: the same design asked twice shares one answer', designChecks(p), first);
+  const broken = { ...p, cabinets: p.cabinets.map((c, i) => (i === 0 ? { ...c, width: 2 } : c)) };
+  eq('cache: a changed design (a new project) is checked afresh', blocking(designChecks(broken), 'orders').length > 0 && blocking(first, 'orders').length === 0, true);
+  eq('cache: going back to the first design gives its own answer again', designChecks(p), first);
+}
+
 export const report = () => {
   console.log(failed ? `${failed} of ${failed + passed} design checks FAILED` : `All ${passed} design checks passed`);
   if (failed) process.exit(1);

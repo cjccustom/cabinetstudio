@@ -590,6 +590,8 @@ export interface Project {
   rooms?: import('./rooms').RoomTab[];
   /** Design alternatives not on screen (model/alternatives.ts); the one on screen is the project's own fields. */
   alts?: import('./alternatives').AltTab[];
+  /** Revisions issued across every room's drawings at once (model/revisions.ts). */
+  drawingIssues?: import('./revisions').DrawingIssue[];
   altId?: string;
   altName?: string;
   altIndex?: number;

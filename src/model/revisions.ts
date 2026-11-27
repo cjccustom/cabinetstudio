@@ -39,21 +39,21 @@ const sizeWords = (a: Cabinet, b: Cabinet) => (['width', 'height', 'depth'] as c
   .map((k) => `${k} ${fmt(a[k])} to ${fmt(b[k])}`);
 
 /** What changed from the snapshot to now, a line each, and the cabinet tags to mark. */
-export function revChanges(base: Record<string, string> | undefined, p: Project): { lines: string[]; tags: string[] } {
-  if (!base) return { lines: [], tags: [] };
-  const lines: string[] = [], tags: string[] = [];
+export function revChanges(base: Record<string, string> | undefined, p: Project): { lines: string[]; tags: string[]; /** The changed cabinets' permanent ids (removed ones included), for references that survive renames. */ ids: string[] } {
+  if (!base) return { lines: [], tags: [], ids: [] };
+  const lines: string[] = [], tags: string[] = [], ids: string[] = [];
   // A snapshot from before cabinets were keyed by id is matched by tag, as it was taken
   const byId = Object.keys(base).some((k) => k.startsWith(ID));
   const keyOf = (c: Cabinet) => (byId ? ID + c.id : c.name);
   const now = new Set(p.cabinets.map(keyOf));
   for (const c of p.cabinets) {
     const was = base[keyOf(c)];
-    if (was == null) { lines.push(`${c.name} added`); tags.push(c.name); continue; }
+    if (was == null) { lines.push(`${c.name} added`); tags.push(c.name); ids.push(c.id); continue; }
     if (was === cabKey(c)) continue;
     let old: Cabinet | null = null;
     try { old = JSON.parse(was) as Cabinet; } catch { /* unreadable: say it changed */ }
     // Renamed and nothing else
-    if (old && old.name !== c.name && was === cabKey({ ...c, name: old.name })) { lines.push(`${old.name} renamed ${c.name}`); tags.push(c.name); continue; }
+    if (old && old.name !== c.name && was === cabKey({ ...c, name: old.name })) { lines.push(`${old.name} renamed ${c.name}`); tags.push(c.name); ids.push(c.id); continue; }
     const size = old ? sizeWords(old, c) : [];
     const moved = old && (old.wall !== c.wall || Math.abs(old.offset - c.offset) > 1 / 64 || Math.abs(old.elevation - c.elevation) > 1 / 64);
     const rows = old && JSON.stringify(old.rows.map((r) => ({ ...r, id: undefined }))) !== JSON.stringify(c.rows.map((r) => ({ ...r, id: undefined })));
@@ -61,15 +61,17 @@ export function revChanges(base: Record<string, string> | undefined, p: Project)
     const renamed = old && old.name !== c.name ? ` (was ${old.name})` : '';
     lines.push(`${c.name}${renamed} ${what.length ? what.join(', ') : 'construction or trim changed'}`);
     tags.push(c.name);
+    ids.push(c.id);
   }
   for (const key of Object.keys(base)) {
     if (key === ROOM_KEY || now.has(key)) continue;
     let name = key;
     if (key.startsWith(ID)) { try { name = (JSON.parse(base[key]) as Cabinet).name; } catch { name = 'A cabinet'; } }
     lines.push(`${name} removed`);
+    if (key.startsWith(ID)) ids.push(key.slice(ID.length));
   }
   if (base[ROOM_KEY] != null && base[ROOM_KEY] !== revSnapshot(p)[ROOM_KEY]) lines.push('Room, finishes or other work changed');
-  return { lines, tags };
+  return { lines, tags, ids };
 }
 
 /**
@@ -97,3 +99,54 @@ export function designFingerprint(p: Project): string {
 }
 
 export const revDate = () => new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
+
+/* ---------- Revisions issued for the whole job ---------- */
+
+/** One revision issued across every room's drawings: the same number everywhere, what changed in each. */
+export interface DrawingIssue {
+  rev: number;
+  date: string;
+  at: number;
+  note: string;
+  /** Each room: what changed there, its cabinets by tag (as marked) and by permanent id. */
+  rooms: { id: string; name: string; lines: string[]; tags: string[]; ids: string[] }[];
+  /** The job's design fingerprint as issued, and the alternative it was, when there are several. */
+  fingerprint: string;
+  altId?: string; altName?: string;
+  /** Where the issued sets were kept (the client's Dropbox folder), when they were saved. */
+  saved?: string[];
+}
+
+/** What a job-wide revision would list: every room's changes since its drawings last went out. */
+export function jobRevisionPlan(p: Project): { rev: number; rooms: DrawingIssue['rooms'] } {
+  const rooms = jobRooms(p);
+  const rev = Math.max(0, ...rooms.map((r) => r.project.drawings?.rev ?? 0), ...(p.drawingIssues ?? []).map((i) => i.rev)) + 1;
+  return { rev, rooms: rooms.map((r) => { const ch = revChanges(r.project.drawings?.revBase, r.project); return { id: r.id, name: r.name, lines: ch.lines, tags: ch.tags, ids: ch.ids }; }) };
+}
+
+/**
+ * Issue a revision across the whole job: every room's drawings go to the same revision number, each
+ * with its own changes listed and marked (a room with none says so), each room's copy of the design is
+ * kept for the next one, and the issue is recorded on the job with stable cabinet ids. The note, when
+ * given, heads every room's list.
+ */
+export function issueJobRevision(p: Project, note: string, fingerprint: string, alt: { altId?: string; altName?: string } = {}, at = Date.now()): Project {
+  const plan = jobRevisionPlan(p);
+  const date = revDate();
+  const roomsNow = jobRooms(p);
+  const issue: DrawingIssue = { rev: plan.rev, date, at, note: note.trim(), rooms: plan.rooms, fingerprint, ...alt };
+  const drawingsFor = (roomId: string) => {
+    const r = roomsNow.find((x) => x.id === roomId)!;
+    const mine = plan.rooms.find((x) => x.id === roomId)!;
+    const d = r.project.drawings;
+    const lines = [...(note.trim() ? [note.trim()] : []), ...(mine.lines.length ? mine.lines : ['No changes in this room'])];
+    return { ...d, paper: d?.paper ?? 'tabloid', rev: plan.rev, notes: d?.notes ?? '', revisions: [...(d?.revisions ?? []), { rev: plan.rev, date, note: lines.join('\n'), tags: mine.tags }], revBase: revSnapshot(r.project) } as Project['drawings'];
+  };
+  const active = roomsNow.find((r) => !p.rooms?.some((x) => x.id === r.id))?.id ?? roomsNow[0].id;
+  return {
+    ...p,
+    drawings: drawingsFor(active),
+    rooms: p.rooms?.map((r) => ({ ...r, drawings: drawingsFor(r.id) })),
+    drawingIssues: [...(p.drawingIssues ?? []), issue],
+  };
+}

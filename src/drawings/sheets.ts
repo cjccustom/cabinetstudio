@@ -20,7 +20,8 @@ import { fmt } from '../units';
 import { beamSection, cabinetsOn, ceilingPlan, faceFrameView, floorPlan, mantelViews, partRows, partsOf, sidePanelLayout, sideSection, wallElevation } from './views';
 import { joineryLabel } from '../model/parts';
 import { hardwareOrder } from '../model/hardware';
-import { electricianHtml, lightingSpecHtml } from '../model/cabinetLighting';
+import { cabLightLabel, electricianHtml, lightingSpecHtml } from '../model/cabinetLighting';
+import { pullSpots } from '../model/pulls';
 import { hingeTypes } from '../model/eagle';
 import { cofferOf, cofferParts } from '../model/coffer';
 import { fuelLabel, mantelOf, upperTop } from '../model/mantel';
@@ -169,13 +170,34 @@ function titleBlock(p: Project, s: DrawingSettings, number: string, title: strin
   ].join('');
 }
 
+/**
+ * A scale bar for checking a print: so many feet at the sheet's scale, ticked each foot, with the scale
+ * and "print at 100%". Drawn only when every view on the sheet is at one scale. Between the drawing
+ * area and the title block, where nothing else goes.
+ */
+export function scaleBar(paper: Paper, perFoot: number): string {
+  const P = papers[paper];
+  const feet = Math.max(1, Math.min(16, Math.ceil(1 / perFoot)));
+  const L = feet * perFoot;
+  const x0 = M + 0.2, y = P.h - M - tbH(paper) - 0.06;
+  const ticks = Array.from({ length: feet + 1 }, (_, i) => i).filter((i) => feet <= 8 || i % Math.ceil(feet / 8) === 0 || i === feet);
+  return `<g class="scalebar" data-perfoot="${perFoot}" data-feet="${feet}">`
+    + `<line class="sb" x1="${x0}" y1="${y}" x2="${+(x0 + L).toFixed(4)}" y2="${y}"/>`
+    + ticks.map((i) => `<line class="sb" x1="${+(x0 + i * perFoot).toFixed(4)}" y1="${y - 0.03}" x2="${+(x0 + i * perFoot).toFixed(4)}" y2="${y + 0.03}"/>`).join('')
+    + `<text x="${+(x0 + L + 0.08).toFixed(4)}" y="${y + 0.02}" font-size="0.06">${feet}'-0" at ${esc(scaleName(perFoot))}: print at 100% (actual size) and this bar measures ${fmt(L)}</text></g>`;
+}
+
 function sheet(p: Project, s: DrawingSettings, number: string, title: string, scale: string, body: string): Sheet {
   const P = papers[s.paper];
+  const views = takeViews();
+  const one = views.length && views.every((v) => v.scale === views[0].scale) ? views[0].scale : null;
+  // Views at different scales, each labeled with its own: the title block says so instead of naming one
+  if (views.length > 1 && !one && !/;|as noted/i.test(scale)) scale = 'As noted';
   const svg = `<svg class="dwg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${P.w} ${P.h}" width="${P.w}in" height="${P.h}in">`
     + `<rect x="0" y="0" width="${P.w}" height="${P.h}" fill="#fff"/>`
     + `<rect class="heavy" x="${M}" y="${M}" width="${P.w - 2 * M}" height="${P.h - 2 * M}"/>`
-    + body + sheetTexts(s, number) + titleBlock(p, s, number, title, scale) + '</svg>';
-  return { id: number, number, title, svg, views: takeViews() };
+    + body + sheetTexts(s, number) + (one ? scaleBar(s.paper, one) : '') + titleBlock(p, s, number, title, scale) + '</svg>';
+  return { id: number, number, title, svg, views };
 }
 
 /** Notes typed onto the sheet, with a target over each for moving or changing it in the viewer. */
@@ -795,6 +817,92 @@ function moldingsTable(p: Project, c: Cabinet, make = 1): { html: string; rows: 
 function pageRoomLeft(page: string, all: TRow[], w: number, fs: number, cap: number): number {
   const on = all.filter((r) => page.includes(r.html));
   return cap - fs * 2.2 - on.reduce((t, r) => t + rowInches(r, w, fs), 0);
+}
+
+/* ---------- The installation set ---------- */
+
+/**
+ * For the install crew, nothing about building the boxes: the floor plan, then each wall's elevation
+ * with what the crew sets out and checks on site: each cabinet's tag and left edge from the wall's left
+ * corner, mounting heights, fillers and scribes, blocking behind uppers and tall cabinets, where the
+ * pulls go, what needs power, and what gets cut to fit in the field.
+ */
+export function installSet(p: Project, s: DrawingSettings): Sheet[] {
+  beginEdits(s.edits);
+  beginMarks(s);
+  try {
+    const A = area(s.paper);
+    const fs = s.paper === 'tabloid' ? 0.11 : 0.095;
+    const walls = wallOrder.filter((w) => cabinetsOn(p, w).length > 0);
+    const sheets: Sheet[] = [];
+    const plan = inView('inst-plan', 'Floor plan', () => floorPlan(p, { ...A, w: A.w * 0.7 }));
+    sheets.push(sheet(p, s, 'I1', 'Install: floor plan', scaleName(plan.scale), plan.svg + html({ x: A.x + A.w * 0.72, y: A.y, w: A.w * 0.28, h: A.h }, installGeneral(p), fs)));
+    walls.forEach((w, i) => {
+      const e = inView(`inst-elev:${w}`, `${wallNames[w]} install`, () => wallElevation(p, w, { ...A, w: A.w * 0.7 }, 'install'));
+      sheets.push(sheet(p, s, `I${i + 2}`, `Install: ${wallNames[w].toLowerCase()}`, scaleName(e.scale), e.svg + html({ x: A.x + A.w * 0.72, y: A.y, w: A.w * 0.28, h: A.h }, installWall(p, w), fs)));
+    });
+    return sheets;
+  } finally { endEdits(); }
+}
+
+/** For the whole job: how heights are measured, and what's checked before anything is fixed. */
+function installGeneral(p: Project): string {
+  const walls = wallOrder.filter((w) => cabinetsOn(p, w).length > 0);
+  return `<h2>Install</h2>
+    <p>Heights are above the finished floor (AFF), from the high point of the floor along each run. Left edges are from each wall’s left corner, looking at the wall.</p>
+    <h3>Before setting anything</h3>
+    <ul><li>Check the floor’s high point and each wall’s length against the drawings.</li><li>Find the studs or blocking behind every upper and tall cabinet (each wall’s sheet says where).</li><li>Electrical boxes and plumbing where the elevations show them.</li></ul>
+    <h3>Walls</h3><ul>${walls.map((w) => `<li>${esc(wallNames[w])}: ${fmt(wallLength(p.room, w))}, ${cabinetsOn(p, w).length} cabinets</li>`).join('')}</ul>`;
+}
+
+/** Ranges along a wall merged where they touch. */
+const merged = (spans: [number, number][]) => [...spans].sort((a, b) => a[0] - b[0]).reduce<[number, number][]>((out, s) => { const last = out[out.length - 1]; if (last && s[0] <= last[1] + 0.5) last[1] = Math.max(last[1], s[1]); else out.push([...s]); return out; }, []);
+
+/** One wall, for the crew: placement, heights, fillers and scribes, blocking, pulls, power, field cuts. */
+function installWall(p: Project, wall: WallId): string {
+  const cs = [...cabinetsOn(p, wall)].sort((a, b) => a.offset - b.offset);
+  const L = wallLength(p.room, wall);
+  const ceiling = p.room.height;
+  const li = (c: Cabinet) => {
+    const bits = [`left edge ${fmt(c.offset)} from the corner`, c.elevation > 0.5 ? `bottom ${fmt(c.elevation)} AFF, top ${fmt(c.elevation + c.height)} AFF` : `top ${fmt(c.height)} AFF`];
+    if ((c.scribeLeft ?? 0) > 0) bits.push(`scribe ${fmt(c.scribeLeft!)} on the left`);
+    if ((c.scribeRight ?? 0) > 0) bits.push(`scribe ${fmt(c.scribeRight!)} on the right`);
+    return `<li><b>${esc(c.name)}</b> ${kinds[c.kind]} ${fmt(c.width)} W: ${bits.join('; ')}</li>`;
+  };
+  // Fillers: open space along the floor between cabinets and the corners
+  const floor = cs.filter((c) => c.elevation < 6 && c.kind !== 'shelf' && !c.island);
+  const pts = [0, ...floor.flatMap((c) => [c.offset, c.offset + c.width]), L].sort((a, b) => a - b);
+  const gaps: string[] = [];
+  for (let i = 0; i + 1 < pts.length; i += 2) if (pts[i + 1] - pts[i] > 0.25 && pts[i + 1] - pts[i] < 6) gaps.push(`${fmt(pts[i + 1] - pts[i])} filler at ${fmt(pts[i])} from the left`);
+  // Blocking behind what hangs or stands tall
+  const hung = cs.filter((c) => c.kind === 'wall' || c.kind === 'tall' || (c.kind === 'shelf'));
+  const bands = merged(hung.map((c) => [c.offset, c.offset + c.width] as [number, number]));
+  const blocking = bands.map(([a, b]) => {
+    const over = hung.filter((c) => c.offset < b && c.offset + c.width > a);
+    const lo = Math.min(...over.map((c) => c.elevation + (c.kind === 'tall' ? c.height - 8 : 0))), hi = Math.max(...over.map((c) => c.elevation + c.height));
+    return `${fmt(a)} to ${fmt(b)} from the left, ${fmt(Math.max(0, lo))} to ${fmt(hi)} AFF`;
+  });
+  // Pulls: how many, and where on each kind of front
+  const pulls = cs.map((c) => ({ c, spots: pullSpots(p, c, partsOf(p, c)) })).filter((x) => x.spots.length);
+  // Power: cabinet lighting and appliances
+  const power = cs.flatMap((c) => [
+    ...(c.lighting ?? []).map((k) => `${c.name}: ${cabLightLabel[k]}`),
+    ...c.rows.filter((r) => r.type === 'appliance' && r.appliance).map((r) => `${c.name}: ${r.appliance!.kind === 'tv' ? 'TV' : r.appliance!.kind} opening${r.appliance!.model ? ` (${esc(r.appliance!.model)})` : ''}: outlet per the appliance’s install sheet`),
+  ]);
+  // Field cuts: scribes, the toe kick to the floor, crown or filler to the ceiling
+  const cuts = [
+    ...cs.filter((c) => (c.scribeLeft ?? 0) > 0 || (c.scribeRight ?? 0) > 0).map((c) => `${c.name}: scribe the extended stile to the wall`),
+    ...(floor.length ? ['Toe kick: scribe to the floor after the bases are level'] : []),
+    ...cs.filter((c) => (c.kind === 'wall' || c.kind === 'tall') && ceiling - (c.elevation + c.height) <= 4 && ceiling - (c.elevation + c.height) > 0).map((c) => `${c.name}: crown or filler cut to the ceiling (${fmt(ceiling - c.elevation - c.height)} above the box)`),
+  ];
+  return `<h2>${esc(wallNames[wall])}: install</h2>
+    <p class="small">${fmt(L)} corner to corner. Left edges from the left corner; heights AFF.</p>
+    <ol>${cs.map(li).join('')}</ol>
+    ${gaps.length ? `<h3>Fillers</h3><ul>${gaps.map((g) => `<li>${g}</li>`).join('')}</ul>` : ''}
+    ${blocking.length ? `<h3>Blocking (or studs)</h3><ul>${blocking.map((b) => `<li>${b}</li>`).join('')}</ul>` : ''}
+    ${pulls.length ? `<h3>Pulls & knobs</h3><ul>${pulls.map(({ c, spots }) => `<li>${esc(c.name)}: ${spots.length} ${spots[0].kind === 'knob' ? 'knob' : spots[0].kind === 'finger' ? 'finger grip' : 'pull'}${spots.length > 1 ? 's' : ''}, as drawn on the elevation</li>`).join('')}</ul>` : ''}
+    ${power.length ? `<h3>Power</h3><ul>${power.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
+    ${cuts.length ? `<h3>Cut to fit on site</h3><ul>${cuts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`;
 }
 
 export function shopSet(p: Project, s: DrawingSettings): Sheet[] {

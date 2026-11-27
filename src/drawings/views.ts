@@ -238,10 +238,10 @@ function sideItems(p: Project, wall: WallId, mode: SideMode): Item[] {
 }
 
 /** A wall elevation: the room's wall, openings, trim and cabinets, dimensioned for the customer or the shop. */
-export function wallElevation(p: Project, wall: WallId, frame: Frame, mode: 'customer' | 'shop', cuts: { at: number; ref: string }[] = [], sides?: SideMode): { svg: string; scale: number } {
+export function wallElevation(p: Project, wall: WallId, frame: Frame, mode: 'customer' | 'shop' | 'install', cuts: { at: number; ref: string }[] = [], sides?: SideMode): { svg: string; scale: number } {
   const L = wallLength(p.room, wall);
   const H = p.room.height;
-  const margin = mode === 'shop' ? 1.5 : 1.25;
+  const margin = mode === 'install' ? 1.9 : mode === 'shop' ? 1.5 : 1.25;
   const perFoot = fitScale(L, H, frame.w - 2 * margin, frame.h - 2 * margin);
   const v = new View(frame, { x0: 0, y0: 0, x1: L, y1: H }, perFoot);
   // The wall: ceiling and floor lines, ends in section
@@ -286,6 +286,15 @@ export function wallElevation(p: Project, wall: WallId, frame: Frame, mode: 'cus
   v.chainH([0, L, ...floor.flatMap((c) => [c.offset, c.offset + c.width]), ...sideDepth], 0, -0.48);
   if (uppers.length) v.chainH([0, L, ...uppers.flatMap((c) => [c.offset, c.offset + c.width])], H, 0.35);
   v.dimH(0, L, 0, -0.83, undefined, true);
+  // Installing: every cabinet edge as a distance from the left corner (ordinate figures), the way the
+  // crew lays out the wall, under the run's own dimensions
+  if (mode === 'install') {
+    const edges = [...new Set(cabs.flatMap((c) => [c.offset, c.offset + c.width]).map((x) => Math.round(x * 16) / 16))].filter((x) => x > 0.01 && x < L - 0.01).sort((a, b) => a - b);
+    const y = -v.p(1.15);
+    v.line(0, y, L, y, 'd');
+    v.text(0, y - v.p(0.13), 'from the left corner', 0.07, 'start', 't');
+    for (const x of edges) { v.line(x, y - v.p(0.04), x, y + v.p(0.04), 'd'); v.text(x - v.p(0.03), y - v.p(0.06), dimText(x), 0.07, 'end', 'dt', -90); }
+  }
   // Heights up the right side: counter, bottom and top of the uppers, ceiling
   const tops = [...floor.filter((c) => c.kind === 'base').map((c) => c.elevation + c.height + (c.countertop ? topThick(c) : 0)), ...floor.filter((c) => c.kind === 'tall').map((c) => c.elevation + c.height)];
   const cc = cofferOf(p);
@@ -320,7 +329,7 @@ export function wallElevation(p: Project, wall: WallId, frame: Frame, mode: 'cus
   // Outside the left wall, from the floor: the top of the lower section under open shelving (both sets), and
   // the set height of the uppers (shop)
   ledges.forEach((h, i) => v.dimV(0, h, -4.5, -0.35 - i * 0.3, `${dimText(h)} AFF to top of lower cabinets`));
-  if (mode === 'shop') {
+  if (mode !== 'customer') {
     // Set height for the uppers, from the floor, once per height, outside the left wall
     const heights = [...new Set(uppers.map((c) => Math.round(c.elevation * 16) / 16))].sort((a, b) => a - b);
     heights.forEach((h, i) => v.dimV(0, h, -4.5, -0.35 - (ledges.length + i) * 0.3, `${dimText(h)} AFF to bottom of uppers`));

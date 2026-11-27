@@ -24,9 +24,12 @@ export interface AddedDim { id: string; dir: 'h' | 'v'; p1: number; p2: number; 
 export interface DrawingEdits { scales?: Record<string, number>; dims?: Record<string, DimEdit>; /** Dimensions added by hand, by view (its key, with #n for a second view drawn under the same key). */ added?: Record<string, AddedDim[]> }
 export interface ViewInfo { key: string; label: string; scale: number; fit: number }
 
-let ctx: { edits: DrawingEdits; key: string; label: string; views: ViewInfo[]; counts: Record<string, number> } | null = null;
+let ctx: { edits: DrawingEdits; key: string; label: string; views: ViewInfo[]; counts: Record<string, number>; drawnDims: Set<string> } | null = null;
 /** Start drawing a set with these edits applied; views drawn are recorded for the viewer. */
-export function beginEdits(edits: DrawingEdits | undefined) { ctx = { edits: edits ?? {}, key: '', label: '', views: [], counts: {} }; }
+export function beginEdits(edits: DrawingEdits | undefined) { ctx = { edits: edits ?? {}, key: '', label: '', views: [], counts: {}, drawnDims: new Set() }; drawnSince = new Set(); }
+/** Every dimension id drawn since the set began: an edit whose id isn't among them is orphaned. */
+let drawnSince = new Set<string>();
+export const drawnDimIds = () => drawnSince;
 export function endEdits() { ctx = null; revMark = null; }
 /** The latest revision's changed cabinets, marked with a numbered triangle beside their tags. */
 let revMark: { n: number; tags: Set<string> } | null = null;
@@ -118,7 +121,7 @@ export class View {
   text(x: number, y: number, s: string, size = 0.1, anchor: 'start' | 'middle' | 'end' = 'middle', cls = 't', rotate = 0) {
     const X = this.X(x), Y = this.Y(y);
     // Dimension figures go on last, over a thin white mask, so no line drawn after them strikes through them
-    (cls === 'dt' ? this.late : this.out).push(`<text class="${cls}" x="${X}" y="${Y}" font-size="${size}" text-anchor="${anchor}"${rotate ? ` transform="rotate(${rotate} ${X} ${Y})"` : ''}>${esc(s)}</text>`);
+    (cls.startsWith('dt') ? this.late : this.out).push(`<text class="${cls}" x="${X}" y="${Y}" font-size="${size}" text-anchor="${anchor}"${rotate ? ` transform="rotate(${rotate} ${X} ${Y})"` : ''}>${esc(s)}</text>`);
   }
   /** A cabinet tag: its name in a small circle. */
   tag(x: number, y: number, s: string) {
@@ -137,11 +140,15 @@ export class View {
   dimH(x1: number, x2: number, y: number, off: number, label?: string, feet = false, lift = 0, slide = 0) {
     if (Math.abs(x2 - x1) < 0.01) return;
     const id = this.dimId('h', x1, x2, y);
+    drawnSince.add(id);
     const ed = this.dimEdits[id];
     if (ed?.off) off += Math.sign(off || 1) * ed.off;
     const yd0 = y + (this.yUp ? 1 : -1) * this.p(off);
     if (this.vkey) this.hit(Math.min(x1, x2), yd0 - this.p(0.07), Math.abs(x2 - x1), this.p(0.17), { dim: id, text: ed?.text ?? label ?? dimText(Math.abs(x2 - x1), feet), measured: dimText(Math.abs(x2 - x1), feet), ...(ed?.hidden ? { hidden: 1 } : {}) });
     if (ed?.hidden) return;
+    // Text typed over a dimension is the drafter's, not the model's: it prints in italics, so it's never
+    // taken for a measured size (and drawing QA lists it)
+    const custom = !!ed?.text && ed.text !== dimText(Math.abs(x2 - x1), feet);
     if (ed?.text) label = ed.text;
     const yd = yd0;
     const gap = this.p(0.04) * Math.sign(off) * (this.yUp ? 1 : -1);
@@ -159,18 +166,20 @@ export class View {
     // stand clear of the lines' overrun and the ticks
     const tight = Math.abs(x2 - x1) * this.k < size * text.length * 0.5 + 0.06;
     const clear = (tight ? 0.09 : 0.035) + lift + (below ? size * 0.75 : 0);
-    this.text((x1 + x2) / 2 + this.p(slide), yd + (this.yUp ? 1 : -1) * this.p(clear) * Math.sign(off || 1), text, size, 'middle', 'dt');
+    this.text((x1 + x2) / 2 + this.p(slide), yd + (this.yUp ? 1 : -1) * this.p(clear) * Math.sign(off || 1), text, size, 'middle', custom ? 'dt dto' : 'dt');
     if (lift) this.line((x1 + x2) / 2, yd, (x1 + x2) / 2, yd + (this.yUp ? 1 : -1) * this.p(lift) * Math.sign(off || 1), 'd');
   }
   /** A vertical dimension from y1 to y2 at world x, drawn `off` paper inches to the right (+) or left (−). */
   dimV(y1: number, y2: number, x: number, off: number, label?: string, feet = false, lift = 0) {
     if (Math.abs(y2 - y1) < 0.01) return;
     const id = this.dimId('v', y1, y2, x);
+    drawnSince.add(id);
     const ed = this.dimEdits[id];
     if (ed?.off) off += Math.sign(off || 1) * ed.off;
     const xd = x + this.p(off);
     if (this.vkey) this.hit(xd - this.p(0.1), Math.min(y1, y2), this.p(0.17), Math.abs(y2 - y1), { dim: id, text: ed?.text ?? label ?? dimText(Math.abs(y2 - y1), feet), measured: dimText(Math.abs(y2 - y1), feet), ...(ed?.hidden ? { hidden: 1 } : {}) });
     if (ed?.hidden) return;
+    const custom = !!ed?.text && ed.text !== dimText(Math.abs(y2 - y1), feet);
     if (ed?.text) label = ed.text;
     const gap = this.p(0.04) * Math.sign(off);
     this.line(x + gap, y1, xd + gap * 1.5, y1, 'd');
@@ -188,7 +197,7 @@ export class View {
     const tight = Math.abs(y2 - y1) * this.k < size * text.length * 0.5 + 0.06;
     const c0 = tight ? 0.09 : 0.035;
     const bx = side > 0 && (lift > 0 || tight) ? xd + this.p(c0 + lift + size * 0.75) : xd - this.p(c0 + (side < 0 ? lift : 0));
-    this.text(bx, (y1 + y2) / 2, text, size, 'middle', 'dt', -90);
+    this.text(bx, (y1 + y2) / 2, text, size, 'middle', custom ? 'dt dto' : 'dt', -90);
   }
   /** A chain of dimensions between sorted points along x. */
   /** A chain of dimensions between points; text on short pieces is lifted clear of its neighbors, alternately. */
@@ -285,6 +294,8 @@ export class View {
 
 /** Line weights and text styles, in paper inches. */
 export const drawingCss = `
+.dwg .dto{font-style:italic}
+.dwg .sb{stroke:#111;stroke-width:.01}
 .dwg svg{display:block}
 .dwg .o{fill:#fff;stroke:#111;stroke-width:.009}
 .dwg .f{fill:none;stroke:#111;stroke-width:.009}
