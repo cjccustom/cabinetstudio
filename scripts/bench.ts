@@ -32,13 +32,15 @@ for (const [name, p] of [['Sample kitchen', kitchen], ['Three rooms', threeRooms
     (JSON.stringify(p).length / 1024).toFixed(0),
     time(() => normalize(JSON.parse(JSON.stringify(p)))).toFixed(1),
     time(() => priceQuote(p)).toFixed(1),
-    time(() => designChecks(p)).toFixed(1),
+    time(() => designChecks({ ...p })).toFixed(1), // a fresh design each time: no cached answer
+    // The way the app asks: the same design checked by five panels after one change
+    time(() => { const q = { ...p }; for (let i = 0; i < 5; i++) designChecks(q); }).toFixed(1),
     time(() => designFingerprint(p)).toFixed(1),
     time(() => optimize(optimizerParts(p, data), cutStock(p, data), data.options), 3).toFixed(1),
     time(() => shopSet(p, drawingsOf(p)), 3).toFixed(1),
     time(() => jobCustomerSet(p), 3).toFixed(1)]);
 }
-const head = ['Project', 'Cabinets', 'File KB', 'Open', 'Quote', 'Checks', 'Fingerprint', 'Sheet layout', 'Shop drawings', 'Customer drawings'];
+const head = ['Project', 'Cabinets', 'File KB', 'Open', 'Quote', 'Checks', 'Checks ×5 panels', 'Fingerprint', 'Sheet layout', 'Shop drawings', 'Customer drawings'];
 console.log(head.join('\t'));
 for (const r of rows) console.log(r.join('\t'));
 console.log(`heap used ${(process.memoryUsage().heapUsed / 1048576).toFixed(0)} MB`);

@@ -31,7 +31,7 @@ import { LightingOrder } from './ui/LightingOrder';
 import { JobClock, JobMain, JobSide } from './ui/Job';
 import { openingIssues } from './model/room';
 import { ladderIssues } from './model/ladder';
-import { cabinetChecks } from './model/validate';
+import { cabinetChecksCached } from './model/validate';
 import { doorSwingIssues } from './model/doorSwing';
 import { ProjectDialog } from './ui/ProjectDialog';
 import { PartBuilder } from './ui/PartBuilder';
@@ -84,7 +84,7 @@ export default function App() {
 
   const issues = useMemo((): Issue[] => [
     // Sizes that can't be built come first: they hold back the orders and the CNC files
-    ...project.cabinets.flatMap((c) => cabinetChecks(project, c)).map((x) => ({ cabinetId: x.cabinetId!, message: x.level === 'block' ? `Can’t be ordered: ${x.message}` : x.message })),
+    ...project.cabinets.flatMap((c) => cabinetChecksCached(project, c)).map((x) => ({ cabinetId: x.cabinetId!, message: x.level === 'block' ? `Can’t be ordered: ${x.message}` : x.message })),
     ...findIssues(project.room, project.cabinets, project.settings), ...openingIssues(project), ...ladderIssues(project), ...doorSwingIssues(project)], [project]);
   const issueIds = useMemo(() => new Set(issues.map((i) => i.cabinetId)), [issues]);
   const summary = issues.filter((i) => !i.echo).map((i) => i.message);

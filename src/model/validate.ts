@@ -66,14 +66,39 @@ export function cabinetChecks(p: Project, c: Cabinet): Check[] {
   return out;
 }
 
+/**
+ * Results kept per project object. Every change to a design makes a new project object (the store
+ * never edits one in place), so a cached result can't outlive the design it was worked out for; and
+ * the checks read nothing but the project. Several panels asking about one design share one answer.
+ */
+const cache = new WeakMap<Project, Check[]>();
+const cabCache = new WeakMap<Project, Map<Cabinet, Check[]>>();
+
+/** cabinetChecks, kept per project and cabinet object (see the cache above). */
+export function cabinetChecksCached(p: Project, c: Cabinet): Check[] {
+  let m = cabCache.get(p);
+  if (!m) { m = new Map(); cabCache.set(p, m); }
+  let r = m.get(c);
+  if (!r) { r = cabinetChecks(p, c); m.set(c, r); }
+  return r;
+}
+
 /** Every check on the job, every room, most serious first. */
 export function designChecks(p: Project): Check[] {
+  const hit = cache.get(p);
+  if (hit) return hit;
+  const r = designChecksUncached(p);
+  cache.set(p, r);
+  return r;
+}
+
+function designChecksUncached(p: Project): Check[] {
   const out: Check[] = [];
   const rooms = jobRooms(p);
   for (const r of rooms) {
     const rp = r.project;
     const room = rooms.length > 1 ? r.name : undefined;
-    for (const c of rp.cabinets) out.push(...cabinetChecks(rp, c).map((x) => ({ ...x, room })));
+    for (const c of rp.cabinets) out.push(...(rp === p ? cabinetChecksCached(p, c) : cabinetChecks(rp, c)).map((x) => ({ ...x, room })));
     // The layout checks that were already there: shown as warnings, as before
     const old = [...findIssues(rp.room, rp.cabinets, rp.settings), ...openingIssues(rp), ...ladderIssues(rp), ...doorSwingIssues(rp)];
     for (const i of old) if (!i.echo) out.push({ level: 'warn', area: 'design', message: i.message, cabinetId: i.cabinetId, room });
