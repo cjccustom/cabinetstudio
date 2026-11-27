@@ -291,6 +291,7 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
     const sheets = jobCustomerSet(await withPictures(project));
     const s2 = await publishDrawings(portal!.jobId, setDocument(title, sheets, d.paper), 'Drawings for your review', sheetCss, sheets.map((x) => ({ number: x.number, title: x.title, svg: x.svg })), (i, of) => setNote(`Sending the drawings… ${Math.round((i / of) * 100)}%`));
     keep(s2, portal!.jobId);
+    if (s2.drawings) { const v = String(s2.drawings.version), fp = designFingerprint(project); commit((p) => (p.portal ? { ...p, portal: { ...p.portal, drawingsSent: { ...p.portal.drawingsSent, [v]: { at: Date.now(), fingerprint: fp } } } } : p)); }
     markIssued();
     // The 3D model goes with them, for the customer to look around and pin notes on
     let sent3d = '';
@@ -661,7 +662,10 @@ function PortalStatus({ st, checkedAt }: { st: JobStatus; checkedAt?: number }) 
   const project = useStore((s) => s.project);
   // The design as it is now against the one they signed (known for versions published since fingerprints were kept)
   const signedPrint = st.signed ? project.portal?.published?.[String(st.signed.version)]?.fingerprint : undefined;
-  const changed = useMemo(() => !!signedPrint && signedPrint !== designFingerprint(project), [signedPrint, project]);
+  const drawingsPrint = st.drawings ? project.portal?.drawingsSent?.[String(st.drawings.version)]?.fingerprint : undefined;
+  const now = useMemo(() => designFingerprint(project), [project]);
+  const changed = !!signedPrint && signedPrint !== now;
+  const drawingsChanged = !!drawingsPrint && drawingsPrint !== now;
   return (
     <ul className="portal-status">
       <li>{st.version ? <>Proposal version {st.version}, published {when(st.publishedAt)}</> : <>Design draft only{st.drawings ? ` (v${st.drawings.version}, ${when(st.drawings.publishedAt)})` : ''}; no proposal yet</>}</li>
@@ -669,6 +673,7 @@ function PortalStatus({ st, checkedAt }: { st: JobStatus; checkedAt?: number }) 
       {st.cancelled ? <li className="warn">Cancelled {when(st.cancelled.at)}. Return any deposit within 10 business days.</li>
         : st.signed ? <li className="ok">Signed by {st.signed.name}, {when(st.signed.at)}.{st.cancelDeadline ? ` They can cancel through midnight ${day(st.cancelDeadline)}; hold off ordering until then.` : ''}</li>
         : st.version ? <li>Not signed yet</li> : null}
+      {drawingsChanged && <li className="warn">The design has changed since drawing set {st.drawings!.version} went to them for review.</li>}
       {changed && !st.cancelled && <li className="warn">The design has changed since they signed version {st.signed!.version}. Anything that changes the price or the work needs a change order.</li>}
       {checkedAt && <li className="hint">Checked {when(checkedAt)}</li>}
     </ul>

@@ -5,7 +5,8 @@ import { normalize } from '../src/store';
 import { cncLayouts, cncOf, nestGap, partOps, sheetOps } from '../src/model/cnc';
 import { camOf, closestGap, sheetGcode } from '../src/model/toolpath';
 import { readGcode } from '../src/model/gcode';
-import { releaseStatus } from '../src/model/release';
+import { jobFieldChecks, releaseStatus } from '../src/model/release';
+import { addRoom, jobRooms, switchRoom } from '../src/model/rooms';
 import { hardwareOrder } from '../src/model/hardware';
 import { estimateMaterials, priceQuote, priceStatus, quoteOf } from '../src/model/quote';
 import { designFingerprint, revChanges, revSnapshot } from '../src/model/revisions';
@@ -162,6 +163,38 @@ eq('sample kitchen: nothing blocks', blocking(designChecks(b), 'cnc').length, 0)
   eq('6c a snapshot from before still compares', revChanges(legacy, p).lines.length, 0);
   eq('6d fingerprint ignores prices', designFingerprint({ ...p, quote: { ...quoteOf(p), multiplier: 9 } }), designFingerprint(p));
   eq('6d fingerprint sees a size change', designFingerprint(withCab(p, W, (c) => ({ ...c, width: c.width + 1 }))) !== designFingerprint(p), true);
+}
+
+// A. Several rooms: one fingerprint and one set of field checks for the whole job
+{
+  const one = base();
+  const two = addRoom(one, 'Pantry');                       // the pantry is on screen, the kitchen packed away
+  const withCab2 = { ...two, cabinets: [{ ...structuredClone(one.cabinets.find((c) => c.kind === 'base')!), id: 'pantry-b1', name: 'P1', offset: 0, wall: 'back' as const }] };
+  const kitchenOnScreen = switchRoom(withCab2, jobRooms(withCab2).find((r) => r.name !== 'Pantry')!.id);
+  eq('A1 switching rooms keeps the fingerprint', designFingerprint(withCab2), designFingerprint(kitchenOnScreen));
+  eq('A1 one-room fingerprint is as it was', designFingerprint(one), designFingerprint({ ...one }));
+  const pantryEdited = { ...kitchenOnScreen, rooms: kitchenOnScreen.rooms!.map((r) => (r.name === 'Pantry' ? { ...r, cabinets: r.cabinets!.map((c) => ({ ...c, width: c.width + 1 })) } : r)) };
+  eq('A1 editing a room not on screen changes the fingerprint', designFingerprint(pantryEdited) !== designFingerprint(kitchenOnScreen), true);
+  // Field checks: both rooms, ids unique, the same whichever is on screen
+  const ids = jobFieldChecks(kitchenOnScreen).map((c) => c.id);
+  eq('A2 field checks cover both rooms', jobFieldChecks(kitchenOnScreen).some((c) => /^Pantry: /.test(c.label)) && jobFieldChecks(kitchenOnScreen).some((c) => !/^Pantry: /.test(c.label)), true);
+  eq('A2 field check ids are unique', new Set(ids).size, ids.length);
+  eq('A2 same checks whichever room is on screen', [...ids].sort().join(), jobFieldChecks(withCab2).map((c) => c.id).sort().join());
+  // Releasing covers every room: a measurement taken in one room doesn't clear the other's
+  const allMeasured = Object.fromEntries(jobFieldChecks(kitchenOnScreen).map((c) => [c.id, c.design]));
+  const rel = { depositDate: '2026-11-01', depositAmount: 5000, measured: allMeasured };
+  eq('A3 every room measured: ready', releaseStatus({ ...kitchenOnScreen, release: rel }).ready, true);
+  const pantryBack = jobFieldChecks(kitchenOnScreen).find((c) => /^Pantry: Back wall/.test(c.label))!.id;
+  const { [pantryBack]: _gone, ...lessOne } = allMeasured;
+  eq('A3 one room\'s wall unmeasured: waits', releaseStatus({ ...kitchenOnScreen, release: { ...rel, measured: lessOne } }).ready, false);
+  // A plain back-wall measurement from before rooms were split belongs to neither room
+  const legacy = { ...rel, measured: { ...lessOne, 'wall:back': 156 } };
+  eq('A3 ambiguous measurement from before isn\'t carried over', releaseStatus({ ...kitchenOnScreen, release: legacy }).ready, false);
+  // Released, then a room not on screen edited: release again
+  const released = { ...kitchenOnScreen, release: { ...rel, released: { at: 1, fingerprint: designFingerprint(kitchenOnScreen) } } };
+  eq('A4 released job ready', releaseStatus(released).ready, true);
+  const after = { ...released, rooms: pantryEdited.rooms };
+  eq('A4 edit in another room asks for a release again', releaseStatus(after).waiting.some((w) => /releasing again/.test(w)), true);
 }
 
 console.log(failed ? `${failed} of ${failed + passed} audit checks FAILED` : `All ${passed} audit checks passed`);

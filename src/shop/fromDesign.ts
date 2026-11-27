@@ -12,7 +12,7 @@ import { faceFrameNeeds, ffStockOf, faceFramePieces, otherSpecies, stockFor } fr
 import { panelOrder } from '../model/panels';
 import { bracketCount, bracketLength, bracketProduct } from '../model/floatingShelf';
 import { doorOrder } from '../model/doorOrder';
-import { fieldChecks } from '../model/release';
+import { jobFieldChecks } from '../model/release';
 import type { Phase, ShopJob } from './shop';
 
 /** Which clock task each line of the labor estimate belongs to. */
@@ -45,7 +45,7 @@ export function jobNumbers(p: Project): Pick<ShopJob, 'quote' | 'materials' | 'e
 /** Ordering and scheduling steps for a sold job, taken from what's in the design. */
 export function starterTodos(p: Project): string[] {
   const out: string[] = [];
-  if (fieldChecks(p).length) out.push('Check site measurements (Orders tab) before ordering');
+  if (jobFieldChecks(p).length) out.push('Check site measurements (Orders tab) before ordering');
   for (const r of eagleRequests(p)) out.push(`Eagle quote request: ${requestTitle[r.kind].toLowerCase()} (${r.lines.reduce((t, l) => t + Number(l[r.kind === 'boxes' ? 1 : 2]), 0)} pcs)`);
   if (eagleRequests(p).length) out.push('Approve Eagle quotes and place the order');
   const hw = hardwareOrder(p);

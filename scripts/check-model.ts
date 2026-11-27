@@ -494,7 +494,7 @@ eq('panel sticks out past frame', panelExtents(b21, s, { left: true, right: fals
   eq('deposit and matching measurements clear it', releaseStatus({ ...job, release: { depositDate: '2026-10-22', depositAmount: 5000, measured } }).ready, true);
   const off = { ...measured, 'wall:back': measured['wall:back'] - 0.5 };
   eq('1/2" short wall blocks ordering', releaseStatus({ ...job, release: { depositDate: '2026-10-22', depositAmount: 5000, measured: off } }).ready, false);
-  eq('marked OK clears it', releaseStatus({ ...job, release: { depositDate: '2026-10-22', depositAmount: 5000, measured: off, accepted: { 'wall:back': true } } }).ready, true);
+  eq('marked OK clears it', releaseStatus({ ...job, release: { depositDate: '2026-10-22', depositAmount: 5000, measured: off, accepted: { 'wall:back': { measured: off['wall:back'], design: measured['wall:back'], at: 1 } } } }).ready, true);
   eq('1/16" off is within tolerance', releaseStatus({ ...job, release: { depositDate: '2026-10-22', depositAmount: 5000, measured: { ...measured, 'wall:back': measured['wall:back'] + 0.0625 } } }).ready, true);
   // Audit: a deposit date with no amount isn't a deposit; short of what the contract calls for isn't either
   eq('date without an amount waits', releaseStatus({ ...job, release: { depositDate: '2026-10-22', measured } }).ready, false);
@@ -510,7 +510,8 @@ eq('panel sticks out past frame', panelExtents(b21, s, { left: true, right: fals
   const moved = { ...job, room: { ...job.room, width: job.room.width + 2 } };
   const movedCheck = releaseStatus({ ...moved, release: { ...okd, measured: { ...off } } }).checks.find((c) => c.id === 'wall:back')!;
   eq('design changed 2": OK lapses', [movedCheck.design !== checks.find((c) => c.id === 'wall:back')!.design, movedCheck.status].join(), 'true,off');
-  eq('a plain OK from before still counts', releaseStatus({ ...job, release: { ...okd, accepted: { 'wall:back': true } } }).ready, true);
+  const legacyOk = releaseStatus({ ...job, release: { ...okd, accepted: { 'wall:back': true } } });
+  eq('a plain OK from before has to be confirmed again', [legacyOk.ready, legacyOk.checks.find((c) => c.id === 'wall:back')!.legacy].join(), 'false,true');
   eq('design problems hold release', releaseStatus({ ...job, release: { depositDate: '2026-10-22', depositAmount: 5000, measured } }, 2).waiting.join(), '2 design problems that block ordering');
   eq('wall tolerance set to 1/2" clears a 1/2" short wall', releaseStatus({ ...job, release: { depositDate: '2026-10-22', depositAmount: 5000, measured: off, tolerances: { wall: 0.5 } } }).ready, true);
   console.log('  field checks:', checks.map((c) => `${c.label} ${fmt(c.design)}`).join('; '));

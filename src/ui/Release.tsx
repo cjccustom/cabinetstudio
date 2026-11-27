@@ -86,7 +86,7 @@ export function ReleasePanel() {
                         <label className="accept" title="The difference doesn’t change any order sizes">
                           <span className="warn" style={{ margin: 0 }}>{diff(c.measured!, c.design)}</span>{' '}
                           <input type="checkbox" checked={c.status === 'accepted'} onChange={(e) => set({ accepted: { ...r.accepted, [c.id]: e.target.checked ? { measured: c.measured!, design: c.design, at: Date.now() } : false } })} /> OK
-                          {c.lapsed && <div className="warn check-hint">Changed since it was marked OK</div>}
+                          {c.legacy ? <div className="warn check-hint">Marked OK before OKs kept their numbers: tick again to confirm it against these</div> : c.lapsed && <div className="warn check-hint">Changed since it was marked OK</div>}
                         </label>
                       )}
                     </td>

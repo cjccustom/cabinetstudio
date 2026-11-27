@@ -3,11 +3,12 @@
 import type { Project, WallId } from './types';
 import { extentsOf, wallLength } from './layout';
 import { designFingerprint } from './revisions';
+import { jobRooms } from './rooms';
 
 /**
  * A difference looked at and left as drawn, with the two numbers it was looked at against. It stops
  * counting once either moves (re-measured, or the design changed) by more than the tolerance.
- * Jobs saved before this kept a plain `true`, which still counts.
+ * Jobs saved before this kept a plain `true`: that has to be confirmed again against the numbers.
  */
 export interface Acceptance { measured: number; design: number; at: number }
 
@@ -33,7 +34,7 @@ export const emptyRelease: ReleaseState = { depositDate: '', depositAmount: 0, m
 export const releaseOf = (p: Project): ReleaseState => ({ ...emptyRelease, ...p.release });
 
 /** A measurement taken off the design that decides door, front and box sizes. */
-export interface FieldCheck { id: string; label: string; design: number; hint: string; kind: CheckKind }
+export interface FieldCheck { id: string; label: string; design: number; hint: string; kind: CheckKind; /** On a job with several rooms: the room, and the id the check has within it. */ room?: string; plainId?: string }
 
 const wallName: Record<WallId, string> = { back: 'Back wall', left: 'Left wall', right: 'Right wall', front: 'Front wall' };
 /** Smallest gap between base cabinets treated as an appliance opening. */
@@ -81,6 +82,34 @@ export function fieldChecks(p: Project): FieldCheck[] {
   return out;
 }
 
+/**
+ * The field checks for the whole job: every room's. A one-room job's ids are as they always were; with
+ * several rooms each id starts with its room's id (two rooms both have a back wall) and each label with
+ * the room's name.
+ */
+export function jobFieldChecks(p: Project): FieldCheck[] {
+  const rooms = jobRooms(p);
+  if (rooms.length < 2) return fieldChecks(p);
+  return rooms.flatMap((r) => fieldChecks(r.project).map((c) => ({ ...c, id: `${r.id}|${c.id}`, label: `${r.name}: ${c.label}`, room: r.id, plainId: c.id })));
+}
+
+/**
+ * Measurements and OKs taken before checks were split by room (saved under the plain id) carry over only
+ * where that plain id belongs to just one room; a back wall measured when two rooms both have one has
+ * to be measured again for each.
+ */
+function withLegacy(r: ReleaseState, checks: FieldCheck[]): ReleaseState {
+  const counts = new Map<string, number>();
+  for (const c of checks) if (c.plainId) counts.set(c.plainId, (counts.get(c.plainId) ?? 0) + 1);
+  const measured = { ...r.measured }, accepted = { ...r.accepted };
+  for (const c of checks) {
+    if (!c.plainId || counts.get(c.plainId) !== 1) continue;
+    if (measured[c.id] == null && r.measured[c.plainId] != null) measured[c.id] = r.measured[c.plainId];
+    if (accepted[c.id] == null && r.accepted[c.plainId] != null) accepted[c.id] = r.accepted[c.plainId];
+  }
+  return { ...r, measured, accepted };
+}
+
 export type CheckStatus = 'open' | 'ok' | 'off' | 'accepted';
 
 /** The tolerance for a check: its kind's, else the 1/8" standard. An opening smaller than drawn can have its own. */
@@ -95,14 +124,16 @@ export function checkStatus(c: FieldCheck, r: ReleaseState): CheckStatus {
   const tol = toleranceFor(c, r, m < c.design);
   if (Math.abs(m - c.design) <= tol + 1e-9) return 'ok';
   const a = r.accepted[c.id];
-  if (a === true) return 'accepted';
+  // An OK saved before OKs kept the numbers they were given against can't tell whether anything moved
+  // since: it has to be confirmed again (one tick), and from then on it's tied to the numbers.
+  if (a === true) return 'off';
   // Accepted against these numbers: still good only while neither has moved past the tolerance
   if (a && Math.abs(a.measured - m) <= tol + 1e-9 && Math.abs(a.design - c.design) <= tol + 1e-9) return 'accepted';
   return 'off';
 }
 
 /** Accepted once, then the measurement or the design moved: it has to be looked at again. */
-export const acceptanceLapsed = (c: FieldCheck, r: ReleaseState) => { const a = r.accepted[c.id]; return !!a && a !== true && checkStatus(c, r) === 'off'; };
+export const acceptanceLapsed = (c: FieldCheck, r: ReleaseState) => { const a = r.accepted[c.id]; return !!a && checkStatus(c, r) === 'off'; };
 
 /** The deposit the job calls for: what they signed for on the portal, else the contract's first payment. */
 export function expectedDeposit(p: Project): number | null {
@@ -139,12 +170,13 @@ export function depositState(p: Project): DepositState {
 /** Released, then the design changed: what was released no longer matches what's drawn. */
 export const releasedChanged = (p: Project) => { const rel = releaseOf(p).released; return !!rel && rel.fingerprint !== designFingerprint(p); };
 
-export interface ReleaseResult { ready: boolean; deposit: boolean; depositInfo: DepositState; checks: (FieldCheck & { status: CheckStatus; measured?: number; lapsed: boolean })[]; waiting: string[] }
+export interface ReleaseResult { ready: boolean; deposit: boolean; depositInfo: DepositState; checks: (FieldCheck & { status: CheckStatus; measured?: number; lapsed: boolean; /** An OK from before OKs kept their numbers: tick it again to confirm. */ legacy: boolean })[]; waiting: string[] }
 
 /** Ready to order: deposit covered, every measurement taken and matching (or accepted), and nothing in the design that blocks. */
 export function releaseStatus(p: Project, blocks = 0): ReleaseResult {
-  const r = releaseOf(p);
-  const checks = fieldChecks(p).map((c) => ({ ...c, status: checkStatus(c, r), measured: r.measured[c.id], lapsed: acceptanceLapsed(c, r) }));
+  const all = jobFieldChecks(p);
+  const r = withLegacy(releaseOf(p), all);
+  const checks = all.map((c) => ({ ...c, status: checkStatus(c, r), measured: r.measured[c.id], lapsed: acceptanceLapsed(c, r), legacy: r.accepted[c.id] === true && checkStatus(c, r) === 'off' }));
   const depositInfo = depositState(p);
   const deposit = depositInfo.ok;
   const open = checks.filter((c) => c.status === 'open').length;

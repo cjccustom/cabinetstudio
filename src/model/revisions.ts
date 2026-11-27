@@ -3,6 +3,7 @@
 // triangle beside every cabinet that changed.
 import type { Cabinet, Project } from './types';
 import { fmt } from '../units';
+import { jobRooms } from './rooms';
 
 export interface Revision {
   rev: number;
@@ -77,8 +78,12 @@ export function revChanges(base: Record<string, string> | undefined, p: Project)
  * a design that changes afterwards says so.
  */
 export function designFingerprint(p: Project): string {
-  const snap = revSnapshot(p);
-  const text = Object.keys(snap).sort().map((k) => `${k}=${snap[k]}`).join('\n');
+  const rooms = jobRooms(p);
+  const flat = (snap: Record<string, string>) => Object.keys(snap).sort().map((k) => `${k}=${snap[k]}`).join('\n');
+  // One room: the snapshot as it always was (fingerprints kept before rooms counted still match).
+  // Several: every room, in id order, so it's the same whichever room is on screen and any room's edit shows.
+  const text = rooms.length < 2 ? flat(revSnapshot(p))
+    : [...rooms].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map((r) => `@room ${r.id} ${r.name}\n${flat(revSnapshot(r.project))}`).join('\n');
   // Two FNV-1a passes with different seeds: 64 bits, plenty to tell designs apart
   let h1 = 0x811c9dc5, h2 = 0x01000193 ^ 0x5bd1e995;
   for (let i = 0; i < text.length; i++) {

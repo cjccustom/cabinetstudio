@@ -567,6 +567,8 @@ export interface Project {
     jobId: string; url?: string; status?: import('../portal').JobStatus; checkedAt?: number;
     /** Each published version: the design's fingerprint as it went out, and any missing prices you published with. */
     published?: Record<string, { at: number; fingerprint: string; missingAck?: { at: number; labels: string[] } }>;
+    /** Each drawing set sent for review, by its version on the portal: the design's fingerprint as it went out. */
+    drawingsSent?: Record<string, { at: number; fingerprint: string }>;
   };
   /** A returning client: the design (drawings and 3D) can go on their page as a draft before there's a price. */
   designFirst?: boolean;
