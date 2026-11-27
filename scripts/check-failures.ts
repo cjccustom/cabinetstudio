@@ -171,6 +171,23 @@ async function main() {
   const done = await part(2);
   eq('F8 the missing piece sent: the set goes up', !!done.drawings, true);
 
+  // Rotating the shop key: the old address keeps working while the new one is added, and only then stops
+  {
+    const kv = { get: async () => null, put: async () => undefined, list: async () => ({ keys: [] }) };
+    const ask = async (e: Record<string, unknown>, key: string) => {
+      const setup = await (await (worker as { fetch: (r: Request, e: never) => Promise<Response> }).fetch(new Request(ORIGIN + '/setup', { method: 'POST', body: new URLSearchParams({ key }) }), { PORTAL: kv, ...e } as never)).text();
+      return setup.match(/value="[^"]*\/([a-f0-9]{40})"/)?.[1];
+    };
+    const hit = async (e: Record<string, unknown>, code?: string) => code ? (await (worker as { fetch: (r: Request, e: never) => Promise<Response> }).fetch(new Request(`${ORIGIN}/${code}`), { PORTAL: kv, ...e } as never)).status : 0;
+    const oldCode = await ask({ SHOP_KEY: 'old-key' }, 'old-key');
+    const during = { SHOP_KEY: 'old-key', SHOP_KEY_NEXT: 'new-key' };
+    const newCode = await ask(during, 'new-key');
+    eq('auth: while rotating, the old address still works', await hit(during, oldCode), 200);
+    eq('auth: while rotating, the new address works', await hit(during, newCode), 200);
+    eq('auth: after rotating (the new key is SHOP_KEY), the old address stops', `${await hit({ SHOP_KEY: 'new-key' }, oldCode)}|${await hit({ SHOP_KEY: 'new-key' }, newCode)}`, '404|200');
+    eq('auth: a wrong key gets no address', await ask(during, 'guess'), undefined);
+  }
+
   console.log(failed ? `${failed} of ${failed + passed} failure checks FAILED` : `All ${passed} failure checks passed`);
   globalThis.fetch = realFetch;
   if (failed) process.exit(1);

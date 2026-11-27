@@ -17,7 +17,7 @@ export interface KV {
   list(opts?: { prefix?: string; cursor?: string }): Promise<{ keys: { name: string }[]; list_complete: boolean; cursor?: string }>;
 }
 
-export interface Env { PORTAL: KV; SHOP_KEY?: string; RESEND_API_KEY?: string; MAIL_FROM?: string; QB_CLIENT_ID?: string; QB_CLIENT_SECRET?: string; QB_ENV?: string; DBX_APP_KEY?: string; DBX_APP_SECRET?: string }
+export interface Env { PORTAL: KV; SHOP_KEY?: string; /** While rotating the shop key: the new one, accepted alongside SHOP_KEY until it replaces it. */ SHOP_KEY_NEXT?: string; RESEND_API_KEY?: string; MAIL_FROM?: string; QB_CLIENT_ID?: string; QB_CLIENT_SECRET?: string; QB_ENV?: string; DBX_APP_KEY?: string; DBX_APP_SECRET?: string }
 
 export interface ShopDoc { id: string; title: string; kind: 'license' | 'insurance' | 'terms' | 'other'; mimeType: string; size: number; expires?: string; uploadedAt: number }
 export interface Shop {
