@@ -5,6 +5,8 @@ import { findIssues, footprint, nextFreeOffset, shiftInRoom, wallAxes, wallLengt
 import { defaultCutlist, sheetPrice, sheetSize } from './model/cutlist';
 import { setCustomDrawings } from './model/moldings';
 import { crownFit } from './model/parts';
+import { fileVersion, SCHEMA_VERSION } from './model/schema';
+import { shrinkSnapshots, SNAP_EVERY, takeSnapshot } from './snapshots';
 
 export type ViewMode = '3d' | 'plan' | `elev-${WallId}`;
 
@@ -25,7 +27,7 @@ function loadSaved(): Project | null {
 export function normalize(p: Project): Project {
   if (!p || !Array.isArray(p.cabinets) || !p.room) throw new Error('This doesn’t look like a Cabinet Studio project.');
   // Version 1 files were drawn with placeholder construction standards, not the shop's own.
-  const settings = (p as { version: number }).version >= 2 ? { ...defaultSettings, ...p.settings } : { ...defaultSettings };
+  const settings = fileVersion(p) >= 2 ? { ...defaultSettings, ...p.settings } : { ...defaultSettings };
   // Rear brackets used to be a yes/no
   if (typeof (settings.tandemRearBrackets as unknown) === 'boolean') settings.tandemRearBrackets = 'overlay';
   // Older files stored flat/raised instead of Eagle's center panel code
@@ -36,7 +38,8 @@ export function normalize(p: Project): Project {
     const b = c.blind as (Cabinet['blind'] & { width?: number }) | undefined;
     return b && b.dead == null ? { ...c, blind: { side: b.side, dead: Math.max(0, (b.width ?? 27) - 3), clearance: settings.blindClearance } } : c;
   });
-  const out: Project = { ...sample, ...p, version: 2, settings, cabinets, finishes: { ...sample.finishes, ...p.finishes } };
+  // Brought up to this schema; a file from a newer Cabinet Studio keeps its number (see schema.ts)
+  const out: Project = { ...sample, ...p, version: Math.max(SCHEMA_VERSION, fileVersion(p)), settings, cabinets, finishes: { ...sample.finishes, ...p.finishes } };
   const base = defaultCutlist(out);
   const cl = p.cutlist;
   out.cutlist = cl
@@ -255,6 +258,7 @@ export const useStore = create<State>((set, get) => ({
   loadProject: (p) => {
     // Keep the design being replaced, in case it held work that never got saved anywhere
     try { localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: Date.now(), project: get().project })); } catch { /* storage blocked */ }
+    takeSnapshot(get().project, 'Before opening another design');
     get().commit(() => normalize(p));
     set({ selectedId: null });
   },
@@ -262,16 +266,27 @@ export const useStore = create<State>((set, get) => ({
 
 // Custom profile drawings travel with the design
 setCustomDrawings(useStore.getState().project.profiles);
+let lastSnap = Date.now();
 useStore.subscribe((s, prev) => {
   if (s.project.profiles !== prev.project.profiles) setCustomDrawings(s.project.profiles);
   const dragEnded = prev.dragging && !s.dragging;
   if ((s.project === prev.project && !dragEnded) || s.dragging) return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(s.project));
-  } catch {
-    // Storage can be unavailable (private windows); the session still works.
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s.project)); }
+    catch { shrinkSnapshots(); localStorage.setItem(STORAGE_KEY, JSON.stringify(s.project)); } // the working copy comes first
+    if (useLocalSave.getState().error) useLocalSave.setState({ error: '' });
+    useLocalSave.setState({ at: Date.now() });
+    // A recovery copy every ten minutes while it's being worked on
+    if (Date.now() - lastSnap > SNAP_EVERY) { lastSnap = Date.now(); takeSnapshot(s.project, 'While working'); }
+  } catch (e) {
+    // Storage can be unavailable (private windows) or full; the session still works, but say so:
+    // a reload would lose what isn't saved anywhere else
+    useLocalSave.setState({ error: /quota/i.test(String((e as Error)?.name ?? '') + String((e as Error)?.message ?? '')) ? 'This device’s storage is full, so the design isn’t being kept here.' : 'This browser isn’t letting Cabinet Studio keep the design on this device.' });
   }
 });
+
+/** Whether the copy kept on this device is up to date: an error when the last change couldn't be kept. */
+export const useLocalSave = create<{ error: string; at: number }>(() => ({ error: '', at: 0 }));
 
 /** What's picked: the group when there is one, else the one selected cabinet. */
 export function picked(st: { selectedId: string | null; group: string[] }): string[] {

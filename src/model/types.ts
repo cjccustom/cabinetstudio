@@ -505,7 +505,8 @@ export interface Room {
 }
 
 export interface Project {
-  version: 2;
+  /** The file's schema version (see schema.ts). */
+  version: number;
   name: string;
   /** How the customer's proposal describes the work: plain (no sizes, the default) or full, cabinet by cabinet with sizes. */
   proposalDetail?: 'plain' | 'full';

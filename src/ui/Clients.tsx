@@ -6,7 +6,8 @@ import type { Project } from '../model/types';
 import { uid, sampleProject } from '../model/defaults';
 import { clientInfoDoc, clientName, clientOf, emptyClient, folderName, JOBS_ROOT, ordersDoc, parseFolderName, quoteDoc, stageById, stageByFolder, stages, type ClientInfo, type Measurement, type StageId } from '../model/client';
 import { releaseOf } from '../model/release';
-import { filesByClient, createClientFolder, listClients, listFolder, moveFolder, readFile, whereIs, writeFile, DropboxError, type DbxEntry } from '../dropbox';
+import { filesByClient, createClientFolder, fileRev, listClients, listFolder, moveFolder, readFile, whereIs, writeFile, DropboxError, type DbxEntry } from '../dropbox';
+import { saveJobFiles, SaveConflict, type JobFile } from '../jobFiles';
 import { Field, Section } from './fields';
 import { ClientPortal } from './Portal';
 import { ContractSection } from './Contract';
@@ -20,8 +21,19 @@ const INFO_FILE = 'Client info.md';
 const QUOTE_FILE = 'Quote and purchase agreement.html';
 const ORDERS_FILE = 'Orders.md';
 
+/** A short signature of the design (its Dropbox link aside), to tell when it has changed since the last save. */
+export const sig = (p: Project) => {
+  const t = JSON.stringify({ ...p, dropbox: undefined });
+  let h = 0x811c9dc5, k = 0x9e3779b9;
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); h = Math.imul(h ^ c, 0x01000193) >>> 0; k = Math.imul(k ^ c, 0x85ebca6b) >>> 0; }
+  return `${t.length}:${h.toString(36)}${k.toString(36)}`;
+};
+const SAVED_SIG = 'cabinet-studio.savedSig.v1';
+/** The signature as last saved or opened survives a reload, so a reopened page doesn't call a saved design unsaved. */
+const keptSig = () => { try { return localStorage.getItem(SAVED_SIG) ?? ''; } catch { return ''; } };
+
 /** What Dropbox has, shared by the list and the sheet. */
-const useDbx = create<{
+export const useDbx = create<{
   folders: Record<StageId, DbxEntry[]> | null;
   busy: string;
   error: string;
@@ -29,9 +41,8 @@ const useDbx = create<{
   /** The project as last saved to (or opened from) Dropbox, to tell when there are unsaved changes. */
   savedSig: string;
   set: (p: Partial<{ folders: Record<StageId, DbxEntry[]> | null; busy: string; error: string; note: string; savedSig: string }>) => void;
-}>((set) => ({ folders: null, busy: '', error: '', note: '', savedSig: '', set: (p) => set(p) }));
+}>((set) => ({ folders: null, busy: '', error: '', note: '', savedSig: keptSig(), set: (p) => { if (p.savedSig != null) { try { localStorage.setItem(SAVED_SIG, p.savedSig); } catch { /* storage blocked */ } } set(p); } }));
 
-const sig = (p: Project) => JSON.stringify({ ...p, dropbox: undefined });
 
 async function run<T>(label: string, fn: () => Promise<T>): Promise<T | undefined> {
   const s = useDbx.getState();
@@ -69,15 +80,30 @@ export async function saveToDropbox(extra: { quote?: boolean; orders?: boolean }
   return (await run('Saving to Dropbox…', async () => {
     const placed = await placeFolder(st.project);
     const now = Date.now();
-    const saved = { ...placed.dropbox!.saved, info: now, design: now, ...(extra.quote ? { quote: now } : {}), ...(extra.orders ? { orders: now } : {}) };
-    const next = { ...placed, dropbox: { ...placed.dropbox!, saved } };
-    await writeFile(next.dropbox!.path, INFO_FILE, clientInfoDoc(next));
-    await writeFile(next.dropbox!.path, DESIGN_FILE, JSON.stringify(next));
-    // A sold job's agreement is its contract; never overwrite it with the calculated quote
-    if (extra.quote && !next.contract) await writeFile(next.dropbox!.path, QUOTE_FILE, quoteDoc(next));
-    if (extra.orders) await writeFile(next.dropbox!.path, ORDERS_FILE, ordersDoc(next));
-    useStore.getState().transient(() => next);
-    useDbx.getState().set({ note: `Saved to ${next.dropbox!.path}`, savedSig: sig(next) });
+    const next = { ...placed, dropbox: { ...placed.dropbox!, saved: { ...placed.dropbox!.saved, info: now, design: now, ...(extra.quote ? { quote: now } : {}), ...(extra.orders ? { orders: now } : {}) } } };
+    // The design first: it's the one file the job can't be rebuilt without
+    const files: JobFile[] = [
+      { name: DESIGN_FILE, content: () => JSON.stringify(next) },
+      { name: INFO_FILE, content: () => clientInfoDoc(next) },
+      // A sold job's agreement is its contract; never overwrite it with the calculated quote
+      ...(extra.quote && !next.contract ? [{ name: QUOTE_FILE, content: () => quoteDoc(next) }] : []),
+      ...(extra.orders ? [{ name: ORDERS_FILE, content: () => ordersDoc(next) }] : []),
+    ];
+    const deps = { write: writeFile, rev: fileRev };
+    let r;
+    try { r = await saveJobFiles(next, files, deps); }
+    catch (e) {
+      if (!(e instanceof SaveConflict)) throw e;
+      if (!(await askConfirm(`${next.name || 'This job'}’s design in Dropbox was saved from somewhere else (another device or window) since you opened it here. Saving now replaces that version with this one; Dropbox keeps the replaced copy in Deleted files. Save over it?`, 'Save over it'))) throw new DropboxError('Not saved: the design in Dropbox changed somewhere else. Open the client again to load that version, or save again to replace it.');
+      r = await saveJobFiles(next, files, deps, true);
+    }
+    // Only what was written counts as saved
+    const key: Record<string, string> = { [DESIGN_FILE]: 'design', [INFO_FILE]: 'info', [QUOTE_FILE]: 'quote', [ORDERS_FILE]: 'orders' };
+    const saved = { ...placed.dropbox!.saved };
+    for (const n of r.saved) saved[key[n]] = now;
+    const after = { ...next, dropbox: { ...next.dropbox!, saved, rev: r.rev ?? undefined } };
+    useStore.getState().transient(() => after);
+    useDbx.getState().set({ note: `Saved to ${after.dropbox!.path}`, savedSig: sig(after), ...(r.failed ? { error: `The design was saved, but ${r.failed.name} wasn’t: ${r.failed.error} Save again to retry it.` } : {}) });
     return true;
   })) === true;
 }
@@ -141,7 +167,9 @@ export async function openFolder(f: DbxEntry, stage: StageId) {
       const c = { ...emptyClient, ...parseFolderName(f.name) };
       p = { ...normalize({ ...sampleProject(), cabinets: [] }), name: f.name, client: c };
     }
-    p = { ...p, dropbox: { ...p.dropbox, id: f.id, path: f.path, stage } };
+    // The revision just read, so a save can tell if another device saves in the meantime
+    const rev = text ? await fileRev(`${f.path}/${DESIGN_FILE}`).catch(() => null) : null;
+    p = { ...p, dropbox: { ...p.dropbox, id: f.id, path: f.path, stage, rev: rev ?? undefined } };
     useStore.getState().loadProject(p);
     // A new design: point out a room scan already in the folder, ready to start from
     let scan = '';

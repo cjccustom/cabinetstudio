@@ -10,7 +10,12 @@ export class DropboxError extends Error { constructor(message: string, public co
 
 type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+/** Tests stand in for the connector here; the app never sets it. */
+let stub: ((tool: string, input: Raw) => Promise<Raw>) | null = null;
+export const setDropboxStub = (fn: typeof stub) => { stub = fn; };
+
 async function call(tool: string, input: Raw): Promise<Raw> {
+  if (stub) return stub(tool, input);
   const mcp = await capability<Mcp>('mcp');
   if (!mcp) throw new DropboxError('Dropbox works when Cabinet Studio is open on claude.ai with the Dropbox connector added.', 'unavailable');
   try {
@@ -149,6 +154,17 @@ export async function writeFile(folderPath: string, name: string, content: strin
       if ((e as DropboxError).code === 'ALREADY_EXISTS' && attempt === 0) { await new Promise((ok) => setTimeout(ok, 1500)); await removeFile(path, name); continue; }
       throw new DropboxError(`Couldn’t save ${name} to Dropbox. ${(e as Error).message}`, (e as DropboxError).code);
     }
+  }
+}
+
+/** Dropbox's revision of a file (it changes on every save, from any device), or null when it isn't there. */
+export async function fileRev(path: string): Promise<string | null> {
+  try {
+    const r = await call('get_file_metadata', { path_or_file_id: path });
+    return (r.file?.rev as string | undefined) ?? null;
+  } catch (e) {
+    if ((e as DropboxError).code === 'NOT_FOUND' || /not.?found/i.test((e as Error).message)) return null;
+    throw e;
   }
 }
 

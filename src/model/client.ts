@@ -66,6 +66,8 @@ export interface DropboxLink {
   stage: StageId;
   /** When each document was last written. */
   saved?: Record<string, number>;
+  /** Dropbox's revision of the design file as this copy last read or wrote it: a different one there means another device saved since. */
+  rev?: string;
 }
 
 export const emptyClient: ClientInfo = { first: '', last: '', partner: '', location: '', address: '', phone: '', phone2: '', email: '', source: '', scope: '', notes: '', measurements: [], todos: [], metOn: '' };

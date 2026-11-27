@@ -21,6 +21,7 @@ import { Editor } from './ui/Editor';
 import { AddToolbar } from './ui/AddToolbar';
 import { OrderList, PartsTable } from './ui/PartsTable';
 import { ReleasePanel } from './ui/Release';
+import { SaveStatus } from './ui/SaveStatus';
 import { EagleRequests } from './ui/EagleRequests';
 import { MoneyMain, MoneySide } from './ui/Money';
 import { HardwareOrder } from './ui/HardwareOrder';
@@ -117,6 +118,7 @@ export default function App() {
           ))}
         </div>}
         <div className="actions">
+          <SaveStatus />
           <button onClick={undo} disabled={!canUndo} title="Undo (⌘Z)">Undo</button>
           <button onClick={redo} disabled={!canRedo} title="Redo (⇧⌘Z)">Redo</button>
           <button onClick={() => useStore.getState().setPresent(true)} title="Show the customer the 3D and elevations, full screen, without the shop side">Present</button>
