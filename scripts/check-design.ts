@@ -16,6 +16,7 @@ import { eagleRequests } from '../src/model/eagleRequest';
 import { designFingerprint } from '../src/model/revisions';
 import { releasedChanged } from '../src/model/release';
 import { addRoom, jobRooms } from '../src/model/rooms';
+import { matches, ranked } from '../src/ui/Commands';
 import { columnWidths, makeAssembly, placeAssembly, placedWidth, resizePlaced, resized } from '../src/model/assembly';
 
 let failed = 0, passed = 0;
@@ -205,6 +206,15 @@ const strip = (c: Cabinet, ...keys: string[]) => JSON.stringify(Object.fromEntri
   eq('C6 an alternative keeps every room', jobRooms(withAlt).length, 2);
   eq('C6 removing an alternative leaves the others', altTabs(onlyPantry).length, 2);
   eq('C6 renaming', altTabs(renameAlt(onlyPantry, altTabs(onlyPantry)[0].id, 'Option 1')).some((t) => t.name === 'Option 1'), true);
+}
+
+/* ---------- C7: command search ---------- */
+{
+  const cmds = [{ id: 'a', label: 'Add Base, drawer over door', group: 'Cabinet', keywords: 'base 18' }, { id: 'b', label: 'Go to Quote', group: 'Tab' }, { id: 'c', label: 'Add Bookcase wall', group: 'Assembly (My cabinets)', keywords: 'assembly' }];
+  eq('C7 every word typed has to match', cmds.filter((c) => matches(c, 'add base')).map((c) => c.id).join(), 'a');
+  eq('C7 words match the group and keywords too', cmds.filter((c) => matches(c, 'assembly')).map((c) => c.id).join(), 'c');
+  eq('C7 nothing typed: everything', cmds.filter((c) => matches(c, '')).length, 3);
+  eq('C7 starred ones come first', ranked(cmds, ['c']).map((c) => c.id).join(), 'c,a,b');
 }
 
 export const report = () => {

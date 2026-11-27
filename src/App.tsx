@@ -8,7 +8,7 @@ import { ViewTools, navHint } from './ui/ViewTools';
 import { useNav } from './three/navigation';
 import { DesignRenderButton } from './ui/DesignRender';
 import { RenderInputs, RenderSide, RenderStage } from './ui/Rendering';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { startShop } from './shop/shop';
 import { freeStanding, picked, useStore, type ViewMode } from './store';
 import { shiftInRoom, wallAxes } from './model/layout';
@@ -23,6 +23,7 @@ import { OrderList, PartsTable } from './ui/PartsTable';
 import { ReleasePanel } from './ui/Release';
 import { SaveStatus } from './ui/SaveStatus';
 import { AltTabs } from './ui/AltTabs';
+import { CommandSearch } from './ui/Commands';
 import { EagleRequests } from './ui/EagleRequests';
 import { MoneyMain, MoneySide } from './ui/Money';
 import { HardwareOrder } from './ui/HardwareOrder';
@@ -71,6 +72,15 @@ export default function App() {
   const [sidebarAll, setSidebarAllState] = useState(() => { try { return localStorage.getItem('cabinet-studio.sidebarAll') === '1'; } catch { return false; } });
   const setSidebarAll = (v: boolean) => { setSidebarAllState(v); try { localStorage.setItem('cabinet-studio.sidebarAll', v ? '1' : '0'); } catch { /* storage blocked */ } };
   const [dialog, setDialog] = useState<null | 'file' | 'new' | 'drawer'>(null);
+  // Command search: ⌘K or Ctrl+K anywhere
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const closeCmd = useCallback(() => setCmdOpen(false), []);
+  const openFileCmd = useCallback(() => setDialog('file'), []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setCmdOpen((o) => !o); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const issues = useMemo((): Issue[] => [
     // Sizes that can't be built come first: they hold back the orders and the CNC files
@@ -252,6 +262,7 @@ export default function App() {
 
       <Editor issuesFor={(id) => issues.filter((i) => i.cabinetId === id).map((i) => i.message)} />
       {dialog === 'file' && <ProjectDialog onClose={() => setDialog(null)} />}
+      <CommandSearch open={cmdOpen} onClose={closeCmd} openFile={openFileCmd} />
       {dialog === 'drawer' && <DrawerCalculator onClose={() => setDialog(null)} />}
       {dialog === 'new' && (
         <div className="modal-back" onClick={() => setDialog(null)}>
