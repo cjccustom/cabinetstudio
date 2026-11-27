@@ -513,6 +513,17 @@ export interface Room {
 export interface Project {
   /** The file's schema version (see schema.ts). */
   version: number;
+  /** The design's own permanent id, given the first time it's opened (the job's key when it has no Dropbox folder). */
+  projectId?: string;
+  /** The estimate as it stood when the job was sold, kept for comparing at the end (model/ledger.ts). */
+  estimate?: import('./ledger').Estimate;
+  /** Sales and production status set by hand (model/dashboard.ts); unset, they follow the job's records. */
+  salesStatus?: import('./dashboard').SalesStatus;
+  execStatus?: import('./dashboard').ExecStatus;
+  /** What happened on the job, oldest first (model/dashboard.ts). */
+  activity?: import('./dashboard').Activity[];
+  /** Decisions the client has to make (model/decisions.ts). */
+  decisions?: import('./decisions').Decision[];
   name: string;
   /** How the customer's proposal describes the work: plain (no sizes, the default) or full, cabinet by cabinet with sizes. */
   proposalDetail?: 'plain' | 'full';
@@ -575,7 +586,7 @@ export interface Project {
   portal?: {
     jobId: string; url?: string; status?: import('../portal').JobStatus; checkedAt?: number;
     /** Each published version: the design's fingerprint as it went out, and any missing prices you published with. */
-    published?: Record<string, { at: number; fingerprint: string; missingAck?: { at: number; labels: string[] }; altId?: string; altName?: string }>;
+    published?: Record<string, { at: number; fingerprint: string; missingAck?: { at: number; labels: string[] }; altId?: string; altName?: string; /** The payment schedule as published (labels and shares of the total): what they sign for. */ schedule?: { label: string; pct: number }[] }>;
     /** Each drawing set sent for review, by its version on the portal: the design's fingerprint as it went out. */
     drawingsSent?: Record<string, { at: number; fingerprint: string; altId?: string; altName?: string }>;
   };

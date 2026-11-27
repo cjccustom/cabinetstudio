@@ -1,7 +1,7 @@
 // What the shop clock needs from a design: the quoted price, what materials cost, the labor estimate
 // split into the clock's tasks, and a starting to-do list for ordering and install.
 import type { Project } from '../model/types';
-import { extraHours, extraMaterials, priceQuote, quoteOf, type HourLine } from '../model/quote';
+import { extraHours, extraMaterials, painterCost, priceQuote, quoteOf, type HourLine } from '../model/quote';
 import { eagleRequests, requestTitle } from '../model/eagleRequest';
 import { hardwareOrder } from '../model/hardware';
 import { fmt } from '../units';
@@ -36,7 +36,9 @@ export function jobNumbers(p: Project): Pick<ShopJob, 'quote' | 'materials' | 'e
   return {
     quote: Math.round(r.total),
     // Materials with purchase tax, plus what the painter and any flat extras cost
-    materials: Math.round(r.materialCost + q.painter + (q.electrician ?? 0) + q.extras.reduce((t, e) => t + e.amount + extraMaterials(e) * (1 + p.settings.purchaseTax), 0)),
+    // The finisher's cost as the quote engine has it (her quote, the estimate or the allowance less markup;
+    // nothing when there's no finishing): the same figure the job's cost ledger uses
+    materials: Math.round(r.materialCost + painterCost(p, q, r.painter) + (q.electrician ?? 0) + q.extras.reduce((t, e) => t + e.amount + extraMaterials(e) * (1 + p.settings.purchaseTax), 0)),
     estHours: round(r.shopHours + r.installHours + exHours),
     estByPhase,
   };

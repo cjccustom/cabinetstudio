@@ -160,7 +160,7 @@ async function main() {
     const f = await t.fake();
     const copy = Object.keys(f.files).find((k) => /separate copy/.test(k));
     check('newer design: the original design file is untouched', f.files[DESIGN].content === original.content);
-    check('newer design: a separate copy at this version’s schema', !!copy && JSON.parse(f.files[copy].content).version === 3, copy);
+    check('newer design: a separate copy at this version’s schema', !!copy && JSON.parse(f.files[copy].content).version === 4, copy);
     await t.page.close();
   }
   // 5. The portal not there: the connector saves, and says how
