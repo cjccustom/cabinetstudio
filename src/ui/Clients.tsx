@@ -6,8 +6,9 @@ import type { Project } from '../model/types';
 import { uid, sampleProject } from '../model/defaults';
 import { clientInfoDoc, clientName, clientOf, emptyClient, folderName, JOBS_ROOT, ordersDoc, parseFolderName, quoteDoc, stageById, stageByFolder, stages, type ClientInfo, type Measurement, type StageId } from '../model/client';
 import { releaseOf } from '../model/release';
-import { filesByClient, createClientFolder, fileRev, listClients, listFolder, moveFolder, readFile, whereIs, writeFile, DropboxError, type DbxEntry } from '../dropbox';
+import { asciiHtml, filesByClient, createClientFolder, fileRev, listClients, listFolder, moveFolder, readFile, whereIs, writeFile, DropboxError, type DbxEntry } from '../dropbox';
 import { saveJobFiles, SaveConflict, type JobFile } from '../jobFiles';
+import { fileRevisions, readFileRevision, saveTextFile, type PortalError } from '../portal';
 import { Field, Section } from './fields';
 import { ClientPortal } from './Portal';
 import { ContractSection } from './Contract';
@@ -72,6 +73,28 @@ async function placeFolder(p: Project): Promise<Project> {
   return { ...p, dropbox: { ...link, path, stage } };
 }
 
+/** Saving through the portal works this session (false once it's found not to: not added, not allowed, Dropbox not connected there). */
+let portalSaves = true;
+/**
+ * A job file written over itself through the portal, so Dropbox keeps its version history; with `rev`,
+ * only if Dropbox still has that revision. Where the portal can't save, the Dropbox connector does it
+ * the older way (the revision checked first, then the file replaced). Returns the new revision.
+ */
+async function writeJobFile(folder: string, name: string, content: string, rev?: string): Promise<string | null> {
+  const path = `${folder}/${name}`;
+  if (portalSaves) {
+    try { return (await saveTextFile(path, /\.html?$/i.test(name) ? asciiHtml(content) : content, rev)).rev; }
+    catch (e) {
+      const pe = e as PortalError;
+      if (pe.code === 'tool_error' && !/isn’t connected to the portal|Unknown tool/i.test(pe.message)) throw new DropboxError(pe.message);
+      portalSaves = false;
+    }
+  }
+  if (rev) { const there = await fileRev(path); if (there && there !== rev) throw new DropboxError(`CONFLICT: ${name} changed in Dropbox.`); }
+  await writeFile(folder, name, content);
+  return await fileRev(path).catch(() => null);
+}
+
 /** Save the client sheet and the design into the client's folder. */
 /** Returns false when the save didn't happen (the error is shown), so nothing that follows should replace the design. */
 export async function saveToDropbox(extra: { quote?: boolean; orders?: boolean } = {}): Promise<boolean> {
@@ -89,7 +112,7 @@ export async function saveToDropbox(extra: { quote?: boolean; orders?: boolean }
       ...(extra.quote && !next.contract ? [{ name: QUOTE_FILE, content: () => quoteDoc(next) }] : []),
       ...(extra.orders ? [{ name: ORDERS_FILE, content: () => ordersDoc(next) }] : []),
     ];
-    const deps = { write: writeFile, rev: fileRev };
+    const deps = { write: async (folder: string, name: string, content: string) => { await writeJobFile(folder, name, content); }, rev: fileRev, writeDesign: writeJobFile };
     let r;
     try { r = await saveJobFiles(next, files, deps); }
     catch (e) {
@@ -423,7 +446,45 @@ function SaveButton() {
       {dirty && !busy && <p className="muted">Unsaved changes</p>}
       {error && <p className="warn" role="status">{error}</p>}
       {note && !error && <p className="ok" role="status">{note}</p>}
+      {link && <VersionHistory />}
     </div>
+  );
+}
+
+/**
+ * The design's saved versions in Dropbox (kept since saves went through the portal: each save is a new
+ * version of the same file). Opening one keeps the design open now as a recovery copy; saving then
+ * makes the opened one the current version.
+ */
+function VersionHistory() {
+  const project = useStore((s) => s.project);
+  const [list, setList] = useState<{ rev: string; server_modified: string; size: number }[] | null>(null);
+  const [msg, setMsg] = useState('');
+  const path = `${project.dropbox!.path}/${DESIGN_FILE}`;
+  const load = async () => {
+    setMsg('Reading the versions…');
+    try { setList((await fileRevisions(path, 20)).revisions); setMsg(''); }
+    catch (e) { setMsg((e as Error).message); }
+  };
+  const open = async (rev: string, when: string) => {
+    if (!(await askConfirm(`Open the version saved ${when}? The design open now is kept as a recovery copy (Project file). Save to make the opened version the current one.`, 'Open that version'))) return;
+    try {
+      const { content } = await readFileRevision(path, rev);
+      const old = normalize(JSON.parse(content) as Project);
+      const latest = list?.[0]?.rev;
+      // Still this job's folder; the latest revision is what a save replaces
+      useStore.getState().loadProject({ ...old, dropbox: { ...project.dropbox!, ...(latest ? { rev: latest } : {}) } });
+      setMsg(`Opened the version saved ${when}. Save to keep it as the current version.`);
+    } catch (e) { setMsg(`Couldn’t open it: ${(e as Error).message}`); }
+  };
+  const day = (t: string) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return (
+    <details className="snapshots" onToggle={(e) => { if ((e.target as HTMLDetailsElement).open && !list) void load(); }}>
+      <summary className="hint">Earlier versions in Dropbox</summary>
+      {msg && <p className="hint">{msg}</p>}
+      {list && !list.length && <p className="hint">No earlier versions yet.</p>}
+      {list && list.length > 0 && <ul>{list.map((r, i) => <li key={r.rev}>{day(r.server_modified)} <span className="muted">({Math.round(r.size / 1024)} KB{i === 0 ? ', current' : ''})</span>{i > 0 && <> <button className="mini" onClick={() => void open(r.rev, day(r.server_modified))}>Open</button></>}</li>)}</ul>}
+    </details>
   );
 }
 

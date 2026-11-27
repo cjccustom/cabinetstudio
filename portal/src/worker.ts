@@ -15,7 +15,7 @@ import { type DrawingSheets, type Env, type Job, type PortalComment, type Shop, 
 import { agreementPage, changeOrderPage, receiptPage, clientName, drawingsPage, esc, modelPage, projectPage, simplePage } from './pages';
 import { canCancel, cancelDeadline, easternYmd } from './cancel';
 import { calendar, deleteAppt, feedCode, listAppts, saveAppt, apptLabel, type Appointment } from './calendar';
-import { dbxChunk, dbxConnectUrl, dbxDisconnect, dbxFinish, dbxFindFolders, dbxReady, dbxRedirect, dbxUpload, dbxWhere, getDbx } from './dbx';
+import { dbxChunk, dbxConnectUrl, dbxDisconnect, dbxFinish, dbxFindFolders, dbxReadRevision, dbxReady, dbxRedirect, dbxRevisions, dbxSaveText, dbxUpload, dbxWhere, getDbx } from './dbx';
 import { connectUrl, disconnect, finishConnect, getConn, getQbSettings, listItems, makeInvoice, putQbSettings, qbReady, recordPayment, refreshInvoice, type QbInvoice } from './qb';
 
 const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' } });
@@ -562,6 +562,18 @@ const TOOLS = [
     name: 'save_video_chunk', description: 'Save a video into a Dropbox folder in pieces of a few MB: send the first piece with offset 0 (no session) to start; send each next piece with the session and the offset so far; send the last piece with folder and name to finish (a video that fits in one piece can go with folder and name straight away). Never replaces a file.',
     inputSchema: { type: 'object', properties: { session: { type: 'string', description: 'From the first piece.' }, offset: { type: 'number', description: 'Bytes sent before this piece.' }, data: { type: 'string', description: 'This piece, base64.' }, folder: { type: 'string', description: 'With the last piece: the Dropbox folder, like /CJC/Jobs/To quote/Smith, Jane/Videos.' }, name: { type: 'string', description: 'With the last piece: the file name, like 2026-11-09 1015 walkthrough.mov' } }, required: ['offset', 'data'] },
   },
+  {
+    name: 'save_text_file', description: 'Save one of a job\'s text files (the design json, client sheet md, quote html) in Dropbox over itself, so Dropbox keeps every version in the file\'s history. With rev: only if the file is still that revision, else an error starting CONFLICT and nothing written. Returns the new rev.',
+    inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'Dropbox path of the file, like /CJC/Jobs/To quote/Smith, Jane/Cabinet Studio design.json' }, content: { type: 'string' }, rev: { type: 'string', description: 'The revision this copy last read or wrote; leave out to write over whatever is there.' } }, required: ['path', 'content'] },
+  },
+  {
+    name: 'file_revisions', description: 'A job text file\'s saved versions in Dropbox, newest first: rev, server_modified, size.',
+    inputSchema: { type: 'object', properties: { path: { type: 'string' }, limit: { type: 'number' } }, required: ['path'] },
+  },
+  {
+    name: 'read_file_revision', description: 'The contents of one saved version of a job text file, by its rev from file_revisions.',
+    inputSchema: { type: 'object', properties: { path: { type: 'string' }, rev: { type: 'string' } }, required: ['path', 'rev'] },
+  },
   { name: 'qb_items', description: 'The QuickBooks products/services (type Service) an invoice line can use.', inputSchema: { type: 'object', properties: {} } },
   {
     name: 'qb_settings', description: 'Change the invoice settings. Only the fields sent change.',
@@ -794,6 +806,13 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
       if (folder !== undefined && !folder.startsWith('/')) throw new Error('The folder has to start with /.');
       return await dbxChunk(env, { session: str('session') || undefined, offset: Number(a.offset) || 0, bytes, finish: folder && fname ? { folder, name: fname } : undefined });
     }
+    case 'save_text_file': {
+      const content = typeof a.content === 'string' ? a.content : '';
+      if (content.length > 4e6) throw new Error('That file is over 4 MB.');
+      return await dbxSaveText(env, str('path') || '', content, str('rev') || undefined);
+    }
+    case 'file_revisions': return { revisions: await dbxRevisions(env, str('path') || '', Number(a.limit) || 25) };
+    case 'read_file_revision': return await dbxReadRevision(env, str('path') || '', str('rev') || '');
     case 'qb_items': return { items: await listItems(env) };
     case 'qb_settings': {
       const st = await getQbSettings(env);

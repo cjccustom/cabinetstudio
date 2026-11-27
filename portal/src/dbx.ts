@@ -163,3 +163,61 @@ export async function dbxChunk(env: Env, a: { session?: string; offset: number; 
   await call('upload_session/append_v2', { cursor: { session_id: session, offset: a.offset }, close: false });
   return { session, offset: a.offset + a.bytes.length };
 }
+
+/* ---------- A job's text files, saved in place so Dropbox keeps their history ---------- */
+
+/** The design file changed in Dropbox since the revision the app last had: saved from somewhere else. */
+export const CONFLICT = 'CONFLICT';
+const textPath = (path: string) => {
+  if (!path.startsWith('/') || /\/\.\.?(\/|$)/.test(path)) throw new Error('The path has to start with / and can’t step out of a folder.');
+  if (!/\.(json|md|html?|txt|csv)$/i.test(path)) throw new Error('Only a job’s text files (json, md, html, txt, csv) can be saved this way.');
+  return path;
+};
+
+/**
+ * Save a text file over itself, so Dropbox keeps every version in its history. With `rev`, only if the
+ * file there is still that revision (else CONFLICT, nothing written); without one, it's written over
+ * whatever is there (or made new).
+ */
+export async function dbxSaveText(env: Env, path: string, content: string, rev?: string): Promise<{ path: string; rev: string; server_modified: string; size: number }> {
+  const conn = await getDbx(env);
+  if (!conn) throw new Error('Dropbox isn’t connected to the portal yet. Open the portal’s /dropbox page to connect it.');
+  const token = await accessToken(env, conn);
+  const mode = rev ? { '.tag': 'update', update: rev } : { '.tag': 'overwrite' };
+  const res = await fetch('https://content.dropboxapi.com/2/files/upload', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream', 'Dropbox-API-Arg': asciiJson({ path: textPath(path), mode, autorename: false, mute: true, strict_conflict: true }), ...rootHeader(conn) },
+    body: new TextEncoder().encode(content),
+  });
+  const text = await res.text();
+  if (res.status === 409 && /conflict/i.test(text)) throw new Error(`${CONFLICT}: the file in Dropbox has changed since revision ${rev}.`);
+  if (!res.ok) throw new Error(`Dropbox didn’t take the file: ${text.slice(0, 200) || res.status}`);
+  const j = JSON.parse(text) as { path_display: string; rev: string; server_modified: string; size: number };
+  return { path: j.path_display, rev: j.rev, server_modified: j.server_modified, size: j.size };
+}
+
+/** A file's saved versions in Dropbox, newest first. */
+export async function dbxRevisions(env: Env, path: string, limit = 25): Promise<{ rev: string; server_modified: string; size: number }[]> {
+  const conn = await getDbx(env);
+  if (!conn) throw new Error('Dropbox isn’t connected to the portal yet. Open the portal’s /dropbox page to connect it.');
+  await accessToken(env, conn);
+  const r = await api(conn, 'files/list_revisions', { path: textPath(path), mode: 'path', limit: Math.min(100, Math.max(1, limit)) });
+  return ((r.entries ?? []) as { rev: string; server_modified: string; size: number }[]).map((e) => ({ rev: e.rev, server_modified: e.server_modified, size: e.size }));
+}
+
+/** One saved version of a text file, by its revision. */
+export async function dbxReadRevision(env: Env, path: string, rev: string): Promise<{ rev: string; content: string }> {
+  const conn = await getDbx(env);
+  if (!conn) throw new Error('Dropbox isn’t connected to the portal yet. Open the portal’s /dropbox page to connect it.');
+  const token = await accessToken(env, conn);
+  textPath(path);
+  if (!/^[0-9a-f]{9,}$/i.test(rev)) throw new Error('That isn’t a Dropbox revision.');
+  const res = await fetch('https://content.dropboxapi.com/2/files/download', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'Dropbox-API-Arg': asciiJson({ path: `rev:${rev}` }), ...rootHeader(conn) },
+  });
+  if (!res.ok) throw new Error(`Dropbox couldn’t find that version: ${(await res.text()).slice(0, 200) || res.status}`);
+  const len = Number(res.headers.get('content-length') || 0);
+  if (len > 5e6) throw new Error('That version is over 5 MB.');
+  return { rev, content: await res.text() };
+}

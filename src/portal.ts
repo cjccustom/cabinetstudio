@@ -174,6 +174,12 @@ export const createInvoice = (jobId: string, kind: Invoice['kind'], amount?: num
   call<JobStatus>('create_invoice', { job_id: jobId, kind, ...(amount !== undefined ? { amount } : {}), ...(description ? { description } : {}) });
 export const restoreSigned = (jobId: string) => call<JobStatus>('restore_signed', { job_id: jobId });
 /** Save the signed agreement (and approved change orders) into the client's Dropbox folder. */
+/** A job's text file saved over itself in Dropbox (so Dropbox keeps its history); with rev, only if it's still that revision (else a CONFLICT error). */
+export const saveTextFile = (path: string, content: string, rev?: string) => call<{ path: string; rev: string; server_modified: string; size: number }>('save_text_file', { path, content, ...(rev ? { rev } : {}) });
+/** A job text file's saved versions in Dropbox, newest first. */
+export const fileRevisions = (path: string, limit = 25) => call<{ revisions: { rev: string; server_modified: string; size: number }[] }>('file_revisions', { path, limit });
+/** One saved version of a job text file. */
+export const readFileRevision = (path: string, rev: string) => call<{ rev: string; content: string }>('read_file_revision', { path, rev });
 export const saveSignedAgreement = (jobId: string, folder?: string) => call<{ saved?: string; change_orders?: string[] }>('save_signed_agreement', { job_id: jobId, ...(folder ? { folder } : {}) });
 export const publishChangeOrder = (jobId: string, c: NewChangeOrder) => call<JobStatus & { change_order_url: string }>('publish_change_order', { job_id: jobId, ...c });
 export const voidChangeOrder = (jobId: string, id: string) => call<JobStatus>('void_change_order', { job_id: jobId, id });

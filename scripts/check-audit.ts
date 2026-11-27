@@ -17,6 +17,7 @@ import { fileRev, setDropboxStub } from '../src/dropbox';
 import { fromNewerApp, SCHEMA_VERSION } from '../src/model/schema';
 import { listSnapshots, takeSnapshot, type KV } from '../src/snapshots';
 import { restorePlan, shopBackup, useShop } from '../src/shop/shop';
+import { dbxReadRevision, dbxRevisions, dbxSaveText } from '../portal/src/dbx';
 
 let failed = 0, passed = 0;
 const eq = (label: string, got: unknown, want: unknown) => {
@@ -293,6 +294,52 @@ await (async () => {
   const plan = Object.fromEntries(restorePlan(bk).map((x) => [x.kind, `${x.add}/${x.replace}`]));
   eq('B5 restore plan: b back, a replaced, c untouched', `${plan.jobs}|${plan.prices}`, '1/1|1/0');
 }
+
+// B6. Saving in place through the portal: the revision checked in the same step, history kept
+await (async () => {
+  const p = { ...base(), dropbox: { id: 'id:x', path: '/Jobs/Test, Sample', stage: 'quote' as const, rev: 'r1' } };
+  const files = ['design.json', 'info.md'].map((name) => ({ name, content: () => name }));
+  const seen: (string | undefined)[] = [];
+  const deps = (there: string) => ({
+    write: async () => undefined, rev: async () => there,
+    writeDesign: async (_f: string, _n: string, _c: string, rev?: string) => { seen.push(rev); if (rev && rev !== there) throw new Error(`CONFLICT: changed since ${rev}`); return 'r2'; },
+  });
+  eq('B6 in-place save sends the known revision and keeps the new one', `${(await saveJobFiles(p, files, deps('r1'))).rev}|${seen.pop()}`, 'r2|r1');
+  let conflict = false;
+  try { await saveJobFiles(p, files, deps('r7')); } catch (e) { conflict = e instanceof SaveConflict; }
+  eq('B6 Dropbox has a newer revision: conflict, nothing saved', conflict, true);
+  await saveJobFiles(p, files, deps('r7'), true);
+  eq('B6 okayed: saved over it without a revision', seen.pop(), undefined);
+
+  // The portal's side, against a stand-in for Dropbox's API
+  const kv = { get: async () => ({ refresh: 'x', access: 'token', accessExp: Date.now() + 6e5, connectedAt: 1 }), put: async () => undefined };
+  const env = { PORTAL: kv } as never;
+  const calls: { url: string; arg: Record<string, unknown> }[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init: { headers: Record<string, string>; body?: string }) => {
+    const arg = JSON.parse(init.headers['Dropbox-API-Arg'] ?? init.body ?? '{}');
+    calls.push({ url, arg });
+    if (/upload/.test(url) && (arg.mode as { update?: string })?.update === 'stale') return new Response('{"error_summary":"path/conflict/file/"}', { status: 409 });
+    if (/upload/.test(url)) return new Response(JSON.stringify({ path_display: arg.path, rev: 'abc123456', server_modified: '2026-11-27T12:00:00Z', size: 10 }));
+    if (/list_revisions/.test(url)) return new Response(JSON.stringify({ entries: [{ rev: 'abc123456', server_modified: '2026-11-27T12:00:00Z', size: 10 }] }));
+    if (/download/.test(url)) return new Response('{"old":true}', { headers: { 'content-length': '12' } });
+    return new Response('{}');
+  }) as typeof fetch;
+  try {
+    const r = await dbxSaveText(env, '/Jobs/Test, Sample/Cabinet Studio design.json', '{}', 'abc111111');
+    eq('B6 portal saves in place, only over the known revision', `${r.rev}|${JSON.stringify(calls[0].arg.mode)}|${calls[0].arg.autorename}`, 'abc123456|{".tag":"update","update":"abc111111"}|false');
+    await dbxSaveText(env, '/Jobs/Test, Sample/Cabinet Studio design.json', '{}');
+    eq('B6 without a revision: overwrite', JSON.stringify(calls[1].arg.mode), '{".tag":"overwrite"}');
+    let msg = '';
+    try { await dbxSaveText(env, '/Jobs/T/Cabinet Studio design.json', '{}', 'stale'); } catch (e) { msg = (e as Error).message; }
+    eq('B6 a changed file comes back as CONFLICT', /^CONFLICT/.test(msg), true);
+    let refused = 0;
+    for (const bad of ['/Jobs/x/../y/a.json', 'Jobs/a.json', '/Jobs/a.exe']) { try { await dbxSaveText(env, bad, ''); } catch { refused++; } }
+    eq('B6 paths outside a folder, relative paths and non-text files refused', refused, 3);
+    eq('B6 versions listed', (await dbxRevisions(env, '/Jobs/T/Cabinet Studio design.json')).length, 1);
+    eq('B6 an old version read by its revision', `${(await dbxReadRevision(env, '/Jobs/T/Cabinet Studio design.json', 'abc123456')).content}|${calls[calls.length - 1].arg.path}`, '{"old":true}|rev:abc123456');
+  } finally { globalThis.fetch = realFetch; }
+})();
 
 console.log(failed ? `${failed} of ${failed + passed} audit checks FAILED` : `All ${passed} audit checks passed`);
 if (failed) process.exit(1);
