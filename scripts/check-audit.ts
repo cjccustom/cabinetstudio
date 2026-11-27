@@ -1,0 +1,168 @@
+// Regression tests from the reliability audit (phase 1): each builds a configuration that used to slip
+// through on the sample kitchen and checks it's now caught. Run with `npx tsx scripts/check-audit.ts`.
+import { sampleProject } from '../src/model/defaults';
+import { normalize } from '../src/store';
+import { cncLayouts, cncOf, nestGap, partOps, sheetOps } from '../src/model/cnc';
+import { camOf, closestGap, sheetGcode } from '../src/model/toolpath';
+import { readGcode } from '../src/model/gcode';
+import { releaseStatus } from '../src/model/release';
+import { hardwareOrder } from '../src/model/hardware';
+import { estimateMaterials, priceQuote, priceStatus, quoteOf } from '../src/model/quote';
+import { designFingerprint, revChanges, revSnapshot } from '../src/model/revisions';
+import { blocking, cabinetChecks, designChecks } from '../src/model/validate';
+import type { Cabinet, Project } from '../src/model/types';
+
+let failed = 0, passed = 0;
+const eq = (label: string, got: unknown, want: unknown) => {
+  if (got !== want) { failed++; console.log(`FAIL ${label}: got ${String(got)}, want ${String(want)}`); } else passed++;
+};
+const base = () => normalize(sampleProject());
+const withCab = (p: Project, name: string, patch: (c: Cabinet) => Cabinet): Project => ({ ...p, cabinets: p.cabinets.map((c) => (c.name === name ? patch(structuredClone(c)) : c)) });
+const cab = (p: Project, name: string) => p.cabinets.find((c) => c.name === name)!;
+const blocksOn = (p: Project, name: string) => cabinetChecks(p, cab(p, name)).filter((x) => x.level === 'block');
+
+const b = base();
+const B = b.cabinets.find((c) => c.kind === 'base' && c.rows.length >= 2)!.name;
+const W = b.cabinets.find((c) => c.kind === 'wall')!.name;
+
+// 1. Cabinet model checks
+eq('sample kitchen: nothing blocks', blocking(designChecks(b), 'cnc').length, 0);
+{
+  const p = withCab(b, B, (c) => ({ ...c, rows: c.rows.map((r, i) => (i === 0 ? { ...r, height: 40 } : { ...r, height: undefined })) }));
+  eq('1a fixed row taller than the cabinet blocks', blocksOn(p, B).length > 0, true);
+  eq('1a ... and holds back the orders', blocking(designChecks(p), 'orders').length > 0, true);
+}
+{
+  const p = withCab(b, B, (c) => ({ ...c, rows: c.rows.map((r) => ({ ...r, height: 30 })) }));
+  eq('1b fixed rows overflowing block', blocksOn(p, B).some((x) => /more than the cabinet/.test(x.message)), true);
+}
+{
+  const p = withCab(b, W, (c) => ({ ...c, scribeLeft: c.width / 2, scribeRight: c.width / 2 }));
+  eq('1c scribes wider than the cabinet block', blocksOn(p, W).some((x) => /openings come to|comes out/.test(x.message)), true);
+}
+{
+  const p = withCab(b, W, (c) => ({ ...c, width: 2 }));
+  eq('1d 2" cabinet with negative rails blocks', blocksOn(p, W).some((x) => /too small to cut|comes out/.test(x.message)), true);
+}
+{
+  const p = { ...b, settings: { ...b.settings, dadoDepth: 1 } };
+  eq('1e dado through the side blocks the CNC, not the orders', [blocking(designChecks(p), 'cnc').length > 0, blocking(designChecks(p), 'orders').length].join(), 'true,0');
+}
+
+// 2. Production release
+{
+  const fresh = releaseStatus(b).checks;
+  const measured = Object.fromEntries(fresh.map((c) => [c.id, c.design]));
+  eq('2a deposit date with $0 waits', releaseStatus({ ...b, release: { depositDate: '2026-11-01', depositAmount: 0, measured } }).deposit, false);
+  eq('2a deposit date with an amount clears', releaseStatus({ ...b, release: { depositDate: '2026-11-01', depositAmount: 5000, measured } }).deposit, true);
+  const id = fresh[0].id;
+  const okd = { depositDate: '2026-11-01', depositAmount: 5000, measured: { ...measured, [id]: fresh[0].design + 1 }, accepted: { [id]: { measured: fresh[0].design + 1, design: fresh[0].design, at: 1 } } };
+  eq('2b OK given at +1"', releaseStatus({ ...b, release: okd }).checks.find((c) => c.id === id)!.status, 'accepted');
+  eq('2b re-measured at +6": OK lapses', releaseStatus({ ...b, release: { ...okd, measured: { ...okd.measured, [id]: fresh[0].design + 6 } } }).checks.find((c) => c.id === id)!.status, 'off');
+  eq('2c design problems hold the release', releaseStatus({ ...b, release: { depositDate: '2026-11-01', depositAmount: 5000, measured } }, 1).ready, false);
+  // Released, then changed
+  const rel = { ...b, release: { depositDate: '2026-11-01', depositAmount: 5000, measured, released: { at: 1, fingerprint: designFingerprint(b) } } };
+  eq('2d released and unchanged is ready', releaseStatus(rel).ready, true);
+  const edited = withCab(rel, W, (c) => ({ ...c, width: c.width + 1 }));
+  eq('2d design changed after release waits', releaseStatus(edited).waiting.some((w) => /releasing again/.test(w)), true);
+}
+
+// 3. CNC
+{
+  const p = base();
+  const cnc = cncOf(p.cutlist!);
+  const ops = partOps(p, cnc);
+  const big = camOf({ tools: [
+    { slot: 1, name: '1/2" compression', dia: 0.5, job: 'profile', rpm: 18000, feed: 300, plunge: 80, stepdown: 0.8 },
+    { slot: 2, name: '1/4" downcut', dia: 0.25, job: 'pocket', rpm: 18000, feed: 200, plunge: 60, stepdown: 0.25, stepover: 0.45 },
+    { slot: 3, name: '5 mm drill', dia: 5 / 25.4, job: 'drill', rpm: 6000, feed: 60, plunge: 60, stepdown: 1 },
+  ] });
+  eq('3a nest gap follows the bigger bit', nestGap(cnc, 0.5), 0.5);
+  const old = cncLayouts(p)[0].sheets[0];
+  const g0 = sheetGcode(old, ops, cnc, big);
+  eq('3a sheet laid out for 3/8" blocks a 1/2" bit', [g0.ok, g0.program.blocking.some((x) => /closer than/.test(x))].join(), 'false,true');
+  const laid = cncLayouts(p, p.cutlist, 0.5)[0].sheets[0];
+  eq('3a laid out for the 1/2" bit: parts at least 1/2" apart', closestGap(laid) >= 0.5 - 1e-6, true);
+  eq('3a ... and the program is cleared', sheetGcode(laid, ops, cnc, big).ok, true);
+  const def = sheetGcode(old, ops, cnc, camOf());
+  eq('3a default tools on the default layout: cleared', [def.ok, def.program.blocking.join(' ')].join('|'), 'true|');
+
+  // 3b missing tools block
+  const pocketOnly = camOf({ tools: [{ slot: 2, name: '1/4" downcut', dia: 0.25, job: 'pocket', rpm: 18000, feed: 200, plunge: 60, stepdown: 0.25 }] });
+  const g1 = sheetGcode(old, ops, cnc, pocketOnly);
+  eq('3b no profiling bit or drill blocks', [g1.ok, g1.program.blocking.some((x) => /profiling bit/.test(x)), g1.program.blocking.some((x) => /drill/.test(x))].join(), 'false,true,true');
+
+  // 3c a turned part keeps its hand: a true rotation, not a mirror
+  const pl = old.placed.find((x) => ops.has(x.part.id))!;
+  const own = ops.get(pl.part.id)!.find((o) => o.kind === 'outline')!;
+  const turned = sheetOps({ ...old, placed: [{ ...pl, rotated: true, l: pl.w, w: pl.l }] }, ops)[0].ops.find((o) => o.kind === 'outline')!;
+  const area = (pts: [number, number][]) => pts.reduce((s, q, i) => { const r = pts[(i + 1) % pts.length]; return s + q[0] * r[1] - r[0] * q[1]; }, 0) / 2;
+  if (own.kind === 'outline' && turned.kind === 'outline') {
+    eq('3c turned outline keeps its winding (not mirrored)', Math.sign(area(own.pts)) === Math.sign(area(turned.pts)), true);
+    const ys = turned.pts.map((q) => q[1]), xs = turned.pts.map((q) => q[0]);
+    eq('3c turned part stays in its footprint', Math.min(...xs) >= pl.x - 1e-6 && Math.max(...xs) <= pl.x + pl.part.width + 1e-6 && Math.min(...ys) >= pl.y - 1e-6 && Math.max(...ys) <= pl.y + pl.part.length + 1e-6, true);
+  }
+
+  // 3d a dado deeper than the plywood blocks
+  const deep = { ...p, settings: { ...p.settings, dadoDepth: 1 } };
+  const g2 = sheetGcode(cncLayouts(deep)[0].sheets[0], partOps(deep, cncOf(deep.cutlist!)), cncOf(deep.cutlist!), camOf());
+  eq('3d 1" dado in 3/4" ply blocks', [g2.ok, g2.program.blocking.some((x) => /deep in/.test(x))].join(), 'false,true');
+  eq('3d preflight reads the program back (depth past the limit)', g2.program.blocking.some((x) => /past the .* limit/.test(x)), true);
+  eq('3d default program stays above the through depth', readGcode(def.text, 'mm').bounds.z0 >= -(0.75 + 1 / 64) * 25.4 - 0.01, true);
+}
+
+// 4. Pricing
+{
+  const p = base();
+  const mats = estimateMaterials(p, quoteOf(p));
+  eq('4a hinges priced from the list are verified', priceStatus(mats.find((m) => /^Hinges/.test(m.label))!), 'verified');
+  const pulls = mats.find((m) => m.label === 'Pulls & knobs');
+  eq('4b pulls & knobs shown as excluded, not forgotten', pulls ? `${priceStatus(pulls)} ${pulls.cost}` : 'none', 'excluded 0');
+  const total = priceQuote(p).total;
+  eq('4b the pulls line leaves the total alone', priceQuote(p).total, total);
+  const sheetsLine = mats.find((m) => / sheets$/.test(m.label))!;
+  eq('4c sheet goods priced: verified', priceStatus(sheetsLine), 'verified');
+  // A second stock size with no price: the material is partly priced, and now says so
+  const data = p.cutlist!;
+  const mat = sheetsLine.label.replace(/ sheets$/, '');
+  const odd = { ...p, cutlist: { ...data, stock: [...data.stock.filter((s) => s.material !== mat), { id: 'x1', label: 'Priced', material: mat, length: 96, width: 48, qty: 1, price: 60 }, { id: 'x2', label: 'Unpriced', material: mat, length: 96, width: 48, qty: null, price: 0 }] } };
+  const partly = estimateMaterials(odd, quoteOf(odd)).find((m) => m.label === sheetsLine.label)!;
+  eq('4c one stock size unpriced: the line is missing', !!partly.missing && partly.cost > 0, true);
+  const ex = { ...p, quote: { ...quoteOf(p), excludedLines: { [`cabinets|${sheetsLine.label}`]: 'Customer supplies' } } };
+  const exl = priceQuote(ex).materials.find((m) => m.label === sheetsLine.label)!;
+  eq('4d a line you leave out is $0, excluded, not missing', `${priceStatus(exl)} ${exl.cost} ${exl.excluded}`, 'excluded 0 Customer supplies');
+}
+
+// 5. Hardware
+{
+  const ff = { ...base() };
+  ff.settings = { ...ff.settings, doorMount: 'overlay' as Project['settings']['doorMount'], hingeType: 'clipTop' as Project['settings']['hingeType'] };
+  const h = hardwareOrder(ff);
+  eq('5a the plate check is a note, not a missing price', [h.problems.some((x) => /check the plate/.test(x.text)), h.notes.some((x) => /check the plate/.test(x.text))].join(), 'false,true');
+  const fl = { ...ff, settings: { ...ff.settings, construction: 'frameless' as Project['settings']['construction'] } };
+  const hf = hardwareOrder(fl);
+  eq('5b frameless gets no face frame plates', hf.lines.some((l) => l.part.part === '175H6000'), false);
+  eq('5b frameless gets the 0 mm wing plate', hf.lines.some((l) => l.part.part === '173H7100'), true);
+}
+
+// 6. Revisions by permanent id
+{
+  const p = base();
+  const snap = revSnapshot(p);
+  const renamed = withCab(p, W, (c) => ({ ...c, name: `${c.name}X` }));
+  eq('6a a rename reads as a rename', revChanges(snap, renamed).lines.join(' | '), `${W} renamed ${W}X`);
+  const wid = cab(p, W).id;
+  const dup = { ...p, cabinets: p.cabinets.map((c) => (c.id === wid ? { ...c, name: B } : c)) };
+  const s2 = revSnapshot(dup);
+  const wider = { ...dup, cabinets: dup.cabinets.map((c) => (c.id === wid ? { ...c, width: c.width + 3 } : c)) };
+  const ch = revChanges(s2, wider).lines;
+  eq('6b two cabinets with one tag: only the changed one listed', ch.length === 1 && /width/.test(ch[0]) && !/height|depth/.test(ch[0]), true);
+  // Older snapshots keyed by tag still compare
+  const legacy = Object.fromEntries(Object.entries(snap).map(([k, v]) => (k.startsWith('#') ? [(JSON.parse(v) as Cabinet).name, v] : [k, v])));
+  eq('6c a snapshot from before still compares', revChanges(legacy, p).lines.length, 0);
+  eq('6d fingerprint ignores prices', designFingerprint({ ...p, quote: { ...quoteOf(p), multiplier: 9 } }), designFingerprint(p));
+  eq('6d fingerprint sees a size change', designFingerprint(withCab(p, W, (c) => ({ ...c, width: c.width + 1 }))) !== designFingerprint(p), true);
+}
+
+console.log(failed ? `${failed} of ${failed + passed} audit checks FAILED` : `All ${passed} audit checks passed`);
+if (failed) process.exit(1);

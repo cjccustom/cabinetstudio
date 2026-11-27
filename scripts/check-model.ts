@@ -491,11 +491,28 @@ eq('panel sticks out past frame', panelExtents(b21, s, { left: true, right: fals
   eq('fresh job is not cleared', releaseStatus(job).ready, false);
   const measured = Object.fromEntries(checks.map((c) => [c.id, c.design]));
   eq('measured but no deposit', releaseStatus({ ...job, release: { measured } }).waiting.join(), 'deposit');
-  eq('deposit and matching measurements clear it', releaseStatus({ ...job, release: { depositDate: '2026-10-22', measured } }).ready, true);
+  eq('deposit and matching measurements clear it', releaseStatus({ ...job, release: { depositDate: '2026-10-22', depositAmount: 5000, measured } }).ready, true);
   const off = { ...measured, 'wall:back': measured['wall:back'] - 0.5 };
-  eq('1/2" short wall blocks ordering', releaseStatus({ ...job, release: { depositDate: '2026-10-22', measured: off } }).ready, false);
-  eq('marked OK clears it', releaseStatus({ ...job, release: { depositDate: '2026-10-22', measured: off, accepted: { 'wall:back': true } } }).ready, true);
-  eq('1/16" off is within tolerance', releaseStatus({ ...job, release: { depositDate: '2026-10-22', measured: { ...measured, 'wall:back': measured['wall:back'] + 0.0625 } } }).ready, true);
+  eq('1/2" short wall blocks ordering', releaseStatus({ ...job, release: { depositDate: '2026-10-22', depositAmount: 5000, measured: off } }).ready, false);
+  eq('marked OK clears it', releaseStatus({ ...job, release: { depositDate: '2026-10-22', depositAmount: 5000, measured: off, accepted: { 'wall:back': true } } }).ready, true);
+  eq('1/16" off is within tolerance', releaseStatus({ ...job, release: { depositDate: '2026-10-22', depositAmount: 5000, measured: { ...measured, 'wall:back': measured['wall:back'] + 0.0625 } } }).ready, true);
+  // Audit: a deposit date with no amount isn't a deposit; short of what the contract calls for isn't either
+  eq('date without an amount waits', releaseStatus({ ...job, release: { depositDate: '2026-10-22', measured } }).ready, false);
+  const contracted = { ...job, contract: { source: 'word' as const, importedAt: 0, agreementDate: '', title: '', scope: [], allowances: [], lines: [], notes: '', schedule: [{ id: 'd', label: 'Deposit', amount: 6000 }, { id: 'f', label: 'Final', amount: 4000 }] } };
+  eq('short of the contract deposit waits', releaseStatus({ ...contracted, release: { depositDate: '2026-10-22', depositAmount: 5000, measured } }).waiting[0], 'the rest of the deposit ($5,000 of $6,000 in)');
+  eq('full contract deposit clears', releaseStatus({ ...contracted, release: { depositDate: '2026-10-22', depositAmount: 6000, measured } }).ready, true);
+  eq('deposit recorded on the contract counts', releaseStatus({ ...contracted, contract: { ...contracted.contract, schedule: [{ ...contracted.contract.schedule[0], received: { on: '2026-10-20', method: 'check' as const } }, contracted.contract.schedule[1]] }, release: { measured } }).ready, true);
+  // Audit: an OK is tied to the numbers it was given against
+  const okd = { depositDate: '2026-10-22', depositAmount: 5000, measured: off, accepted: { 'wall:back': { measured: off['wall:back'], design: measured['wall:back'], at: 1 } } };
+  eq('OK against these numbers clears', releaseStatus({ ...job, release: okd }).ready, true);
+  const remeasured = releaseStatus({ ...job, release: { ...okd, measured: { ...off, 'wall:back': off['wall:back'] - 6 } } }).checks.find((c) => c.id === 'wall:back')!;
+  eq('re-measured 6" further off: OK lapses', [remeasured.status, remeasured.lapsed].join(), 'off,true');
+  const moved = { ...job, room: { ...job.room, width: job.room.width + 2 } };
+  const movedCheck = releaseStatus({ ...moved, release: { ...okd, measured: { ...off } } }).checks.find((c) => c.id === 'wall:back')!;
+  eq('design changed 2": OK lapses', [movedCheck.design !== checks.find((c) => c.id === 'wall:back')!.design, movedCheck.status].join(), 'true,off');
+  eq('a plain OK from before still counts', releaseStatus({ ...job, release: { ...okd, accepted: { 'wall:back': true } } }).ready, true);
+  eq('design problems hold release', releaseStatus({ ...job, release: { depositDate: '2026-10-22', depositAmount: 5000, measured } }, 2).waiting.join(), '2 design problems that block ordering');
+  eq('wall tolerance set to 1/2" clears a 1/2" short wall', releaseStatus({ ...job, release: { depositDate: '2026-10-22', depositAmount: 5000, measured: off, tolerances: { wall: 0.5 } } }).ready, true);
   console.log('  field checks:', checks.map((c) => `${c.label} ${fmt(c.design)}`).join('; '));
 }
 

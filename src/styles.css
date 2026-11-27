@@ -926,3 +926,12 @@ textarea.text-input { resize: vertical; }
 .money-sum td { padding: 3px 0; }
 .money-sum tr.strong td { font-weight: 700; border-top: 1px solid var(--line, #ddd); }
 .money-when input[type=date] { padding: 2px 4px; }
+
+/* What holds an order or machine file back */
+.held-back { border: 1px solid var(--warn); border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
+.held-back ul { margin: 4px 0 0; padding-left: 18px; }
+.price-tag { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; margin-left: 6px; padding: 0 4px; border-radius: 3px; border: 1px solid currentColor; opacity: .75; }
+.price-tag.verified { color: var(--ok, #15803d); }
+.price-tag.estimate { color: var(--muted, #6b7280); }
+.price-tag.excluded { color: var(--muted, #6b7280); }
+.price-tag.missing { color: var(--warn); }

@@ -2,14 +2,17 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { eagleRequests, requestText, requestTitle } from '../model/eagleRequest';
 import { releaseStatus } from '../model/release';
+import { HeldBack, useBlocks } from './Checks';
 
 /** The quote requests to enter on Eagle's website, laid out like Eagle's confirmation emails. */
 export function EagleRequests() {
   const project = useStore((s) => s.project);
   const commit = useStore((s) => s.commit);
   const requests = useMemo(() => eagleRequests(project), [project]);
-  const release = useMemo(() => releaseStatus(project), [project]);
+  const blocksN = useBlocks('orders').length;
+  const release = useMemo(() => releaseStatus(project, blocksN), [project, blocksN]);
   const [copied, setCopied] = useState<number | null>(null);
+  const blocks = useBlocks('orders');
   if (!requests.length) return null;
   const copy = (i: number) => {
     navigator.clipboard.writeText(requestText(project.name, requests[i])).then(() => setCopied(i), () => setCopied(-1));
@@ -21,6 +24,7 @@ export function EagleRequests() {
         Enter each one on Eagle’s website as its own quote request.
         {!release.ready && ' Before the deposit, send them for pricing only; once Eagle’s price comes back, enter it below and the quote uses it in place of the estimate.'}
       </p>
+      <HeldBack blocks={blocks} what="Eagle requests" />
       {requests.map((r, i) => (
         <div key={i} className="pgroup eagle-request">
           <div className="pgroup-head">
@@ -44,7 +48,7 @@ export function EagleRequests() {
           </div>
           {r.check.map((c) => <p key={c} className="warn">Check: {c}</p>)}
           <div className="order-actions">
-            <button onClick={() => copy(i)}>{release.ready ? 'Copy request' : 'Copy for pricing'}</button>
+            <button disabled={blocks.length > 0} onClick={() => copy(i)}>{release.ready ? 'Copy request' : 'Copy for pricing'}</button>
             {copied === i && <span className="ok">Copied</span>}
             {copied === -1 && <span className="warn">Couldn’t reach the clipboard</span>}
           </div>

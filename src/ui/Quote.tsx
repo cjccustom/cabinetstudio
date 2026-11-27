@@ -6,7 +6,9 @@ import { ballpark, categoryLabel, categoryOf, comparableQuote, featureLabel, rat
 import { interiorPresets, interiorUnits, isInterior, newInterior, type InteriorUnit, type QuoteExtra, finishingGap } from '../model/quote';
 import { paintCostOf, paintCostRates, paintModeOf, heightOf, highWork, electricianLabel, electricianScopeOf, type HeightSettings } from '../model/quote';
 import { lightingJobOf, lightingParts } from '../model/cabinetLighting';
-import { calculatedLines } from '../model/quote';
+import { calculatedLines, priceStatus, type PriceStatus } from '../model/quote';
+
+const priceTitle: Record<PriceStatus, string> = { verified: 'From a supplier’s list or quote, or a price you set', estimate: 'Worked out from rates or an allowance', excluded: 'Left out of the price on purpose', missing: 'No price yet: counted as $0' };
 import { defaultStandards, groupLabel, lineKey, newExtra, paintEstimate, paintLineLabel, paintRates, type Group, priceQuote, quoteOf, scopeItems, type LaborStandards, type QuoteSettings, type Workload, extraFinishes } from '../model/quote';
 import { Field, Section } from './fields';
 import { QuoteRendering } from './Rendering';
@@ -247,6 +249,11 @@ export function QuoteBreakdown() {
     set({ [k]: Object.keys(next).length ? next : undefined });
   };
   const missing = r.materials.filter((m) => m.missing);
+  const exclude = (line: { group: Group; label: string }, reason: string | undefined) => {
+    const next = { ...q.excludedLines };
+    if (reason == null) delete next[lineKey(line)]; else next[lineKey(line)] = reason;
+    set({ excludedLines: Object.keys(next).length ? next : undefined });
+  };
   return (
     <main className="stage cut-stage">
       <section className="quote-summary">
@@ -259,7 +266,7 @@ export function QuoteBreakdown() {
         <p className="warn">Missing prices, counted as $0: {missing.map((m) => m.label).join(', ')}. Fill them in on the left so the quote isn’t short.</p>
       )}
 
-      <p className="hint">Click any hours or cost to set your own number; it’s used in place of the estimate until you go back to it.</p>
+      <p className="hint">Click any hours or cost to set your own number; it’s used in place of the estimate until you go back to it. Each material says where its price stands: verified (a supplier’s list or quote, or a price you set), estimate, excluded (left out on purpose) or missing.</p>
       <section className="mat-block">
         <header><h2>Labor</h2><span className="muted">{r.shopHours.toFixed(1)} shop hrs · {r.installHours.toFixed(1)} install hrs</span></header>
         <div className="table-wrap">
@@ -286,7 +293,9 @@ export function QuoteBreakdown() {
             <tbody>
               {r.materials.map((m, i) => (
                 <tr key={i} className={m.missing ? 'missing' : m.estimated != null ? 'overridden' : ''}>
-                  <td>{m.label}{m.missing && <span className="note">{m.missing}</span>}{m.estimated != null && <span className="note">estimate {money(m.estimated)} · <button className="link-btn" onClick={() => setOverride('costOverrides', m, undefined)}>use it</button></span>}</td>
+                  <td>{m.label}<span className={`price-tag ${priceStatus(m)}`} title={priceTitle[priceStatus(m)]}>{priceStatus(m)}</span>{m.missing && <span className="note">{m.missing}</span>}
+                    {m.excluded && <span className="note">Left out: {m.excluded}{q.excludedLines?.[lineKey(m)] != null && <> · <button className="link-btn" onClick={() => exclude(m, undefined)}>put it back</button></>}</span>}
+                    {!m.excluded && <span className="note"><button className="link-btn" onClick={() => exclude(m, 'Left out of this quote on purpose')}>leave out</button></span>}{m.estimated != null && <span className="note">estimate {money(m.estimated)} · <button className="link-btn" onClick={() => setOverride('costOverrides', m, undefined)}>use it</button></span>}</td>
                   <td className="muted">{groupLabel[m.group]}</td><td className="muted">{m.detail}</td>
                   <td className="num"><EditNum value={m.cost} digits={0} prefix="$" label={`Cost of ${m.label}`} onSave={(v) => setOverride('costOverrides', m, v)} /></td>
                 </tr>

@@ -1,0 +1,88 @@
+// One place that says whether a design can be built and ordered. Every check reports a level:
+//   block: impossible or unsafe (a negative opening, a front taller than its cabinet, a dado through the
+//          plywood). Eagle requests, the hardware order and the CNC files are held back until it's fixed.
+//   warn:  probably wrong or incomplete; shown, and the work can go ahead.
+//   info:  worth knowing; nothing to fix.
+// The layout checks that already existed (findIssues and friends) are folded in as warnings, unchanged.
+import type { Cabinet, Project } from './types';
+import { buildParts, eff, layoutRows, rowOpenings } from './parts';
+import { findIssues, resolveEnds } from './layout';
+import { jobRooms } from './rooms';
+import { openingIssues } from './room';
+import { ladderIssues } from './ladder';
+import { doorSwingIssues } from './doorSwing';
+import { hingeHoles } from './eagle';
+import { fmt } from '../units';
+
+export type CheckLevel = 'block' | 'warn' | 'info';
+/** What a check holds back when it blocks. */
+export type CheckArea = 'design' | 'hardware' | 'cnc';
+export interface Check { level: CheckLevel; area: CheckArea; message: string; cabinetId?: string; room?: string }
+
+const EPS = 1 / 64;
+/** How far a door or drawer front may run past its cabinet (overlay at the ends and bottom). */
+const FRONT_OVER = 1.5;
+/** Scribes wider than this are flagged: a filler is usually the better answer. */
+const WIDE_SCRIBE = 4;
+/** Cabinets without face rows of their own. */
+const NO_ROWS = new Set(['pilaster', 'shelf', 'mantel']);
+
+/** The size checks for one cabinet: openings, rows, parts and orders that can't be built. */
+export function cabinetChecks(p: Project, c: Cabinet): Check[] {
+  const out: Check[] = [];
+  const at = (level: CheckLevel, message: string, area: CheckArea = 'design') => out.push({ level, area, message: `${c.name}: ${message}`, cabinetId: c.id });
+  if (!(c.width > 0) || !(c.height > 0) || !(c.depth > 0)) { at('block', `width, height and depth all have to be more than 0 (${fmt(c.width)} × ${fmt(c.height)} × ${fmt(c.depth)}).`); return out; }
+  const s = eff(c, p.settings);
+  let parts;
+  try { parts = buildParts(c, p.settings, resolveEnds(p.room, p.cabinets, c)); } catch (e) { at('block', `its parts couldn’t be worked out (${(e as Error).message}).`); return out; }
+
+  if (!NO_ROWS.has(c.kind) && c.rows.length) {
+    const L = layoutRows(c, p.settings);
+    if (L.leftover < -EPS) at('block', `the face rows add up to ${fmt(-L.leftover)} more than the cabinet has room for.`);
+    else if (L.rows.some((r) => r.height <= EPS)) at('block', `the set row heights leave ${L.rows.filter((r) => r.height <= EPS).length === 1 ? 'a row' : 'rows'} with no height: the rows add up to more than the cabinet has room for.`);
+    const open = rowOpenings(c, p.settings, parts);
+    if (open.some((o) => o.w <= EPS)) at('block', `the openings come to ${fmt(Math.min(...open.map((o) => o.w)))} wide: the scribes and stiles take up the whole width.`);
+  }
+  for (const side of ['Left', 'Right'] as const) {
+    const sc = side === 'Left' ? c.scribeLeft ?? 0 : c.scribeRight ?? 0;
+    if (sc < -EPS) at('block', `${side.toLowerCase()} scribe is negative (${fmt(sc)}).`);
+    else if (sc > WIDE_SCRIBE) at('warn', `${side.toLowerCase()} scribe is ${fmt(sc)}; a filler is usually better than a scribe that wide.`);
+  }
+  if (s.dadoDepth >= s.boxActualThickness - EPS) at('block', `dados ${fmt(s.dadoDepth)} deep in ${fmt(s.boxActualThickness)} case sides would go through.`, 'cnc');
+
+  const seen = new Set<string>();
+  const once = (level: CheckLevel, msg: string, area: CheckArea = 'design') => { if (!seen.has(msg)) { seen.add(msg); at(level, msg, area); } };
+  for (const part of parts) {
+    if (part.cut && (!(part.length > EPS) || !(part.width > EPS))) once('block', `${part.name.toLowerCase()} comes out ${fmt(part.length)} × ${fmt(part.width)}, too small to cut.`);
+    const o = part.order;
+    if (!o) continue;
+    const what = o.item === 'drawerBox' ? 'drawer box' : o.item === 'drawerFront' ? 'drawer front' : o.item === 'endPanel' ? 'end panel' : 'door';
+    if (!(o.w > EPS) || !(o.h > EPS)) { once('block', `a ${what} comes out ${fmt(o.w)} × ${fmt(o.h)}.`); continue; }
+    if (o.item === 'drawerBox' && !((o.d ?? 0) > 0)) once('block', `the drawer box is too shallow for any slide length (${fmt(c.depth)} deep cabinet).`, 'hardware');
+    if ((o.item === 'door' || o.item === 'drawerFront') && (o.h > c.height + FRONT_OVER || o.w > c.width + FRONT_OVER)) once('block', `a ${fmt(o.w)} × ${fmt(o.h)} ${what} is bigger than the ${fmt(c.width)} × ${fmt(c.height)} cabinet.`);
+    if (o.item === 'drawerBox' && o.h > c.height) once('block', `a ${fmt(o.h)} tall drawer box is taller than the cabinet.`);
+    if (o.item === 'door' && !/lift-up|bifold/.test(o.spec) && hingeHoles(o.h) === 0) once('warn', `a ${fmt(o.h)} tall door is too short for two hinges; check how it hangs.`, 'hardware');
+  }
+  return out;
+}
+
+/** Every check on the job, every room, most serious first. */
+export function designChecks(p: Project): Check[] {
+  const out: Check[] = [];
+  const rooms = jobRooms(p);
+  for (const r of rooms) {
+    const rp = r.project;
+    const room = rooms.length > 1 ? r.name : undefined;
+    for (const c of rp.cabinets) out.push(...cabinetChecks(rp, c).map((x) => ({ ...x, room })));
+    // The layout checks that were already there: shown as warnings, as before
+    const old = [...findIssues(rp.room, rp.cabinets, rp.settings), ...openingIssues(rp), ...ladderIssues(rp), ...doorSwingIssues(rp)];
+    for (const i of old) if (!i.echo) out.push({ level: 'warn', area: 'design', message: i.message, cabinetId: i.cabinetId, room });
+  }
+  const rank: Record<CheckLevel, number> = { block: 0, warn: 1, info: 2 };
+  return out.sort((a, b) => rank[a.level] - rank[b.level]);
+}
+
+/** What holds back Eagle requests and the hardware order ('design'), or the CNC files ('cnc'). */
+export function blocking(checks: Check[], what: 'orders' | 'cnc'): Check[] {
+  return checks.filter((c) => c.level === 'block' && (what === 'cnc' || c.area !== 'cnc'));
+}

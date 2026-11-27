@@ -160,10 +160,16 @@ export function partOps(p: Project, cnc: CncSettings): Map<string, CncOp[]> {
   return out;
 }
 
+/**
+ * The gap the router needs between parts: the profiling bit actually in the machine, or the cutting bit
+ * set on the cut list if that's bigger. Laid out any closer, the bit cuts into the next part.
+ */
+export const nestGap = (cnc: CncSettings, profileDia?: number) => Math.max(cnc.bit, profileDia ?? 0);
+
 /** The parts laid out for the router: the table saw's layout rules, with the bit in place of the blade and a margin at the sheet edges. */
-export function cncLayouts(p: Project, data = p.cutlist ?? defaultCutlist(p)): MaterialResult[] {
+export function cncLayouts(p: Project, data = p.cutlist ?? defaultCutlist(p), profileDia?: number): MaterialResult[] {
   const cnc = cncOf(data);
-  const opts: OptimizerOptions = { ...data.options, kerf: cnc.bit, trim: cnc.edge };
+  const opts: OptimizerOptions = { ...data.options, kerf: nestGap(cnc, profileDia), trim: cnc.edge };
   return optimize(optimizerParts(p, data), cutStock(p, data, undefined, { offcuts: true }), opts);
 }
 
@@ -172,8 +178,9 @@ export function sheetOps(sh: SheetLayout, ops: Map<string, CncOp[]>): { label: s
   return sh.placed.map((pl) => {
     const L = pl.part.length, W = pl.part.width;
     const own = ops.get(pl.part.id) ?? [{ kind: 'outline', pts: rect(0, 0, L, W) } as CncOp];
-    // Unturned, the part's length runs along the sheet; turned, along its width
-    const T = (q: Pt): Pt => (pl.rotated ? [pl.x + q[1], pl.y + q[0]] : [pl.x + q[0], pl.y + q[1]]);
+    // Unturned, the part's length runs along the sheet; turned a quarter turn, along its width. A true
+    // turn, not a swap of the axes: swapping them would machine the mirror image (a left side cut as a right).
+    const T = (q: Pt): Pt => (pl.rotated ? [pl.x + q[1], pl.y + L - q[0]] : [pl.x + q[0], pl.y + q[1]]);
     const moved = own.map((o): CncOp => (o.kind === 'drill' ? { ...o, at: T(o.at) } : { ...o, pts: o.pts.map(T) }));
     return { label: pl.part.label, n: pl.n, ops: moved };
   });

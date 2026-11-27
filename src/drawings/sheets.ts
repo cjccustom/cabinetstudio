@@ -681,7 +681,7 @@ function hardwareList(p: Project, c: Cabinet): string {
   const mounting = hardwarePlaces(p, c);
   // Blum's inset-on-face-frame pairing reads like an overlay hinge in the catalog: say why it's right
   const why = (part: string) => (part === '71B3650' ? ' (Blum’s hinge for inset doors on a face frame, used with the 175H5030.21 plate; not for a half-overlay door here). Eagle bores the cups 3" from the top and bottom of each door to the cup center, middle hinges evenly between' : part === '175H5030.21' ? ' (screws to the back of the face frame stile)' : '');
-  return `<h3>Hardware, each</h3><ul>${h.lines.map((l) => `<li>${l.qty} × ${esc(l.part.part)}: ${esc(l.part.description)}${esc(why(l.part.part))}</li>`).join('')}${h.problems.map((x) => `<li>${esc(x.text)}</li>`).join('')}</ul>`
+  return `<h3>Hardware, each</h3><ul>${h.lines.map((l) => `<li>${l.qty} × ${esc(l.part.part)}: ${esc(l.part.description)}${esc(why(l.part.part))}</li>`).join('')}${[...h.problems, ...h.notes].map((x) => `<li>${esc(x.text)}</li>`).join('')}</ul>`
     + (mounting.length ? `<h3>Where it goes</h3><ul>${mounting.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
 }
 

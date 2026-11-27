@@ -30,6 +30,7 @@ import { projectPage } from '../../portal/src/pages';
 import { forCustomer } from '../model/moldings';
 import { cardLines, cardOf, checkDiscountOf, payWaysText } from '../model/payDiscount';
 import { priceQuote, finishingGap } from '../model/quote';
+import { designFingerprint } from '../model/revisions';
 import { listedPrice } from '../model/selections';
 
 /** What goes on the customer's page, with no supplier names. */
@@ -199,7 +200,7 @@ export function ClientPortal() {
     try { await fn(); } catch (e) { setError(errText(e)); } finally { setBusy(''); }
   };
   const keep = (status: JobStatus, jobId: string) =>
-    commit((p) => ({ ...p, portal: { jobId, url: status.url, status, checkedAt: Date.now() } }));
+    commit((p) => ({ ...p, portal: { ...(p.portal?.jobId === jobId ? p.portal : {}), jobId, url: status.url, status, checkedAt: Date.now() } }));
 
   const publish = () => run(portal?.url ? 'Updating the client’s page…' : 'Publishing the proposal…', async () => {
     if (sold) throw new PortalError('This job is sold under its contract, so Cabinet Studio’s calculated proposal isn’t published.');
@@ -209,6 +210,12 @@ export function ClientPortal() {
     // Never out the door with the painting silently left off
     const gap = finishingGap(project);
     if (gap) throw new PortalError(gap);
+    // Prices still missing (counted as $0) go out only once you've said so; what you said is kept with the job
+    const missing = priceQuote(project).materials.filter((m) => m.missing).map((m) => m.label);
+    if (missing.length) {
+      if (!(await askConfirm(`${missing.length === 1 ? 'This price is' : `These ${missing.length} prices are`} missing and counted as $0 in the proposal: ${missing.join(', ')}. Publish it anyway?`, 'Publish with prices missing'))) return;
+    }
+    const missingAck = missing.length ? { at: Date.now(), labels: missing } : undefined;
     let replaceSigned = false;
     if (st?.signed && !st.cancelled) {
       if (!(await askConfirm(`${st.signed.name} already signed version ${st.signed.version}. Replacing it takes the signed agreement off their page and asks them to sign everything again; change orders are for changes after signing. Replace the signed agreement anyway?`, 'Replace the signed agreement'))) return;
@@ -225,6 +232,9 @@ export function ClientPortal() {
       renderings: await renderingsFor(project), replace_signed: replaceSigned, dropbox_folder: folder,
     });
     keep(status, jobId);
+    // What went out with this version: the design's fingerprint (so a later change shows) and any missing prices you okayed
+    const sent = { at: Date.now(), fingerprint: designFingerprint(project), ...(missingAck ? { missingAck } : {}) };
+    commit((p) => (p.portal ? { ...p, portal: { ...p.portal, published: { ...p.portal.published, [String(status.version)]: sent } } } : p));
     const printed = await savePrintCopy(project, status.version);
     setNote(`Published version ${status.version}. Send ${c.first || 'the client'} the link below.${printed}${lastDropped.length ? ` Too many pictures to send at once: left off ${lastDropped.join(', ')}.` : ''}`);
   });
@@ -648,6 +658,10 @@ function PicksBar({ picks }: { picks: import('../model/clientChoices').ClientPic
 }
 
 function PortalStatus({ st, checkedAt }: { st: JobStatus; checkedAt?: number }) {
+  const project = useStore((s) => s.project);
+  // The design as it is now against the one they signed (known for versions published since fingerprints were kept)
+  const signedPrint = st.signed ? project.portal?.published?.[String(st.signed.version)]?.fingerprint : undefined;
+  const changed = useMemo(() => !!signedPrint && signedPrint !== designFingerprint(project), [signedPrint, project]);
   return (
     <ul className="portal-status">
       <li>{st.version ? <>Proposal version {st.version}, published {when(st.publishedAt)}</> : <>Design draft only{st.drawings ? ` (v${st.drawings.version}, ${when(st.drawings.publishedAt)})` : ''}; no proposal yet</>}</li>
@@ -655,6 +669,7 @@ function PortalStatus({ st, checkedAt }: { st: JobStatus; checkedAt?: number }) 
       {st.cancelled ? <li className="warn">Cancelled {when(st.cancelled.at)}. Return any deposit within 10 business days.</li>
         : st.signed ? <li className="ok">Signed by {st.signed.name}, {when(st.signed.at)}.{st.cancelDeadline ? ` They can cancel through midnight ${day(st.cancelDeadline)}; hold off ordering until then.` : ''}</li>
         : st.version ? <li>Not signed yet</li> : null}
+      {changed && !st.cancelled && <li className="warn">The design has changed since they signed version {st.signed!.version}. Anything that changes the price or the work needs a change order.</li>}
       {checkedAt && <li className="hint">Checked {when(checkedAt)}</li>}
     </ul>
   );

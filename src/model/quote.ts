@@ -364,6 +364,8 @@ export interface QuoteSettings {
   hourOverrides?: Record<string, number>;
   /** Cost you set yourself for a material line, by lineKey. */
   costOverrides?: Record<string, number>;
+  /** Material lines left out of the price on purpose, by lineKey, with the reason. */
+  excludedLines?: Record<string, string>;
   /** Your final call, added to the calculated price. */
   adjustment: number;
   roundTo: number;
@@ -590,7 +592,24 @@ export const groupLabel: Record<Group, string> = { cabinets: 'Cabinets', tops: '
 const moldGroup = (kinds: MoldKind[]): Group => (kinds.includes('cap') ? 'paneling' : kinds.every((k) => ceilingKinds.includes(k)) ? 'ceiling' : kinds.every((k) => roomKinds.includes(k)) ? 'room' : 'cabinets');
 
 export interface HourLine { group: Group; label: string; qty: number; each: number; hours: number; install?: boolean; /** The estimate, when you've set the hours yourself. */ estimated?: number }
-export interface MaterialLine { group: Group; label: string; cost: number; detail: string; missing?: string; /** The estimate, when you've set the cost yourself. */ estimated?: number }
+/**
+ * Where a line's price stands: verified (a supplier's list or quote, or a price you entered), estimate
+ * (worked out from fitted rates or allowances), excluded (left out on purpose, with the reason in
+ * `excluded`) or missing (no price; counted as $0 until one is entered).
+ */
+export type PriceStatus = 'verified' | 'estimate' | 'excluded' | 'missing';
+export interface MaterialLine { group: Group; label: string; cost: number; detail: string; missing?: string; /** The estimate, when you've set the cost yourself. */ estimated?: number; status?: PriceStatus; /** Why it's left out of the price. */ excluded?: string }
+
+/** A line's price status: missing wins, then what the line says, then a price you set, else an estimate. */
+export const priceStatus = (m: MaterialLine): PriceStatus => (m.missing ? 'missing' : m.excluded ? 'excluded' : m.estimated != null ? 'verified' : m.status ?? 'estimate');
+
+/** Sheet goods for one material: priced only when every sheet is, so one unpriced stock size isn't hidden by the rest. */
+function sheetLine(m: { material: string; sheets: { stock: { price: number } }[] }, detail: string): MaterialLine {
+  const cost = m.sheets.reduce((t, sh) => t + sh.stock.price, 0);
+  const unpriced = m.sheets.filter((sh) => !(sh.stock.price > 0)).length;
+  const missing = !unpriced ? undefined : cost ? `${unpriced} of the ${m.sheets.length} sheets have no price: enter it on the Sheet cutlist tab` : 'Enter a price per sheet on the Sheet cutlist tab';
+  return { group: 'cabinets', label: `${m.material} sheets`, cost, detail, missing, status: 'verified' };
+}
 
 /**
  * Three of your past built-in quotes put prefinishing at about $150 a door or drawer front plus
@@ -1007,10 +1026,7 @@ export function estimateMaterials(p: Project, q: QuoteSettings): MaterialLine[] 
   // (the cut list already covers every room, with the cutlist tab's extras once)
   const allParts = optimizerParts(p, data);
   const sheets = optimize(allParts, cutStock(p, data, allParts), data.options);
-  const sheetLines: MaterialLine[] = sheets.map((m) => {
-    const cost = m.sheets.reduce((t, sh) => t + sh.stock.price, 0);
-    return { group: 'cabinets', label: `${m.material} sheets`, cost, detail: `${m.sheets.length} sheets, all rooms`, missing: cost ? undefined : 'Enter a price per sheet on the Sheet cutlist tab' };
-  });
+  const sheetLines: MaterialLine[] = sheets.map((m) => sheetLine(m, `${m.sheets.length} sheets, all rooms`));
   return [...sheetLines, ...[...out.values()].map(({ parts, ...m }) => ({ ...m, detail: parts.join(' · ') }))];
 }
 
@@ -1019,23 +1035,20 @@ function materialsOneRoom(p: Project, q: QuoteSettings): MaterialLine[] {
   const out: MaterialLine[] = [];
   const data = p.cutlist ?? defaultCutlist(p);
   const sheets = optimize(optimizerParts(p, data), cutStock(p, data), data.options);
-  for (const m of sheets) {
-    const cost = m.sheets.reduce((t, sh) => t + sh.stock.price, 0);
-    out.push({ group: 'cabinets', label: `${m.material} sheets`, cost, detail: `${m.sheets.length} sheets`, missing: cost ? undefined : 'Enter a price per sheet on the Sheet cutlist tab' });
-  }
+  for (const m of sheets) out.push(sheetLine(m, `${m.sheets.length} sheets`));
   const ffStock = ffStockOf(p);
   const ff = faceFrameNeeds(faceFramePieces(p), ffStock);
   if (ff.groups.length) {
     out.push(ffStock.pricePerLF
-      ? { group: 'cabinets', label: `Face frame stock (${ffStock.species.replace(/,.*$/, '')} ${ffStock.board ?? ''})`, cost: ff.cost, detail: `${ff.byLength.map((b) => `${b.count} × ${b.length / 12}'`).join(', ')} boards, ${Math.ceil(ff.buyLF)} lf at $${ffStock.pricePerLF.toFixed(2)}${ffStock.listed ? ' (A&M list price)' : ''}` }
-      : { group: 'cabinets', label: `Face frame stock (${ffStock.species})`, cost: ff.cost, detail: `${Math.ceil(ff.buyBF)} BF`, missing: ffStock.pricePerBF ? undefined : 'Pick the species under Materials (Shop standards) or enter a price on the Solid wood tab' });
+      ? { group: 'cabinets', label: `Face frame stock (${ffStock.species.replace(/,.*$/, '')} ${ffStock.board ?? ''})`, cost: ff.cost, detail: `${ff.byLength.map((b) => `${b.count} × ${b.length / 12}'`).join(', ')} boards, ${Math.ceil(ff.buyLF)} lf at $${ffStock.pricePerLF.toFixed(2)}${ffStock.listed ? ' (A&M list price)' : ''}`, status: 'verified' }
+      : { group: 'cabinets', label: `Face frame stock (${ffStock.species})`, cost: ff.cost, detail: `${Math.ceil(ff.buyBF)} BF`, missing: ffStock.pricePerBF ? undefined : 'Pick the species under Materials (Shop standards) or enter a price on the Solid wood tab', status: 'verified' });
   }
   for (const sp of otherSpecies(p)) {
     const st = stockFor(p, sp);
     const pieces = faceFramePieces(p, sp, { ceiling: false });
     if (!pieces.length) continue;
     const need = faceFrameNeeds(pieces, st);
-    out.push({ group: 'cabinets', label: `${sp} stock (${p.cabinets.some((c) => c.overrides?.woodSpecies === sp) ? 'stain grade cabinets' : 'pilasters, mantels'})`, cost: need.cost, detail: st.pricePerLF ? `${Math.ceil(need.buyLF)} lf ${st.board}` : `${Math.ceil(need.buyBF)} BF`, missing: st.pricePerLF || st.pricePerBF ? undefined : `Enter $/BF for ${sp.toLowerCase()} on the Solid wood tab` });
+    out.push({ group: 'cabinets', label: `${sp} stock (${p.cabinets.some((c) => c.overrides?.woodSpecies === sp) ? 'stain grade cabinets' : 'pilasters, mantels'})`, cost: need.cost, detail: st.pricePerLF ? `${Math.ceil(need.buyLF)} lf ${st.board}` : `${Math.ceil(need.buyBF)} BF`, missing: st.pricePerLF || st.pricePerBF ? undefined : `Enter $/BF for ${sp.toLowerCase()} on the Solid wood tab`, status: 'verified' });
   }
   // The coffered ceiling: stock bought prepped from the millwork supplier, by the foot of beam
   if (cofferOf(p).on) {
@@ -1087,8 +1100,8 @@ function materialsOneRoom(p: Project, q: QuoteSettings): MaterialLine[] {
   const frontCost = (eq.doors != null && est.doors > 0 ? eq.doors : est.doors) + (eq.fronts != null && est.fronts > 0 ? eq.fronts : est.fronts);
   const eWood = eagleWood[p.settings.doorMaterial] ?? p.settings.doorMaterial;
   const qNote = (n: number, of: number) => (n === of ? ', Eagle’s quote' : n ? ', partly Eagle’s quote' : `, estimate${p.settings.doorMaterial === 'Paint-grade maple' || p.settings.doorMaterial === 'MDF' ? '' : eagleWoodFactor[p.settings.doorMaterial] ? ` (${eWood}, from Eagle's last quote)` : ` (${eWood}: check with Eagle)`}`);
-  if (fronts) out.push({ group: 'cabinets', label: 'Eagle doors, fronts & end panels', cost: frontCost, detail: `${fronts} pcs, ${frontArea.toFixed(1)} sq ft${qNote(quoted.length, (['doors', 'fronts'] as const).filter((kind) => est[kind] > 0).length)}` });
-  if (drawers) out.push({ group: 'cabinets', label: 'Eagle dovetail drawer boxes', cost: eq.boxes ?? boxCost, detail: `${drawers} boxes${eq.boxes != null ? ', Eagle’s quote' : ''}` });
+  if (fronts) out.push({ group: 'cabinets', label: 'Eagle doors, fronts & end panels', cost: frontCost, detail: `${fronts} pcs, ${frontArea.toFixed(1)} sq ft${qNote(quoted.length, (['doors', 'fronts'] as const).filter((kind) => est[kind] > 0).length)}`, status: quoted.length && quoted.length === (['doors', 'fronts'] as const).filter((kind) => est[kind] > 0).length ? 'verified' : 'estimate' });
+  if (drawers) out.push({ group: 'cabinets', label: 'Eagle dovetail drawer boxes', cost: eq.boxes ?? boxCost, detail: `${drawers} boxes${eq.boxes != null ? ', Eagle’s quote' : ''}`, status: eq.boxes != null ? 'verified' : 'estimate' });
   // Brackets by length: a 12" shelf takes the 10" bracket
   const byLen = new Map<number, number>();
   for (const c of p.cabinets) if (c.kind === 'shelf' && bracketCount(c)) byLen.set(bracketLength(c), (byLen.get(bracketLength(c)) ?? 0) + bracketCount(c));
@@ -1123,11 +1136,13 @@ function materialsOneRoom(p: Project, q: QuoteSettings): MaterialLine[] {
   const hw = hardwareOrder(p);
   const hwCost = (g: 'hinges' | 'slides') => hw.lines.filter((l) => l.group === g).reduce((t, l) => t + l.total, 0);
   const hwMissing = (g: 'hinges' | 'slides') => hw.problems.filter((x) => x.group === g).map((x) => x.text).join('; ') || undefined;
-  if (hw.hinges) out.push({ group: 'cabinets', label: `Hinges (${[...hingeKinds].join(' & ')})`, cost: hwCost('hinges'), detail: `${hw.hinges} hinges on ${doors} doors`, missing: hwMissing('hinges') });
+  if (hw.hinges) out.push({ group: 'cabinets', label: `Hinges (${[...hingeKinds].join(' & ')})`, cost: hwCost('hinges'), detail: `${hw.hinges} hinges on ${doors} doors`, missing: hwMissing('hinges'), status: 'verified' });
   if (hw.lifts) out.push({ group: 'cabinets', label: 'Blum Aventos HK top lift systems', cost: hw.lifts * (q.liftKit ?? 0), detail: `${hw.lifts} lift-up door${hw.lifts > 1 ? 's' : ''}`, missing: q.liftKit ? undefined : 'Enter the Aventos HK top price per door under Quote → Prices to fill in' });
-  if (hw.drawers) out.push({ group: 'cabinets', label: 'Blum Tandem slides & locking devices', cost: hwCost('slides'), detail: `${hw.drawers} drawers`, missing: hwMissing('slides') });
+  // Pulls and knobs are installed but not bought here: said so, so they're never just forgotten
+  if (q.installPulls && (hw.hinges || hw.drawers)) out.push({ group: 'cabinets', label: 'Pulls & knobs', cost: 0, detail: 'not in the material cost', excluded: 'Picked by the homeowner, or covered by an allowance in the proposal' });
+  if (hw.drawers) out.push({ group: 'cabinets', label: 'Blum Tandem slides & locking devices', cost: hwCost('slides'), detail: `${hw.drawers} drawers`, missing: hwMissing('slides'), status: 'verified' });
   for (const m of moldingOrder(p)) {
-    out.push({ group: moldGroup(m.kinds), label: `${profileLabel(m.profile)} ${m.kinds.every((k) => roomKinds.includes(k)) ? m.kinds.map((k) => moldLabel[k].toLowerCase()).join(' & ') : 'moulding'}`, cost: m.cost, detail: `${m.feet} lin ft`, missing: m.price == null ? (m.supplier === 'brosco' ? 'Enter the Brosco price per foot on the Orders tab' : m.supplier === 'custom' ? 'Enter the custom-milled price per foot on the Orders tab' : m.supplier === 'nextday' ? 'No Next Day price in this material' : 'No A&M price') : undefined });
+    out.push({ group: moldGroup(m.kinds), label: `${profileLabel(m.profile)} ${m.kinds.every((k) => roomKinds.includes(k)) ? m.kinds.map((k) => moldLabel[k].toLowerCase()).join(' & ') : 'moulding'}`, cost: m.cost, detail: `${m.feet} lin ft`, missing: m.price == null ? (m.supplier === 'brosco' ? 'Enter the Brosco price per foot on the Orders tab' : m.supplier === 'custom' ? 'Enter the custom-milled price per foot on the Orders tab' : m.supplier === 'nextday' ? 'No Next Day price in this material' : 'No A&M price') : undefined, status: 'verified' });
   }
   const reeb = doorOrder(p);
   if (reeb.length) {
@@ -1229,6 +1244,9 @@ export function priceQuote(p: Project): QuoteResult {
   for (const [i, m] of materials.entries()) {
     const o = q.costOverrides?.[lineKey(m)];
     if (o != null) materials[i] = { ...m, cost: o, estimated: m.cost, missing: undefined };
+    // Left out on purpose, with the reason: $0, and not counted as missing
+    const ex = q.excludedLines?.[lineKey(m)];
+    if (ex != null) materials[i] = { ...materials[i], cost: 0, excluded: ex || 'Left out of this quote', missing: undefined, estimated: undefined };
   }
   const price = (h: number, m: number) => {
     const mt = m * (1 + tax);

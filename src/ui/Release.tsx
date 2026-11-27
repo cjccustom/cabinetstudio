@@ -1,40 +1,62 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useStore } from '../store';
-import { releaseOf, releaseStatus, type ReleaseState } from '../model/release';
+import { writeFile } from '../dropbox';
+import { ordersDoc } from '../model/client';
+import { designFingerprint } from '../model/revisions';
+import { checkKindName, releasedChanged, releaseOf, releaseStatus, toleranceFor, TOLERANCE, type CheckKind, type ReleaseState } from '../model/release';
 import { fmt } from '../units';
 import { Field, LengthInput } from './fields';
+import { HeldBack, useBlocks } from './Checks';
 
 export function useRelease() {
   const project = useStore((s) => s.project);
   const commit = useStore((s) => s.commit);
   const r = releaseOf(project);
-  const status = useMemo(() => releaseStatus(project), [project]);
+  const blocks = useBlocks('orders');
+  const status = useMemo(() => releaseStatus(project, blocks.length), [project, blocks.length]);
   const set = (patch: Partial<ReleaseState>) => commit((p) => ({ ...p, release: { ...releaseOf(p), ...patch } }));
-  return { r, status, set };
+  return { r, status, set, blocks };
 }
 
 const diff = (m: number, d: number) => `${m > d ? '+' : '−'}${fmt(Math.abs(m - d))}`;
+const money = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;
 
 /** Deposit and field check that have to be done before anything is ordered. */
 export function ReleasePanel() {
-  const { r, status, set } = useRelease();
+  const { r, status, set, blocks } = useRelease();
+  const dep = status.depositInfo;
+  const kinds = [...new Set(status.checks.map((c) => c.kind))] as CheckKind[];
+  const setTol = (k: CheckKind, v: number | null) => {
+    const t = { ...r.tolerances };
+    if (v == null || Math.abs(v - TOLERANCE) < 1e-9) delete t[k]; else t[k] = v;
+    set({ tolerances: Object.keys(t).length ? t : undefined });
+  };
   return (
     <div className={`release ${status.ready ? 'is-ready' : ''}`}>
       <div className="pgroup-head">
         <span>Ready to order?</span>
         <span className={status.ready ? 'ok' : 'warn'} style={{ margin: 0 }}>{status.ready ? 'Yes, cleared to order' : `Waiting on ${status.waiting.join(', ')}`}</span>
       </div>
-      <div className="grid2">
-        <Field label="Deposit received" htmlFor="rel-date">
-          <input id="rel-date" type="date" value={r.depositDate} onChange={(e) => set({ depositDate: e.target.value })} />
-        </Field>
-        <Field label="Amount ($)" htmlFor="rel-amt">
-          <input id="rel-amt" inputMode="decimal" value={r.depositAmount || ''} onChange={(e) => set({ depositAmount: parseFloat(e.target.value) || 0 })} />
-        </Field>
-      </div>
+      {dep.received && dep.received.from !== 'entered' ? (
+        <p className="hint">Deposit of {money(dep.received.amount)} {dep.received.from === 'portal' ? 'paid through the client’s page' : `recorded on the contract${dep.received.on ? `, ${dep.received.on}` : ''}`}.{dep.expected != null && dep.received.amount < dep.expected - 0.5 ? ` The job calls for ${money(dep.expected)}.` : ''}</p>
+      ) : (
+        <>
+          <div className="grid2">
+            <Field label="Deposit received" htmlFor="rel-date">
+              <input id="rel-date" type="date" value={r.depositDate} onChange={(e) => set({ depositDate: e.target.value })} />
+            </Field>
+            <Field label="Amount ($)" htmlFor="rel-amt">
+              <input id="rel-amt" inputMode="decimal" placeholder={dep.expected != null ? String(dep.expected) : ''} value={r.depositAmount || ''} onChange={(e) => set({ depositAmount: parseFloat(e.target.value) || 0 })} />
+            </Field>
+          </div>
+          {dep.expected != null && <p className="hint">The job calls for a {money(dep.expected)} deposit; the amount has to cover it.</p>}
+        </>
+      )}
+      <HeldBack blocks={blocks} what="Orders are" />
+      <ReleaseRecord />
       {status.checks.length > 0 && (
         <>
-          <p className="hint">Check these on site before ordering. Anything off by more than 1/8" is flagged. Fix the design, or mark it OK if it doesn’t change the order.</p>
+          <p className="hint">Check these on site before ordering. Anything off by more than its tolerance is flagged. Fix the design, or mark it OK if it doesn’t change the order. An OK stops counting if the measurement or the design changes again.</p>
           <div className="table-wrap">
             <table>
               <thead>
@@ -63,7 +85,8 @@ export function ReleasePanel() {
                       {(c.status === 'off' || c.status === 'accepted') && (
                         <label className="accept" title="The difference doesn’t change any order sizes">
                           <span className="warn" style={{ margin: 0 }}>{diff(c.measured!, c.design)}</span>{' '}
-                          <input type="checkbox" checked={c.status === 'accepted'} onChange={(e) => set({ accepted: { ...r.accepted, [c.id]: e.target.checked } })} /> OK
+                          <input type="checkbox" checked={c.status === 'accepted'} onChange={(e) => set({ accepted: { ...r.accepted, [c.id]: e.target.checked ? { measured: c.measured!, design: c.design, at: Date.now() } : false } })} /> OK
+                          {c.lapsed && <div className="warn check-hint">Changed since it was marked OK</div>}
                         </label>
                       )}
                     </td>
@@ -72,8 +95,75 @@ export function ReleasePanel() {
               </tbody>
             </table>
           </div>
+          <details>
+            <summary className="hint">Tolerances</summary>
+            <div className="grid2">
+              {kinds.map((k) => (
+                <Field key={k} label={checkKindName[k]} htmlFor={`rel-tol-${k}`}>
+                  <LengthInput id={`rel-tol-${k}`} value={toleranceFor({ kind: k }, r)} onChange={(v) => setTol(k, v)} />
+                </Field>
+              ))}
+              {kinds.includes('opening') && (
+                <Field label="Opening smaller than drawn" htmlFor="rel-tol-under">
+                  <LengthInput id="rel-tol-under" value={r.openingUnder ?? toleranceFor({ kind: 'opening' }, r)} onChange={(v) => set({ openingUnder: v == null || Math.abs(v - toleranceFor({ kind: 'opening' }, r)) < 1e-9 ? undefined : v })} />
+                </Field>
+              )}
+            </div>
+            <p className="hint">1/8" for everything unless set here. An appliance opening that comes in small is usually worse than one that comes in big.</p>
+          </details>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Release to production: keeps the design's fingerprint, and saves a frozen copy of the design and the
+ * orders into a dated Released folder in the client's Dropbox folder, so what was built from stays put
+ * whatever changes later.
+ */
+function ReleaseRecord() {
+  const project = useStore((s) => s.project);
+  const commit = useStore((s) => s.commit);
+  const blocks = useBlocks('orders');
+  const status = useMemo(() => releaseStatus(project, blocks.length), [project, blocks.length]);
+  const rel = releaseOf(project).released;
+  const changed = releasedChanged(project);
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  // Ready apart from the release itself
+  const others = status.waiting.filter((w) => !w.startsWith('releasing again'));
+  const release = async () => {
+    setBusy('Saving the released copy…'); setMsg('');
+    const at = Date.now();
+    const d = new Date(at);
+    const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+    const fingerprint = designFingerprint(project);
+    let folder: string | undefined;
+    try {
+      if (project.dropbox?.path) {
+        folder = `${project.dropbox.path}/Released ${stamp}`;
+        await writeFile(folder, 'Cabinet Studio design.json', JSON.stringify(project));
+        await writeFile(folder, 'Orders.md', ordersDoc(project));
+        await writeFile(folder, 'Release.md', [`# Released to production ${d.toLocaleString('en-US')}`, '', `Design fingerprint: ${fingerprint}`, '', 'The design and orders as they were released. Later changes to the job don’t touch this folder.', ''].join('\n'));
+      }
+      commit((p) => ({ ...p, release: { ...releaseOf(p), released: { at, fingerprint, ...(folder ? { folder } : {}) } } }));
+      setMsg(folder ? `Released. A frozen copy is in ${folder}.` : 'Released. Open the job from Clients to keep a frozen copy in its Dropbox folder next time.');
+    } catch (e) {
+      setMsg(`Not released: ${(e as Error).message}`);
+    } finally { setBusy(''); }
+  };
+  return (
+    <div className="release-record">
+      {rel && <p className={changed ? 'warn' : 'hint'}>Released {new Date(rel.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}{rel.folder ? ` (copy in ${rel.folder})` : ''}.{changed ? ' The design has changed since: release it again before ordering from it.' : ''}</p>}
+      {(!rel || changed) && (
+        <div className="order-actions">
+          <button disabled={!!busy || others.length > 0} onClick={release}>{rel ? 'Release again' : 'Release to production'}</button>
+          {others.length > 0 && <span className="locked-note">Once the deposit, measurements and design problems are cleared.</span>}
+          {busy && <span className="hint">{busy}</span>}
+        </div>
+      )}
+      {msg && <p className="hint">{msg}</p>}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { hardwareOrder, hardwareText } from '../model/hardware';
 import { releaseStatus } from '../model/release';
+import { HeldBack, useBlocks } from './Checks';
 import { wwePriceDate } from '../model/woodworkerExpress';
 
 const money = (v: number) => `$${v.toFixed(2)}`;
@@ -10,8 +11,10 @@ const money = (v: number) => `$${v.toFixed(2)}`;
 export function HardwareOrder() {
   const project = useStore((s) => s.project);
   const h = useMemo(() => hardwareOrder(project), [project]);
-  const release = useMemo(() => releaseStatus(project), [project]);
+  const blocksN = useBlocks('orders').length;
+  const release = useMemo(() => releaseStatus(project, blocksN), [project, blocksN]);
   const [copied, setCopied] = useState('');
+  const blocks = useBlocks('orders');
   if (!h.lines.length && !h.problems.length) return null;
   const copy = () => navigator.clipboard.writeText(hardwareText(project.name, h)).then(() => setCopied('Copied.'), () => setCopied('Couldn’t reach the clipboard.'));
   return (
@@ -38,10 +41,12 @@ export function HardwareOrder() {
         </table>
       </div>
       {h.problems.map((x) => <p key={x.text} className="warn">{x.text}</p>)}
+      {h.notes.map((x) => <p key={x.text} className="hint">Check: {x.text}</p>)}
       <p className="hint">Woodworker Express prices from {wwePriceDate} (same as your account pricing), before tax and shipping, with their quantity breaks. Screws are under shop supplies on the Quote tab.</p>
+      <HeldBack blocks={blocks} what="The hardware order is" />
       <div className="order-actions">
-        <button disabled={!release.ready} onClick={copy}>Copy hardware order</button>
-        {!release.ready && <span className="locked-note">Locked until the deposit is in and measurements are checked.</span>}
+        <button disabled={!release.ready || blocks.length > 0} onClick={copy}>Copy hardware order</button>
+        {!release.ready && <span className="locked-note">Locked until the deposit is in, measurements are checked and the design has no blocking problems.</span>}
         {copied && <span className="ok">{copied}</span>}
       </div>
     </div>

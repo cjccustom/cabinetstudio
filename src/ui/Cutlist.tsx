@@ -13,6 +13,7 @@ import { useShop, saveOffcut, deleteOffcut, type StockOffcut } from '../shop/sho
 import { askConfirm } from './Confirm';
 import { cncLayouts, cncOf, defaultCnc, layerGuide, partOps, sheetDxf, sheetOps, type CncOp, type CncSettings } from '../model/cnc';
 import { zipStored } from '../export/xlsx';
+import { HeldBack, useBlocks } from './Checks';
 import { camOf, defaultTools, posts, sheetGcode, sheetProgram, type CamSettings, type PostId, type Tool, type ToolJob } from '../model/toolpath';
 import { saveMachine } from '../shop/shop';
 
@@ -32,11 +33,14 @@ async function saveFile(name: string, blob: Blob): Promise<string> {
 /** The router's layouts and each part's machining, for the CNC cut list. */
 function useCnc() {
   const project = useStore((s) => s.project);
+  const cam = useCam();
+  // Laid out for the profiling bit in the machine, so the bit never cuts into the next part
+  const profileDia = cam.tools.find((t) => t.job === 'profile')?.dia;
   return useMemo(() => {
     const data = project.cutlist ?? defaultCutlist(project);
     const cnc = cncOf(data);
-    return { results: cncLayouts(project, data), ops: partOps(project, cnc), cnc };
-  }, [project]);
+    return { results: cncLayouts(project, data, profileDia), ops: partOps(project, cnc), cnc };
+  }, [project, profileDia]);
 }
 /** The CNC's tools and settings, shared by every job. */
 function useCam(): CamSettings {
@@ -203,12 +207,19 @@ export function CutlistLayouts() {
   };
   const count = cncView.results.reduce((t, m) => t + m.sheets.length, 0);
   const cam = useCam();
+  const cncBlocks = useBlocks('cnc');
   const [showPaths, setShowPaths] = useState(false);
   const ncName = (m: MaterialResult, i: number) => sheetName(m, i).replace(/\.dxf$/, `.${posts[cam.post].ext}`);
   const totalMin = useMemo(() => (method === 'cnc' ? cncView.results.reduce((t, m) => t + m.sheets.reduce((u, sh) => u + sheetProgram(sh, cncView.ops, cncView.cnc, cam).minutes, 0), 0) : 0), [method, cncView, cam]);
   const allNc = async () => {
     const files: Record<string, string> = {};
-    for (const m of cncView.results) m.sheets.forEach((sh, i) => { files[ncName(m, i).replace(/[\\/:*?"<>|]/g, '')] = sheetGcode(sh, cncView.ops, cncView.cnc, cam, `${job}, ${m.material}, sheet ${i + 1}`).text; });
+    const stopped: string[] = [];
+    for (const m of cncView.results) m.sheets.forEach((sh, i) => {
+      const g = sheetGcode(sh, cncView.ops, cncView.cnc, cam, `${job}, ${m.material}, sheet ${i + 1}`);
+      if (!g.ok) stopped.push(`${m.material} sheet ${i + 1}: ${g.program.blocking[0]}`);
+      files[ncName(m, i).replace(/[\\/:*?"<>|]/g, '')] = g.text;
+    });
+    if (stopped.length) { setMsg(`No G-code written: ${stopped.length} sheet${stopped.length > 1 ? 's' : ''} won't run safely. ${stopped.slice(0, 3).join(' · ')}`); return; }
     setMsg(await saveFile(`${job} - CNC programs.zip`, new Blob([zipStored(files)], { type: 'application/zip' })));
   };
   return (
@@ -226,8 +237,8 @@ export function CutlistLayouts() {
           </>
         ) : (
           <>
-            <button className="primary" disabled={!count} onClick={allNc}>G-code for all {count} sheets ({posts[cam.post].name.replace(/ \(.*$/, '')})</button>
-            <button disabled={!count} onClick={allDxf}>DXF for all sheets</button>
+            <button className="primary" disabled={!count || cncBlocks.length > 0} onClick={allNc}>G-code for all {count} sheets ({posts[cam.post].name.replace(/ \(.*$/, '')})</button>
+            <button disabled={!count || cncBlocks.length > 0} onClick={allDxf}>DXF for all sheets</button>
             <label><input type="checkbox" checked={showPaths} onChange={(e) => setShowPaths(e.target.checked)} /> Show toolpaths</label>
             {count > 0 && <span className="muted">About {Math.round(totalMin)} min of cutting at these feeds.</span>}
             <span className="muted">One DXF per sheet: outlines cut through, dados and rabbets pocketed into the inside face of the sides, shelf pin holes drilled. Each operation is on its own layer, named with its depth.</span>
@@ -235,6 +246,7 @@ export function CutlistLayouts() {
           </>
         )}
       </div>
+      {method === 'cnc' && <div className="pad-x"><HeldBack blocks={cncBlocks} what="G-code and DXF files" /></div>}
       {method === 'cnc' && count > 0 && (
         <details className="cut-seq pad-x">
           <summary>What’s on each layer</summary>
@@ -244,7 +256,7 @@ export function CutlistLayouts() {
       )}
       {results.some((m) => m.sheets.length) && <LabelBar results={results} />}
       {results.length === 0 && <div className="empty pad"><p>No sheet-goods parts yet. Add cabinets in Design.</p></div>}
-      {results.map((m) => <MaterialBlock key={m.material} m={m} showCuts={method === 'saw' && showCuts} cnc={method === 'cnc' ? { view: cncView, name: (i) => sheetName(m, i), ncName: (i) => ncName(m, i), job, onMsg: setMsg, cam, showPaths } : undefined} />)}
+      {results.map((m) => <MaterialBlock key={m.material} m={m} showCuts={method === 'saw' && showCuts} cnc={method === 'cnc' ? { blocked: cncBlocks.length > 0, view: cncView, name: (i) => sheetName(m, i), ncName: (i) => ncName(m, i), job, onMsg: setMsg, cam, showPaths } : undefined} />)}
     </main>
   );
 }
@@ -279,7 +291,7 @@ function CncOverlay({ ops }: { ops: { n: number; ops: CncOp[] }[] }) {
   );
 }
 
-type CncSheetProps = { view: CncView; name: (i: number) => string; ncName: (i: number) => string; job: string; onMsg: (m: string) => void; cam: CamSettings; showPaths: boolean };
+type CncSheetProps = { blocked: boolean; view: CncView; name: (i: number) => string; ncName: (i: number) => string; job: string; onMsg: (m: string) => void; cam: CamSettings; showPaths: boolean };
 function MaterialBlock({ m, showCuts, cnc }: { m: MaterialResult; showCuts: boolean; cnc?: CncSheetProps }) {
   const area = m.sheets.reduce((s, sh) => s + sh.stock.length * sh.stock.width, 0);
   const used = m.sheets.reduce((s, sh) => s + sh.usedArea, 0);
@@ -302,7 +314,8 @@ function MaterialBlock({ m, showCuts, cnc }: { m: MaterialResult; showCuts: bool
 function SheetCard({ sh, index, showCuts, cnc, dxfName, ncName }: { sh: SheetLayout; index: number; showCuts: boolean; cnc?: CncSheetProps; dxfName?: string; ncName?: string }) {
   const ops = useMemo(() => (cnc ? sheetOps(sh, cnc.view.ops) : []), [sh, cnc]);
   const prog = useMemo(() => (cnc ? sheetProgram(sh, cnc.view.ops, cnc.view.cnc, cnc.cam) : null), [sh, cnc]);
-  const nc = async () => { if (cnc && ncName) cnc.onMsg(await saveFile(ncName, new Blob([sheetGcode(sh, cnc.view.ops, cnc.view.cnc, cnc.cam, `${cnc.job}, ${sh.stock.material}, sheet ${index}`).text], { type: 'text/plain' }))); };
+  const gcode = useMemo(() => (cnc ? sheetGcode(sh, cnc.view.ops, cnc.view.cnc, cnc.cam, `${cnc.job}, ${sh.stock.material}, sheet ${index}`) : null), [sh, cnc, index]);
+  const nc = async () => { if (cnc && ncName && gcode?.ok && !cnc.blocked) cnc.onMsg(await saveFile(ncName, new Blob([gcode.text], { type: 'text/plain' }))); };
   const dxf = async () => { if (cnc && dxfName) cnc.onMsg(await saveFile(dxfName, new Blob([sheetDxf(sh, cnc.view.ops, cnc.view.cnc, `${cnc.job}, ${sh.stock.material}, sheet ${index}`)], { type: 'application/dxf' }))); };
   const { length: L, width: W } = sh.stock;
   const yieldPct = Math.round((100 * sh.usedArea) / (L * W));
@@ -312,10 +325,11 @@ function SheetCard({ sh, index, showCuts, cnc, dxfName, ncName }: { sh: SheetLay
       <figcaption>
         <strong>Sheet {index}</strong>
         <span className="muted">{sh.stock.label} {fmt(L)} × {fmt(W)} · {sh.placed.length} parts · {yieldPct}%</span>
-        {cnc && <button className="mini" onClick={nc}>G-code</button>}
-        {cnc && <button className="mini" onClick={dxf}>DXF</button>}
+        {cnc && <button className="mini" onClick={nc} disabled={!gcode?.ok || cnc.blocked} title={gcode?.ok ? undefined : 'Fix what’s listed under this sheet first'}>G-code</button>}
+        {cnc && <button className="mini" onClick={dxf} disabled={cnc.blocked}>DXF</button>}
         {prog && <span className="muted">~{Math.round(prog.minutes)} min · {prog.blocks.map((b) => `T${b.tool.slot}`).join(', ')}</span>}
       </figcaption>
+      {gcode && gcode.program.blocking.length > 0 && <p className="warn"><b>G-code held back:</b> {gcode.program.blocking.slice(0, 6).join(' ')}{gcode.program.blocking.length > 6 ? ` …and ${gcode.program.blocking.length - 6} more.` : ''}</p>}
       {prog && prog.warnings.length > 0 && <p className="warn">{prog.warnings.join(' ')}</p>}
       <svg viewBox={`${-pad} ${-pad} ${L + 2 * pad} ${W + 2 * pad}`} className="sheet-svg" role="img" aria-label={`Sheet ${index} layout`}>
         <rect x={0} y={0} width={L} height={W} className="sv-sheet" />

@@ -6,6 +6,7 @@
 import type { SheetLayout } from './optimizer';
 import { sheetOps, type CncOp, type CncSettings } from './cnc';
 import { materialThickness } from './cutlist';
+import { checkGcode, readGcode } from './gcode';
 
 export type ToolJob = 'profile' | 'pocket' | 'drill';
 export interface Tool {
@@ -57,7 +58,7 @@ type Pt = [number, number];
 /** A move: z measured up from the top of the sheet (cuts are negative). */
 export type Move = { kind: 'rapid' | 'feed'; x?: number; y?: number; z?: number; f?: number };
 export interface ToolBlock { tool: Tool; moves: Move[]; what: string }
-export interface SheetProgram { blocks: ToolBlock[]; warnings: string[]; /** Cutting distance and time, minutes, at the programmed feeds. */ minutes: number; inches: number }
+export interface SheetProgram { blocks: ToolBlock[]; warnings: string[]; /** What stops the program going to the machine: a missing tool, an operation left out, a cut too deep. */ blocking: string[]; /** Cutting distance and time, minutes, at the programmed feeds. */ minutes: number; inches: number }
 
 const area = (pts: Pt[]) => pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
 
@@ -111,7 +112,8 @@ function loopMoves(loop: Pt[], zFrom: number, z: number, cam: CamSettings, tool:
 /** Rings stepping in from a pocket's edge to its middle: the tool's center path for clearing it. */
 function pocketRings(pts: Pt[], tool: Tool): Pt[][] {
   const rings: Pt[][] = [];
-  const step = tool.dia * (tool.stepover ?? 0.45);
+  // Over half the bit, rings can leave a ridge down the middle of a dado
+  const step = tool.dia * Math.min(0.5, tool.stepover ?? 0.45);
   for (let d = tool.dia / 2; d < 1000; d += step) {
     const ring = offsetPolygon(pts, -d);
     // Stop once the ring turns inside out (the pocket is narrower than twice the inset there)
@@ -128,8 +130,19 @@ function pocketRings(pts: Pt[], tool: Tool): Pt[][] {
 export function sheetProgram(sh: SheetLayout, ops: Map<string, CncOp[]>, cnc: CncSettings, cam: CamSettings): SheetProgram {
   const parts = sheetOps(sh, ops);
   const warnings: string[] = [];
+  const blocking: string[] = [];
   const thick = materialThickness(sh.stock.material) ?? 0.75;
   const toolFor = (job: ToolJob) => cam.tools.find((t) => t.job === job);
+  for (const t of cam.tools) {
+    if (!(t.dia > 0)) blocking.push(`${t.name || `Tool ${t.slot}`}: no cutting diameter set.`);
+    if (!(t.feed > 0) || !(t.plunge > 0) || !(t.rpm > 0) || !(t.stepdown > 0)) blocking.push(`${t.name || `Tool ${t.slot}`}: feed, plunge, speed and stepdown all need setting.`);
+    if ((t.stepover ?? 0) > 0.5) warnings.push(`${t.name}: stepover held to half the bit so dados clear in the middle.`);
+  }
+  // Every operation has to fit inside the sheet: nothing cut to the full thickness or past it
+  for (const p of parts) for (const o of p.ops) {
+    if (o.kind === 'pocket' && o.depth >= thick - 1e-6) blocking.push(`${p.label}: ${o.what} is ${o.depth.toFixed(3)}" deep in ${thick.toFixed(3)}" material.`);
+    if (o.kind === 'drill' && o.depth >= thick - 1e-6) blocking.push(`${p.label}: ${o.what} hole ${o.depth.toFixed(3)}" deep goes through ${thick.toFixed(3)}" material.`);
+  }
   const blocks: ToolBlock[] = [];
   const safe = cam.safeZ;
   const go = (moves: Move[], x: number, y: number) => moves.push({ kind: 'rapid', z: safe }, { kind: 'rapid', x, y });
@@ -138,7 +151,7 @@ export function sheetProgram(sh: SheetLayout, ops: Map<string, CncOp[]>, cnc: Cn
   const drill = toolFor('drill');
   const holes = parts.flatMap((p) => p.ops.filter((o): o is Extract<CncOp, { kind: 'drill' }> => o.kind === 'drill'));
   if (holes.length) {
-    if (!drill) warnings.push('No drill in the tool library: shelf pin holes left out.');
+    if (!drill) blocking.push('No drill in the tool library: the shelf pin holes would be left out.');
     else {
       if (holes.some((h) => Math.abs(h.dia - drill.dia) > 0.01)) warnings.push(`Holes ${holes[0].dia.toFixed(3)}" drilled with the ${drill.name}.`);
       const sorted = [...holes].sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1]);
@@ -150,11 +163,13 @@ export function sheetProgram(sh: SheetLayout, ops: Map<string, CncOp[]>, cnc: Cn
   // 2. Dados and rabbets
   const pocket = toolFor('pocket') ?? toolFor('profile');
   const pockets = parts.flatMap((p) => p.ops.filter((o): o is Extract<CncOp, { kind: 'pocket' }> => o.kind === 'pocket').map((o) => ({ o, label: p.label })));
+  if (pockets.length && !pocket) blocking.push('No pocketing or profiling bit in the tool library: the dados and rabbets would be left out.');
+  else if (pockets.length && !toolFor('pocket')) warnings.push(`No pocketing bit in the tool library: dados and rabbets cut with the ${pocket!.name}.`);
   if (pockets.length && pocket) {
     const m: Move[] = [];
     for (const { o, label } of pockets) {
       const rings = pocketRings(o.pts, pocket);
-      if (!rings.length) { warnings.push(`${label}: ${o.what} is narrower than the ${pocket.name}; left out.`); continue; }
+      if (!rings.length) { blocking.push(`${label}: ${o.what} is narrower than the ${pocket.name}; it would be left out.`); continue; }
       let zPrev = 0;
       for (const z of passes(o.depth, pocket.stepdown)) {
         for (const ring of rings) { go(m, ring[0][0], ring[0][1]); m.push(...loopMoves(orient(ring, !cam.climb), zPrev, -z, cam, pocket)); }
@@ -166,8 +181,11 @@ export function sheetProgram(sh: SheetLayout, ops: Map<string, CncOp[]>, cnc: Cn
   }
   // 3. Outlines: small parts first; all of them down to the onion skin, then the skin cut through in the same order
   const profile = toolFor('profile');
-  if (!profile) warnings.push('No profiling bit in the tool library: outlines left out.');
+  if (!profile) blocking.push('No profiling bit in the tool library: the part outlines would be left out.');
   else {
+    // The bit cuts on both sides of its line: parts laid out closer than its diameter get cut into
+    const gap = closestGap(sh);
+    if (gap < profile.dia - 1e-4) blocking.push(`Parts are laid out ${gap.toFixed(3)}" apart, closer than the ${profile.name} (${profile.dia.toFixed(3)}"): the bit would cut into the next part. Lay the sheets out again for this bit.`);
     const full = thick + cnc.through;
     const outlines = parts.map((p) => ({ p, o: p.ops.find((o): o is Extract<CncOp, { kind: 'outline' }> => o.kind === 'outline')! }))
       .filter((x) => x.o && x.o.pts.length > 2)
@@ -201,7 +219,22 @@ export function sheetProgram(sh: SheetLayout, ops: Map<string, CncOp[]>, cnc: Cn
     }
     minutes += 0.25; // the tool change
   }
-  return { blocks, warnings, minutes, inches };
+  return { blocks, warnings, blocking: [...new Set(blocking)], minutes, inches };
+}
+
+/** The smallest space between two parts on a sheet that sit side by side (Infinity with one part). */
+export function closestGap(sh: SheetLayout): number {
+  let min = Infinity;
+  const ps = sh.placed;
+  for (let i = 0; i < ps.length; i++) for (let j = 0; j < ps.length; j++) {
+    if (i === j) continue;
+    const a = ps[i], b = ps[j];
+    const overlapY = Math.min(a.y + a.w, b.y + b.w) - Math.max(a.y, b.y);
+    const overlapX = Math.min(a.x + a.l, b.x + b.l) - Math.max(a.x, b.x);
+    if (overlapY > 1e-6 && b.x >= a.x + a.l - 1e-6) min = Math.min(min, b.x - (a.x + a.l));
+    if (overlapX > 1e-6 && b.y >= a.y + a.w - 1e-6) min = Math.min(min, b.y - (a.y + a.w));
+  }
+  return min;
 }
 
 /* ---------- Posts ---------- */
@@ -288,8 +321,18 @@ export const posts: Record<PostId, Post> = {
   vendorB: { id: 'vendorB', name: 'Manufacturer B (ELE Vectric post, mm)', units: 'mm', ext: 'nc', note: 'From their Vectric post-processor file ELE_GCode_ATC_mm.pp.', write: writeB },
 };
 
-/** One sheet's G-code for the chosen controller. */
-export function sheetGcode(sh: SheetLayout, ops: Map<string, CncOp[]>, cnc: CncSettings, cam: CamSettings, title = ''): { text: string; program: SheetProgram } {
+/**
+ * One sheet's G-code for the chosen controller, with the preflight: the program as written is read back
+ * and checked against the sheet (rapids through the material, cuts past the through depth, cutting off
+ * the sheet), and anything found is added to what blocks it. `ok` is false when anything blocks.
+ */
+export function sheetGcode(sh: SheetLayout, ops: Map<string, CncOp[]>, cnc: CncSettings, cam: CamSettings, title = ''): { text: string; program: SheetProgram; ok: boolean } {
   const program = sheetProgram(sh, ops, cnc, cam);
-  return { text: posts[cam.post].write(program, cam, title), program };
+  const text = posts[cam.post].write(program, cam, title);
+  const thick = materialThickness(sh.stock.material) ?? 0.75;
+  const profile = cam.tools.find((t) => t.job === 'profile');
+  const k = 25.4; // every post writes millimetres
+  const found = checkGcode(readGcode(text, 'mm'), { length: sh.stock.length * k, width: sh.stock.width * k, deepest: (thick + cnc.through) * k, margin: ((profile?.dia ?? 0.5) / 2 + 0.05) * k });
+  program.blocking.push(...found.filter((x) => !program.blocking.includes(x)));
+  return { text, program, ok: program.blocking.length === 0 };
 }

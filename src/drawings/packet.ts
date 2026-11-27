@@ -200,7 +200,7 @@ function materialsSheet(p: Project, s: DrawingSettings, sheets: Sheet[], results
   // Hardware
   const hw = hardwareOrder(p);
   const why = (part: string) => (part === '71B3650' ? ' (Blum’s hinge for inset doors on a face frame, with the 175H5030.21 plate)' : '');
-  const hwRows = hw.lines.map((l) => `<tr><td><b>${l.qty}</b></td><td>${esc(l.part.part)}</td><td>${esc(l.part.description + why(l.part.part))}</td></tr>`).join('') + hw.problems.map((x) => `<tr><td></td><td colspan="2">${esc(x.text)}</td></tr>`).join('');
+  const hwRows = hw.lines.map((l) => `<tr><td><b>${l.qty}</b></td><td>${esc(l.part.part)}</td><td>${esc(l.part.description + why(l.part.part))}</td></tr>`).join('') + [...hw.problems, ...hw.notes].map((x) => `<tr><td></td><td colspan="2">${esc(x.text)}</td></tr>`).join('');
   const table = (title: string, head: string, rows: string) => (rows ? `<h3>${title}</h3><table class="parts"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>` : '');
   const left = `<h2>Job materials</h2><p class="small">Everything to buy or order for ${esc(p.name)}, from the drawings, cut diagrams and lists in this packet.</p>`
     + table('Sheet goods (from the cut diagrams)', '<th>Sheets</th><th>Material</th><th>Stock</th><th>Used</th>', sheetRows)
