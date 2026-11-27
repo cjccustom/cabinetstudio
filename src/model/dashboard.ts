@@ -96,6 +96,8 @@ export interface ProjectSummary {
   /** For comparing like with like in the history report. */
   category: import('./ledger').JobCategory;
   lastActivity?: Activity;
+  /** Sheets of plywood the design cuts (the quote's sheet lines), for the CNC's projected load. */
+  sheets?: number;
   /** The lead as the pipeline counts it (source, dates, value, outcome). */
   lead?: Omit<import('./pipeline').LeadRow, 'key' | 'name' | 'inBacklog' | 'hoursLeft' | 'profit'>;
   updatedAt: number;
@@ -120,6 +122,7 @@ export function summarize(p: Project, stage?: StageId, at = Date.now()): Project
     waiting: rel.ready ? [] : rel.waiting, blocks: blocking(designChecks(p), 'orders').length,
     decisions: dec.length, ...(dec.find((d) => d.deadline) ? { nextDeadline: dec.filter((d) => d.deadline).map((d) => d.deadline!).sort()[0] } : {}),
     fingerprint: designFingerprint(p), released: !!p.release?.released && !releasedChanged(p), category: categoryOf(p), ...(p.activity?.length ? { lastActivity: p.activity[p.activity.length - 1] } : {}),
+    sheets: r.materials.filter((l) => / sheets$/.test(l.label)).reduce((t, l) => t + (parseInt(l.detail ?? '', 10) || 0), 0),
     lead: leadOf(p, stage ?? p.dropbox?.stage, Math.round(r.total), sold),
     updatedAt: at,
   };
@@ -135,7 +138,7 @@ export function leadOf(p: Project, stage: StageId | undefined, quoteTotal: numbe
   const outcomeOn = l.outcomeOn ?? (outcome === 'sold' ? ymd(p.portal?.status?.signed?.at) ?? (/^\d{4}-\d{2}-\d{2}/.test(p.contract?.agreementDate ?? '') ? p.contract!.agreementDate.slice(0, 10) : undefined) : undefined);
   const quoteOn = l.quoteOn ?? ymd(firstPub);
   return {
-    source: p.client?.source ?? '', ...(l.projectType ? { projectType: l.projectType } : {}), ...(l.inquiryOn || p.client?.metOn ? { inquiryOn: l.inquiryOn || p.client!.metOn } : {}),
+    source: p.client?.source ?? '', ...(l.projectType ? { projectType: l.projectType } : {}), ...(l.inquiryOn || /^\d{4}-\d{2}-\d{2}$/.test(p.client?.metOn ?? '') ? { inquiryOn: l.inquiryOn || p.client!.metOn } : {}),
     ...(l.qualification ? { qualification: l.qualification } : {}), ...(l.consultation ? { consultation: l.consultation } : {}), ...(quoteOn ? { quoteOn } : {}),
     ...(l.quoteValue ?? (quoteOn && quoteTotal) ? { quoteValue: l.quoteValue ?? quoteTotal } : {}), ...(l.estValue ? { estValue: l.estValue } : {}), ...(l.followUp ? { followUp: l.followUp } : {}),
     outcome, ...(outcomeOn ? { outcomeOn } : {}), ...(l.lostReason ? { lostReason: l.lostReason } : {}), ...(outcome === 'sold' && (sold ?? quoteTotal) ? { revenue: sold ?? quoteTotal } : {}),

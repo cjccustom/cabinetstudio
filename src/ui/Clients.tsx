@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { LeadSection } from './Business';
 import { askConfirm } from './Confirm';
 import { create } from 'zustand';
 import { useStore, normalize } from '../store';
@@ -419,6 +420,8 @@ export function ClientMain() {
           </div>
           {text('source', 'How they found us')}
         </section>
+
+        <LeadSection lead={c.lead} onChange={(lead) => put({ lead })} />
 
         <section className="sheet-sec meeting-start">
           <button className="primary" onClick={() => useStore.getState().setMeeting(true)}>Start meeting</button>

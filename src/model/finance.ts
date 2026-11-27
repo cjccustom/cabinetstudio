@@ -126,7 +126,7 @@ export interface MonthFigures {
   cashChange?: number;
 }
 
-export interface Baseline { source: 'csv' | 'connector' | 'manual'; importedAt: number; basis?: 'Accrual' | 'Cash'; months: MonthFigures[]; classes: Record<string, AccountClass>; accounts?: { key: string; section: PlSection; group: string; account: string; total: number }[] }
+export interface Baseline { source: 'csv' | 'connector' | 'manual'; importedAt: number; basis?: 'Accrual' | 'Cash'; months: MonthFigures[]; classes: Record<string, AccountClass>; accounts?: { key: string; section: PlSection; group: string; account: string; total: number }[]; /** The account lines as imported, so they can be classified again. */ pl?: PlByMonth }
 
 /** Classify the account lines into each month's figures. */
 export function monthsFrom(pl: PlByMonth, classes: Record<string, AccountClass> = {}, distributions: Record<string, number> = {}): MonthFigures[] {

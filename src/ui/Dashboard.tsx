@@ -16,6 +16,12 @@ import type { StageId } from '../model/client';
 import { saveSummary, startShop, useShop } from '../shop/shop';
 import { openFolder } from './Clients';
 import { Section } from './fields';
+import { payables } from '../model/ledger';
+import { pipelineReport } from '../model/pipeline';
+import { cncProjection, ownerHoursLeft, ownerOf, timeBreakdown } from '../model/ownerTime';
+import { priceOrder } from '../model/production';
+import { jobHours } from '../shop/shop';
+import { pipelineTarget, useLeadRows } from './Business';
 
 const DESIGN_FILE = 'Cabinet Studio design.json';
 /** The stages a dashboard covers: everything not finished or lost. */
@@ -118,6 +124,7 @@ export function DashMain() {
         <div className="qs-card"><span className="qs-label">Labor left in sold work</span><span className="qs-num">{Math.round(d.remainingHours)} h</span><span className="muted">estimate less hours on the clock</span></div>
         <div className="qs-card"><span className="qs-label">Payments due and overdue</span><span className="qs-num">{money([...d.paymentsDue, ...d.overdue].reduce((t, x) => t + (x.amount ?? 0), 0))}</span><span className="muted">{d.overdue.length} overdue</span></div>
       </div>
+      <OwnerCards due={d.paymentsDue.reduce((t, x) => t + (x.amount ?? 0), 0)} />
       {!summaries.length && <p className="hint">No job summaries yet: they appear as jobs are saved to Dropbox, or press Refresh from Dropbox on the left to read every live job now.</p>}
       <div className="dash-grid">
         {SECTIONS.filter((x) => !hidden.includes(x.id)).map((x) => <section key={x.id} className="dash-sec"><h3>{x.label}</h3>{list(d[x.id] as DashItem[])}</section>)}
@@ -125,5 +132,36 @@ export function DashMain() {
         <section className="dash-sec"><h3>Sold work</h3>{list(d.backlog.items)}</section>
       </div>
     </main>
+  );
+}
+
+/** The one-person view: cash, money in and out, the owner's hours and the CNC's, and whether sales are keeping up. */
+function OwnerCards({ due }: { due: number }) {
+  const shop = useShop();
+  const rows = useLeadRows();
+  const setMode = useStore((s) => s.setMode);
+  const o = ownerOf(shop.owner);
+  const t = today();
+  const in30 = (() => { const x = new Date(`${t}T12:00`); x.setDate(x.getDate() + 30); return x.toISOString().slice(0, 10); })();
+  const out = payables(Object.values(shop.purchases), Object.values(shop.expenses), t).filter((x) => x.due <= in30).reduce((s, x) => s + x.amount, 0);
+  const recent = timeBreakdown(Object.values(shop.entries), Object.values(shop.runs), Date.now() - 28 * 864e5, Date.now(), o);
+  const active = Object.values(shop.jobs).filter((j) => j.status === 'active');
+  const openOrders = Object.values(shop.orders).filter((x) => ['ordered', 'cutting'].includes(x.status));
+  const planned = active.reduce((s, j) => s + Math.max(0, j.estHours - jobHours(j.id, shop).total), 0) + openOrders.reduce((s, x) => s + priceOrder(x, o.attendedShare).ownerHours, 0);
+  const left = ownerHoursLeft(o, 4, planned, recent);
+  const sheets = Object.values(shop.summaries).filter((s) => s.sales === 'signed' && !['complete', 'install', 'punch list'].includes(s.exec)).reduce((s, x) => s + (x.sheets ?? 0), 0) + openOrders.reduce((s, x) => s + priceOrder(x).sheets, 0);
+  const cnc = cncProjection(sheets, 4, o);
+  const target = pipelineTarget(shop);
+  const pr = pipelineReport(rows, t, { target: target?.value, productionHoursPerWeek: left.perWeek });
+  return (
+    <>
+      <div className="dash-cards">
+        <div className="qs-card"><span className="qs-label">Cash on hand</span><span className="qs-num">{o.cash ? money(o.cash.amount) : '—'}</span><span className="muted">{o.cash ? `as of ${o.cash.asOf}` : 'type it in on the Business tab'}</span></div>
+        <div className="qs-card"><span className="qs-label">Coming in · going out (30 days)</span><span className="qs-num">{money(due)} · {money(out)}</span><span className="muted">payments due · orders and bills committed</span></div>
+        <div className="qs-card"><span className="qs-label">Your production hours left (4 wk)</span><span className={`qs-num${left.left < 0 ? ' warn-text' : ''}`}>{Math.round(left.left)} h</span><span className="muted">{Math.round(left.available)} available, {Math.round(left.planned)} sold</span></div>
+        <div className="qs-card"><span className="qs-label">CNC load (4 wk)</span><span className="qs-num">{Math.round(cnc.utilization * 100)}%</span><span className="muted">{sheets} sheets in sold work</span></div>
+      </div>
+      {pr.warnings.length > 0 && <ul className="qa-list">{pr.warnings.map((w, i) => <li key={i} className="qa-block"><button className="link-btn" onClick={() => setMode('biz')}>{w}</button></li>)}</ul>}
+    </>
   );
 }

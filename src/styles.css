@@ -959,3 +959,13 @@ select.mixed, input.mixed { font-style: italic; color: var(--muted, #6b7280); }
 .dash-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: 13px; }
 .activity { list-style: none; padding: 0; margin: 4px 0; font-size: 12px; display: grid; gap: 2px; max-height: 220px; overflow: auto; }
 .decision, .purchase { border: 1px solid var(--line, #e5e7eb); border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
+
+/* Business tab */
+.cell-in { width: 6.5em; text-align: right; }
+.season { display: flex; gap: 4px; align-items: flex-end; height: 120px; border-bottom: 1px solid var(--line, #ccc); position: relative; }
+.season::after { content: ''; position: absolute; left: 0; right: 0; bottom: 50%; border-top: 1px dashed var(--muted, #999); }
+.season-bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.season-bar span { display: block; width: 70%; background: var(--accent, #2b4a3c); border-radius: 2px 2px 0 0; }
+.season-bar em { font-style: normal; font-size: 11px; color: var(--muted, #666); }
+.link-btn.on { font-weight: 600; text-decoration: underline; }
+@media (max-width: 700px) { .cell-in { width: 4.5em; } .doc-table { display: block; overflow-x: auto; } }

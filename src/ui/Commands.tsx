@@ -34,7 +34,7 @@ function useCommands(close: () => void, openFile: () => void): Command[] {
     // New cabinets go on the wall of the cabinet picked, else the back wall
     const wall = (): WallId => st().project.cabinets.find((c) => c.id === st().selectedId)?.wall ?? 'back';
     const done = (fn: () => void) => () => { fn(); close(); };
-    const tabs: [string, Parameters<ReturnType<typeof useStore.getState>['setMode']>[0]][] = [['Dashboard', 'dash'], ['Clients', 'clients'], ['Design', 'design'], ['Sheet cutlist', 'cutlist'], ['Solid wood', 'faceframe'], ['Quote', 'quote'], ['Drawings', 'drawings'], ['Rendering', 'render'], ['Part builder', 'parts'], ['Furniture builder', 'furniture'], ['Job & clock', 'job'], ['Money', 'money']];
+    const tabs: [string, Parameters<ReturnType<typeof useStore.getState>['setMode']>[0]][] = [['Dashboard', 'dash'], ['Clients', 'clients'], ['Design', 'design'], ['Sheet cutlist', 'cutlist'], ['Solid wood', 'faceframe'], ['Quote', 'quote'], ['Drawings', 'drawings'], ['Rendering', 'render'], ['Part builder', 'parts'], ['Furniture builder', 'furniture'], ['Job & clock', 'job'], ['Money', 'money'], ['Business', 'biz']];
     const views: [string, ViewMode][] = [['3D', '3d'], ['Plan', 'plan'], ['Back wall elevation', 'elev-back'], ['Left wall elevation', 'elev-left'], ['Right wall elevation', 'elev-right'], ['Front wall elevation', 'elev-front']];
     const walls = (['back', 'left', 'right', 'front'] as WallId[]).filter((w) => project.cabinets.some((c) => c.wall === w));
     return [
