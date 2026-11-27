@@ -12,6 +12,11 @@ import { estimateMaterials, priceQuote, priceStatus, quoteOf } from '../src/mode
 import { designFingerprint, revChanges, revSnapshot } from '../src/model/revisions';
 import { blocking, cabinetChecks, designChecks } from '../src/model/validate';
 import type { Cabinet, Project } from '../src/model/types';
+import { saveJobFiles, SaveConflict } from '../src/jobFiles';
+import { fileRev, setDropboxStub } from '../src/dropbox';
+import { fromNewerApp, SCHEMA_VERSION } from '../src/model/schema';
+import { listSnapshots, takeSnapshot, type KV } from '../src/snapshots';
+import { restorePlan, shopBackup, useShop } from '../src/shop/shop';
 
 let failed = 0, passed = 0;
 const eq = (label: string, got: unknown, want: unknown) => {
@@ -224,6 +229,69 @@ eq('sample kitchen: nothing blocks', blocking(designChecks(b), 'cnc').length, 0)
   const first = sh.placed[0].part.id;
   noOutline.set(first, [{ kind: 'drill', at: [2, 2], dia: 0.2, depth: 0.375, what: 'shelf pin' }]);
   eq('A6 a part with nothing to cut it free blocks', sheetGcode(sh, noOutline, cnc, camOf()).program.blocking.some((x) => /no outline/.test(x)), true);
+}
+
+// B. Saving: the design first, partial failures said, other devices' saves not overwritten unasked
+await (async () => {
+  const p = { ...base(), dropbox: { id: 'id:x', path: '/Jobs/Test, Sample', stage: 'quote' as const, rev: 'r1' } };
+  const files = ['design.json', 'info.md', 'quote.html'].map((name) => ({ name, content: () => name }));
+  const run = async (opts: { failOn?: string; remote?: string | null; force?: boolean; known?: string }) => {
+    const wrote: string[] = [];
+    const proj = { ...p, dropbox: { ...p.dropbox, rev: opts.known } };
+    let remote = opts.remote === undefined ? 'r1' : opts.remote;
+    const deps = {
+      write: async (_f: string, name: string) => { if (name === opts.failOn) throw new Error(`${name} failed`); wrote.push(name); if (name === 'design.json') remote = 'r2'; },
+      rev: async () => remote,
+    };
+    try { return { r: await saveJobFiles(proj, files, deps, opts.force), wrote }; } catch (e) { return { e: e as Error, wrote }; }
+  };
+  const ok = await run({ known: 'r1' });
+  eq('B1 saves design first, then the rest', ok.wrote.join(), 'design.json,info.md,quote.html');
+  eq('B1 keeps the new revision', ok.r?.rev, 'r2');
+  const part = await run({ known: 'r1', failOn: 'info.md' });
+  eq('B1 a later file failing keeps the design saved and says which', `${part.r?.saved.join()}|${part.r?.failed?.name}`, 'design.json|info.md');
+  const none = await run({ known: 'r1', failOn: 'design.json' });
+  eq('B1 the design failing stops everything', `${!!none.e}|${none.wrote.length}`, 'true|0');
+  const other = await run({ known: 'r1', remote: 'r9' });
+  eq('B2 saved elsewhere since: nothing written, conflict raised', `${other.e instanceof SaveConflict}|${other.wrote.length}`, 'true|0');
+  eq('B2 okayed: saved over it', (await run({ known: 'r1', remote: 'r9', force: true })).wrote.length, 3);
+  eq('B2 no revision known (older save): saves as before', (await run({ known: undefined, remote: 'r9' })).wrote.length, 3);
+  eq('B2 no file there yet: saves', (await run({ known: 'r1', remote: null })).wrote.length, 3);
+  setDropboxStub(async (tool) => { if (tool === 'get_file_metadata') throw Object.assign(new Error('path/not_found'), { code: 'NOT_FOUND' }); return {}; });
+  eq('B2 a missing file has no revision', await fileRev('/x'), null);
+  setDropboxStub(async () => ({ metadata_type: 'file', file: { rev: 'abc123' } }));
+  eq('B2 a file\'s revision is read from Dropbox\'s answer', await fileRev('/x'), 'abc123');
+  setDropboxStub(null);
+})();
+{
+  // Schema: old files brought up, newer ones keep their number and say so
+  const v1 = normalize({ ...sampleProject(), version: 1 } as unknown as Project);
+  eq('B3 a version 1 file opens at this schema', v1.version, SCHEMA_VERSION);
+  const newer = normalize({ ...sampleProject(), version: SCHEMA_VERSION + 1 } as unknown as Project);
+  eq('B3 a newer file keeps its version and is flagged', `${newer.version}|${fromNewerApp(newer)}`, `${SCHEMA_VERSION + 1}|true`);
+  eq('B3 this schema isn\'t flagged', fromNewerApp(base()), false);
+}
+{
+  // Recovery copies: no repeats, at most a dozen, oldest dropped when storage is full
+  const mem = new Map<string, string>();
+  let cap = Infinity;
+  const kv: KV = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => { if (v.length > cap) throw new Error('QuotaExceededError'); mem.set(k, v); } };
+  const p = base();
+  takeSnapshot(p, 'a', kv, 1); takeSnapshot(p, 'b', kv, 2);
+  eq('B4 the same design twice is kept once', listSnapshots(kv).length, 1);
+  for (let i = 0; i < 20; i++) takeSnapshot({ ...p, name: `v${i}` }, 'w', kv, 10 + i);
+  eq('B4 at most a dozen, newest first', `${listSnapshots(kv).length}|${listSnapshots(kv)[0].name}`, '12|v19');
+  cap = JSON.stringify(p).length * 3.5;
+  eq('B4 storage full: older copies make room', takeSnapshot({ ...p, name: 'last' }, 'w', kv, 99) && listSnapshots(kv)[0].name === 'last' && listSnapshots(kv).length < 12, true);
+}
+{
+  // Shop backup: everything shared, and a restore plan that adds and replaces but never deletes
+  useShop.setState({ jobs: { a: { id: 'a', name: 'Sample job A' } as never, b: { id: 'b', name: 'Sample job B' } as never }, prices: { x: { id: 'x', price: 1 } as never } });
+  const bk = shopBackup(useShop.getState(), 5);
+  eq('B5 backup holds every collection', ['jobs', 'entries', 'todos', 'prices', 'parts', 'furniture', 'cabinets', 'offcuts'].every((k) => k in bk.data), true);
+  useShop.setState({ jobs: { a: { id: 'a', name: 'Sample job A, renamed' } as never, c: { id: 'c', name: 'Added later' } as never }, prices: {} });
+  const plan = Object.fromEntries(restorePlan(bk).map((x) => [x.kind, `${x.add}/${x.replace}`]));
+  eq('B5 restore plan: b back, a replaced, c untouched', `${plan.jobs}|${plan.prices}`, '1/1|1/0');
 }
 
 console.log(failed ? `${failed} of ${failed + passed} audit checks FAILED` : `All ${passed} audit checks passed`);

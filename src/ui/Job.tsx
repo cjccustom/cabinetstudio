@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { releaseOf } from '../model/release';
 import {
-  PHASES, deleteEntry, deleteTodo, dismissError, exportCsv, hours, jobHours, newTodo, saveEntry, saveJob, saveTodo, setRate, startShop, startTimer, stopTimer, useShop,
+  PHASES, deleteEntry, deleteTodo, dismissError, exportCsv, exportShopBackup, readBackup, restorePlan, restoreShopBackup, hours, jobHours, newTodo, saveEntry, saveJob, saveTodo, setRate, startShop, startTimer, stopTimer, useShop,
   type Entry, type Phase, type ShopJob,
 } from '../shop/shop';
 import { jobNumbers, starterTodos } from '../shop/fromDesign';
 import { uid } from '../model/defaults';
 import { Field, Section } from './fields';
+import { FileButton } from './FileButton';
+import { askConfirm } from './Confirm';
 
 const money = (v: number) => `${v < 0 ? '−' : ''}$${Math.abs(Math.round(v)).toLocaleString('en-US')}`;
 const hrs = (h: number) => `${h.toFixed(1)} hr`;
@@ -365,6 +367,30 @@ function ShopReport() {
         </>
       ) : <p className="hint">No time logged yet.</p>}
       {shop.canExport && <button className="mini" onClick={() => void exportCsv()}>Export time log (CSV)</button>}
+      <ShopBackupButtons />
     </Section>
+  );
+}
+
+/** The whole shop's shared data (jobs, time, to-dos, prices, parts, furniture, saved cabinets, offcuts, machine) to a file, and back. */
+function ShopBackupButtons() {
+  const shop = useShop();
+  const [msg, setMsg] = useState('');
+  const restore = async (file: File) => {
+    try {
+      const b = readBackup(await file.text());
+      const plan = restorePlan(b);
+      if (!plan.length) { setMsg('Everything in that backup is already here.'); return; }
+      const words = plan.map((x) => `${x.kind}: ${x.add} to add, ${x.replace} to replace`).join('; ');
+      if (!(await askConfirm(`Restore the shop backup from ${new Date(b.at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}? ${words}. Nothing added since is deleted.`, 'Restore'))) return;
+      setMsg(`Restored ${await restoreShopBackup(b)} entries.`);
+    } catch (e) { setMsg((e as Error).message); }
+  };
+  return (
+    <div className="order-actions">
+      {shop.canExport && <button className="mini" onClick={async () => setMsg((await exportShopBackup()) ? 'Backup saved.' : '')}>Back up shop data</button>}
+      <FileButton onFiles={(f) => { const file = f?.[0]; if (file) void restore(file); }}>Restore a backup…</FileButton>
+      {msg && <span className="hint">{msg}</span>}
+    </div>
   );
 }

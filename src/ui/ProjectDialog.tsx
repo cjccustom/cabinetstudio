@@ -3,6 +3,7 @@ import { clearSent, startShop, useShop } from '../shop/shop';
 import { BACKUP_KEY, useStore } from '../store';
 import { FileButton } from './FileButton';
 import type { Project } from '../model/types';
+import { listSnapshots, snapshotProject } from '../snapshots';
 
 /** Save and open jobs as plain text files. The Mac app will swap this for native Save/Open. */
 export function ProjectDialog({ onClose }: { onClose: () => void }) {
@@ -17,6 +18,7 @@ export function ProjectDialog({ onClose }: { onClose: () => void }) {
   // The design last replaced by opening another one, if any
   const backup = (() => { try { const b = JSON.parse(localStorage.getItem(BACKUP_KEY) ?? 'null') as { at: number; project: Project } | null; return b?.project ? b : null; } catch { return null; } })();
 
+  const snaps = listSnapshots();
   const load = (raw: string, fromInbox = false) => {
     try {
       loadProject(JSON.parse(raw) as Project);
@@ -70,6 +72,13 @@ export function ProjectDialog({ onClose }: { onClose: () => void }) {
             Last design replaced in this browser: <b>{backup.project.name}</b>, {new Date(backup.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.{' '}
             <button className="mini" onClick={() => setText(JSON.stringify(backup.project, null, 2))}>Show it</button> then Open pasted project to bring it back.
           </p>
+        )}
+        {snaps.length > 0 && (
+          <details className="snapshots">
+            <summary className="hint">Recovery copies on this device ({snaps.length})</summary>
+            <p className="hint">Kept every ten minutes while you work, and before a design is replaced. Opening one keeps a copy of the design open now first.</p>
+            <ul>{snaps.map((x) => <li key={x.at}><b>{x.name}</b>, {new Date(x.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} <span className="muted">({x.reason.toLowerCase()})</span> <button className="mini" onClick={() => load(JSON.stringify(snapshotProject(x)))}>Open</button></li>)}</ul>
+          </details>
         )}
         {msg && <p className={msg.kind === 'err' ? 'warn' : 'ok'}>{msg.text}</p>}
         <div className="modal-actions">

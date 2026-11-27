@@ -271,3 +271,53 @@ export async function saveExpected(folderId: string, key: string, date: string) 
   try { await db.doc(`expected/${id}`).set({ folderId, dates: cur }); }
   catch { useShop.setState({ error: 'Couldn’t save the expected date. Check the connection and try again.' }); }
 }
+
+/* ---------- Backup and restore of the shared shop data ---------- */
+
+/** The collections a backup holds: everything the shop shares except the timer and the inbox, which are of the moment. */
+const BACKUP_KINDS: Kind[] = ['jobs', 'entries', 'todos', 'prices', 'parts', 'furniture', 'cabinets', 'offcuts'];
+export interface ShopBackup { kind: 'cabinet-studio-shop-backup'; version: 1; at: number; data: Partial<Record<Kind, Record<string, unknown>>>; rate: number; machine: unknown; height: unknown; expected: Record<string, Record<string, string>> }
+
+/** Everything the shop shares, as one JSON document. */
+export function shopBackup(s = useShop.getState(), at = Date.now()): ShopBackup {
+  return { kind: 'cabinet-studio-shop-backup', version: 1, at, data: Object.fromEntries(BACKUP_KINDS.map((k) => [k, s[k]])), rate: s.rate, machine: s.machine, height: s.height, expected: s.expected };
+}
+
+/** What a backup would change: per collection, entries added and replaced. Nothing is deleted by a restore. */
+export function restorePlan(b: ShopBackup, s = useShop.getState()): { kind: Kind; add: number; replace: number }[] {
+  return BACKUP_KINDS.map((k) => {
+    const theirs = (b.data[k] ?? {}) as Record<string, unknown>;
+    const ours = s[k] as Record<string, unknown>;
+    const ids = Object.keys(theirs);
+    return { kind: k, add: ids.filter((id) => !(id in ours)).length, replace: ids.filter((id) => id in ours && JSON.stringify(ours[id]) !== JSON.stringify(theirs[id])).length };
+  }).filter((x) => x.add || x.replace);
+}
+
+export function readBackup(text: string): ShopBackup {
+  const b = JSON.parse(text) as ShopBackup;
+  if (b?.kind !== 'cabinet-studio-shop-backup' || typeof b.data !== 'object') throw new Error('That isn’t a Cabinet Studio shop backup.');
+  return b;
+}
+
+/** Download the backup. */
+export async function exportShopBackup(): Promise<boolean> {
+  if (!downloads) return false;
+  const day = new Date().toISOString().slice(0, 10);
+  await downloads.save({ filename: `Cabinet Studio shop backup ${day}.json`, data: JSON.stringify(shopBackup(), null, 1) });
+  return true;
+}
+
+/** Put a backup's entries back: adds what's missing and replaces what differs; anything added since stays. */
+export async function restoreShopBackup(b: ShopBackup): Promise<number> {
+  let n = 0;
+  const s = useShop.getState();
+  for (const k of BACKUP_KINDS) for (const [id, v] of Object.entries((b.data[k] ?? {}) as Record<string, Record<string, unknown>>)) {
+    if (JSON.stringify((s[k] as Record<string, unknown>)[id]) === JSON.stringify(v)) continue;
+    await write(k, id, v); n++;
+  }
+  if (b.machine) await saveMachine(b.machine as Partial<import('../model/toolpath').CamSettings>);
+  if (b.height) await saveHeight(b.height as Partial<import('../model/quote').HeightSettings>);
+  if (b.rate && b.rate !== s.rate) await setRate(b.rate);
+  for (const [folderId, dates] of Object.entries(b.expected ?? {})) for (const [key, date] of Object.entries(dates)) if (s.expected[folderId]?.[key] !== date) await saveExpected(folderId, key, date);
+  return n;
+}
