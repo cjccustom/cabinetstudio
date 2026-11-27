@@ -743,9 +743,15 @@ async function dbxChunk(env, a) {
   return { session, offset: a.offset + a.bytes.length };
 }
 var CONFLICT = "CONFLICT";
+var JOBS_ROOT = "/CJC/Jobs";
+var JOB_TEXT_FILES = ["Cabinet Studio design.json", "Client info.md", "Quote and purchase agreement.html", "Orders.md"];
 var textPath = (path) => {
-  if (!path.startsWith("/") || /\/\.\.?(\/|$)/.test(path)) throw new Error("The path has to start with / and can\u2019t step out of a folder.");
-  if (!/\.(json|md|html?|txt|csv)$/i.test(path)) throw new Error("Only a job\u2019s text files (json, md, html, txt, csv) can be saved this way.");
+  const parts = path.split("/");
+  const root = JOBS_ROOT.split("/");
+  const inJobs = path.toLowerCase().startsWith(`${JOBS_ROOT.toLowerCase()}/`) && (parts.length === root.length + 3 || parts.length === root.length + 4);
+  const steps = parts.slice(root.length);
+  if (!inJobs || steps.some((x) => !x.trim() || x === "." || x === "..")) throw new Error(`Only files in a client\u2019s folder under ${JOBS_ROOT} (stage/client/file) can be saved or read this way.`);
+  if (!JOB_TEXT_FILES.includes(steps[steps.length - 1])) throw new Error(`Only Cabinet Studio\u2019s job files (${JOB_TEXT_FILES.join(", ")}) can be saved or read this way.`);
   return path;
 };
 async function dbxSaveText(env, path, content, rev) {
@@ -777,6 +783,7 @@ async function dbxReadRevision(env, path, rev) {
   const token = await accessToken(env, conn);
   textPath(path);
   if (!/^[0-9a-f]{9,}$/i.test(rev)) throw new Error("That isn\u2019t a Dropbox revision.");
+  if (!(await dbxRevisions(env, path, 100)).some((r) => r.rev === rev)) throw new Error("That revision isn\u2019t one of this file\u2019s.");
   const res = await fetch("https://content.dropboxapi.com/2/files/download", {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "Dropbox-API-Arg": asciiJson({ path: `rev:${rev}` }), ...rootHeader(conn) }
@@ -932,7 +939,12 @@ function parseAddress(s) {
   return out;
 }
 var due = (days) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
-async function makeInvoice(env, j, kind, amount, description) {
+async function requestId(key) {
+  if (key.length <= 50 && /^[A-Za-z0-9:_-]+$/.test(key)) return key;
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)));
+  return `h-${[...d].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 40)}`;
+}
+async function makeInvoice(env, j, kind, amount, description, key) {
   const s = await getQbSettings(env);
   if (!s.itemId) throw new Error("Pick the QuickBooks product/service for invoices first (Portal settings \u2192 QuickBooks).");
   if (!(amount > 0)) throw new Error("The invoice amount is $0.");
@@ -946,7 +958,7 @@ async function makeInvoice(env, j, kind, amount, description) {
     DueDate: due(kind === "deposit" ? 3 : 10),
     CustomerMemo: { value: `${j.project}. Thank you!` },
     PrivateNote: `Client portal job ${j.jobId}, agreement version ${j.proposal.version}.`
-  });
+  }, key ? { requestid: await requestId(key) } : {});
   const inv = { kind, id: String(r.Invoice.Id), docNumber: r.Invoice.DocNumber, amount: round2(amount), balance: Number(r.Invoice.Balance ?? amount), createdAt: Date.now(), checkedAt: Date.now() };
   if (s.email && j.client.email) {
     await qb(env, "POST", `invoice/${inv.id}/send`, "", { sendTo: j.client.email }).then(() => {
@@ -963,7 +975,7 @@ async function refreshInvoice(env, inv) {
   inv.checkedAt = Date.now();
   return inv;
 }
-async function recordPayment(env, j, inv, method, amount, ref) {
+async function recordPayment(env, j, inv, method, amount, ref, key) {
   if (!(amount > 0)) throw new Error("The payment amount is $0.");
   const cust = await customerFor(env, j);
   const pm = method === "other" ? null : (await select(env, `select Id, Name from PaymentMethod where Name = ${quote(method === "check" ? "Check" : "Cash")}`)).PaymentMethod?.[0];
@@ -974,7 +986,7 @@ async function recordPayment(env, j, inv, method, amount, ref) {
     PaymentRefNum: ref ? ref.slice(0, 21) : void 0,
     Line: [{ Amount: round2(amount), LinkedTxn: [{ TxnId: inv.id, TxnType: "Invoice" }] }],
     PrivateNote: `Recorded from Cabinet Studio (${method}${ref ? ` #${ref}` : ""}).`
-  });
+  }, key ? { requestid: await requestId(key) } : {});
   inv.payments = [...inv.payments ?? [], { method, amount: round2(amount), ref, at: Date.now(), id: String(r.Payment?.Id ?? "") }];
   return refreshInvoice(env, inv);
 }
@@ -1255,7 +1267,7 @@ async function autoChangeInvoice(env, job, c) {
   await putJob(env, job);
 }
 async function billChange(env, job, c) {
-  const inv = await makeInvoice(env, job, "change", c.amount, `Change order ${c.number} on ${job.project}: ${c.title}. Approved ${new Date(c.signature.at).toLocaleDateString("en-US", { timeZone: "America/New_York" })}.`);
+  const inv = await makeInvoice(env, job, "change", c.amount, `Change order ${c.number} on ${job.project}: ${c.title}. Approved ${new Date(c.signature.at).toLocaleDateString("en-US", { timeZone: "America/New_York" })}.`, `${job.jobId}:co:${c.id}`);
   job.invoices = [...job.invoices ?? [], inv];
   c.invoiceId = inv.id;
 }
@@ -1344,7 +1356,7 @@ async function autoDeposit(env, job) {
   const [conn, s] = [await getConn(env), await getQbSettings(env)];
   if (!conn || !s.autoDeposit) return;
   try {
-    const inv = await makeInvoice(env, job, "deposit", signedTotals(job).deposit, depositLine(job));
+    const inv = await makeInvoice(env, job, "deposit", signedTotals(job).deposit, depositLine(job), `${job.jobId}:dep:v${job.proposal.version}`);
     job.invoices = [...job.invoices ?? [], inv];
     job.invoiceError = void 0;
   } catch (e) {
@@ -1754,6 +1766,7 @@ ${shop.terms}`);
       const j = await getJob(env, String(a.job_id || ""));
       if (!j) throw new Error("No portal page for that job yet.");
       await catchUpSignedCopy(env, j);
+      if (j.signature && !j.cancelled && !j.invoiceError && !(j.invoices ?? []).some((i) => i.kind === "deposit")) await autoDeposit(env, j);
       await freshInvoices(env, j, 0);
       return status(j, url);
     }
@@ -1850,7 +1863,14 @@ ${shop.terms}`);
       const amount = typeof a.amount === "number" ? a.amount : kind === "deposit" ? t.deposit : kind === "final" ? total - before : 0;
       const fm = (n) => `$${n.toLocaleString("en-US")}`;
       const description = str("description") || (kind === "deposit" ? depositLine(j) : kind === "final" ? `Final payment on ${j.project}: project total ${fm(total)}${changes ? ` (${fm(t.total)} signed, ${changes > 0 ? "+" : "\u2212"}${fm(Math.abs(changes))} in approved change orders)` : ""} less ${fm(before)} invoiced before.` : `Change order on ${j.project}.`);
-      const inv = await makeInvoice(env, j, kind, amount, description);
+      if (kind === "deposit" && (j.invoices ?? []).some((i) => i.kind === "deposit")) {
+        if (typeof a.amount === "number") throw new Error("This job already has a deposit invoice.");
+        return status(j, url);
+      }
+      const nth2 = (j.invoices ?? []).filter((i) => i.kind === kind).length + 1;
+      const key = kind === "deposit" ? `${j.jobId}:dep:v${j.proposal.version}` : `${j.jobId}:${kind}:${nth2}:${Math.round(amount * 100)}`;
+      const inv = await makeInvoice(env, j, kind, amount, description, key);
+      if ((j.invoices ?? []).some((i) => i.id === inv.id)) return status(j, url);
       j.invoices = [...j.invoices ?? [], inv];
       if (kind === "deposit") j.invoiceError = void 0;
       await putJob(env, j);
@@ -1860,7 +1880,7 @@ ${shop.terms}`);
       const j = await getJob(env, String(a.job_id || ""));
       const inv = j?.invoices?.find((i) => i.id === str("invoice_id"));
       if (!j || !inv) throw new Error("That invoice isn\u2019t on this job.");
-      await recordPayment(env, j, inv, str("method") || "check", Number(a.amount), str("ref"));
+      await recordPayment(env, j, inv, str("method") || "check", Number(a.amount), str("ref"), `${inv.id}:pay:${(inv.payments ?? []).length + 1}:${Math.round(Number(a.amount) * 100)}`);
       await putJob(env, j);
       return status(j, url);
     }
