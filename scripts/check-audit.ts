@@ -3,7 +3,7 @@
 import { sampleProject } from '../src/model/defaults';
 import { normalize } from '../src/store';
 import { cncLayouts, cncOf, nestGap, partOps, sheetOps } from '../src/model/cnc';
-import { camOf, closestGap, sheetGcode } from '../src/model/toolpath';
+import { camOf, closestGap, machineChecks, sheetGcode } from '../src/model/toolpath';
 import { readGcode } from '../src/model/gcode';
 import { jobFieldChecks, releaseStatus } from '../src/model/release';
 import { addRoom, jobRooms, switchRoom } from '../src/model/rooms';
@@ -195,6 +195,35 @@ eq('sample kitchen: nothing blocks', blocking(designChecks(b), 'cnc').length, 0)
   eq('A4 released job ready', releaseStatus(released).ready, true);
   const after = { ...released, rooms: pantryEdited.rooms };
   eq('A4 edit in another room asks for a release again', releaseStatus(after).waiting.some((w) => /releasing again/.test(w)), true);
+}
+
+// A. G-code reader: every mode handled or named
+{
+  const inc = readGcode('G21\nG90\nG0X10Y10Z5\nG91\nG0X5Y5\nG90\n', 'mm');
+  eq('A5 incremental moves add up', inc.segs[1].b.slice(0, 2).join(), '15,15');
+  const units = readGcode('G21\nG0X25.4Y0Z5\nG20\nG0X2\n', 'mm');
+  eq('A5 a units change partway is converted and named', [units.segs[1].b[0], units.warnings.some((w) => /units change/.test(w))].join(), '50.8,true');
+  const inch = readGcode('G20\nG0X1Y1Z1\n', 'mm');
+  eq('A5 units set before any move are the program\'s', inch.units, 'in');
+  const odd = readGcode('G21\nM3S18000\nG1X10F1000\nG2X20Y0I5J0\nG41D1\nG55\nG53G0Z0\nG81X1Y1Z-5R2\nG99\nG28Z0\n', 'mm');
+  for (const [code, re] of [['G2 arc', /arc/], ['G41 comp', /compensation/], ['G55 offset', /work offset/], ['G53 machine', /machine coordinates/], ['G81 cycle', /canned cycle/], ['unknown G99', /G99/], ['G28 reference', /reference/]] as const) eq(`A5 ${code} named`, odd.warnings.some((w) => re.test(w)), true);
+  const p = base();
+  const g = sheetGcode(cncLayouts(p)[0].sheets[0], partOps(p, cncOf(p.cutlist!)), cncOf(p.cutlist!), camOf());
+  eq('A5 our own programs read with no warnings', readGcode(g.text, 'mm').warnings.length, 0);
+  // Numbers in the settings
+  const cnc = cncOf(p.cutlist!);
+  eq('A6 default settings pass', machineChecks(cnc, camOf()).blocking.length, 0);
+  eq('A6 NaN feed blocks', machineChecks(cnc, camOf({ tools: [{ ...camOf().tools[0], feed: NaN }] })).blocking.length > 0, true);
+  eq('A6 repeated tool pocket blocks', machineChecks(cnc, camOf({ tools: [camOf().tools[0], { ...camOf().tools[1], slot: 1 }] })).blocking.some((x) => /used twice/.test(x)), true);
+  eq('A6 negative safe height blocks', machineChecks(cnc, { ...camOf(), safeZ: -1 }).blocking.length > 0, true);
+  eq('A6 through cut of 1/2" blocks', machineChecks({ ...cnc, through: 0.5 }, camOf()).blocking.length > 0, true);
+  const sh = cncLayouts(p)[0].sheets[0];
+  eq('A6 sheet bigger than the bed blocks', sheetGcode(sh, partOps(p, cnc), cnc, { ...camOf(), bed: { x: 60, y: 48 } }).program.blocking.some((x) => /cutting area/.test(x)), true);
+  eq('A6 sheet within the bed passes', sheetGcode(sh, partOps(p, cnc), cnc, { ...camOf(), bed: { x: 120, y: 60 } }).ok, true);
+  const noOutline = new Map(partOps(p, cnc));
+  const first = sh.placed[0].part.id;
+  noOutline.set(first, [{ kind: 'drill', at: [2, 2], dia: 0.2, depth: 0.375, what: 'shelf pin' }]);
+  eq('A6 a part with nothing to cut it free blocks', sheetGcode(sh, noOutline, cnc, camOf()).program.blocking.some((x) => /no outline/.test(x)), true);
 }
 
 console.log(failed ? `${failed} of ${failed + passed} audit checks FAILED` : `All ${passed} audit checks passed`);

@@ -50,6 +50,8 @@ export interface CamSettings {
   climb: boolean;
   /** Which controller the program is written for. */
   post: PostId;
+  /** The machine's cutting area, inches (X along the sheet's length). Unset: sheets aren't checked against it. */
+  bed?: { x: number; y: number };
 }
 export const defaultCam: CamSettings = { tools: defaultTools, safeZ: 0.4, skin: 0.02, ramp: 2, climb: true, post: 'vendorA' };
 export const camOf = (c?: Partial<CamSettings>): CamSettings => ({ ...defaultCam, ...c, tools: c?.tools?.length ? c.tools : defaultTools });
@@ -133,11 +135,12 @@ export function sheetProgram(sh: SheetLayout, ops: Map<string, CncOp[]>, cnc: Cn
   const blocking: string[] = [];
   const thick = materialThickness(sh.stock.material) ?? 0.75;
   const toolFor = (job: ToolJob) => cam.tools.find((t) => t.job === job);
-  for (const t of cam.tools) {
-    if (!(t.dia > 0)) blocking.push(`${t.name || `Tool ${t.slot}`}: no cutting diameter set.`);
-    if (!(t.feed > 0) || !(t.plunge > 0) || !(t.rpm > 0) || !(t.stepdown > 0)) blocking.push(`${t.name || `Tool ${t.slot}`}: feed, plunge, speed and stepdown all need setting.`);
-    if ((t.stepover ?? 0) > 0.5) warnings.push(`${t.name}: stepover held to half the bit so dados clear in the middle.`);
-  }
+  const set = machineChecks(cnc, cam);
+  blocking.push(...set.blocking);
+  warnings.push(...set.warnings);
+  if (cam.bed && (sh.stock.length > cam.bed.x + 1e-6 || sh.stock.width > cam.bed.y + 1e-6)) blocking.push(`The ${sh.stock.length}" × ${sh.stock.width}" sheet is bigger than the machine's ${cam.bed.x}" × ${cam.bed.y}" cutting area.`);
+  // Every part on the sheet has an outline to cut it free
+  for (const p of parts) if (!p.ops.some((o) => o.kind === 'outline' && o.pts.length > 2)) blocking.push(`${p.label}: no outline to cut it out.`);
   // Every operation has to fit inside the sheet: nothing cut to the full thickness or past it
   for (const p of parts) for (const o of p.ops) {
     if (o.kind === 'pocket' && o.depth >= thick - 1e-6) blocking.push(`${p.label}: ${o.what} is ${o.depth.toFixed(3)}" deep in ${thick.toFixed(3)}" material.`);
@@ -220,6 +223,37 @@ export function sheetProgram(sh: SheetLayout, ops: Map<string, CncOp[]>, cnc: Cn
     minutes += 0.25; // the tool change
   }
   return { blocks, warnings, blocking: [...new Set(blocking)], minutes, inches };
+}
+
+/**
+ * The machine and tool settings themselves: numbers that are missing, not numbers, or outside what any
+ * router takes. Shared by every sheet; blocking ones stop the G-code.
+ */
+export function machineChecks(cnc: CncSettings, cam: CamSettings): { blocking: string[]; warnings: string[] } {
+  const blocking: string[] = [], warnings: string[] = [];
+  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  const need = (ok: boolean, msg: string) => { if (!ok) blocking.push(msg); };
+  need(num(cnc.bit) && cnc.bit > 0 && cnc.bit <= 1.5, `Cutting bit ${cnc.bit}": set a diameter between 0 and 1-1/2".`);
+  need(num(cnc.edge) && cnc.edge >= 0 && cnc.edge <= 6, `Edge margin ${cnc.edge}": set 0 to 6".`);
+  need(num(cnc.through) && cnc.through >= 0 && cnc.through <= 0.125, `Through cut ${cnc.through}" into the spoilboard: set 0 to 1/8".`);
+  need(num(cnc.pinDia) && cnc.pinDia > 0 && num(cnc.pinDepth) && cnc.pinDepth > 0, 'Shelf pin holes need a diameter and a depth.');
+  need(num(cam.safeZ) && cam.safeZ > 0 && cam.safeZ <= 4, `Safe height ${cam.safeZ}": set more than 0, up to 4".`);
+  need(num(cam.skin) && cam.skin >= 0 && cam.skin < 0.125, `Onion skin ${cam.skin}": set 0 to under 1/8".`);
+  need(num(cam.ramp) && cam.ramp >= 0, 'Ramp length has to be 0 or more.');
+  if (cam.bed) need(num(cam.bed.x) && num(cam.bed.y) && cam.bed.x > 0 && cam.bed.y > 0, 'The machine’s cutting area needs a length and a width.');
+  const slots = new Set<number>();
+  for (const t of cam.tools) {
+    const n = t.name || `Tool ${t.slot}`;
+    need(Number.isInteger(t.slot) && t.slot >= 1 && t.slot <= 99 && !slots.has(t.slot), `${n}: tool pocket T${t.slot} is missing or used twice.`);
+    slots.add(t.slot);
+    need(num(t.dia) && t.dia > 0 && t.dia <= 1.5, `${n}: cutting diameter has to be more than 0, up to 1-1/2".`);
+    need(num(t.feed) && t.feed > 0 && num(t.plunge) && t.plunge > 0 && num(t.rpm) && t.rpm > 0 && num(t.stepdown) && t.stepdown > 0, `${n}: feed, plunge, speed and stepdown all need setting.`);
+    if (num(t.rpm) && t.rpm > 30000) warnings.push(`${n}: ${t.rpm} rpm is past what most router spindles run; check it.`);
+    if (num(t.stepdown) && num(t.dia) && t.dia > 0 && t.stepdown > 3 * t.dia) warnings.push(`${n}: a ${t.stepdown.toFixed(3)}" pass is over three times the bit's diameter; check it with the bit maker's chart.`);
+    if (t.stepover != null) need(num(t.stepover) && t.stepover > 0 && t.stepover <= 1, `${n}: stepover has to be more than 0, up to the whole bit.`);
+    if ((t.stepover ?? 0) > 0.5) warnings.push(`${n}: stepover held to half the bit so dados clear in the middle.`);
+  }
+  return { blocking, warnings };
 }
 
 /** The smallest space between two parts on a sheet that sit side by side (Infinity with one part). */

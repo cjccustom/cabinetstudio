@@ -241,6 +241,7 @@ export function CutlistLayouts() {
             <button disabled={!count || cncBlocks.length > 0} onClick={allDxf}>DXF for all sheets</button>
             <label><input type="checkbox" checked={showPaths} onChange={(e) => setShowPaths(e.target.checked)} /> Show toolpaths</label>
             {count > 0 && <span className="muted">About {Math.round(totalMin)} min of cutting at these feeds.</span>}
+            <span className="muted">The checks here test each program against its sheet and these settings. They don’t replace setting up and proving the post on the machine: dry-run a new program above the sheet first.</span>
             <span className="muted">One DXF per sheet: outlines cut through, dados and rabbets pocketed into the inside face of the sides, shelf pin holes drilled. Each operation is on its own layer, named with its depth.</span>
             {msg && <span className="warn-text">{msg}</span>}
           </>
@@ -617,6 +618,10 @@ function MachinePanel() {
         <Field label="Safe height" htmlFor="cam-safe"><LengthInput id="cam-safe" value={cam.safeZ} onChange={(v) => put({ safeZ: v ?? 0.4 })} /></Field>
         <Field label="Onion skin (mm)" htmlFor="cam-skin"><MmInput id="cam-skin" value={cam.skin} onChange={(v) => put({ skin: v })} /></Field>
         <Field label="Ramp in over" htmlFor="cam-ramp"><LengthInput id="cam-ramp" value={cam.ramp} onChange={(v) => put({ ramp: v ?? 0 })} /></Field>
+      </div>
+      <div className="grid2">
+        <Field label="Cutting area, length (X)" htmlFor="cam-bedx"><LengthInput id="cam-bedx" value={cam.bed?.x ?? null} allowAuto placeholder="not set" onChange={(v) => put({ bed: v == null ? undefined : { x: v, y: cam.bed?.y ?? 49 } })} /></Field>
+        <Field label="Cutting area, width (Y)" htmlFor="cam-bedy"><LengthInput id="cam-bedy" value={cam.bed?.y ?? null} allowAuto placeholder="not set" onChange={(v) => put({ bed: v == null ? undefined : { x: cam.bed?.x ?? 97, y: v } })} /></Field>
       </div>
       <div className="checks"><label><input type="checkbox" checked={cam.climb} onChange={(e) => put({ climb: e.target.checked })} /> Climb cut the outlines</label></div>
       <p className="hint">Outlines are cut down to the onion skin first, smallest parts first, then a last pass cuts the skin through in the same order, so small parts hold on the vacuum until the end.</p>
