@@ -742,6 +742,50 @@ async function dbxChunk(env, a) {
   await call("upload_session/append_v2", { cursor: { session_id: session, offset: a.offset }, close: false });
   return { session, offset: a.offset + a.bytes.length };
 }
+var CONFLICT = "CONFLICT";
+var textPath = (path) => {
+  if (!path.startsWith("/") || /\/\.\.?(\/|$)/.test(path)) throw new Error("The path has to start with / and can\u2019t step out of a folder.");
+  if (!/\.(json|md|html?|txt|csv)$/i.test(path)) throw new Error("Only a job\u2019s text files (json, md, html, txt, csv) can be saved this way.");
+  return path;
+};
+async function dbxSaveText(env, path, content, rev) {
+  const conn = await getDbx(env);
+  if (!conn) throw new Error("Dropbox isn\u2019t connected to the portal yet. Open the portal\u2019s /dropbox page to connect it.");
+  const token = await accessToken(env, conn);
+  const mode = rev ? { ".tag": "update", update: rev } : { ".tag": "overwrite" };
+  const res = await fetch("https://content.dropboxapi.com/2/files/upload", {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/octet-stream", "Dropbox-API-Arg": asciiJson({ path: textPath(path), mode, autorename: false, mute: true, strict_conflict: true }), ...rootHeader(conn) },
+    body: new TextEncoder().encode(content)
+  });
+  const text2 = await res.text();
+  if (res.status === 409 && /conflict/i.test(text2)) throw new Error(`${CONFLICT}: the file in Dropbox has changed since revision ${rev}.`);
+  if (!res.ok) throw new Error(`Dropbox didn\u2019t take the file: ${text2.slice(0, 200) || res.status}`);
+  const j = JSON.parse(text2);
+  return { path: j.path_display, rev: j.rev, server_modified: j.server_modified, size: j.size };
+}
+async function dbxRevisions(env, path, limit = 25) {
+  const conn = await getDbx(env);
+  if (!conn) throw new Error("Dropbox isn\u2019t connected to the portal yet. Open the portal\u2019s /dropbox page to connect it.");
+  await accessToken(env, conn);
+  const r = await api(conn, "files/list_revisions", { path: textPath(path), mode: "path", limit: Math.min(100, Math.max(1, limit)) });
+  return (r.entries ?? []).map((e) => ({ rev: e.rev, server_modified: e.server_modified, size: e.size }));
+}
+async function dbxReadRevision(env, path, rev) {
+  const conn = await getDbx(env);
+  if (!conn) throw new Error("Dropbox isn\u2019t connected to the portal yet. Open the portal\u2019s /dropbox page to connect it.");
+  const token = await accessToken(env, conn);
+  textPath(path);
+  if (!/^[0-9a-f]{9,}$/i.test(rev)) throw new Error("That isn\u2019t a Dropbox revision.");
+  const res = await fetch("https://content.dropboxapi.com/2/files/download", {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "Dropbox-API-Arg": asciiJson({ path: `rev:${rev}` }), ...rootHeader(conn) }
+  });
+  if (!res.ok) throw new Error(`Dropbox couldn\u2019t find that version: ${(await res.text()).slice(0, 200) || res.status}`);
+  const len = Number(res.headers.get("content-length") || 0);
+  if (len > 5e6) throw new Error("That version is over 5 MB.");
+  return { rev, content: await res.text() };
+}
 
 // portal/src/qb.ts
 var defaultQbSettings = { autoDeposit: true, email: true };
@@ -937,7 +981,7 @@ async function recordPayment(env, j, inv, method, amount, ref) {
 var round2 = (v) => Math.round(v * 100) / 100;
 
 // portal/src/worker.ts
-var html = (body, status2 = 200) => new Response(body, { status: status2, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex", "referrer-policy": "no-referrer" } });
+var html = (body, status2 = 200) => new Response(body, { status: status2, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex", "referrer-policy": "no-referrer", "content-security-policy": "frame-ancestors 'none'", "x-content-type-options": "nosniff", "x-frame-options": "DENY" } });
 var json = (body) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 var worker_default = {
   async fetch(request, env0) {
@@ -1032,7 +1076,7 @@ async function client(request, env, token, what, id) {
     const got = known ? await env.PORTAL.getWithMetadata(key, "arrayBuffer") : { value: null, metadata: null };
     if (!got.value) return new Response("Not found", { status: 404 });
     const meta = got.metadata ?? {};
-    return new Response(got.value, { headers: { "content-type": meta.mimeType || "application/octet-stream", "cache-control": "private, max-age=3600", "x-robots-tag": "noindex" } });
+    return new Response(got.value, { headers: { "content-type": meta.mimeType || "application/octet-stream", "cache-control": "private, max-age=3600", "x-robots-tag": "noindex", "x-content-type-options": "nosniff" } });
   }
   if (what === "visit") {
     const a = (await listAppts(env)).find((x) => x.id === id && x.jobId === job.jobId && x.share && !x.cancelled);
@@ -1056,7 +1100,7 @@ async function client(request, env, token, what, id) {
     if (what === "model.glb") {
       const glb = ok ? await env.PORTAL.get(`glb:${job.jobId}`, "arrayBuffer") : null;
       if (!glb) return new Response("Not found", { status: 404 });
-      return new Response(glb, { headers: { "content-type": "model/gltf-binary", "cache-control": "private, max-age=300" } });
+      return new Response(glb, { headers: { "content-type": "model/gltf-binary", "cache-control": "private, max-age=300", "x-content-type-options": "nosniff" } });
     }
     if (!ok) return html(simplePage("The 3D model isn\u2019t ready yet", "It will appear here with your drawings.", shop), 404);
     return html(modelPage(job, shop, token, new URL(request.url).searchParams.has("sent")));
@@ -1501,6 +1545,21 @@ var TOOLS = [
     description: "Save a video into a Dropbox folder in pieces of a few MB: send the first piece with offset 0 (no session) to start; send each next piece with the session and the offset so far; send the last piece with folder and name to finish (a video that fits in one piece can go with folder and name straight away). Never replaces a file.",
     inputSchema: { type: "object", properties: { session: { type: "string", description: "From the first piece." }, offset: { type: "number", description: "Bytes sent before this piece." }, data: { type: "string", description: "This piece, base64." }, folder: { type: "string", description: "With the last piece: the Dropbox folder, like /CJC/Jobs/To quote/Smith, Jane/Videos." }, name: { type: "string", description: "With the last piece: the file name, like 2026-11-09 1015 walkthrough.mov" } }, required: ["offset", "data"] }
   },
+  {
+    name: "save_text_file",
+    description: "Save one of a job's text files (the design json, client sheet md, quote html) in Dropbox over itself, so Dropbox keeps every version in the file's history. With rev: only if the file is still that revision, else an error starting CONFLICT and nothing written. Returns the new rev.",
+    inputSchema: { type: "object", properties: { path: { type: "string", description: "Dropbox path of the file, like /CJC/Jobs/To quote/Smith, Jane/Cabinet Studio design.json" }, content: { type: "string" }, rev: { type: "string", description: "The revision this copy last read or wrote; leave out to write over whatever is there." } }, required: ["path", "content"] }
+  },
+  {
+    name: "file_revisions",
+    description: "A job text file's saved versions in Dropbox, newest first: rev, server_modified, size.",
+    inputSchema: { type: "object", properties: { path: { type: "string" }, limit: { type: "number" } }, required: ["path"] }
+  },
+  {
+    name: "read_file_revision",
+    description: "The contents of one saved version of a job text file, by its rev from file_revisions.",
+    inputSchema: { type: "object", properties: { path: { type: "string" }, rev: { type: "string" } }, required: ["path", "rev"] }
+  },
   { name: "qb_items", description: "The QuickBooks products/services (type Service) an invoice line can use.", inputSchema: { type: "object", properties: {} } },
   {
     name: "qb_settings",
@@ -1749,6 +1808,15 @@ ${shop.terms}`);
       if (folder !== void 0 && !folder.startsWith("/")) throw new Error("The folder has to start with /.");
       return await dbxChunk(env, { session: str("session") || void 0, offset: Number(a.offset) || 0, bytes, finish: folder && fname ? { folder, name: fname } : void 0 });
     }
+    case "save_text_file": {
+      const content = typeof a.content === "string" ? a.content : "";
+      if (content.length > 4e6) throw new Error("That file is over 4 MB.");
+      return await dbxSaveText(env, str("path") || "", content, str("rev") || void 0);
+    }
+    case "file_revisions":
+      return { revisions: await dbxRevisions(env, str("path") || "", Number(a.limit) || 25) };
+    case "read_file_revision":
+      return await dbxReadRevision(env, str("path") || "", str("rev") || "");
     case "qb_items":
       return { items: await listItems(env) };
     case "qb_settings": {
