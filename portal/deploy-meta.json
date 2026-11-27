@@ -1,1 +1,1 @@
-{"main_module":"portal-worker.js","compatibility_date":"2026-10-25","keep_bindings":["kv_namespace","secret_text","plain_text"]}
+{"main_module":"portal-worker.js","compatibility_date":"2026-10-25","keep_bindings":["kv_namespace","secret_text","plain_text"],"bindings":[{"type":"durable_object_namespace","name":"CLOCK","class_name":"ShopClock"}],"migrations":{"new_tag":"clock-v1","new_sqlite_classes":["ShopClock"]}}
