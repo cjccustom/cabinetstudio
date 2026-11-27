@@ -8,6 +8,7 @@ import { defaultCosts, historyReport, laborSuggestions, type JobCategory, type L
 import { addDays, capacityOf, checkPlan, planPhaseLabel, planPhaseOf, suggestPlan, weekOf, type JobPlan, type PlanJob, type PlanPhase } from '../model/capacity';
 import { loadLive, useLive } from './Dashboard';
 import { Section } from './fields';
+import { ownerOf, productionHoursPerWeek } from '../model/ownerTime';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const money = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;
@@ -43,7 +44,8 @@ function CostSettings() {
 }
 
 function Plan({ shop, appts }: { shop: ReturnType<typeof useShop.getState>; appts: import('../portal').Appointment[] }) {
-  const cap = capacityOf(shop.capacity);
+  // One person: once the owner's hours are set (Business tab), shop and install work share them
+  const cap = { ...capacityOf(shop.capacity), ...(shop.owner ? { ownerProductionHoursPerWeek: productionHoursPerWeek(ownerOf(shop.owner)).hours } : {}) };
   const sums = Object.values(shop.summaries);
   const active = Object.values(shop.jobs).filter((j) => j.status === 'active');
   const jobs: PlanJob[] = useMemo(() => active.map((j) => {
