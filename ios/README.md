@@ -1,5 +1,7 @@
 # Shop Clock for iPhone
 
+Building it on the Mac with Claude Code: see [HANDOFF.md](HANDOFF.md).
+
 This is a small native companion to Cabinet Studio, for the Shop Clock only. It uses the same timer and labor records as Cabinet Studio and the shop kiosk: the portal's clock, at `/clock/api`.
 
 ## What's in it
