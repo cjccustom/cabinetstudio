@@ -27,8 +27,13 @@ export interface ShopJob {
   createdAt: number;
   notes?: string;
 }
-export interface Entry { id: string; jobId: string; phase: Phase; start: number; end: number; note?: string }
-export interface Timer { jobId: string; phase: Phase; start: number }
+/** A labor entry. `phase` is the activity's id (the clock's tasks, and the activities added since). */
+export interface Entry {
+  id: string; jobId: string; phase: Phase | string; start: number; end: number; note?: string;
+  /** On the portal's clock: where it came from, whether it's confirmed, estimated or detected (provisional), and a note when an offline change rewrote it. */
+  source?: string; status?: 'confirmed' | 'estimated' | 'provisional'; review?: string; device?: string;
+}
+export interface Timer { jobId: string; phase: Phase | string; start: number }
 export interface Todo { id: string; jobId: string; text: string; done: boolean; createdAt: number }
 /**
  * The shop's price book: plywood by the sheet at each thickness, lumber by the board foot. Shared
@@ -104,9 +109,11 @@ interface ShopState {
   owner: Partial<import('../model/ownerTime').OwnerSettings> | null;
   /** The financial baseline from QuickBooks (model/finance.ts). */
   baseline: import('../model/finance').Baseline | null;
+  /** Where the clock lives: this artifact's database (as before) or the portal, shared with the kiosk and the iPhone. */
+  clock: { authority: 'local' | 'portal'; available?: boolean; state?: import('../portal').ClockState; error?: string; notice?: string; checkedAt?: number; presence?: import('../portal').Presence[] };
 }
 
-export const useShop = create<ShopState>(() => ({ mode: 'loading', jobs: {}, entries: {}, todos: {}, timer: null, rate: 75, prices: {}, parts: {}, furniture: {}, cabinets: {}, offcuts: {}, error: null, canExport: false, sent: null, machine: null, height: null, expected: {}, purchases: {}, expenses: {}, summaries: {}, plans: {}, costs: null, capacity: null, runs: {}, orders: {}, scenarios: {}, owner: null, baseline: null }));
+export const useShop = create<ShopState>(() => ({ mode: 'loading', jobs: {}, entries: {}, todos: {}, timer: null, rate: 75, prices: {}, parts: {}, furniture: {}, cabinets: {}, offcuts: {}, error: null, canExport: false, sent: null, machine: null, height: null, expected: {}, purchases: {}, expenses: {}, summaries: {}, plans: {}, costs: null, capacity: null, runs: {}, orders: {}, scenarios: {}, owner: null, baseline: null, clock: { authority: 'local' } }));
 
 type Db = {
   doc(path: string): { set(d: Record<string, unknown>): Promise<void>; delete(): Promise<void>; onSnapshot(n: (s: { exists: boolean; data(): Record<string, unknown> | undefined }) => void, e?: (err: { code: string }) => void): () => void };
@@ -148,6 +155,7 @@ export async function startShop() {
   if (!db) {
     loadLocal();
     useShop.setState({ mode: 'local' });
+    try { if (localStorage.getItem('cabinet-studio.clock.authority') === 'portal') void import('./clockSync').then((c) => c.startPortalClock()); } catch { /* storage blocked */ }
     return;
   }
   const toMap = <T,>(docs: { id: string; data(): Record<string, unknown> | undefined }[]) =>
@@ -168,6 +176,8 @@ export async function startShop() {
   db.collection('runs').onSnapshot((s) => useShop.setState({ runs: toMap<import('../model/ownerTime').MachineRun>(s.docs) }), lostConnection);
   db.collection('orders').onSnapshot((s) => useShop.setState({ orders: toMap<import('../model/production').ProductionOrder>(s.docs) }), lostConnection);
   db.collection('scenarios').onSnapshot((s) => useShop.setState({ scenarios: toMap<import('../model/expansion').Scenario>(s.docs) }), lostConnection);
+  // Once the clock has moved to the portal, every device of Cabinet Studio uses it
+  db.doc('settings/clock').onSnapshot((d) => { if (d.exists && d.data()?.authority === 'portal') void import('./clockSync').then((c) => c.startPortalClock()); }, () => {});
   db.doc('settings/owner').onSnapshot((d) => useShop.setState({ owner: d.exists ? (d.data() as Partial<import('../model/ownerTime').OwnerSettings>) : null }), () => {});
   db.doc('settings/baseline').onSnapshot((d) => { const v = d.exists ? d.data() : undefined; try { useShop.setState({ baseline: v && typeof v.json === 'string' ? (JSON.parse(v.json) as import('../model/finance').Baseline) : null }); } catch { useShop.setState({ baseline: null }); } }, () => {});
   db.doc('settings/costs').onSnapshot((d) => useShop.setState({ costs: d.exists ? (d.data() as Partial<import('../model/ledger').CostSettings>) : null }), () => {});
@@ -241,7 +251,20 @@ export async function deleteJob(id: string) {
   await write('jobs', id, null);
 }
 
-export async function stopTimer() {
+/** The clock is on the portal: changes go there (clockSync.ts). */
+const onPortal = () => useShop.getState().clock.authority === 'portal';
+const sync = () => import('./clockSync');
+
+/** Use the portal's clock from now on, on every device (after moveClockToPortal has copied everything). */
+export async function setClockAuthority(a: 'portal') {
+  try { localStorage.setItem('cabinet-studio.clock.authority', a); } catch { /* storage blocked */ }
+  if (db) { try { await db.doc('settings/clock').set({ authority: a, at: Date.now() }); } catch { useShop.setState({ error: 'Couldn’t save that the clock moved. Try again.' }); } }
+  if (db) await write('timer', '', { jobId: null });
+  await (await sync()).startPortalClock();
+}
+
+export async function stopTimer(at?: number) {
+  if (onPortal()) { await (await sync()).op('stop', at ? { at } : {}); return; }
   const t = useShop.getState().timer;
   if (!t) return;
   const end = Date.now();
@@ -249,13 +272,14 @@ export async function stopTimer() {
   // Under 30 seconds is a mis-tap, not work
   if (end - t.start >= 30e3) { const id = uid('time'); await write('entries', id, { id, jobId: t.jobId, phase: t.phase, start: t.start, end }); }
 }
-export async function startTimer(jobId: string, phase: Phase) {
+export async function startTimer(jobId: string, phase: Phase | string) {
+  if (onPortal()) { await (await sync()).op('start', { jobId, activity: phase }); return; }
   if (useShop.getState().timer) await stopTimer();
   await write('timer', '', { jobId, phase, start: Date.now() });
 }
 
-export const saveEntry = (e: Entry) => write('entries', e.id, e as unknown as Record<string, unknown>);
-export const deleteEntry = (id: string) => write('entries', id, null);
+export const saveEntry = async (e: Entry, mode: 'refuse' | 'trim' | 'fit' = 'refuse') => (onPortal() ? (await sync()).saveEntryPortal(e, mode) : write('entries', e.id, e as unknown as Record<string, unknown>));
+export const deleteEntry = async (id: string) => (onPortal() ? (await sync()).deleteEntryPortal(id) : write('entries', id, null));
 export const saveTodo = (t: Todo) => write('todos', t.id, t as unknown as Record<string, unknown>);
 export const deleteTodo = (id: string) => write('todos', id, null);
 export const newTodo = (jobId: string, text: string, n = 0): Todo => ({ id: uid('todo'), jobId, text, done: false, createdAt: Date.now() + n });
@@ -274,11 +298,21 @@ export const dismissError = () => useShop.setState({ error: null });
 
 export const hours = (ms: number) => ms / 36e5;
 
+/**
+ * The clock's task an activity counts under, against the quote's estimate (which is by the clock's
+ * original tasks): engineering is design, face frames are casework, delivery is install, the shop's
+ * own activities are admin. The detail by activity is in the owner's time reports.
+ */
+export function estimatePhaseOf(id: string): Phase {
+  const m: Record<string, Phase> = { Consultation: 'Consult & estimate', Estimating: 'Consult & estimate', Engineering: 'Design & layout', 'CNC programming': 'Design & layout', 'Material handling': 'Material run', 'CNC loading': 'CNC run (attended)', 'Face frames': 'Casework', Delivery: 'Install', Marketing: 'Admin', 'Software development': 'Admin', 'Shop maintenance': 'Admin', 'Equipment maintenance': 'Admin' };
+  return m[id] ?? ((PHASES as readonly string[]).includes(id) ? (id as Phase) : 'Other');
+}
+
 /** Hours logged on a job, by task, counting a running clock. */
 export function jobHours(jobId: string, s = useShop.getState(), now = Date.now()) {
   const byPhase: Partial<Record<Phase, number>> = {};
   let total = 0;
-  const add = (p: Phase, ms: number) => { byPhase[p] = (byPhase[p] ?? 0) + hours(ms); total += hours(ms); };
+  const add = (p: Phase | string, ms: number) => { const k = estimatePhaseOf(p); byPhase[k] = (byPhase[k] ?? 0) + hours(ms); total += hours(ms); };
   for (const e of Object.values(s.entries)) if (e.jobId === jobId) add(e.phase, e.end - e.start);
   if (s.timer?.jobId === jobId) add(s.timer.phase, now - s.timer.start);
   return { total, byPhase };
@@ -314,11 +348,11 @@ export async function saveExpected(folderId: string, key: string, date: string) 
 
 /** The collections a backup holds: everything the shop shares except the timer and the inbox, which are of the moment. */
 const BACKUP_KINDS: Kind[] = ['jobs', 'entries', 'todos', 'prices', 'parts', 'furniture', 'cabinets', 'offcuts', 'purchases', 'expenses', 'summaries', 'plans', 'runs', 'orders', 'scenarios'];
-export interface ShopBackup { kind: 'cabinet-studio-shop-backup'; version: 1 | 2 | 3; at: number; data: Partial<Record<Kind, Record<string, unknown>>>; rate: number; machine: unknown; height: unknown; expected: Record<string, Record<string, string>>; /** Version 2 on. */ costs?: unknown; capacity?: unknown; /** Version 3 on. */ owner?: unknown; baseline?: unknown }
+export interface ShopBackup { kind: 'cabinet-studio-shop-backup'; version: 1 | 2 | 3 | 4; at: number; data: Partial<Record<Kind, Record<string, unknown>>>; rate: number; machine: unknown; height: unknown; expected: Record<string, Record<string, string>>; /** Version 2 on. */ costs?: unknown; capacity?: unknown; /** Version 3 on. */ owner?: unknown; baseline?: unknown; /** Version 4: the portal clock's own records (settings, arrivals and departures). */ clock?: { settings?: unknown; presence?: unknown[] } }
 
 /** Everything the shop shares, as one JSON document. */
-export function shopBackup(s = useShop.getState(), at = Date.now()): ShopBackup {
-  return { kind: 'cabinet-studio-shop-backup', version: 3, at, data: Object.fromEntries(BACKUP_KINDS.map((k) => [k, s[k]])), rate: s.rate, machine: s.machine, height: s.height, expected: s.expected, costs: s.costs, capacity: s.capacity, owner: s.owner, baseline: s.baseline };
+export function shopBackup(s = useShop.getState(), at = Date.now(), clock?: ShopBackup['clock']): ShopBackup {
+  return { kind: 'cabinet-studio-shop-backup', version: 4, ...(clock ? { clock } : {}), at, data: Object.fromEntries(BACKUP_KINDS.map((k) => [k, s[k]])), rate: s.rate, machine: s.machine, height: s.height, expected: s.expected, costs: s.costs, capacity: s.capacity, owner: s.owner, baseline: s.baseline };
 }
 
 /** What a backup would change: per collection, entries added and replaced. Nothing is deleted by a restore. */
@@ -341,7 +375,10 @@ export function readBackup(text: string): ShopBackup {
 export async function exportShopBackup(): Promise<boolean> {
   if (!downloads) return false;
   const day = new Date().toISOString().slice(0, 10);
-  await downloads.save({ filename: `Cabinet Studio shop backup ${day}.json`, data: JSON.stringify(shopBackup(), null, 1) });
+  // On the portal's clock: everything it holds comes into the backup first
+  let clock: ShopBackup['clock'];
+  if (onPortal()) { const c = await sync(); await c.refreshEntries(5000); const P = await import('../portal'); const ex = await P.clockExport(); clock = { settings: ex.settings, presence: ex.presence }; }
+  await downloads.save({ filename: `Cabinet Studio shop backup ${day}.json`, data: JSON.stringify(shopBackup(useShop.getState(), Date.now(), clock), null, 1) });
   return true;
 }
 
@@ -349,10 +386,14 @@ export async function exportShopBackup(): Promise<boolean> {
 export async function restoreShopBackup(b: ShopBackup): Promise<number> {
   let n = 0;
   const s = useShop.getState();
-  for (const k of BACKUP_KINDS) for (const [id, v] of Object.entries((b.data[k] ?? {}) as Record<string, Record<string, unknown>>)) {
-    if (JSON.stringify((s[k] as Record<string, unknown>)[id]) === JSON.stringify(v)) continue;
-    await write(k, id, v); n++;
+  for (const k of BACKUP_KINDS) {
+    const changed = Object.entries((b.data[k] ?? {}) as Record<string, Record<string, unknown>>).filter(([id, v]) => JSON.stringify((s[k] as Record<string, unknown>)[id]) !== JSON.stringify(v));
+    // On the portal's clock, labor and CNC runs go back there (by id, as they were)
+    if (onPortal() && (k === 'entries' || k === 'runs')) { if (changed.length) { const P = await import('../portal'); await P.clockImport(k === 'entries' ? changed.map(([, v]) => v) : [], k === 'runs' ? changed.map(([, v]) => v) : []); n += changed.length; } continue; }
+    for (const [id, v] of changed) { await write(k, id, v); n++; }
   }
+  if (b.clock?.settings && onPortal()) { const P = await import('../portal'); await P.clockSettings(b.clock.settings as never).catch(() => undefined); }
+  if (onPortal()) await (await sync()).refreshEntries(800);
   if (b.machine) await saveMachine(b.machine as Partial<import('../model/toolpath').CamSettings>);
   if (b.height) await saveHeight(b.height as Partial<import('../model/quote').HeightSettings>);
   if (b.rate && b.rate !== s.rate) await setRate(b.rate);
@@ -388,8 +429,8 @@ export const saveOwner = (o: Partial<import('../model/ownerTime').OwnerSettings>
 
 /* ---------- The CNC's run time, manufacturing orders, expansion scenarios, the financial baseline ---------- */
 
-export const saveRun = (x: import('../model/ownerTime').MachineRun) => write('runs', x.id, x as unknown as Record<string, unknown>);
-export const deleteRun = (id: string) => write('runs', id, null);
+export const saveRun = async (x: import('../model/ownerTime').MachineRun) => (onPortal() ? (await sync()).saveRunPortal(x) : write('runs', x.id, x as unknown as Record<string, unknown>));
+export const deleteRun = async (id: string) => (onPortal() ? (await sync()).deleteRunPortal(id) : write('runs', id, null));
 export const saveOrder = (x: import('../model/production').ProductionOrder) => write('orders', x.id, { ...x, updatedAt: Date.now() } as unknown as Record<string, unknown>);
 export const deleteOrder = (id: string) => write('orders', id, null);
 export const saveScenario = (x: import('../model/expansion').Scenario) => write('scenarios', x.id, x as unknown as Record<string, unknown>);

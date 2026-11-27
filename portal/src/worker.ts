@@ -6,6 +6,7 @@
 //   /qb                connecting QuickBooks Online (and /qb/callback, where Intuit returns)
 //   /dropbox           connecting Dropbox, for photos from the phone (and /dropbox/callback)
 //   /legal/...         the end-user agreement and privacy pages Intuit asks an app to have
+//   /clock             the Shop Clock kiosk (kiosk.ts), and /clock/api/<method> for paired devices (clockDO.ts)
 //   /fin, /fin/<token> the read-only financial reports connector for an AI (fin.ts)
 //   /cal/<code>.ics    Cody's private appointment calendar, for his iPhone to subscribe to
 // Setup in Cloudflare: a KV namespace bound as PORTAL, and a Secret named SHOP_KEY; for
@@ -18,13 +19,17 @@ import { canCancel, cancelDeadline, easternYmd } from './cancel';
 import { calendar, deleteAppt, feedCode, listAppts, saveAppt, apptLabel, type Appointment } from './calendar';
 import { dbxChunk, dbxConnectUrl, dbxDisconnect, dbxFinish, dbxFindFolders, dbxReadRevision, dbxReady, dbxRedirect, dbxRevisions, dbxSaveText, dbxUpload, dbxWhere, getDbx } from './dbx';
 import { finAdmin, finConnector } from './fin';
+import { ShopClock, clockApi, clockCall, listDevices, pairCode, revokeDevice } from './clockDO';
+import { kioskIcon, kioskManifest, kioskPage, kioskSw } from './kiosk';
+import { apnsReady } from './apns';
+export { ShopClock };
 import { connectUrl, disconnect, finishConnect, getConn, getQbSettings, listItems, makeInvoice, putQbSettings, qbReady, recordPayment, refreshInvoice, type QbInvoice } from './qb';
 
 const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer', 'content-security-policy': "frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' } });
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 
 export default {
-  async fetch(request: Request, env0: Env): Promise<Response> {
+  async fetch(request: Request, env0: Env, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     // Keys pasted into Cloudflare often carry a stray space or line break: trim every text setting
     const env = Object.fromEntries(Object.entries(env0).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])) as unknown as Env;
     // Dropbox app keys pasted on the setup page (kept in KV) when they aren't Cloudflare secrets
@@ -80,6 +85,13 @@ export default {
       if (!dbxReady(env)) return setupPage('Dropbox isn’t set up', '<p>The Dropbox keys aren’t in the portal yet.</p>');
       return Response.redirect(await dbxConnectUrl(env, url.origin), 302);
     }
+    // The Shop Clock: the kiosk page (anyone can load it; it does nothing until the device is paired) and its API
+    if (path === '/clock') return new Response(kioskPage(), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'", 'x-content-type-options': 'nosniff' } });
+    if (path === '/clock/manifest.webmanifest') return new Response(kioskManifest(), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'max-age=3600' } });
+    if (path === '/clock/sw.js') return new Response(kioskSw, { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache', 'service-worker-allowed': '/clock' } });
+    if (path === '/clock/icon-180.png' || path === '/clock/icon-512.png') return new Response(kioskIcon(path.includes('512') ? 512 : 180), { headers: { 'content-type': 'image/png', 'cache-control': 'max-age=86400' } });
+    const ck = path.match(/^\/clock\/api\/([a-zA-Z]+)$/);
+    if (ck) return clockApi(request, env, ck[1], ctx ? (p) => ctx.waitUntil(p) : undefined);
     // The read-only financial reports connector, apart from this one (portal/src/fin.ts)
     const fin = path.match(/^\/fin\/([A-Za-z0-9_-]+)$/);
     if (fin) return finConnector(request, env, fin[1]);
@@ -564,6 +576,19 @@ const TOOLS = [
   },
   { name: 'delete_appointment', description: 'Remove an appointment from the calendar.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'calendar_feed', description: 'The private calendar address for Cody’s phone to subscribe to.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'clock_state', description: 'The Shop Clock now: the timer (project, activity, since when, running or paused), the last project and activity, active projects, activities, favorites, today’s entries, the CNC, and alerts (a forgotten timer).', inputSchema: { type: 'object', properties: {} } },
+  { name: 'clock_op', description: 'Change the Shop Clock: start (job_id, activity), switchActivity (activity; the project carries on), switchJob (job_id), pause, break, resume, resumeLast, stop. op_id makes it happen once; at (ms) is when it happened, for a change made offline.', inputSchema: { type: 'object', properties: { op: { type: 'string', enum: ['start', 'switchActivity', 'switchJob', 'pause', 'break', 'resume', 'resumeLast', 'stop'] }, op_id: { type: 'string' }, job_id: { type: 'string' }, activity: { type: 'string' }, at: { type: 'number' }, device: { type: 'string' } }, required: ['op', 'op_id'] } },
+  { name: 'clock_entries', description: 'Labor entries, CNC runs and arrival/departure events between two times (ms).', inputSchema: { type: 'object', properties: { from: { type: 'number' }, to: { type: 'number' } } } },
+  { name: 'clock_save_entry', description: 'Correct an entry or add one (entry: id to change, job_id, activity, start, end ms, note, status). mode: refuse (default) an overlap with other owner labor, trim the others, or fit this one into free time.', inputSchema: { type: 'object', properties: { op_id: { type: 'string' }, entry: { type: 'object' }, mode: { type: 'string', enum: ['refuse', 'trim', 'fit'] } }, required: ['op_id', 'entry'] } },
+  { name: 'clock_delete_entry', description: 'Remove a labor entry.', inputSchema: { type: 'object', properties: { op_id: { type: 'string' }, id: { type: 'string' } }, required: ['op_id', 'id'] } },
+  { name: 'clock_assign', description: 'Assign entries to a project or activity, or confirm them, in one go.', inputSchema: { type: 'object', properties: { op_id: { type: 'string' }, ids: { type: 'array', items: { type: 'string' } }, job_id: { type: 'string' }, activity: { type: 'string' }, status: { type: 'string', enum: ['confirmed', 'estimated', 'provisional'] } }, required: ['op_id', 'ids'] } },
+  { name: 'clock_provisional', description: 'Time detected in Cabinet Studio, as provisional entries in time nothing else covers (list of job_id, activity, start, end).', inputSchema: { type: 'object', properties: { op_id: { type: 'string' }, list: { type: 'array', items: { type: 'object' } }, device: { type: 'string' } }, required: ['op_id', 'list'] } },
+  { name: 'clock_machine', description: 'The CNC’s run time, apart from the owner’s: start (job_id, attended) or stop; add a run typed in (start, end ms); delete one (id).', inputSchema: { type: 'object', properties: { op_id: { type: 'string' }, op: { type: 'string', enum: ['start', 'stop', 'add', 'delete'] }, job_id: { type: 'string' }, attended: { type: 'boolean' }, at: { type: 'number' }, start: { type: 'number' }, end: { type: 'number' }, id: { type: 'string' } }, required: ['op_id', 'op'] } },
+  { name: 'clock_sync_jobs', description: 'The shop’s jobs for the clock’s project lists (id, name, code, client, status). No prices.', inputSchema: { type: 'object', properties: { jobs: { type: 'array', items: { type: 'object' } } }, required: ['jobs'] } },
+  { name: 'clock_settings', description: 'The clock’s settings (activities, favorites, activity detection, forgotten-timer limits, Lock Screen privacy, places, comparison periods); with patch, change them.', inputSchema: { type: 'object', properties: { patch: { type: 'object' } } } },
+  { name: 'clock_import', description: 'Bring labor entries and CNC runs onto the clock (from Cabinet Studio’s own records, or a backup), by id, kept as they were.', inputSchema: { type: 'object', properties: { entries: { type: 'array', items: { type: 'object' } }, runs: { type: 'array', items: { type: 'object' } } }, required: ['entries'] } },
+  { name: 'clock_export', description: 'Everything on the clock, for a backup.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'clock_devices', description: 'Paired clock devices (kiosk, iPhone): list them; pair: true makes a one-time pairing code (15 minutes) for a new one; revoke: an id, or all.', inputSchema: { type: 'object', properties: { pair: { type: 'boolean' }, label: { type: 'string' }, revoke: { type: 'string' } } } },
   { name: 'qb_connect_link', description: 'A one-time link (15 minutes) that starts connecting QuickBooks: open it, sign in to Intuit and pick the company. No SHOP_KEY needed.', inputSchema: { type: 'object', properties: {} } },
   { name: 'dropbox_connect_link', description: 'A one-time link (15 minutes) that starts connecting Dropbox for photos. No SHOP_KEY needed.', inputSchema: { type: 'object', properties: {} } },
   { name: 'qb_status', description: 'Whether QuickBooks Online is set up and connected, to which company, the invoice settings, and the address of the page for connecting it.', inputSchema: { type: 'object', properties: {} } },
@@ -795,6 +820,24 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
       const t = randomToken(24);
       await env.PORTAL.put(`${which}link:${t}`, JSON.stringify(Date.now() + 15 * 60e3));
       return { url: `${url.origin}/${which === 'qb' ? 'qb' : 'dropbox'}/start?t=${t}`, expiresInMinutes: 15 };
+    }
+    case 'clock_state': return clockCall(env, 'state', {}, { source: 'desktop' });
+    case 'clock_op': return clockCall(env, 'op', { opId: a.op_id, op: a.op, jobId: a.job_id, activity: a.activity, at: a.at, device: a.device ?? 'Cabinet Studio' }, { source: 'desktop', device: 'Cabinet Studio' });
+    case 'clock_entries': return clockCall(env, 'entries', { from: a.from, to: a.to });
+    case 'clock_save_entry': { const e = (a.entry ?? {}) as Record<string, unknown>; return clockCall(env, 'saveEntry', { opId: a.op_id, mode: a.mode, entry: { ...e, jobId: e.job_id ?? e.jobId, phase: e.activity ?? e.phase } }, { source: 'desktop', device: 'Cabinet Studio' }); }
+    case 'clock_delete_entry': return clockCall(env, 'deleteEntry', { opId: a.op_id, id: a.id });
+    case 'clock_assign': return clockCall(env, 'assign', { opId: a.op_id, ids: a.ids, patch: { ...(a.job_id ? { jobId: a.job_id } : {}), ...(a.activity ? { phase: a.activity } : {}), ...(a.status ? { status: a.status } : {}) } });
+    case 'clock_provisional': return clockCall(env, 'provisional', { opId: a.op_id, list: ((a.list ?? []) as Record<string, unknown>[]).map((x) => ({ jobId: x.job_id ?? x.jobId, phase: x.activity ?? x.phase, start: x.start, end: x.end, note: x.note })) }, { device: String(a.device ?? 'Cabinet Studio'), source: 'auto' });
+    case 'clock_machine': return clockCall(env, 'machine', { opId: a.op_id, op: a.op, jobId: a.job_id, attended: a.attended, at: a.at, start: a.start, end: a.end, id: a.id }, { source: 'desktop' });
+    case 'clock_sync_jobs': return clockCall(env, 'syncJobs', { jobs: a.jobs });
+    case 'clock_settings': return { settings: await clockCall(env, 'settings', a.patch ? { patch: a.patch } : {}) };
+    case 'clock_import': return clockCall(env, 'import', { entries: a.entries, runs: a.runs });
+    case 'clock_export': return clockCall(env, 'export');
+    case 'clock_devices': {
+      if (a.revoke) return { revoked: await revokeDevice(env, String(a.revoke) === 'all' ? 'all' : String(a.revoke)) };
+      const out: Record<string, unknown> = { devices: await listDevices(env), kiosk: `${url.origin}/clock`, live_activity_push: apnsReady(env) };
+      if (a.pair) out.pairing = await pairCode(env, String(a.label ?? 'Device'));
+      return out;
     }
     case 'qb_status': {
       const conn = qbReady(env) ? await getConn(env) : null;

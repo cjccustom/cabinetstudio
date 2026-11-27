@@ -142,10 +142,10 @@ var last = (y, m, weekday) => {
   const d = new Date(Date.UTC(y, m + 1, 0));
   return new Date(Date.UTC(y, m, d.getUTCDate() - (d.getUTCDay() - weekday + 7) % 7));
 };
-var fixed = (y, m, day) => {
-  const d = new Date(Date.UTC(y, m, day));
+var fixed = (y, m, day2) => {
+  const d = new Date(Date.UTC(y, m, day2));
   const wd = d.getUTCDay();
-  return wd === 0 ? [new Date(Date.UTC(y, m, day + 1))] : wd === 6 ? [d, new Date(Date.UTC(y, m, day - 1))] : [d];
+  return wd === 0 ? [new Date(Date.UTC(y, m, day2 + 1))] : wd === 6 ? [d, new Date(Date.UTC(y, m, day2 - 1))] : [d];
 };
 function holidays(y) {
   return [
@@ -165,17 +165,17 @@ function holidays(y) {
 }
 function cancelDeadline(signedYmd) {
   const [y, m, d] = signedYmd.split("-").map(Number);
-  const day = new Date(Date.UTC(y, m - 1, d));
-  let count = 0;
-  while (count < 3) {
-    day.setUTCDate(day.getUTCDate() + 1);
-    const ymd = day.toISOString().slice(0, 10);
-    if (day.getUTCDay() !== 0 && !holidays(day.getUTCFullYear()).includes(ymd)) count++;
+  const day2 = new Date(Date.UTC(y, m - 1, d));
+  let count2 = 0;
+  while (count2 < 3) {
+    day2.setUTCDate(day2.getUTCDate() + 1);
+    const ymd2 = day2.toISOString().slice(0, 10);
+    if (day2.getUTCDay() !== 0 && !holidays(day2.getUTCFullYear()).includes(ymd2)) count2++;
   }
-  return day.toISOString().slice(0, 10);
+  return day2.toISOString().slice(0, 10);
 }
 var easternYmd = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t));
-var longDate = (ymd) => (/* @__PURE__ */ new Date(`${ymd}T12:00:00Z`)).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+var longDate = (ymd2) => (/* @__PURE__ */ new Date(`${ymd2}T12:00:00Z`)).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 var canCancel = (signedAt, now = Date.now()) => easternYmd(now) <= cancelDeadline(easternYmd(signedAt));
 function noticeOfCancellation(signedYmd, seller, address) {
   const deadline = longDate(cancelDeadline(signedYmd));
@@ -199,10 +199,10 @@ var money = (v) => `$${Math.round(v).toLocaleString("en-US")}`;
 var paras = (text2) => text2.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
 var termsOf = (j, shop) => j.proposal.terms ?? shop.terms;
 function termsHtml(text2, signedAt, seller = "CJC Custom Carpentry LLC", address = "") {
-  const ymd = signedAt ? easternYmd(signedAt) : "";
-  const filled = text2.replace(/\[DATE OF TRANSACTION\]/gi, ymd ? longDate(ymd) : "(the date you sign)").replace(/\[CANCELLATION DEADLINE\]/gi, ymd ? longDate(cancelDeadline(ymd)).toUpperCase() : "(THE THIRD BUSINESS DAY AFTER YOU SIGN)");
+  const ymd2 = signedAt ? easternYmd(signedAt) : "";
+  const filled = text2.replace(/\[DATE OF TRANSACTION\]/gi, ymd2 ? longDate(ymd2) : "(the date you sign)").replace(/\[CANCELLATION DEADLINE\]/gi, ymd2 ? longDate(cancelDeadline(ymd2)).toUpperCase() : "(THE THIRD BUSINESS DAY AFTER YOU SIGN)");
   const at = filled.search(/^\s*NOTICE OF CANCELLATION\s*$/m);
-  if (at < 0) return paras(filled) + (ymd ? noticeOfCancellation(ymd, seller, address) : "");
+  if (at < 0) return paras(filled) + (ymd2 ? noticeOfCancellation(ymd2, seller, address) : "");
   const notice = filled.slice(at).replace(/^\s*NOTICE OF CANCELLATION\s*/, "");
   return `${paras(filled.slice(0, at))}<section class="notice"><h3>NOTICE OF CANCELLATION</h3>${paras(notice)}</section>`;
 }
@@ -313,22 +313,22 @@ ${list.filter((c) => !c.signature && !c.declined).map((c) => `<p class="row"><a 
 }
 function receiptPage(j, inv, shop) {
   const label = { deposit: "Deposit", final: "Final payment", change: "Change order" };
-  const day = (t) => new Date(t).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "long", day: "numeric", year: "numeric" });
+  const day2 = (t) => new Date(t).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "long", day: "numeric", year: "numeric" });
   const recorded = inv.payments ?? [];
   const paidHere = recorded.reduce((t, x) => t + x.amount, 0);
   const received = Math.max(0, inv.amount - inv.balance);
   const online = Math.round((received - paidHere) * 100) / 100;
   const how = (x) => x.method === "check" ? `Check${x.ref ? ` #${esc(x.ref)}` : ""}` : x.method === "cash" ? "Cash" : `Payment${x.ref ? ` (${esc(x.ref)})` : ""}`;
   const rows = [
-    ...recorded.map((x) => `<tr><td>${esc(day(x.at))}</td><td>${how(x)}</td><td class="num">${money(x.amount)}</td></tr>`),
-    ...online > 4e-3 ? [`<tr><td>${esc(day(inv.checkedAt))}</td><td>Paid online (card or bank transfer)</td><td class="num">${money(online)}</td></tr>`] : []
+    ...recorded.map((x) => `<tr><td>${esc(day2(x.at))}</td><td>${how(x)}</td><td class="num">${money(x.amount)}</td></tr>`),
+    ...online > 4e-3 ? [`<tr><td>${esc(day2(inv.checkedAt))}</td><td>Paid online (card or bank transfer)</td><td class="num">${money(online)}</td></tr>`] : []
   ].join("");
   const no = `${inv.docNumber ? `${esc(inv.docNumber)}-` : ""}${recorded.length + (online > 4e-3 ? 1 : 0)}`;
   const company = shop.company.length ? shop.company : ["CJC Custom Carpentry LLC"];
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <title>Receipt \xB7 ${esc(j.project)}</title><style>body{font:15px/1.5 system-ui,-apple-system,sans-serif;color:#1f2328;max-width:640px;margin:24px auto;padding:0 16px}h1{font-size:22px;margin:16px 0 4px}.muted{color:#646b73}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{padding:8px 4px;border-bottom:1px solid #e3e0da;text-align:left}.num{text-align:right;white-space:nowrap}.tot td{font-weight:700;border-bottom:0}.head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.head img{height:56px}.btn{display:inline-block;padding:10px 16px;border-radius:8px;background:#2b4a3c;color:#fff;border:0;font:inherit;cursor:pointer}@media print{.noprint{display:none}body{margin:0}}</style></head><body>
 <div class="head"><div><b>${esc(company[0])}</b>${company.slice(1).map((l) => `<br><span class="muted">${esc(l)}</span>`).join("")}</div><img src="${LOGO}" alt=""></div>
-<h1>Payment receipt</h1><p class="muted">Receipt ${no} \xB7 ${esc(day(Date.now()))}</p>
+<h1>Payment receipt</h1><p class="muted">Receipt ${no} \xB7 ${esc(day2(Date.now()))}</p>
 <p><b>Received from</b> ${esc(clientName(j))}${j.client.address ? `<br>${esc(j.client.address)}` : ""}<br><b>For</b> ${esc(j.project)}: ${esc(label[inv.kind].toLowerCase())}${inv.docNumber ? ` (invoice ${esc(inv.docNumber)})` : ""}</p>
 <table><thead><tr><th>Date</th><th>Paid by</th><th class="num">Amount</th></tr></thead><tbody>${rows}
 <tr class="tot"><td></td><td>Total received</td><td class="num">${money(received)}</td></tr></tbody></table>
@@ -992,11 +992,1288 @@ async function recordPayment(env, j, inv, method, amount, ref, key) {
 }
 var round2 = (v) => Math.round(v * 100) / 100;
 
+// portal/src/qbreports.ts
+var num = (v) => {
+  if (v == null || v === "") return null;
+  const n = Number(String(v).replace(/,/g, ""));
+  return Number.isFinite(n) ? n : String(v);
+};
+function flattenReport(r) {
+  const h = r?.Header ?? {};
+  const columns = (r?.Columns?.Column ?? []).map((c) => String(c.ColTitle || c.ColType || ""));
+  const lines = [];
+  const walk = (rows, section) => {
+    for (const row of rows ?? []) {
+      if (row.Header || row.Rows || row.Summary) {
+        const title = String(row.Header?.ColData?.[0]?.value ?? row.group ?? "").trim();
+        const inner = title ? [...section, title] : section;
+        walk(row.Rows?.Row, inner);
+        if (row.Summary?.ColData) {
+          const cd = row.Summary.ColData;
+          lines.push({ section: inner, label: String(cd[0]?.value ?? `Total ${title}`), values: cd.slice(1).map((c) => num(c.value)), total: true });
+        }
+      } else if (row.ColData) {
+        const cd = row.ColData;
+        lines.push({ section, label: String(cd[0]?.value ?? ""), ...cd[0]?.id ? { id: String(cd[0].id) } : {}, values: cd.slice(1).map((c) => num(c.value)) });
+      }
+    }
+  };
+  walk(r?.Rows?.Row, []);
+  return { name: String(h.ReportName ?? ""), period: { start: h.StartPeriod, end: h.EndPeriod }, ...h.ReportBasis ? { basis: String(h.ReportBasis) } : {}, ...h.Currency ? { currency: String(h.Currency) } : {}, columns: columns.slice(1), lines };
+}
+var SECTION = [[/^other income/i, "otherIncome"], [/^other expense/i, "otherExpense"], [/^income|^revenue|^sales/i, "income"], [/cost of (goods|sales)/i, "cogs"], [/^expense/i, "expense"]];
+var plSectionOf = (top) => SECTION.find(([re]) => re.test(top.trim()))?.[1] ?? null;
+function plByMonth(f) {
+  const keep = f.columns.map((c, i) => ({ c, i })).filter((x) => !/^total$/i.test(x.c.trim()));
+  const lines = f.lines.filter((l) => !l.total && l.section.length).map((l) => {
+    const section = plSectionOf(l.section[0]);
+    return section ? { section, group: l.section.slice(1).join(" / "), account: l.label, values: keep.map((x) => typeof l.values[x.i] === "number" ? l.values[x.i] : 0) } : null;
+  }).filter((x) => !!x);
+  return { months: keep.map((x) => x.c), lines };
+}
+
+// portal/src/fin.ts
+var ACC = "finacc:";
+var LOG = "finlog";
+var PER_HOUR = 240;
+var REPORTS = ["ProfitAndLoss", "BalanceSheet", "CashFlow", "AgedReceivables", "AgedPayables", "CustomerSales", "VendorExpenses", "GeneralLedger"];
+var ENTITIES = ["Purchase", "Bill", "Account", "Vendor"];
+function finAllowed(method, path, query = {}) {
+  if (method !== "GET") return false;
+  if (path.startsWith("reports/")) return REPORTS.includes(path.slice(8)) && !("query" in query);
+  if (path !== "query") return false;
+  const q = String(query.query ?? "").trim();
+  return new RegExp(`^select \\* from (${ENTITIES.join("|")})\\b`, "i").test(q) && !/[;]/.test(q);
+}
+async function finGet(env, path, query = {}) {
+  if (!finAllowed("GET", path, query)) throw new Error("Not allowed: the financial connector only reads reports.");
+  return qb(env, "GET", path, void 0, query);
+}
+var ymd = (d) => d.toISOString().slice(0, 10);
+var day = (v, fallback) => {
+  const s = String(v ?? "");
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : fallback;
+};
+var by = (v, dflt = "Month") => ["Month", "Quarter", "Year", "Total"].includes(String(v)) ? String(v) : dflt;
+var basis = (v) => String(v).toLowerCase() === "cash" ? "Cash" : "Accrual";
+function period(a, months = 12) {
+  const end = /* @__PURE__ */ new Date();
+  const start = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - months + 1, 1));
+  const s = day(a.start_date, ymd(start)), e = day(a.end_date, ymd(end));
+  if (s > e) throw new Error("start_date is after end_date.");
+  return { s, e };
+}
+var report = async (env, name, q) => flattenReport(await finGet(env, `reports/${name}`, q));
+async function select2(env, entity, where = "") {
+  const out = [];
+  for (let start = 1; start <= 2001; start += 1e3) {
+    const j = await finGet(env, "query", { query: `select * from ${entity}${where ? ` where ${where}` : ""} startposition ${start} maxresults 1000` });
+    const rows = j.QueryResponse?.[entity] ?? [];
+    out.push(...rows);
+    if (rows.length < 1e3) break;
+  }
+  return out;
+}
+var lineAccounts = (t) => [...new Set((t.Line ?? []).map((l) => l.AccountBasedExpenseLineDetail?.AccountRef?.name ?? (l.ItemBasedExpenseLineDetail ? "Items" : null)).filter(Boolean))];
+async function distributions(env, s, e) {
+  const eq = (await select2(env, "Account", "AccountType = 'Equity'")).filter((a) => /distribution|draw/i.test(String(a.Name)));
+  if (!eq.length) return { accounts: [], byMonth: {} };
+  const gl = await report(env, "GeneralLedger", { start_date: s, end_date: e, account: eq.map((a) => a.Id).join(","), columns: "tx_date,subt_nat_amount" });
+  const byMonth = {};
+  for (const l of gl.lines) {
+    if (l.total || !/^\d{4}-\d{2}-\d{2}$/.test(l.label)) continue;
+    const v = l.values.find((x) => typeof x === "number");
+    if (v != null) byMonth[l.label.slice(0, 7)] = (byMonth[l.label.slice(0, 7)] ?? 0) + v;
+  }
+  return { accounts: eq.map((a) => String(a.Name)), byMonth };
+}
+var RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+var dates = { start_date: { type: "string", description: "YYYY-MM-DD" }, end_date: { type: "string", description: "YYYY-MM-DD" } };
+var FIN_TOOLS = [
+  { name: "fin_overview", description: "Which QuickBooks company the books come from, whether it is the sandbox, and what this read-only connector can report.", inputSchema: { type: "object", properties: {} } },
+  { name: "profit_and_loss", description: "Profit and loss for a period (default the last 12 months), by Month, Quarter, Year or Total, on an Accrual (default) or Cash basis: each account with its section (Income, Cost of Goods Sold, Expenses, Other) and a number per column.", inputSchema: { type: "object", properties: { ...dates, summarize_by: { type: "string", enum: ["Month", "Quarter", "Year", "Total"] }, basis: { type: "string", enum: ["Accrual", "Cash"] } } } },
+  { name: "balance_sheet", description: "Balance sheet as of a date (default today): bank accounts, receivables, assets, liabilities, loans and equity.", inputSchema: { type: "object", properties: { as_of: { type: "string", description: "YYYY-MM-DD" }, summarize_by: { type: "string", enum: ["Month", "Quarter", "Year", "Total"] }, start_date: { type: "string", description: "With summarize_by: the first column." } } } },
+  { name: "cash_flow", description: "Statement of cash flows (operating, investing, financing) for a period, by Month, Quarter, Year or Total.", inputSchema: { type: "object", properties: { ...dates, summarize_by: { type: "string", enum: ["Month", "Quarter", "Year", "Total"] } } } },
+  { name: "expense_transactions", description: "Expenses, checks and card charges (QuickBooks purchases) in a period (default 3 months): date, payee, amount, accounts, payment type, memo. Up to 3,000.", inputSchema: { type: "object", properties: dates } },
+  { name: "vendor_bills", description: "Vendor bills in a period (default 12 months), or only those still open: date, due date, vendor, amount, balance, accounts.", inputSchema: { type: "object", properties: { ...dates, open_only: { type: "boolean" } } } },
+  { name: "accounts_receivable", description: "Aged receivables as of a date (default today): what each customer owes, by how overdue.", inputSchema: { type: "object", properties: { as_of: { type: "string", description: "YYYY-MM-DD" } } } },
+  { name: "accounts_payable", description: "Aged payables as of a date (default today): what is owed to each vendor, by how overdue.", inputSchema: { type: "object", properties: { as_of: { type: "string", description: "YYYY-MM-DD" } } } },
+  { name: "chart_of_accounts", description: "Every account: name, full name, type, detail type, active, current balance.", inputSchema: { type: "object", properties: {} } },
+  { name: "sales_by_customer", description: "Sales by customer for a period (default 12 months), optionally by Month, Quarter or Year.", inputSchema: { type: "object", properties: { ...dates, summarize_by: { type: "string", enum: ["Month", "Quarter", "Year", "Total"] } } } },
+  { name: "monthly_baseline", description: "The figures for a financial baseline, month by month (default the last 24): every profit and loss account with its section, plus the owner\u2019s distributions and draws from equity accounts named that way. Owner wages are expense accounts; distributions are not expenses.", inputSchema: { type: "object", properties: { ...dates, basis: { type: "string", enum: ["Accrual", "Cash"] } } } },
+  { name: "financial_trends", description: "Profit and loss by year for the last few years (default 3, up to 10).", inputSchema: { type: "object", properties: { years: { type: "number" }, basis: { type: "string", enum: ["Accrual", "Cash"] } } } }
+].map((t) => ({ ...t, annotations: { title: t.name.replace(/_/g, " "), ...RO } }));
+async function finTool(name, a, env) {
+  switch (name) {
+    case "fin_overview": {
+      const c = await getConn(env);
+      return { connected: !!c, company: c?.companyName ?? null, sandbox: String(env.QB_ENV).toLowerCase() === "sandbox", readOnly: true, tools: FIN_TOOLS.map((t) => t.name), note: "QuickBooks is the accounting system of record; these are its reports, read as they stand." };
+    }
+    case "profit_and_loss": {
+      const { s, e } = period(a);
+      return report(env, "ProfitAndLoss", { start_date: s, end_date: e, summarize_column_by: by(a.summarize_by), accounting_method: basis(a.basis) });
+    }
+    case "balance_sheet": {
+      const e = day(a.as_of, ymd(/* @__PURE__ */ new Date()));
+      const q = { end_date: e };
+      if (a.summarize_by && a.summarize_by !== "Total") {
+        q.summarize_column_by = by(a.summarize_by);
+        q.start_date = day(a.start_date, `${e.slice(0, 4)}-01-01`);
+      } else q.start_date = e;
+      return report(env, "BalanceSheet", q);
+    }
+    case "cash_flow": {
+      const { s, e } = period(a);
+      return report(env, "CashFlow", { start_date: s, end_date: e, summarize_column_by: by(a.summarize_by) });
+    }
+    case "expense_transactions": {
+      const { s, e } = period(a, 3);
+      const rows = await select2(env, "Purchase", `TxnDate >= '${s}' and TxnDate <= '${e}'`);
+      return { start: s, end: e, count: rows.length, total: Math.round(rows.reduce((t, r) => t + (Number(r.TotalAmt) || 0), 0) * 100) / 100, items: rows.map((r) => ({ id: r.Id, date: r.TxnDate, payee: r.EntityRef?.name ?? null, amount: Number(r.TotalAmt) || 0, accounts: lineAccounts(r), paidFrom: r.AccountRef?.name ?? null, type: r.PaymentType ?? null, memo: r.PrivateNote ?? null })) };
+    }
+    case "vendor_bills": {
+      const { s, e } = period(a);
+      const rows = await select2(env, "Bill", a.open_only ? "Balance > '0'" : `TxnDate >= '${s}' and TxnDate <= '${e}'`);
+      return { count: rows.length, open: Math.round(rows.reduce((t, r) => t + (Number(r.Balance) || 0), 0) * 100) / 100, items: rows.map((r) => ({ id: r.Id, date: r.TxnDate, due: r.DueDate ?? null, vendor: r.VendorRef?.name ?? null, amount: Number(r.TotalAmt) || 0, balance: Number(r.Balance) || 0, accounts: lineAccounts(r) })) };
+    }
+    case "accounts_receivable":
+      return report(env, "AgedReceivables", { report_date: day(a.as_of, ymd(/* @__PURE__ */ new Date())) });
+    case "accounts_payable":
+      return report(env, "AgedPayables", { report_date: day(a.as_of, ymd(/* @__PURE__ */ new Date())) });
+    case "chart_of_accounts":
+      return { accounts: (await select2(env, "Account")).map((x) => ({ id: x.Id, name: x.Name, fullName: x.FullyQualifiedName, type: x.AccountType, detail: x.AccountSubType, classification: x.Classification, active: x.Active !== false, balance: Number(x.CurrentBalance) || 0 })) };
+    case "sales_by_customer": {
+      const { s, e } = period(a);
+      return report(env, "CustomerSales", { start_date: s, end_date: e, summarize_column_by: by(a.summarize_by, "Total") });
+    }
+    case "monthly_baseline": {
+      const { s, e } = period(a, 24);
+      const pl = plByMonth(await report(env, "ProfitAndLoss", { start_date: s, end_date: e, summarize_column_by: "Month", accounting_method: basis(a.basis) }));
+      return { start: s, end: e, basis: basis(a.basis), ...pl, distributions: await distributions(env, s, e) };
+    }
+    case "financial_trends": {
+      const years = Math.min(10, Math.max(1, Math.round(Number(a.years) || 3)));
+      const now = /* @__PURE__ */ new Date();
+      return report(env, "ProfitAndLoss", { start_date: `${now.getUTCFullYear() - years + 1}-01-01`, end_date: ymd(now), summarize_column_by: "Year", accounting_method: basis(a.basis) });
+    }
+  }
+  throw new Error(`Unknown tool ${name}`);
+}
+var hashOf = (token) => sha256(`cjc-fin:${token}`);
+async function finAccessFor(env, token) {
+  if (!/^[A-Za-z0-9_-]{24,64}$/.test(token)) return null;
+  const hash = await hashOf(token);
+  const acc = await env.PORTAL.get(ACC + hash, "json");
+  return acc ? { hash, acc } : null;
+}
+async function createFinAccess(env, label) {
+  const token = randomToken(24);
+  await env.PORTAL.put(ACC + await hashOf(token), JSON.stringify({ label: label.slice(0, 60) || "AI", createdAt: Date.now() }));
+  return token;
+}
+async function listFinAccess(env) {
+  const { keys } = await env.PORTAL.list({ prefix: ACC });
+  return (await Promise.all(keys.map(async (k) => ({ id: k.name.slice(ACC.length, ACC.length + 12), acc: await env.PORTAL.get(k.name, "json") })))).filter((x) => x.acc);
+}
+async function revokeFinAccess(env, id) {
+  const { keys } = await env.PORTAL.list({ prefix: ACC });
+  const gone = keys.filter((k) => id === "all" || k.name.slice(ACC.length).startsWith(id));
+  for (const k of gone) await env.PORTAL.delete(k.name);
+  return gone.length;
+}
+async function count(env, hash, acc, tool2) {
+  const hour = (/* @__PURE__ */ new Date()).toISOString().slice(0, 13);
+  const rk = `finrate:${hash.slice(0, 16)}:${hour}`;
+  const n = Number(await env.PORTAL.get(rk, "json")) || 0;
+  if (n >= PER_HOUR) return false;
+  await env.PORTAL.put(rk, JSON.stringify(n + 1), { expirationTtl: 7200 });
+  await env.PORTAL.put(ACC + hash, JSON.stringify({ ...acc, lastUsed: Date.now(), calls: (acc.calls ?? 0) + 1 }));
+  const log = await env.PORTAL.get(LOG, "json") ?? [];
+  await env.PORTAL.put(LOG, JSON.stringify([...log.slice(-199), { at: Date.now(), label: acc.label, tool: tool2 }]));
+  return true;
+}
+var finLog = async (env) => await env.PORTAL.get(LOG, "json") ?? [];
+var jsonRes = (b, status2 = 200) => new Response(JSON.stringify(b), { status: status2, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+var ok = (id, result) => ({ jsonrpc: "2.0", id, result });
+var err = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
+async function rpc(raw, env, hash, acc) {
+  const { id, method, params } = raw || {};
+  if (id === void 0 || id === null) return null;
+  try {
+    switch (method) {
+      case "initialize":
+        return ok(id, { protocolVersion: params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "cjc-financial-reports", version: "1.0.0" }, instructions: "Read-only financial reports from the shop\u2019s QuickBooks company. QuickBooks is the system of record; nothing here changes it." });
+      case "ping":
+        return ok(id, {});
+      case "tools/list":
+        return ok(id, { tools: FIN_TOOLS });
+      case "tools/call": {
+        const name = String(params?.name);
+        if (!FIN_TOOLS.some((t) => t.name === name)) return ok(id, { isError: true, content: [{ type: "text", text: `Unknown tool ${name}` }] });
+        if (!await count(env, hash, acc, name)) return ok(id, { isError: true, content: [{ type: "text", text: "Too many requests this hour; try again later." }] });
+        const out = await finTool(name, params?.arguments || {}, env);
+        return ok(id, { content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out });
+      }
+      default:
+        return err(id, -32601, `Unknown method ${method}`);
+    }
+  } catch (e) {
+    return ok(id, { isError: true, content: [{ type: "text", text: String(e?.message || e) }] });
+  }
+}
+async function finConnector(request, env, token) {
+  const a = await finAccessFor(env, token);
+  if (!a) return new Response("Not found", { status: 404 });
+  if (request.method === "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "POST" } });
+  if (request.method === "DELETE") return new Response(null, { status: 204 });
+  if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { allow: "POST" } });
+  let msg;
+  try {
+    msg = await request.json();
+  } catch {
+    return jsonRes(err(null, -32700, "Parse error"));
+  }
+  if (Array.isArray(msg)) {
+    const out = (await Promise.all(msg.map((x) => rpc(x, env, a.hash, a.acc)))).filter(Boolean);
+    return out.length ? jsonRes(out) : new Response(null, { status: 202 });
+  }
+  const res = await rpc(msg, env, a.hash, a.acc);
+  return res ? jsonRes(res) : new Response(null, { status: 202 });
+}
+var esc2 = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+async function finAdmin(request, env, url, keyMatches) {
+  const form = (msg = "") => `${msg}<form method="post" action="/fin"><input name="key" type="password" placeholder="SHOP_KEY" autocomplete="off" required><input name="label" placeholder="Which AI (Claude, ChatGPT)" maxlength="60"><p><button name="action" value="create">Make an address</button> <button name="action" value="list" style="background:#47525e">Show addresses</button> <button name="action" value="revoke_all" style="background:#8a2a1e">Revoke all</button></p></form>`;
+  const intro = "<p>A separate, <b>read-only</b> connector for asking Claude or ChatGPT about the books in QuickBooks: profit and loss, balance sheet, cash flow, expenses, bills, receivables, payables, accounts and sales by customer. It can\u2019t make invoices or record payments. Make one address per AI and revoke it here any time.</p>";
+  if (request.method !== "POST") return { title: "Financial reports connector", body: intro + form() };
+  const f = await request.formData();
+  if (!await keyMatches(String(f.get("key") || "").trim())) return { title: "That key doesn\u2019t match", body: "<p>Paste the same SHOP_KEY you saved in Cloudflare.</p>" + form() };
+  const action = String(f.get("action") || "");
+  if (action === "create") {
+    const token = await createFinAccess(env, String(f.get("label") || "").trim());
+    return { title: "Address made", body: `<p>Copy it now; it isn\u2019t shown again. Add it as a custom connector (no authentication) in ${esc2(String(f.get("label") || "the AI"))}:</p><input readonly value="${url.origin}/fin/${token}" onclick="this.select()"><p class="note">Anyone with this address can read the reports, so keep it private like a password. Revoke it here if it\u2019s ever shared.</p>` };
+  }
+  if (action === "revoke_all") return { title: "Revoked", body: `<p>${await revokeFinAccess(env, "all")} address(es) no longer work.</p>` + form() };
+  if (action.startsWith("revoke:")) return { title: "Revoked", body: `<p>${await revokeFinAccess(env, action.slice(7).replace(/[^a-f0-9]/g, "").slice(0, 12) || "none")} address(es) no longer work.</p>` + form() };
+  const list = await listFinAccess(env);
+  const log = (await finLog(env)).slice(-20).reverse();
+  const d = (t) => t ? new Date(t).toLocaleString("en-US", { timeZone: "America/New_York" }) : "never";
+  return { title: "Financial reports connector", body: `${list.length ? `<form method="post" action="/fin"><input type="hidden" name="key" value="${esc2(String(f.get("key") || ""))}"><ul>${list.map((x) => `<li><b>${esc2(x.acc.label)}</b>: made ${d(x.acc.createdAt)}, last used ${d(x.acc.lastUsed)}, ${x.acc.calls ?? 0} calls <button name="action" value="revoke:${x.id}" style="background:#8a2a1e;padding:3px 10px">Revoke</button></li>`).join("")}</ul></form>` : "<p>No addresses.</p>"}${log.length ? `<p class="note">Recent: ${log.map((l) => `${d(l.at)} ${esc2(l.label)} ${esc2(l.tool)}`).join("; ")}</p>` : ""}` + form() };
+}
+
+// portal/src/clockCore.ts
+var DEFAULT_ACTIVITIES = [
+  { id: "Consultation", label: "Consultation", kind: "selling", project: true },
+  { id: "Estimating", label: "Estimating", kind: "selling", project: true },
+  { id: "Design & layout", label: "Design", kind: "production", project: true },
+  { id: "Engineering", label: "Engineering", kind: "production", project: true },
+  { id: "Material run", label: "Purchasing", kind: "support", project: true },
+  { id: "Material handling", label: "Material handling", kind: "support", project: true },
+  { id: "CNC programming", label: "CNC programming", kind: "production", project: true },
+  { id: "CNC setup", label: "CNC setup", kind: "production", project: true },
+  { id: "CNC loading", label: "CNC loading and unloading", kind: "production", project: true, say: ["loading", "unloading"] },
+  { id: "Milling", label: "Conventional machining", kind: "production", project: true, say: ["milling", "machining"] },
+  { id: "Face frames", label: "Face frames", kind: "production", project: true },
+  { id: "Casework", label: "Assembly", kind: "production", project: true, say: ["casework", "assembly"] },
+  { id: "Doors & drawers", label: "Doors and drawers", kind: "production", project: true },
+  { id: "Finish prep", label: "Sanding and prep", kind: "production", project: true, say: ["sanding"] },
+  { id: "Finishing", label: "Finishing", kind: "production", project: true },
+  { id: "Delivery", label: "Delivery", kind: "support", project: true },
+  { id: "Install", label: "Installation", kind: "production", project: true, say: ["install"] },
+  { id: "Trim", label: "Trim", kind: "production", project: true },
+  { id: "Rework", label: "Rework", kind: "rework", project: true },
+  { id: "Marketing", label: "Marketing", kind: "overhead", project: false },
+  { id: "Admin", label: "Business administration", kind: "overhead", project: false, say: ["admin", "office"] },
+  { id: "Software development", label: "Software development", kind: "overhead", project: false },
+  { id: "Shop maintenance", label: "Shop maintenance", kind: "overhead", project: false },
+  { id: "Equipment maintenance", label: "Equipment maintenance", kind: "overhead", project: false },
+  { id: "Other", label: "Other", kind: "overhead", project: false },
+  // The clock's tasks from before, kept so their entries keep their meaning
+  { id: "Consult & estimate", label: "Consult and estimate", kind: "selling", project: true, archived: true },
+  { id: "CNC run (attended)", label: "CNC run (attended)", kind: "production", project: true, archived: true },
+  { id: "CNC runtime", label: "CNC machine runtime", kind: "machine", project: true }
+];
+var SHOP_JOB = "shop";
+var defaultSettings = () => ({
+  activities: DEFAULT_ACTIVITIES,
+  favorites: ["Casework", "Face frames", "Finishing", "Install", "CNC setup", "Admin"],
+  auto: { enabled: true, idleMinutes: 5, minMinutes: 3, map: { clients: "Consultation", quote: "Estimating", design: "Design & layout", drawings: "Engineering", cutlist: "Engineering", faceframe: "Engineering", parts: "Engineering", furniture: "Design & layout", render: "Design & layout", money: "Admin", dash: "Admin", biz: "Admin", job: "Admin" } },
+  maxHours: 10,
+  dayEnd: "19:00",
+  tz: "America/New_York",
+  lockScreen: "name",
+  places: [],
+  periods: {},
+  updatedAt: 0
+});
+var H = 36e5;
+var SKEW = 2 * 6e4;
+var month = (t) => new Date(t).toISOString().slice(0, 7);
+var uid = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+var ClockError = class extends Error {
+  constructor(message, status2 = 400, detail) {
+    super(message);
+    this.status = status2;
+    this.detail = detail;
+  }
+};
+var Clock = class {
+  constructor(s, now = Date.now) {
+    this.s = s;
+    this.now = now;
+  }
+  /* ---------- reading ---------- */
+  async meta() {
+    return await this.s.get("meta") ?? { rev: 0, lastChange: 0, transitions: [] };
+  }
+  async timer() {
+    return await this.s.get("timer") ?? null;
+  }
+  async settings() {
+    const v = await this.s.get("settings");
+    const d = defaultSettings();
+    if (!v) return d;
+    const ids = new Set(v.activities.map((a) => a.id));
+    return { ...d, ...v, auto: { ...d.auto, ...v.auto, map: { ...d.auto.map, ...v.auto?.map } }, activities: [...v.activities, ...d.activities.filter((a) => !ids.has(a.id))] };
+  }
+  async jobs() {
+    return [...(await this.s.list({ prefix: "j:" })).values()];
+  }
+  async machine() {
+    return await this.s.get("machine") ?? null;
+  }
+  async entries(from, to) {
+    const out = [];
+    const d = new Date(from);
+    d.setUTCDate(1);
+    d.setUTCHours(0, 0, 0, 0);
+    d.setUTCMonth(d.getUTCMonth() - 1);
+    for (; d.getTime() <= to; d.setUTCMonth(d.getUTCMonth() + 1)) for (const e of (await this.s.list({ prefix: `e:${month(d.getTime())}:` })).values()) if (e.end > from && e.start < to) out.push(e);
+    return out.sort((a, b) => a.start - b.start);
+  }
+  async runs(from, to) {
+    return [...(await this.s.list({ prefix: "r:" })).values()].filter((r) => r.end > from && r.start < to).sort((a, b) => a.start - b.start);
+  }
+  async presence(from, to) {
+    return [...(await this.s.list({ prefix: "p:" })).values()].filter((p) => p.at >= from && p.at < to).sort((a, b) => a.at - b.at);
+  }
+  /** Everything an interface shows, cheaply: the timer, last project and activity, jobs, activities, today, alerts. */
+  async state(dayFrom) {
+    const [m, timer, settings, jobs, machine] = await Promise.all([this.meta(), this.timer(), this.settings(), this.jobs(), this.machine()]);
+    const now = this.now();
+    const from = dayFrom ?? startOfDay(now, settings.tz);
+    const today = await this.entries(from, now + H);
+    return { rev: m.rev, now, timer, last: m.last ?? null, machine, jobs: jobs.filter((j) => j.status === "active").sort((a, b) => b.updatedAt - a.updatedAt), activities: settings.activities.filter((a) => !a.archived), favorites: settings.favorites, settings: publicSettings(settings), today, alerts: alerts(timer, settings, now) };
+  }
+  /* ---------- writing ---------- */
+  async bump(m, change) {
+    m.rev++;
+    m.lastChange = Math.max(m.lastChange, change);
+    m.transitions = m.transitions.filter((t) => t.at > this.now() - 72 * H).slice(-400);
+    await this.s.put("meta", m);
+  }
+  async putEntry(e) {
+    const old = await this.s.get(`i:${e.id}`);
+    const key = `e:${month(e.start)}:${e.id}`;
+    if (old && old !== key) await this.s.delete(old);
+    await this.s.put(key, e);
+    await this.s.put(`i:${e.id}`, key);
+  }
+  async dropEntry(id) {
+    const k = await this.s.get(`i:${id}`);
+    if (k) {
+      await this.s.delete(k);
+      await this.s.delete(`i:${id}`);
+    }
+  }
+  async entry(id) {
+    const k = await this.s.get(`i:${id}`);
+    return k ? await this.s.get(k) ?? null : null;
+  }
+  /** Run an operation once: the same opId returns what it returned the first time. */
+  async once(opId, run) {
+    if (!opId || !/^[A-Za-z0-9_.:-]{6,80}$/.test(opId)) throw new ClockError("Each change needs an opId (6 to 80 letters, digits, - _ . :).");
+    const done = await this.s.get(`o:${opId}`);
+    if (done) return done.result;
+    const result = await run();
+    await this.s.put(`o:${opId}`, { at: this.now(), result });
+    return result;
+  }
+  /** Forget answers to operations older than 30 days (the store stays small). */
+  async prune() {
+    const cut = this.now() - 30 * 864e5;
+    for (const [k, v] of await this.s.list({ prefix: "o:" })) if (v.at < cut) await this.s.delete(k);
+  }
+  async activity(id) {
+    const s = await this.settings();
+    const a = s.activities.find((x) => x.id === id || x.label.toLowerCase() === String(id ?? "").toLowerCase() || x.say?.includes(String(id ?? "").toLowerCase()));
+    if (!a) throw new ClockError(`No activity \u201C${id}\u201D.`);
+    if (a.kind === "machine") throw new ClockError("The CNC\u2019s run time is kept on its own (machine start and stop), not on the owner\u2019s clock.");
+    return a;
+  }
+  async job(id, a) {
+    const jid = id || (a.project ? "" : SHOP_JOB);
+    if (!jid) throw new ClockError("Pick a project for this activity.");
+    if (jid === SHOP_JOB) return SHOP_JOB;
+    if (!await this.s.get(`j:${jid}`)) throw new ClockError("That project isn\u2019t on the clock.", 404);
+    return jid;
+  }
+  /** Close the running stretch at `at` as an entry (never over anything already there). */
+  async close(t, at, by2) {
+    if (t.state !== "running" || at - t.since < 1e3) return;
+    await this.fill({ id: uid("e"), jobId: t.jobId, phase: t.activity, start: t.since, end: at, source: t.source ?? by2.source, device: t.device ?? by2.device, status: "confirmed", timer: true, createdAt: this.now() });
+  }
+  /** Add an entry into whatever time is free between start and end (split around anything there). */
+  async fill(e, review) {
+    const taken = (await this.entries(e.start, e.end)).filter((x) => x.id !== e.id);
+    let pieces = [[e.start, e.end]];
+    for (const x of taken) pieces = pieces.flatMap(([a, b]) => x.end <= a || x.start >= b ? [[a, b]] : [...x.start > a ? [[a, x.start]] : [], ...x.end < b ? [[x.end, b]] : []]);
+    pieces = pieces.filter(([a, b]) => b - a >= 1e3);
+    for (let i = 0; i < pieces.length; i++) await this.putEntry({ ...e, id: i ? uid("e") : e.id, start: pieces[i][0], end: pieces[i][1], ...review ? { review } : {}, updatedAt: this.now() });
+    return pieces.length;
+  }
+  /** Start, switch, pause, take a break, resume, stop. */
+  async apply(op) {
+    return this.once(op.opId, async () => {
+      const now = this.now();
+      const m = await this.meta();
+      let at = Math.min(op.at ?? now, now);
+      if (op.at != null && op.at > now + SKEW) at = now;
+      if (at < now - 14 * 864e5) throw new ClockError("That change is more than two weeks old: correct the day on the timeline instead.");
+      const t = await this.timer();
+      const lastT = Math.max(t?.since ?? 0, m.stoppedAt ?? 0, ...m.transitions.map((x) => x.at));
+      if (at < lastT) {
+        const r = await this.late(op, at, m);
+        return { ...r, state: await this.state() };
+      }
+      const resolved = await this.target(op, t, m);
+      if (typeof resolved === "object" && t?.state === "running" && t.jobId === resolved.jobId && t.activity === resolved.activity) return { ok: true, unchanged: true, state: await this.state() };
+      if (t) await this.close(t, at, op);
+      if (resolved === "stop") {
+        await this.s.delete("timer");
+        m.stoppedAt = at;
+      } else if (resolved === "pause" || resolved === "break") {
+        if (!t) throw new ClockError("The clock isn\u2019t running.", 409);
+        await this.s.put("timer", { ...t, state: "paused", since: at, paused: resolved === "break" ? "break" : "pause" });
+      } else {
+        const next = { state: "running", jobId: resolved.jobId, activity: resolved.activity, since: at, day: t?.day ?? at, device: op.device, source: op.source };
+        await this.s.put("timer", next);
+        m.last = { jobId: next.jobId, activity: next.activity };
+      }
+      m.transitions.push({ at, op: op.op, jobId: resolved === "stop" || resolved === "pause" || resolved === "break" ? void 0 : resolved.jobId, activity: resolved === "stop" || resolved === "pause" || resolved === "break" ? void 0 : resolved.activity, opId: op.opId });
+      await this.bump(m, at);
+      return { ok: true, state: await this.state() };
+    });
+  }
+  /** What an operation means now: the job and activity to work on, or a pause or stop. */
+  async target(op, t, m) {
+    switch (op.op) {
+      case "stop":
+        if (!t) throw new ClockError("The clock isn\u2019t running.", 409);
+        return "stop";
+      case "pause":
+      case "break":
+        if (!t || t.state !== "running") throw new ClockError(t ? "Already paused." : "The clock isn\u2019t running.", 409);
+        return op.op;
+      case "resume":
+        if (!t) return this.target({ ...op, op: "resumeLast" }, t, m);
+        return { jobId: t.jobId, activity: t.activity };
+      case "resumeLast": {
+        const l = t ?? m.last;
+        if (!l) throw new ClockError("Nothing to resume yet: pick a project and an activity.", 409);
+        return { jobId: l.jobId, activity: l.activity };
+      }
+      case "switchActivity": {
+        const a = await this.activity(op.activity);
+        const cur = t?.jobId ?? m.last?.jobId;
+        return { jobId: a.project ? await this.job(op.jobId ?? (cur === SHOP_JOB ? void 0 : cur), a) : SHOP_JOB, activity: a.id };
+      }
+      case "switchJob": {
+        const a = await this.activity(op.activity ?? t?.activity ?? m.last?.activity);
+        if (!a.project && op.jobId !== SHOP_JOB) throw new ClockError("Pick an activity for this project.");
+        return { jobId: a.project ? await this.job(op.jobId, a) : SHOP_JOB, activity: a.id };
+      }
+      case "start": {
+        const a = await this.activity(op.activity ?? t?.activity ?? m.last?.activity);
+        return { jobId: a.project ? await this.job(op.jobId ?? t?.jobId ?? m.last?.jobId, a) : SHOP_JOB, activity: a.id };
+      }
+    }
+    throw new ClockError(`Unknown operation ${op.op}.`);
+  }
+  /** An operation from before the clock's last change: rewrite only the stretch up to the next change it knows of. */
+  async late(op, at, m) {
+    const next = Math.min(...[...m.transitions.map((x) => x.at), (await this.timer())?.since ?? Infinity, m.stoppedAt ?? Infinity].filter((x) => x > at), this.now());
+    const note = `Changed afterwards by ${op.device ?? op.source ?? "a device"} (offline): ${op.op}${op.activity ? ` ${op.activity}` : ""}`;
+    const before = (await this.entries(at - 1, at + 1)).find((e) => e.start < at && e.end > at && e.timer) ?? (await this.entries(at - 864e5, at)).filter((e) => e.timer && e.end <= at + 1e3).pop();
+    const covered = (await this.entries(at, next)).filter((e) => e.timer);
+    for (const e of covered) {
+      if (e.start < at) await this.putEntry({ ...e, end: at, review: note, updatedAt: this.now() });
+      if (e.end > next) await this.putEntry({ ...e, id: e.start < at ? uid("e") : e.id, start: next, review: note, updatedAt: this.now() });
+      else if (e.start >= at) await this.dropEntry(e.id);
+    }
+    let added = 0;
+    if (op.op !== "stop" && op.op !== "pause" && op.op !== "break") {
+      const a = await this.activity(op.op === "switchJob" || op.op === "resume" || op.op === "resumeLast" ? op.activity ?? before?.phase ?? m.last?.activity : op.activity ?? before?.phase);
+      const jobId = op.op === "switchActivity" || op.op === "resume" || op.op === "resumeLast" ? a.project ? op.jobId ?? before?.jobId ?? m.last?.jobId : SHOP_JOB : a.project ? op.jobId ?? before?.jobId : SHOP_JOB;
+      if (!jobId) throw new ClockError("Pick a project for this activity.");
+      added = await this.fill({ id: uid("e"), jobId, phase: a.id, start: at, end: next, source: op.source, device: op.device, status: "confirmed", timer: true, createdAt: this.now() }, note);
+    }
+    m.transitions.push({ at, op: op.op, jobId: op.jobId, activity: op.activity, opId: op.opId });
+    m.transitions.sort((a, b) => a.at - b.at);
+    await this.bump(m, at);
+    return { ok: true, late: true, rewrote: { from: at, to: next, entries: covered.length, added } };
+  }
+  /** Several operations from a device that was offline, oldest first. Each is applied once (by its opId). */
+  async sync(ops) {
+    const results = [];
+    for (const op of [...ops].sort((a, b) => (a.at ?? 0) - (b.at ?? 0))) {
+      try {
+        await this.apply(op);
+        results.push({ opId: op.opId, ok: true });
+      } catch (e) {
+        results.push({ opId: op.opId, ok: false, error: e.message });
+      }
+    }
+    return { results, state: await this.state() };
+  }
+  /**
+   * Correct an entry, or add one. `mode`: refuse (the default) an overlap with other owner labor;
+   * trim the others to make room; or fit this one into the free time.
+   */
+  async saveEntry(opId, e, mode = "refuse", by2 = {}) {
+    return this.once(opId, async () => {
+      if (!(e.end > e.start)) throw new ClockError("An entry has to end after it starts.");
+      if (e.end - e.start > 24 * H) throw new ClockError("An entry can\u2019t be longer than a day.");
+      const a = (await this.settings()).activities.find((x) => x.id === e.phase);
+      if (!a || a.kind === "machine" || a.kind === "break") throw new ClockError(`No owner activity \u201C${e.phase}\u201D.`);
+      if (e.jobId !== SHOP_JOB && !await this.s.get(`j:${e.jobId}`)) throw new ClockError("That project isn\u2019t on the clock.", 404);
+      const prev = e.id ? await this.entry(e.id) : null;
+      const t = await this.timer();
+      if (t?.state === "running" && e.end > t.since && e.start < this.now()) throw new ClockError("That overlaps the timer that\u2019s running now. Stop or switch it first.", 409);
+      const next = { ...prev, ...e, id: e.id ?? uid("e"), source: e.source ?? prev?.source ?? by2.source ?? "manual", status: e.status ?? (prev?.status === "provisional" ? "confirmed" : prev?.status) ?? "confirmed", device: prev?.device ?? by2.device, createdAt: prev?.createdAt ?? this.now(), updatedAt: this.now() };
+      if (next.review && !e.review) delete next.review;
+      const others = (await this.entries(next.start, next.end)).filter((x) => x.id !== next.id && x.end > next.start && x.start < next.end);
+      if (others.length && mode === "refuse") throw new ClockError("That overlaps other time on the clock.", 409, others);
+      if (mode === "fit") {
+        await this.dropEntry(next.id);
+        await this.fill(next);
+      } else {
+        for (const x of others) {
+          if (x.start < next.start && x.end > next.end) {
+            await this.putEntry({ ...x, end: next.start, updatedAt: this.now() });
+            await this.putEntry({ ...x, id: uid("e"), start: next.end, updatedAt: this.now() });
+          } else if (x.start < next.start) await this.putEntry({ ...x, end: next.start, updatedAt: this.now() });
+          else if (x.end > next.end) await this.putEntry({ ...x, start: next.end, updatedAt: this.now() });
+          else await this.dropEntry(x.id);
+        }
+        await this.putEntry(next);
+      }
+      const m = await this.meta();
+      await this.bump(m, this.now());
+      return { ok: true, entry: await this.entry(next.id) ?? next };
+    });
+  }
+  async deleteEntry(opId, id) {
+    return this.once(opId, async () => {
+      await this.dropEntry(id);
+      const m = await this.meta();
+      await this.bump(m, this.now());
+      return { ok: true };
+    });
+  }
+  /** Assign many at once: a project, an activity, or confirm them. */
+  async assign(opId, ids, patch) {
+    return this.once(opId, async () => {
+      if (patch.jobId && patch.jobId !== SHOP_JOB && !await this.s.get(`j:${patch.jobId}`)) throw new ClockError("That project isn\u2019t on the clock.", 404);
+      if (patch.phase && !(await this.settings()).activities.some((a) => a.id === patch.phase && a.kind !== "machine" && a.kind !== "break")) throw new ClockError(`No owner activity \u201C${patch.phase}\u201D.`);
+      let n = 0;
+      for (const id of ids.slice(0, 500)) {
+        const e = await this.entry(id);
+        if (!e) continue;
+        const next = { ...e, ...patch, updatedAt: this.now() };
+        if (patch.status === "confirmed") delete next.review;
+        await this.putEntry(next);
+        n++;
+      }
+      const m = await this.meta();
+      await this.bump(m, this.now());
+      return { ok: true, changed: n };
+    });
+  }
+  /** Time detected in Cabinet Studio: provisional, and only where nothing else is on the clock. */
+  async provisional(opId, list, device) {
+    return this.once(opId, async () => {
+      const t = await this.timer();
+      let added = 0;
+      for (const x of list.slice(0, 200)) {
+        if (!(x.end > x.start)) continue;
+        const end = t?.state === "running" ? Math.min(x.end, t.since) : x.end;
+        if (end - x.start < 6e4) continue;
+        const jobId = x.jobId === SHOP_JOB || await this.s.get(`j:${x.jobId}`) ? x.jobId : SHOP_JOB;
+        added += await this.fill({ id: uid("e"), jobId, phase: x.phase, start: x.start, end, note: x.note, source: "auto", status: "provisional", device, createdAt: this.now() });
+      }
+      const m = await this.meta();
+      await this.bump(m, this.now());
+      return { ok: true, added };
+    });
+  }
+  /** The CNC's run time, apart from the owner's: start and stop (or a run typed in). */
+  async machineOp(opId, op, o = {}) {
+    return this.once(opId, async () => {
+      if (op === "add") {
+        if (!(Number(o.end) > Number(o.start))) throw new ClockError("A run has to end after it starts.");
+        const id = uid("r");
+        await this.s.put(`r:${id}`, { id, ...o.jobId ? { jobId: o.jobId } : {}, start: Number(o.start), end: Number(o.end), attended: !!o.attended, source: o.source, createdAt: this.now() });
+        const m2 = await this.meta();
+        await this.bump(m2, this.now());
+        return { ok: true, id };
+      }
+      if (op === "delete") {
+        await this.s.delete(`r:${o.id}`);
+        const m2 = await this.meta();
+        await this.bump(m2, this.now());
+        return { ok: true };
+      }
+      const at = Math.min(o.at ?? this.now(), this.now());
+      const cur = await this.machine();
+      if (op === "start") {
+        if (cur) await this.s.put(`r:${uid("r")}`, { id: uid("r"), jobId: cur.jobId, start: cur.since, end: at, attended: cur.attended, source: o.source, createdAt: this.now() });
+        await this.s.put("machine", { jobId: o.jobId, since: at, attended: !!o.attended });
+      } else {
+        if (!cur) throw new ClockError("The CNC isn\u2019t running.", 409);
+        const id = uid("r");
+        await this.s.put(`r:${id}`, { id, jobId: cur.jobId, start: cur.since, end: at, attended: cur.attended, source: o.source, createdAt: this.now() });
+        await this.s.delete("machine");
+      }
+      const m = await this.meta();
+      await this.bump(m, at);
+      return { ok: true, machine: await this.machine() };
+    });
+  }
+  /** An arrival or departure (from the iPhone's location reminder): recorded only when the owner confirms it. */
+  async presenceOp(opId, p) {
+    return this.once(opId, async () => {
+      if (!p.confirmed) return { ok: true, recorded: false };
+      const id = uid("p");
+      await this.s.put(`p:${id}`, { ...p, id });
+      const m = await this.meta();
+      await this.bump(m, p.at);
+      return { ok: true, recorded: true };
+    });
+  }
+  /** Cabinet Studio's shop jobs, for every device to pick from (names, codes; no prices). */
+  async syncJobs(list) {
+    const have = new Map((await this.jobs()).map((j) => [j.id, j]));
+    let n = 0;
+    for (const j of list.slice(0, 500)) {
+      if (!/^[A-Za-z0-9_-]{1,80}$/.test(j.id) || j.id === SHOP_JOB) continue;
+      const next = { id: j.id, name: String(j.name).slice(0, 80), code: String(j.code || codeOf(j.name, j.id)).slice(0, 12), ...j.client ? { client: String(j.client).slice(0, 60) } : {}, status: j.status === "done" ? "done" : "active", updatedAt: have.get(j.id)?.updatedAt ?? this.now() };
+      const old = have.get(j.id);
+      if (old && old.name === next.name && old.code === next.code && old.status === next.status && old.client === next.client) continue;
+      await this.s.put(`j:${j.id}`, { ...next, updatedAt: this.now() });
+      n++;
+    }
+    if (n) {
+      const m = await this.meta();
+      await this.bump(m, this.now());
+    }
+    return { ok: true, changed: n };
+  }
+  async saveSettings(patch) {
+    const cur = await this.settings();
+    const next = { ...cur, ...patch, auto: { ...cur.auto, ...patch.auto }, updatedAt: this.now() };
+    if (!next.activities.length || next.activities.some((a) => !a.id || !a.label)) throw new ClockError("Every activity needs an id and a label.");
+    for (const a of cur.activities) if (!next.activities.some((x) => x.id === a.id)) next.activities.push({ ...a, archived: true });
+    await this.s.put("settings", next);
+    const m = await this.meta();
+    await this.bump(m, this.now());
+    return next;
+  }
+  /** Bring entries in from before (Cabinet Studio's own database, a backup): by id, kept as they were. */
+  async importEntries(list, runs = []) {
+    let added = 0, replaced = 0;
+    for (const e of list) {
+      if (!e?.id || !(e.end > e.start)) continue;
+      const cur = await this.entry(e.id);
+      const next = { source: "import", status: "confirmed", ...e };
+      if (cur && JSON.stringify(cur) === JSON.stringify(next)) continue;
+      await this.putEntry(next);
+      if (cur) replaced++;
+      else added++;
+    }
+    for (const r of runs) if (r?.id && !await this.s.get(`r:${r.id}`)) {
+      await this.s.put(`r:${r.id}`, r);
+      added++;
+    }
+    const m = await this.meta();
+    await this.bump(m, this.now());
+    return { ok: true, added, replaced };
+  }
+  /** Everything, for a backup. */
+  async exportAll() {
+    const entries = [...(await this.s.list({ prefix: "e:" })).values()];
+    return { kind: "shop-clock", at: this.now(), entries, runs: [...(await this.s.list({ prefix: "r:" })).values()], presence: [...(await this.s.list({ prefix: "p:" })).values()], jobs: await this.jobs(), settings: await this.settings(), timer: await this.timer(), machine: await this.machine() };
+  }
+  /** Every ending of a change: the revision, for devices to see if they're current. */
+  async rev() {
+    return (await this.meta()).rev;
+  }
+};
+var publicSettings = (s) => ({ auto: s.auto, maxHours: s.maxHours, dayEnd: s.dayEnd, tz: s.tz, lockScreen: s.lockScreen, remindAt: s.remindAt, places: s.places, periods: s.periods });
+function codeOf(name, id) {
+  const letters = name.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() || "JOB";
+  let h = 0;
+  for (const c of id) h = h * 31 + c.charCodeAt(0) >>> 0;
+  return `${letters}-${(h % 4096).toString(16).toUpperCase().padStart(3, "0")}`;
+}
+function startOfDay(t, tz) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date(t)).map((p) => [p.type, p.value]));
+  const sinceMidnight = ((+parts.hour * 60 + +parts.minute) * 60 + +parts.second) * 1e3 + t % 1e3;
+  return t - sinceMidnight;
+}
+var localMinutes = (t, tz) => Math.round((t - startOfDay(t, tz)) / 6e4);
+function alerts(t, s, now) {
+  const out = [];
+  if (!t) return out;
+  const [eh, em] = s.dayEnd.split(":").map(Number);
+  const midnight = startOfDay(now, s.tz);
+  if (t.state === "running") {
+    if (now - t.since > s.maxHours * H) out.push({ kind: "forgotten", text: `Running for ${Math.round((now - t.since) / H)} hours: still working?`, since: t.since });
+    else if (t.since < midnight) out.push({ kind: "overnight", text: "Running since yesterday: when did work stop?", since: t.since });
+    else if (localMinutes(now, s.tz) > eh * 60 + (em || 0)) out.push({ kind: "past-day-end", text: `Still running after ${s.dayEnd}.`, since: t.since });
+  } else if (now - t.since > 2 * H) out.push({ kind: "long-pause", text: `Paused for ${Math.round((now - t.since) / H)} hours: clock out?`, since: t.since });
+  return out;
+}
+
+// portal/src/apns.ts
+var apnsReady = (env) => !!(env.APNS_KEY_P8 && env.APNS_KEY_ID && env.APNS_TEAM_ID && env.APNS_TOPIC);
+var b64url = (b) => {
+  const bytes = typeof b === "string" ? new TextEncoder().encode(b) : b instanceof Uint8Array ? b : new Uint8Array(b);
+  let s = "";
+  for (const x of bytes) s += String.fromCharCode(x);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+async function apnsJwt(env, now = Date.now()) {
+  const cached = await env.PORTAL.get("apnsjwt", "json");
+  if (cached && now - cached.at < 50 * 6e4) return cached.jwt;
+  const pem = String(env.APNS_KEY_P8).replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const head = b64url(JSON.stringify({ alg: "ES256", kid: env.APNS_KEY_ID }));
+  const body = b64url(JSON.stringify({ iss: env.APNS_TEAM_ID, iat: Math.floor(now / 1e3) }));
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(`${head}.${body}`));
+  const jwt = `${head}.${body}.${b64url(sig)}`;
+  await env.PORTAL.put("apnsjwt", JSON.stringify({ jwt, at: now }));
+  return jwt;
+}
+var getTokens = async (env) => await env.PORTAL.get("clockapns", "json") ?? [];
+async function putToken(env, t) {
+  const list = (await getTokens(env)).filter((x) => !(x.device === t.device && x.kind === t.kind && (t.kind === "start" || x.activityId === t.activityId)));
+  await env.PORTAL.put("clockapns", JSON.stringify([...list, t].slice(-20)));
+}
+async function dropTokens(env, pred) {
+  await env.PORTAL.put("clockapns", JSON.stringify((await getTokens(env)).filter((t) => !pred(t))));
+}
+function livePayload(event, st, now = Date.now()) {
+  const ts = Math.floor(now / 1e3);
+  const content = st ?? { project: "", activity: "", startedAt: ts, running: false, dayStart: ts };
+  const aps = { timestamp: ts, event, "content-state": content, "stale-date": ts + 8 * 3600 };
+  if (event === "start") {
+    aps["attributes-type"] = "ShopClockAttributes";
+    aps.attributes = { title: "Shop Clock" };
+    aps.alert = { title: "Shop Clock", body: `${content.activity}: ${content.project}` };
+  }
+  if (event === "end") aps["dismissal-date"] = ts;
+  return { aps };
+}
+async function pushLive(env, st, now = Date.now()) {
+  if (!apnsReady(env)) return { sent: 0, skipped: "not set up" };
+  const tokens = await getTokens(env);
+  const acts = tokens.filter((t) => t.kind === "activity");
+  const jobs = acts.length ? acts.map((t) => ({ t, event: st ? "update" : "end" })) : st?.running ? tokens.filter((t) => t.kind === "start").map((t) => ({ t, event: "start" })) : [];
+  let sent = 0;
+  const jwt = await apnsJwt(env, now);
+  for (const { t, event } of jobs) {
+    try {
+      const res = await fetch(`https://${t.sandbox ? "api.sandbox.push.apple.com" : "api.push.apple.com"}/3/device/${t.token}`, {
+        method: "POST",
+        headers: { authorization: `bearer ${jwt}`, "apns-push-type": "liveactivity", "apns-topic": `${env.APNS_TOPIC}.push-type.liveactivity`, "apns-priority": "10", "content-type": "application/json" },
+        body: JSON.stringify(livePayload(event, st, now))
+      });
+      if (res.ok) {
+        sent++;
+        if (event === "end") await dropTokens(env, (x) => x.token === t.token);
+      } else if (res.status === 410 || res.status === 400) await dropTokens(env, (x) => x.token === t.token);
+      else await logApns(env, `${res.status} ${await res.text().catch(() => "")}`);
+    } catch (e) {
+      await logApns(env, String(e.message || e));
+    }
+  }
+  return { sent };
+}
+async function logApns(env, msg) {
+  const log = await env.PORTAL.get("apnslog", "json") ?? [];
+  await env.PORTAL.put("apnslog", JSON.stringify([...log.slice(-49), { at: Date.now(), msg: msg.slice(0, 300) }]));
+}
+
+// portal/src/clockDO.ts
+var ShopClock = class {
+  constructor(state, _env, now) {
+    this.chain = Promise.resolve();
+    this.clock = new Clock(state.storage, now);
+  }
+  async fetch(request) {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return Response.json({ error: "Bad request" }, { status: 400 });
+    }
+    const run = () => this.handle(String(body.method), body.args ?? {}, body.device, body.source);
+    const p = this.chain.then(run, run);
+    this.chain = p.catch(() => void 0);
+    try {
+      return Response.json({ ok: true, result: await p });
+    } catch (e) {
+      const ce = e;
+      return Response.json({ ok: false, error: ce.message, detail: ce.detail }, { status: ce.status ?? 500 });
+    }
+  }
+  async handle(method, a, device, source) {
+    const c = this.clock;
+    const by2 = { device, source };
+    switch (method) {
+      case "state":
+        return c.state();
+      case "op":
+        return c.apply({ ...a, device: a.device ?? device, source: a.source ?? source });
+      case "sync":
+        return c.sync((a.ops ?? []).slice(0, 200).map((o) => ({ ...o, device: o.device ?? device, source: o.source ?? source })));
+      case "entries":
+        return { entries: await c.entries(Number(a.from) || Date.now() - 7 * 864e5, Number(a.to) || Date.now() + 36e5), runs: await c.runs(Number(a.from) || Date.now() - 7 * 864e5, Number(a.to) || Date.now() + 36e5), presence: await c.presence(Number(a.from) || Date.now() - 7 * 864e5, Number(a.to) || Date.now() + 36e5) };
+      case "saveEntry":
+        return c.saveEntry(String(a.opId), a.entry, a.mode, by2);
+      case "deleteEntry":
+        return c.deleteEntry(String(a.opId), String(a.id));
+      case "assign":
+        return c.assign(String(a.opId), a.ids ?? [], a.patch ?? {});
+      case "provisional":
+        return c.provisional(String(a.opId), a.list ?? [], device);
+      case "machine":
+        return c.machineOp(String(a.opId), ["stop", "add", "delete"].includes(a.op) ? a.op : "start", { jobId: a.jobId, attended: a.attended, at: a.at, source, start: a.start, end: a.end, id: a.id });
+      case "presence":
+        return c.presenceOp(String(a.opId), { kind: a.kind === "depart" ? "depart" : "arrive", place: a.place === "jobsite" ? "jobsite" : "shop", ...a.jobId ? { jobId: String(a.jobId) } : {}, at: Number(a.at) || Date.now(), confirmed: !!a.confirmed, source });
+      case "syncJobs":
+        return c.syncJobs(a.jobs ?? []);
+      case "settings":
+        return a.patch ? c.saveSettings(a.patch) : c.settings();
+      case "import":
+        return c.importEntries(a.entries ?? [], a.runs ?? []);
+      case "export":
+        return c.exportAll();
+      case "prune":
+        await c.prune();
+        return { ok: true };
+    }
+    throw new ClockError(`Unknown method ${method}`, 404);
+  }
+};
+var DEVICE_METHODS = /* @__PURE__ */ new Set(["state", "op", "sync", "entries", "saveEntry", "deleteEntry", "assign", "machine", "presence", "settings", "apns"]);
+var DEVICE_SETTINGS = ["favorites", "lockScreen", "remindAt", "places"];
+var MUTATING = /* @__PURE__ */ new Set(["op", "sync", "saveEntry", "deleteEntry", "assign", "provisional", "machine", "syncJobs", "settings", "import"]);
+async function clockCall(env, method, args = {}, who = {}, wait) {
+  if (!env.CLOCK) throw new ClockError("The Shop Clock isn\u2019t set up on the portal yet (its Durable Object binding, CLOCK, is missing).", 503);
+  const stub = env.CLOCK.get(env.CLOCK.idFromName("owner"));
+  const res = await stub.fetch("https://clock/rpc", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method, args, ...who }) });
+  const j = await res.json();
+  if (!j.ok) throw new ClockError(j.error || "The clock refused that.", res.status, j.detail);
+  if (MUTATING.has(method) && apnsReady(env)) {
+    const p = liveFor(env).then((st) => pushLive(env, st)).catch(() => void 0);
+    if (wait) wait(p);
+    else await p;
+  }
+  return j.result;
+}
+async function liveFor(env) {
+  const st = await clockCall(env, "state");
+  const t = st.timer;
+  if (!t) return null;
+  const j = st.jobs.find((x) => x.id === t.jobId);
+  const project = t.jobId === SHOP_JOB ? "Shop" : !j ? "Project" : st.settings.lockScreen === "code" ? j.code : j.name;
+  return { project, activity: st.activities.find((a) => a.id === t.activity)?.label ?? t.activity, startedAt: Math.floor((t.state === "running" ? t.since : t.since) / 1e3), running: t.state === "running", ...t.state === "paused" ? { pausedAt: Math.floor(t.since / 1e3) } : {}, dayStart: Math.floor(t.day / 1e3) };
+}
+var DEV = "clockdev:";
+var PAIR = "clockpair:";
+var hashOf2 = (t) => sha256(`cjc-clock:${t}`);
+var CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+async function pairCode(env, label) {
+  const b = crypto.getRandomValues(new Uint8Array(8));
+  const code = [...b].map((x) => CODE_CHARS[x % CODE_CHARS.length]).join("");
+  await env.PORTAL.put(PAIR + code, JSON.stringify({ label: label.slice(0, 40) || "Device", at: Date.now() }), { expirationTtl: 900 });
+  return { code, expires: Date.now() + 9e5 };
+}
+async function pair(env, code, kind, label) {
+  const c = String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (c.length !== 8) return null;
+  const p = await env.PORTAL.get(PAIR + c, "json");
+  if (!p || Date.now() - p.at > 9e5) return null;
+  await env.PORTAL.delete(PAIR + c);
+  const token = randomToken(32);
+  await env.PORTAL.put(DEV + await hashOf2(token), JSON.stringify({ label: (label || p.label).slice(0, 40), kind: ["kiosk", "ios"].includes(kind) ? kind : "other", createdAt: Date.now() }));
+  return token;
+}
+async function deviceFor(env, token) {
+  if (!/^[A-Za-z0-9_-]{30,80}$/.test(token)) return null;
+  const h = await hashOf2(token);
+  const dev = await env.PORTAL.get(DEV + h, "json");
+  return dev ? { id: h.slice(0, 12), dev } : null;
+}
+async function listDevices(env) {
+  const { keys } = await env.PORTAL.list({ prefix: DEV });
+  return (await Promise.all(keys.map(async (k) => ({ id: k.name.slice(DEV.length, DEV.length + 12), ...await env.PORTAL.get(k.name, "json") })))).filter((d) => d.label);
+}
+async function revokeDevice(env, id) {
+  const { keys } = await env.PORTAL.list({ prefix: DEV });
+  const gone = keys.filter((k) => id === "all" || id.length >= 8 && k.name.slice(DEV.length).startsWith(id));
+  for (const k of gone) await env.PORTAL.delete(k.name);
+  return gone.length;
+}
+var cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, POST, OPTIONS" };
+var jres = (b, status2 = 200) => new Response(JSON.stringify(b), { status: status2, headers: { "content-type": "application/json", "cache-control": "no-store", ...cors } });
+async function clockApi(request, env, method, wait) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  let args = {};
+  if (request.method === "POST") {
+    try {
+      args = await request.json();
+    } catch {
+      return jres({ ok: false, error: "Bad request" }, 400);
+    }
+  } else if (request.method === "GET") {
+    const q = new URL(request.url).searchParams;
+    q.forEach((v, k) => {
+      args[k] = v;
+    });
+  } else return jres({ ok: false, error: "Method not allowed" }, 405);
+  if (method === "pair") {
+    const token = await pair(env, String(args.code ?? ""), args.kind, args.label ? String(args.label) : void 0);
+    return token ? jres({ ok: true, token }) : jres({ ok: false, error: "That code isn\u2019t right or has expired. Make a new one in Cabinet Studio (Job & clock \u2192 Devices)." }, 401);
+  }
+  const auth = request.headers.get("authorization") ?? "";
+  const d = await deviceFor(env, auth.replace(/^Bearer\s+/i, ""));
+  if (!d) return jres({ ok: false, error: "This device isn\u2019t paired (or was removed). Pair it again." }, 401);
+  if (!DEVICE_METHODS.has(method)) return jres({ ok: false, error: "Not allowed" }, 403);
+  const hour = (/* @__PURE__ */ new Date()).toISOString().slice(0, 13);
+  const rk = `clockrate:${d.id}:${hour}`;
+  const n = Number(await env.PORTAL.get(rk, "json")) || 0;
+  if (n >= 600) return jres({ ok: false, error: "Too many requests this hour." }, 429);
+  await env.PORTAL.put(rk, JSON.stringify(n + 1), { expirationTtl: 7200 });
+  if (!d.dev.lastSeen || Date.now() - d.dev.lastSeen > 36e5) await env.PORTAL.put(DEV + await hashOf2(auth.replace(/^Bearer\s+/i, "")), JSON.stringify({ ...d.dev, lastSeen: Date.now() }));
+  const source = d.dev.kind === "ios" ? args.source === "widget" || args.source === "shortcut" ? args.source : "ios" : d.dev.kind === "kiosk" ? "kiosk" : "manual";
+  try {
+    if (method === "apns") {
+      const tok = String(args.token ?? "");
+      if (!/^[0-9a-f]{32,200}$/i.test(tok)) return jres({ ok: false, error: "Bad token" }, 400);
+      await putToken(env, { kind: args.kind === "activity" ? "activity" : "start", token: tok, ...args.activityId ? { activityId: String(args.activityId).slice(0, 80) } : {}, sandbox: !!args.sandbox, device: d.id, updatedAt: Date.now() });
+      return jres({ ok: true, result: { live: apnsReady(env) } });
+    }
+    if (method === "settings" && args.patch) {
+      const patch = Object.fromEntries(Object.entries(args.patch).filter(([k]) => DEVICE_SETTINGS.includes(k)));
+      return jres({ ok: true, result: await clockCall(env, "settings", { patch }, { device: d.dev.label, source }, wait) });
+    }
+    const result = await clockCall(env, method, args, { device: d.dev.label, source }, wait);
+    if (method === "state" && d.dev.kind === "ios") {
+      const from = new Date(Date.now() - 12 * 36e5).toISOString(), to = new Date(Date.now() + 36 * 36e5).toISOString();
+      result.appointments = (await listAppts(env).catch(() => [])).filter((a) => a.start >= from && a.start <= to && !a.cancelled).map((a) => ({ id: a.id, kind: a.kind, start: a.start, ...a.location ? { location: a.location } : {}, who: a.who }));
+    }
+    return jres({ ok: true, result });
+  } catch (e) {
+    const ce = e;
+    return jres({ ok: false, error: ce.message, detail: ce.detail }, ce.status ?? 500);
+  }
+}
+
+// portal/src/kioskIcons.ts
+var ICON_180 = "iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAAENElEQVR42u3du00lQRRF0aaETyD4WHh4RIAIAHKaABBJIGGTDSKB8TBGiOl+n657qta2n6Dq9u5zq/8X1/e3C/ATTQlADpAD5AA5QA6QA+QAOUAOkAMgB8gBcoAcIAfIAXKAHCAHyAGQA+QAOUAOkAPkADlADpAD5AAu55z2x8vrpt/fPD5MWKWLSV7estUGrgwux2mFmFCUAeXYx4kZLBlKjl5ajKrICHJUcGJIS7LlqKnFMIo0ZhjkUMmRWPHECAmTI3pHjFMkSY5eJ7KmPYEWI8fxW+hUW6XOSMhx7MY435YoO7BZ5Dh4A+xZ+ohBjibHYUXvVfGs0WbLcUCtKxQ6dNhJcqTfbzHG/SIV5dhU2SPL+vv/Ousfr+9Hm9mMc7NpeAXP77VQM24eHyLOFmwaZzU/WqgZSxShfjRm8KO0HMObEerH5XiVrT+LlGvL/ZNjTaUGu3d3zXQqCNTqmzEt3YvT6k9+yAdDVk6qrx9tjCKOvT6dTo4Jlxpxi49mxzLNWnJYh0aUq9Wc6lSvPCjbXFposTSXAeXQUIJK1+xDJp53tIK55PhvME4bGyunv3NnkRwoIIfYiAsPyYHycoiNgqXYSQ6nNxKLqa2gthx6Ss2CSA50lcOCI7Sk/ZNDTylbFm0F5AA5kCSH1WhuYTsnh9Vo5eJoKyAHyHESvt6fFYEcv/nx9f789nQ1cxEuefB7bHz7cffnU3LgZ96ermYLEsmxWZF5gmR2Of45l7A+G2awRHLIEnKwhBwn2boscbTiAEdyrOZ7Rz/tFs0Nks5yfLy8FrwwW8SS8d9DGn1R/u7PZ9ndfYfCait7B0lQcyFH/3ZDDpY4lD1oTZq+KFnfKdb/cpavJsxwo+hWSyJK6iTYRAc4kXKM9/jCj0GS1VMsSC1dCySH51NO2Gt2K2bep0OHx6dDoa1sCUPhsRR7W6vkQA05hEdQbEgORMkxbXgUnPjecjjhEVS6Zh8y5UJyFP/Sbk0zuiRun+TQXCLK1aL3Jw1lTDk0l6X895ebHcvUKsqxcp8Y0o+Vk+q7OPMeUuvQwm1lwsVH8aXGN5dZBU1PmizLwz7jFR0h6wfvM15z+RFnRq1D2YH9SDRjWZaL6/vb3K5cfwkSPZ1yJ8E2Fah4hKSLXi45Dtvq1SqbPv7SchyWChVKHDrsMDkO7hq9ap012ng5jllV7Fn0iEEOKMfxq87zbYCyA5tIjlMdmJxqY9QZCTnOdeDa65xb0OWhJDmW/MuzWRcOw+TIVSTxenKkHFmK5N5mEPysbETRo29ACU6O4hEywB2QI8hRypKR7oodSo6+iox3s/SAcuxsycA30I8sx/lEmeSJilnkONKVOZ+vmVQOrME7wUAOkAPkADlADpAD5AA5QA6QAyAHyAFygBwgB8gBcoAcIAfIAZAD5AA5QA6QA+QAOUAOkAPkAJa/OnDwujdqrI8AAAAASUVORK5CYII=";
+var ICON_512 = "iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAIAAAB7GkOtAAALsElEQVR42u3dPW5bSRqGUdNganAhzBUxMOCMKxC0AHlN9gIEbUKAY+1G8AYc0GBimvrhLVbV956DCboHg0E3b9X3VF3K9mq7330CIM9nHwGAAAAgAAAIAAACAIAAACAAAAgAAAIAgAAAIAAACAAAAgCAAAAgAAAIAAACAIAAACAAAAgAAAIAgAAAIAAACACAAAAgAAAIAAACAIAAACAAAAgAAAIAgAAAIAAACAAAAgCAAAAgAAAIAAACAIAAACAAAAgAAAIAgAAAIAAACACAAAAgAAAIAAACAIAAACAAAAgAAAIAgAAAIAAACAAAAgCAAAAgAAAIAAACAIAAACAAAAgAAAIAgAAAIAAACAAAAgAgAAAIAAACAIAAACAAAAgAAAIAgAAAIAAACAAAAgCAAAAgAAAIAAACAIAAACAAAAgAAAIAgAAAcN7aR0BJzw+PC/6/3dzd+kipZ7Xd73wKmPLagACAcS8JCAAY95KAAIChLwYIABj6YoAAgKEvBggAmPtKgACAua8ECADmPkqAAGDuowQIAEY/MoAAYO6jBAgARj8ygABg9CMDCABGPzKAAGDuowQIAEY/MoAAYPQjA3yUPxMY09+jxA0AzAtXAQQAox8ZQAAw+pEBavIdAKa/h44bAKYArgIIAEY/MkB5XgGZ/mBJuAFgn+Mq4CrgBoDpj0WCGwB2Na4CCACmf+QI8wEiAJj+5pTPFgHA6DeSfOYIACaRAeQRIAAYPSaOJ4IAYNAYMZ4RAoDJYqZ4XggApok54tkhAARPELPDc0QAyBoZ5oXHigAQNybMCM8XASBuOhgNHjQCQNZQMA48dASAuEFgCnj6CABx+9/mtwwsAwEgbtvb89aD9SAAxO12W93CsDCm5o+EtMlt8rkN+CD8CXRuAJTdTka/dWKdCABxu3qKLd3uEwv/19eAerwCsplt5lKGekzeBQkA02+em7tb03+uBozzvDRAAJh7+nscrgIaIABkbRgHf1cBDRAAQqe/Z+EqoAECQNYmcfB3FdAAASB0+nsQrgIaIACY/miABlS29hFg9Ac+a1MYNwDHf9Nf8l0CBADTHw3QAAHA9EcDNEAAKLsB/KwnI6wEDRAAHPyxJBAAx39bnbAGuAQIgOlv+qMBCIDpb/qjAQgApj+WCgLg+G9LU3zBuAQIgOlv+qMBCIDpb/qjAQgApj+WEALg+G/rUnwhuQQIgOlv+qMBCACmPxYVAuD4b6MS0gCXAAEw/U1/NAABAEAAHP8d/3EJQAAw/bHYEIDg478NSeEGuAQIgOlv+qMBCAAAAuD47/iPSwACYPuBRYgAZBz/bTzSGuASIAAACIDjP7gEIACmP2gAAgCAADj+g0sAAmCDgSWKADiPgE2HADhbgYUqANhUYLkKAK6iYOsJAM5TYNEKAM4gYAMKAE5SYOkKgNOHLQRdF7BLgAAAIACO/+ASgAAAIADOTWAxIwCunGBLIgBOTGBJCwDOGmBjCgDOSmBhCwAAAoBrJtieAoBrMljeAgCAALhgOh9B/0XuLZAAACAATkZgqSMArpZgqyIAAAiASzFY8AKASyXYsAIAgADgOgyWvQAAIABZvE8E21YAcBEGi18AABAAAASgoKZvEl2BCdd0C/gaQAAAEAAABAAAATjHFwDQmq8BBAAAAQBAAAAQgGp8AQC2gwAAIACD8fMDYCMLAAACwBK88QSbQgAAEAAABAAAAejGTw6A7SwAAAgAS/DTDmBrCAAAAgCAAAAgAAAIAAACAIAAtOKXjcT6/eu7D8GmFgCa8JPOUzTg8B8fhQ1S3tpHACeP/8e//fL1hw8HNwDIvRP4HBAAyM3A0/3m6X7jo6AMr4Dg73x/4//y2IBvP198bggAJFICBACCjv9KQCW+A4Al7wS+JMANAKIz4EKAAMAE2v2IpxIgAOBOoAQIACiBEiAAMIJev8RXCRAAWN67fkOx7j+0c/gHkAEEAPocw8f5J1ECBADSm6QECAAogRIgANBmwioBsfxWEDBNsfw+E7gBgIuLCwECAJeNUSVAAAAlQADA8V8JyOBLYChYAl8XIwDDeX549CFwzQzMVQIbRAD6e9dvJsN0Y1EJbGoOfAcAcfHzJQECQKLj7Es+ESsBAoASKIESRPMdAErwYvz5ksANAFwIXAhcCAQAlEAJlKA6r4CuzU86T1QCb4dsDTcAcCdIvBOInxtAKL9sBHcC21kAgNMl8DkwO6+A4OMZOPxFyVdDCicAQHoJKMwroA78tEPhEtR4O3T9fwWbwg0A3AnADWAAfnKApe4EPgcb2Q0AXAg2E/3T4gZAE954Jl8ITFjbwQ0A3Al8SYAAgBKMUQK3kyheAcEoJTB8ubLVdr/zKZzR9O2kn0/gf7pcCLoUyBbryCsgGPRC0LEECACgBAgAUL0EvoEI5DuA13lHyZiWLYEvAAL5KSCY+E7g2M4lvAKC6TNw+YVASNwA6MAvgmfZC8FEo9ziF4AJeJNI7RKUPP7btm/hFRBULsHhL/wIKW4ALsJE3wkse9wAwIVg8+9/iRsAp3mfSL0LQeHRb8MKwExch+l7J7DgBQAAAcClEmxVAcClGCx1AQBAAFwtnYxgvEXu/Y8AACAAzkdgeSMALphgeyIAAAiAazJY2AKAaybYmAKAsxJY0gKAswbYkgKAExNYzAIAgAC4cjo3Qddl7P2PAAAgAC4B4PiPANhCYOkiAE4fYAMiAE5SYNEiAM4gYOsJAM5TYLkKADYVWKgCgKso2HQCgLMVWKICQL/ziA2G6e/4LwAACIBLADj+IwAaAKY/AgCAALgEgOM/AmDjgUWIAFQ4p9h+hEx/x38BAEAAXAJcAnD8RwA0QAMw/REAGxIsNgQg7BJgW1JymTn+CwAAAuAS4BKA4z8CoAEagOmPAKABWFQIgEuA7cr8y8nxXwA0QAMw/REANABLCAFwCbCBKbx4HP8FQAM0ANMfAdAADcD0RwDQACwVBMAlwMam1CJx/BcADdAATH8EQAM0ANMfAUADsCRoYbXd73wKsRvP4Qsr0A2A0A3g3Gf6m/4CgAZg+pv+AoAGYPqb/hnWPgKO48C2NPpxAyD0TGQ0mP6O/wKABmD6m/71+TFQu9RGtagsKjcA3ANcBUx/098NAJvWvrWKrCI3ANI3jKuA6W/6uwGQPnxtY8vGsnEDIHTzuAqY/qa/GwDpk9eutk6sEwEg+vRte1selsfsvAKaw4DbyRshD8L0dwMgfeba7daD9SAARJ+7bXvLwDIQAHI3v/3v6XtAAkD0FDAIPHQEgOhxYCh40AgA6aPBdPB8EQCiZ4Qx4bEiAKTPCyPDc0QAiJ4dJohnhwCQPkeSp4nnhQBgpmRNFs8IAcCICRo0nggCgIkTNHo8AgQAAyhoEvnMEQCMpIjx5LNFANCA4sPLB4gAoAGY/ggAMoDRz/z8kZA2NlgkbgC4CmD04waArY4lgRsArgIY/QgAMoDRTyFeAWEQeOi4AeAq4Cpg9CMAyABGPwKADGD0U5PvADAyPErcAMBVwOhHAEAGjH4EAJTA3EcAQAaMfgQAZMDoRwCQARkw+hEAlABzHwFABjD6EQCUAHMfAUAJMPcRAJQAcx8BQAkw9xEAxMDQBwFADAx9EADEwNAHAUASjHsQABghCcY9AgCV22DKIwAA1OHPBAYQAAAEAAABAEAAABAAAAQAAAEAQAAAEAAABAAAAQBAAAAQAAAEAAABAEAAABAAAAQAAAEAQAAAEAAABAAAAQAQAAAEAAABAEAAABAAAAQAAAEAQAAAEAAABAAAAQBAAAAQAAAEAAABAEAAABAAAAQAAAEAQAAAEAAABAAAAQAQAB8BgAAAIAAACAAAAgCAAAAgAAAIAAACAIAAACAAAAgAAAIAgAAAIAAACAAAAgCAAAAgAAAIAAACAIAAACAAAAgAgAAAIAAACAAAAgCAAAAgAAAIAAACAIAAACAAAAgAAAIAgAAAIAAACAAAAgCAAAAgAAAIAAACAMAr/gBUmG3g2ngUAwAAAABJRU5ErkJggg==";
+
+// portal/src/kiosk.ts
+var kioskManifest = () => JSON.stringify({
+  name: "Shop Clock",
+  short_name: "Shop Clock",
+  start_url: "/clock",
+  scope: "/clock",
+  display: "standalone",
+  orientation: "any",
+  background_color: "#16201b",
+  theme_color: "#2b4a3c",
+  icons: [{ src: "/clock/icon-180.png", sizes: "180x180", type: "image/png" }, { src: "/clock/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" }]
+});
+var kioskIcon = (size) => Uint8Array.from(atob(size === 180 ? ICON_180 : ICON_512), (c) => c.charCodeAt(0));
+var kioskSw = String.raw`
+var C = 'shopclock-v1';
+self.addEventListener('install', function (e) { e.waitUntil(caches.open(C).then(function (c) { return c.addAll(['/clock', '/clock/manifest.webmanifest', '/clock/icon-180.png']); })); self.skipWaiting(); });
+self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== C; }).map(function (k) { return caches.delete(k); })); })); self.clients.claim(); });
+self.addEventListener('fetch', function (e) {
+  var u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.pathname.indexOf('/clock/api/') === 0 || u.origin !== location.origin) return;
+  e.respondWith(fetch(e.request).then(function (r) { var copy = r.clone(); caches.open(C).then(function (c) { c.put(e.request, copy); }); return r; }).catch(function () { return caches.match(e.request).then(function (m) { return m || caches.match('/clock'); }); }));
+});`;
+function kioskPage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Shop Clock">
+<meta name="theme-color" content="#2b4a3c">
+<link rel="manifest" href="/clock/manifest.webmanifest"><link rel="apple-touch-icon" href="/clock/icon-180.png">
+<title>Shop Clock</title>
+<style>
+:root{--bg:#f4f1ea;--card:#fff;--ink:#16201b;--muted:#5d6a63;--line:#d9d4c8;--accent:#2b4a3c;--accent-ink:#fff;--warn:#b5541b;--warn-bg:#fde9da;--ok:#2f7a4f;--pause:#8a6d1c;--btn:#e9e4d8}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121815;--card:#1c2420;--ink:#eef2ee;--muted:#9aa8a0;--line:#2d3833;--accent:#5fa37e;--accent-ink:#0d1410;--warn:#f0995e;--warn-bg:#3a2417;--ok:#6cc08f;--pause:#e1c062;--btn:#26302b}}
+:root[data-theme=dark]{--bg:#121815;--card:#1c2420;--ink:#eef2ee;--muted:#9aa8a0;--line:#2d3833;--accent:#5fa37e;--accent-ink:#0d1410;--warn:#f0995e;--warn-bg:#3a2417;--ok:#6cc08f;--pause:#e1c062;--btn:#26302b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.35 -apple-system,system-ui,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none}
+body{padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+button{font:inherit;color:inherit;border:0;border-radius:14px;background:var(--btn);padding:14px;min-height:64px;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.98);filter:brightness(.95)}
+.wrap{max-width:1100px;margin:0 auto;display:grid;gap:12px}
+.now{background:var(--card);border-radius:18px;padding:16px 18px;display:grid;gap:4px;border:2px solid var(--line)}
+.now.running{border-color:var(--ok)}.now.paused{border-color:var(--pause)}
+.status{font-size:15px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.now.running .status{color:var(--ok)}.now.paused .status{color:var(--pause)}
+.proj{font-size:clamp(24px,5vw,40px);font-weight:700;line-height:1.1;word-break:break-word}
+.act{font-size:clamp(22px,4.4vw,34px);color:var(--accent);font-weight:600}
+.elapsed{font-size:clamp(56px,14vw,120px);font-weight:700;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.02em}
+.sub{color:var(--muted);font-size:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>button{flex:1 1 140px}
+.big{font-size:22px;font-weight:700;min-height:84px}
+.go{background:var(--accent);color:var(--accent-ink)}
+.stop{background:var(--warn);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.grid button{min-height:92px;font-size:20px;font-weight:650;text-align:left;display:flex;align-items:flex-end}
+.grid button.on{background:var(--accent);color:var(--accent-ink)}
+.alert{background:var(--warn-bg);color:var(--ink);border:2px solid var(--warn);border-radius:16px;padding:14px;display:grid;gap:10px}
+.alert b{font-size:20px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--muted);font-size:15px}
+.bar button{min-height:44px;padding:8px 14px;font-size:15px}
+.net{padding:4px 10px;border-radius:99px;background:var(--btn)}.net.off{background:var(--warn);color:#fff}
+.today{background:var(--card);border-radius:16px;padding:12px 16px}
+.today h3{margin:0 0 6px;font-size:16px;color:var(--muted);font-weight:600}
+.today ul{list-style:none;margin:0;padding:0}.today li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:16px}
+.tag{font-size:12px;padding:1px 6px;border-radius:6px;background:var(--btn);color:var(--muted);margin-left:6px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:5}
+.sheet{background:var(--bg);width:100%;max-width:760px;max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:16px 16px max(20px,env(safe-area-inset-bottom));display:grid;gap:10px}
+.sheet h2{margin:0;font-size:22px}
+.sheet input[type=search],.sheet input[type=text],.sheet input[type=time]{font:inherit;font-size:22px;padding:14px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+.list{display:grid;gap:8px}.list button{text-align:left;min-height:68px;font-size:20px}
+.list button small{display:block;color:var(--muted);font-size:14px}
+.star{float:right;font-size:24px;opacity:.35}.star.on{opacity:1;color:var(--pause)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;z-index:9;font-size:17px;max-width:90vw}
+.pairbox{max-width:520px;margin:10vh auto;background:var(--card);border-radius:18px;padding:22px;display:grid;gap:12px}
+.pairbox input{font:inherit;font-size:30px;letter-spacing:.2em;text-transform:uppercase;text-align:center;padding:14px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+.machine{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--card);border-radius:16px;padding:10px 14px}
+.machine b{flex:1 1 auto}.machine button{min-height:56px}
+label.chk{display:flex;gap:8px;align-items:center;font-size:16px}
+label.chk input{width:26px;height:26px}
+@media (min-width:900px){.wrap{grid-template-columns:1.1fr 1fr;align-items:start}.now,.alert,.ctl{grid-column:1}.acts{grid-column:2;grid-row:1/span 4}.today,.machine,.bar{grid-column:1/-1}}
+</style></head><body><div id="app"></div>
+<script>
+(function () {
+  var API = '/clock/api/';
+  function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } return null; }
+  function jget(k, d) { try { var v = ls(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  var token = ls('shopclock.token');
+  var queue = jget('shopclock.queue', []);
+  var st = jget('shopclock.state', null);
+  var prefs = jget('shopclock.prefs', {});
+  var offset = 0, online = true, busy = false, modal = null, toastT = 0, lastErr = '';
+  var app = document.getElementById('app');
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function save() { ls('shopclock.queue', JSON.stringify(queue)); ls('shopclock.state', JSON.stringify(st)); ls('shopclock.prefs', JSON.stringify(prefs)); }
+  function oid() { return 'k-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
+  function now() { return Date.now() + offset; }
+  function toast(t) { var d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); clearTimeout(toastT); toastT = setTimeout(function () { d.remove(); }, 4000); }
+  function api(m, body) {
+    return fetch(API + m, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' }).then(function (r) {
+      return r.json().catch(function () { return { ok: false, error: 'The portal didn\u2019t answer properly.' }; }).then(function (j) {
+        if (r.status === 401 && m !== 'pair') { token = null; ls('shopclock.token', null); render(); }
+        if (!j.ok) { var e = new Error(j.error || 'Refused'); e.status = r.status; e.refused = true; throw e; }
+        return m === 'pair' ? j : j.result;
+      });
+    });
+  }
+  function act(id) { var a = st && (st.activities || []).filter(function (x) { return x.id === id; })[0]; return a || { id: id, label: id, project: true }; }
+  function job(id) { if (id === 'shop') return { id: 'shop', name: 'Shop and business', code: 'SHOP' }; var j = st && (st.jobs || []).filter(function (x) { return x.id === id; })[0]; return j || { id: id, name: 'Project', code: '' }; }
+  function hms(ms) { var s = Math.max(0, Math.floor(ms / 1000)); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h + ':' + (m < 10 ? '0' : '') + m + ':' + (x < 10 ? '0' : '') + x; }
+  function hm(t) { return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+  function dur(ms) { var m = Math.round(ms / 60000); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h ' + (m % 60 < 10 ? '0' : '') + (m % 60) + 'm'; }
+
+  /* What a change does, here and now, before the portal confirms it (it decides, when it answers) */
+  function local(op) {
+    var t = st.timer, last = st.last || (t ? { jobId: t.jobId, activity: t.activity } : null), at = op.at;
+    function close() { if (t && t.state === 'running' && at > t.since) st.today.push({ id: 'local-' + op.opId, jobId: t.jobId, phase: t.activity, start: t.since, end: at, status: 'confirmed', local: true }); }
+    function run(j, a) { if (t && t.state === 'running' && t.jobId === j && t.activity === a) return; close(); st.timer = { state: 'running', jobId: j, activity: a, since: at, day: t ? t.day : at }; st.last = { jobId: j, activity: a }; }
+    if (op.op === 'stop') { close(); st.timer = null; }
+    else if (op.op === 'pause' || op.op === 'break') { close(); st.timer = { state: 'paused', jobId: t.jobId, activity: t.activity, since: at, day: t.day, paused: op.op }; }
+    else if (op.op === 'resume' || op.op === 'resumeLast') { var l = t || last; run(l.jobId, l.activity); }
+    else if (op.op === 'switchActivity') { var a = act(op.activity); run(a.project ? (op.jobId || (t ? t.jobId : last && last.jobId)) : 'shop', a.id); }
+    else if (op.op === 'switchJob') { run(op.jobId, op.activity || (t ? t.activity : last.activity)); }
+    else if (op.op === 'start') { run(op.jobId, op.activity); }
+  }
+  function send(op) {
+    op.opId = oid(); op.at = now();
+    try { local(op); } catch (e) { /* the portal decides */ }
+    queue.push({ m: 'op', body: op }); save(); render(); flush();
+  }
+  function sendMachine(body) { body.opId = oid(); body.at = now(); queue.push({ m: 'machine', body: body }); if (body.op === 'start') st.machine = { jobId: body.jobId, since: body.at, attended: body.attended }; else st.machine = null; save(); render(); flush(); }
+  function flush() {
+    if (busy || !token) return;
+    if (!queue.length) return refresh();
+    busy = true;
+    var ops = []; while (queue.length && queue[0].m === 'op' && ops.length < 50) ops.push(queue[0].body), queue.shift();
+    var p = ops.length ? api('sync', { ops: ops }).then(function (r) { r.results.forEach(function (x) { if (!x.ok) toast(x.error); }); took(r.state); })
+      : api(queue[0].m, queue[0].body).then(function () { queue.shift(); }, function (e) { if (e.refused) { toast(e.message); queue.shift(); } else throw e; });
+    p.then(function () { online = true; busy = false; save(); if (queue.length) flush(); else refresh(); }, function (e) {
+      busy = false;
+      if (e.refused) { toast(e.message); save(); refresh(); return; }
+      // Offline: put them back, in order, and try again shortly
+      queue = ops.map(function (o) { return { m: 'op', body: o }; }).concat(queue); online = false; save(); render();
+    });
+  }
+  function took(s) { if (!s) return; offset = s.now - Date.now(); st = s; online = true; save(); render(); }
+  function refresh() { if (!token || busy) return; api('state').then(took, function (e) { if (!e.refused) { online = false; render(); } }); }
+
+  /* ---------- Screens ---------- */
+  function pairScreen() {
+    app.innerHTML = '<div class="pairbox"><h1 style="margin:0">Shop Clock</h1><p class="sub">In Cabinet Studio, open Job &amp; clock \u2192 Devices \u2192 Pair a device, and type the code here.</p>' +
+      '<input id="code" maxlength="9" autocomplete="off" autocapitalize="characters" placeholder="CODE"><input id="name" type="text" placeholder="This device (e.g. Shop tablet)" style="font-size:20px;letter-spacing:0;text-transform:none">' +
+      '<button class="big go" id="pair">Pair</button><p class="sub" id="perr">' + esc(lastErr) + '</p></div>';
+    document.getElementById('pair').onclick = function () {
+      var code = document.getElementById('code').value, name = document.getElementById('name').value || 'Shop tablet';
+      fetch(API + 'pair', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: code, kind: 'kiosk', label: name }) }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.ok) { lastErr = j.error; return pairScreen(); }
+        token = j.token; ls('shopclock.token', token); lastErr = ''; refresh();
+      }, function () { lastErr = 'No connection. Pairing needs the internet once.'; pairScreen(); });
+    };
+  }
+  function render() {
+    var old = document.querySelectorAll('.modal'); for (var i = 0; i < old.length; i++) old[i].remove();
+    if (!token) return pairScreen();
+    if (!st) { app.innerHTML = '<div class="pairbox"><p>Loading the clock\u2026</p></div>'; return; }
+    var t = st.timer, n = now();
+    var cls = t ? t.state : 'idle';
+    var head = t ? '<div class="status">' + (t.state === 'running' ? 'Working' : t.paused === 'break' ? 'On a break' : 'Paused') + '</div><div class="proj">' + esc(job(t.jobId).name) + '</div><div class="act">' + esc(act(t.activity).label) + '</div><div class="elapsed" id="el">' + hms(n - t.since) + '</div><div class="sub">' + (t.state === 'running' ? 'since ' + hm(t.since) : 'paused at ' + hm(t.since)) + ' \xB7 clocked in ' + hm(t.day) + '</div>'
+      : '<div class="status">Not clocked in</div><div class="proj">' + (st.last ? esc(job(st.last.jobId).name) : 'Pick a project') + '</div><div class="act">' + (st.last ? esc(act(st.last.activity).label) : '') + '</div><div class="elapsed">0:00:00</div>';
+    var al = (st.alerts || []).filter(function (a) { return !(prefs.ack && prefs.ack.since === a.since && n - prefs.ack.at < 2 * 3600e3); })[0];
+    var alert = al ? '<div class="alert"><b>' + esc(al.text) + '</b><div class="row"><button class="big" data-a="still">Still working</button><button class="big stop" data-a="stopat">It stopped at\u2026</button></div></div>' : '';
+    var ctl = t ? (t.state === 'running' ? '<div class="row ctl"><button class="big" data-a="break">Break</button><button class="big" data-a="pause">Pause</button><button class="big stop" data-a="out">Clock out</button></div>'
+      : '<div class="row ctl"><button class="big go" data-a="resume">Resume</button><button class="big stop" data-a="out">Clock out</button></div>')
+      : '<div class="row ctl"><button class="big go" data-a="startlast"' + (st.last ? '' : ' disabled') + '>' + (st.last ? 'Start: ' + esc(act(st.last.activity).label) : 'Start') + '</button><button class="big" data-a="proj">Pick project</button></div>';
+    var favs = (st.favorites || []).map(act).filter(function (a) { return a && a.label; });
+    var grid = '<div class="acts"><div class="bar"><span>' + (t ? 'Switch to' : 'Start') + (t || st.last ? ' (' + esc(job(t ? t.jobId : st.last.jobId).name) + ')' : '') + '</span><button data-a="proj">Change project</button></div><div class="grid">' +
+      favs.map(function (a) { return '<button data-act="' + esc(a.id) + '" class="' + (t && t.state === 'running' && t.activity === a.id ? 'on' : '') + '">' + esc(a.label) + '</button>'; }).join('') + '<button data-a="more">More\u2026</button></div></div>';
+    var m = st.machine;
+    var mach = '<div class="machine"><b>CNC ' + (m ? 'running ' + hms(n - m.since) + (m.attended ? ' (attended)' : '') : 'idle') + '</b>' + (m ? '<button data-a="cncstop">CNC stop</button>' : '<button data-a="cncstart">CNC start</button><label class="chk"><input type="checkbox" id="att"' + (prefs.attended ? ' checked' : '') + '> I\u2019ll stand at it</label>') + '</div>';
+    var today = (st.today || []).slice().sort(function (a, b) { return b.start - a.start; });
+    var total = today.reduce(function (s, e) { return s + (e.end - e.start); }, 0) + (t && t.state === 'running' ? n - t.since : 0);
+    var tl = '<div class="today"><h3>Today \xB7 ' + dur(total) + '</h3><ul>' + today.slice(0, 12).map(function (e) { return '<li><span>' + hm(e.start) + '\u2013' + hm(e.end) + ' ' + esc(act(e.phase).label) + (e.status === 'provisional' ? '<span class="tag">detected</span>' : '') + (e.review ? '<span class="tag">check</span>' : '') + '</span><span>' + esc(job(e.jobId).name) + ' \xB7 ' + dur(e.end - e.start) + '</span></li>'; }).join('') + '</ul></div>';
+    var bar = '<div class="bar"><span class="net' + (online ? '' : ' off') + '">' + (online ? 'Up to date' : 'Offline') + (queue.length ? ' \xB7 ' + queue.length + ' waiting' : '') + '</span><span><button data-a="wake">' + (prefs.wake ? 'Screen stays on' : 'Keep screen on') + '</button> <button data-a="settings">Settings</button></span></div>';
+    app.innerHTML = '<div class="wrap"><div class="now ' + cls + '">' + head + '</div>' + alert + ctl + grid + mach + tl + bar + '</div>';
+    if (modal) modal();
+  }
+  function sheet(title, inner, wire) {
+    modal = function () {
+      var d = document.createElement('div'); d.className = 'modal'; d.innerHTML = '<div class="sheet"><div class="bar"><h2>' + esc(title) + '</h2><button data-x="1">Close</button></div>' + inner + '</div>';
+      d.onclick = function (e) { if (e.target === d || e.target.getAttribute('data-x')) { modal = null; render(); } };
+      document.body.appendChild(d); wire(d);
+    };
+    render();
+  }
+  function closeSheet() { modal = null; render(); }
+  function projects(then) {
+    var jobs = (st.jobs || []).slice();
+    var recent = (st.today || []).map(function (e) { return e.jobId; });
+    jobs.sort(function (a, b) { return (recent.indexOf(b.id) >= 0) - (recent.indexOf(a.id) >= 0); });
+    var list = function (q) { return jobs.filter(function (j) { return !q || (j.name + ' ' + (j.client || '') + ' ' + j.code).toLowerCase().indexOf(q.toLowerCase()) >= 0; }).map(function (j) { return '<button data-j="' + esc(j.id) + '">' + esc(j.name) + '<small>' + esc(j.client || '') + ' ' + esc(j.code) + '</small></button>'; }).join('') + '<button data-j="shop">Shop and business<small>marketing, the books, maintenance</small></button>'; };
+    sheet('Project', '<input type="search" id="q" placeholder="Search"><div class="list" id="pl">' + list('') + '</div>', function (d) {
+      var q = d.querySelector('#q'); q.oninput = function () { d.querySelector('#pl').innerHTML = list(q.value); };
+      d.querySelector('#pl').onclick = function (e) { var b = e.target.closest('[data-j]'); if (!b) return; closeSheet(); then(b.getAttribute('data-j')); };
+    });
+  }
+  function needsProject(a, then) { var t = st.timer, l = st.last; var cur = t ? t.jobId : l && l.jobId; if (a.project && (!cur || cur === 'shop')) projects(function (j) { then(j); }); else then(null); }
+  function choose(id) {
+    var a = act(id);
+    needsProject(a, function (j) {
+      if (st.timer) send(j ? { op: 'start', jobId: j, activity: a.id } : { op: 'switchActivity', activity: a.id });
+      else send({ op: 'start', jobId: j || (a.project ? st.last && st.last.jobId : 'shop'), activity: a.id });
+    });
+  }
+  function more() {
+    var favs = st.favorites || [];
+    var items = function () { return (st.activities || []).filter(function (a) { return a.kind !== 'machine' && a.kind !== 'break'; }).map(function (a) { return '<button data-act="' + esc(a.id) + '">' + esc(a.label) + '<span class="star' + (favs.indexOf(a.id) >= 0 ? ' on' : '') + '" data-star="' + esc(a.id) + '">\u2605</span><small>' + (a.project ? 'on a project' : 'the shop\u2019s own time') + '</small></button>'; }).join(''); };
+    sheet('Activities', '<p class="sub">Tap to switch. Tap \u2605 to put it on the main screen.</p><div class="list" id="al">' + items() + '</div>', function (d) {
+      d.querySelector('#al').onclick = function (e) {
+        var s = e.target.closest('[data-star]');
+        if (s) { e.stopPropagation(); var id = s.getAttribute('data-star'); favs = favs.indexOf(id) >= 0 ? favs.filter(function (x) { return x !== id; }) : favs.concat([id]); st.favorites = favs; save(); d.querySelector('#al').innerHTML = items(); api('settings', { patch: { favorites: favs } }).then(function () { refresh(); }, function (er) { toast(er.message); }); return; }
+        var b = e.target.closest('[data-act]'); if (b) { closeSheet(); choose(b.getAttribute('data-act')); }
+      };
+    });
+  }
+  function stopAt() {
+    var t = st.timer; var def = new Date(Math.min(now(), t.since + 8 * 3600e3));
+    var v = (def.getHours() < 10 ? '0' : '') + def.getHours() + ':' + (def.getMinutes() < 10 ? '0' : '') + def.getMinutes();
+    sheet('When did work stop?', '<p class="sub">Started ' + hm(t.since) + ' on ' + new Date(t.since).toLocaleDateString() + '.</p><input type="time" id="tm" value="' + v + '"><button class="big stop" id="ok">Clock out at that time</button>', function (d) {
+      d.querySelector('#ok').onclick = function () {
+        var p = d.querySelector('#tm').value.split(':'); var at = new Date(t.since); at.setHours(+p[0], +p[1], 0, 0); if (at.getTime() < t.since) at.setDate(at.getDate() + 1);
+        closeSheet(); var op = { op: 'stop' }; op.opId = oid(); op.at = Math.min(at.getTime(), now()); try { local(op); } catch (e) {} queue.push({ m: 'op', body: op }); save(); render(); flush();
+      };
+    });
+  }
+  function settings() {
+    sheet('Settings', '<div class="list"><button id="lk">Lock Screen shows: ' + ((st.settings && st.settings.lockScreen) === 'code' ? 'project codes' : 'project names') + '<small>On the iPhone\u2019s Lock Screen and Live Activity</small></button><button id="th">Theme: ' + (prefs.theme || 'automatic') + '</button><button id="sy">Sync now<small>' + queue.length + ' changes waiting</small></button><button id="up" class="stop">Unpair this device</button></div>', function (d) {
+      d.querySelector('#lk').onclick = function () { var v = (st.settings && st.settings.lockScreen) === 'code' ? 'name' : 'code'; api('settings', { patch: { lockScreen: v } }).then(function () { closeSheet(); refresh(); }, function (e) { toast(e.message); }); };
+      d.querySelector('#th').onclick = function () { prefs.theme = prefs.theme === 'dark' ? 'light' : prefs.theme === 'light' ? '' : 'dark'; theme(); save(); closeSheet(); };
+      d.querySelector('#sy').onclick = function () { closeSheet(); flush(); };
+      d.querySelector('#up').onclick = function () { if (queue.length && !confirm(queue.length + ' changes haven\u2019t reached the portal yet. Unpair anyway?')) return; token = null; ls('shopclock.token', null); queue = []; save(); closeSheet(); };
+    });
+  }
+  function theme() { if (prefs.theme) document.documentElement.setAttribute('data-theme', prefs.theme); else document.documentElement.removeAttribute('data-theme'); }
+  var wl = null;
+  function wake() { if (!prefs.wake || !navigator.wakeLock || document.visibilityState !== 'visible') return; navigator.wakeLock.request('screen').then(function (l) { wl = l; }, function () {}); }
+
+  app.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var a = b.getAttribute('data-a'), id = b.getAttribute('data-act');
+    if (id) return choose(id);
+    if (a === 'break') send({ op: 'break' });
+    else if (a === 'pause') send({ op: 'pause' });
+    else if (a === 'resume') send({ op: 'resume' });
+    else if (a === 'startlast') send({ op: 'resumeLast' });
+    else if (a === 'out') sheet('Clock out?', '<button class="big stop" id="ok">Clock out now</button><button class="big" id="at">It stopped earlier\u2026</button>', function (d) { d.querySelector('#ok').onclick = function () { closeSheet(); send({ op: 'stop' }); }; d.querySelector('#at').onclick = function () { closeSheet(); stopAt(); }; });
+    else if (a === 'proj') projects(function (j) { var t = st.timer, l = st.last; var actId = t ? t.activity : l && l.activity; var ac = actId && act(actId); if (ac && (ac.project || j === 'shop')) send({ op: t ? 'switchJob' : 'start', jobId: j, activity: ac.id }); else { st.last = { jobId: j, activity: actId || '' }; save(); more(); } });
+    else if (a === 'more') more();
+    else if (a === 'still') { prefs.ack = { since: st.alerts[0].since, at: now() }; save(); render(); }
+    else if (a === 'stopat') stopAt();
+    else if (a === 'cncstart') { prefs.attended = document.getElementById('att').checked; sendMachine({ op: 'start', jobId: st.timer ? st.timer.jobId : st.last && st.last.jobId, attended: prefs.attended }); }
+    else if (a === 'cncstop') sendMachine({ op: 'stop' });
+    else if (a === 'wake') { prefs.wake = !prefs.wake; save(); if (prefs.wake) wake(); else if (wl) { wl.release(); wl = null; } render(); }
+    else if (a === 'settings') settings();
+  });
+  setInterval(function () { var el = document.getElementById('el'); if (el && st && st.timer) el.textContent = hms(now() - st.timer.since); }, 1000);
+  setInterval(function () { if (document.visibilityState === 'visible') flush(); }, 10000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { flush(); wake(); } });
+  window.addEventListener('online', flush);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/clock/sw.js', { scope: '/clock' }).catch(function () {});
+  theme(); render(); flush(); wake();
+})();
+</script></body></html>`;
+}
+
 // portal/src/worker.ts
 var html = (body, status2 = 200) => new Response(body, { status: status2, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex", "referrer-policy": "no-referrer", "content-security-policy": "frame-ancestors 'none'", "x-content-type-options": "nosniff", "x-frame-options": "DENY" } });
 var json = (body) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 var worker_default = {
-  async fetch(request, env0) {
+  async fetch(request, env0, ctx) {
     const env = Object.fromEntries(Object.entries(env0).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]));
     if (env.PORTAL && !(env.DBX_APP_KEY && env.DBX_APP_SECRET)) {
       const a = await env.PORTAL.get("dbxapp", "json");
@@ -1021,13 +2298,15 @@ var worker_default = {
     if (co) return changeOrder(request, env, co[1], co[2], co[3] ?? "");
     const key = String(env.SHOP_KEY || "").trim();
     const cal = path.match(/^\/cal\/([a-f0-9]{32})\.ics$/);
+    const next = String(env.SHOP_KEY_NEXT || "").trim();
+    const keys = [key, next].filter(Boolean);
     if (cal) {
-      if (!key || cal[1] !== await feedCode(key)) return new Response("Not found", { status: 404 });
+      if (!keys.length || !(await Promise.all(keys.map(feedCode))).includes(cal[1])) return new Response("Not found", { status: 404 });
       const since = new Date(Date.now() - 90 * 864e5).toISOString();
       const appts = (await listAppts(env)).filter((a) => a.start >= since && !a.cancelled);
       return new Response(calendar(appts, "CJC Jobs"), { headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "no-store" } });
     }
-    if (path === "/" || path === "/setup") return setup(request, url, key);
+    if (path === "/" || path === "/setup") return setup(request, url, key, next);
     if (path === "/qb/start" || path === "/dropbox/start") {
       const t = url.searchParams.get("t") || "";
       const which = path.startsWith("/qb") ? "qb" : "dbx";
@@ -1051,17 +2330,29 @@ var worker_default = {
       if (!dbxReady(env)) return setupPage("Dropbox isn\u2019t set up", "<p>The Dropbox keys aren\u2019t in the portal yet.</p>");
       return Response.redirect(await dbxConnectUrl(env, url.origin), 302);
     }
+    if (path === "/clock") return new Response(kioskPage(), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", "x-robots-tag": "noindex", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'", "x-content-type-options": "nosniff" } });
+    if (path === "/clock/manifest.webmanifest") return new Response(kioskManifest(), { headers: { "content-type": "application/manifest+json", "cache-control": "max-age=3600" } });
+    if (path === "/clock/sw.js") return new Response(kioskSw, { headers: { "content-type": "text/javascript", "cache-control": "no-cache", "service-worker-allowed": "/clock" } });
+    if (path === "/clock/icon-180.png" || path === "/clock/icon-512.png") return new Response(kioskIcon(path.includes("512") ? 512 : 180), { headers: { "content-type": "image/png", "cache-control": "max-age=86400" } });
+    const ck = path.match(/^\/clock\/api\/([a-zA-Z]+)$/);
+    if (ck) return clockApi(request, env, ck[1], ctx ? (p2) => ctx.waitUntil(p2) : void 0);
+    const fin = path.match(/^\/fin\/([A-Za-z0-9_-]+)$/);
+    if (fin) return finConnector(request, env, fin[1]);
+    if (path === "/fin") {
+      const pg = await finAdmin(request, env, url, async (pasted) => !!pasted && keys.length > 0 && (await Promise.all(keys.map(shopCode))).includes(await shopCode(pasted)));
+      return setupPage(pg.title, pg.body);
+    }
     if (path === "/qb" || path === "/qb/connect" || path === "/qb/callback") return qbPage(request, env, url, key, path);
     if (path === "/dropbox" || path === "/dropbox/callback") return dbxPage(request, env, url, key, path);
     if (path === "/legal/eula" || path === "/legal/privacy") return html(legalPage(path.endsWith("eula")));
     if (path === "/studio") return html(studioPage());
-    const code = key ? await shopCode(key) : "";
+    const codes = await Promise.all(keys.map(shopCode));
     let p = path;
     try {
       p = decodeURIComponent(p);
     } catch {
     }
-    if (!code || p !== `/${code}`) return new Response("Not found", { status: 404 });
+    if (!codes.length || !codes.some((c) => p === `/${c}`)) return new Response("Not found", { status: 404 });
     if (request.method === "GET") return new Response("CJC client portal connector is running.\n", { headers: { "content-type": "text/plain" } });
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
     let msg;
@@ -1071,10 +2362,10 @@ var worker_default = {
       return json(rpcErr(null, -32700, "Parse error"));
     }
     if (Array.isArray(msg)) {
-      const out = (await Promise.all(msg.map((x) => rpc(x, env, url)))).filter(Boolean);
+      const out = (await Promise.all(msg.map((x) => rpc2(x, env, url)))).filter(Boolean);
       return out.length ? json(out) : new Response(null, { status: 202 });
     }
-    const res = await rpc(msg, env, url);
+    const res = await rpc2(msg, env, url);
     return res ? json(res) : new Response(null, { status: 202 });
   }
 };
@@ -1108,13 +2399,13 @@ async function client(request, env, token, what, id) {
     return html(drawingsPage(job, shop, token, doc, new URL(request.url).searchParams.has("sent"), split));
   }
   if (what === "model" || what === "model.glb") {
-    const ok = canSeeDesign(job) && job.model;
+    const ok2 = canSeeDesign(job) && job.model;
     if (what === "model.glb") {
-      const glb = ok ? await env.PORTAL.get(`glb:${job.jobId}`, "arrayBuffer") : null;
+      const glb = ok2 ? await env.PORTAL.get(`glb:${job.jobId}`, "arrayBuffer") : null;
       if (!glb) return new Response("Not found", { status: 404 });
       return new Response(glb, { headers: { "content-type": "model/gltf-binary", "cache-control": "private, max-age=300", "x-content-type-options": "nosniff" } });
     }
-    if (!ok) return html(simplePage("The 3D model isn\u2019t ready yet", "It will appear here with your drawings.", shop), 404);
+    if (!ok2) return html(simplePage("The 3D model isn\u2019t ready yet", "It will appear here with your drawings.", shop), 404);
     return html(modelPage(job, shop, token, new URL(request.url).searchParams.has("sent")));
   }
   if (what === "comment" && request.method === "POST") {
@@ -1123,13 +2414,13 @@ async function client(request, env, token, what, id) {
     const about = String(f.get("about") || "proposal").trim().slice(0, 80) || "proposal";
     const back = about.startsWith("model") ? `/p/${token}/model?sent#comments` : about.startsWith("drawings") ? `/p/${token}/drawings?sent#comments` : `/p/${token}?sent#comments`;
     if (text2 && (job.comments?.length ?? 0) < 300) {
-      const num = (k) => {
+      const num2 = (k) => {
         const raw = String(f.get(k) ?? "").trim();
         const v = raw ? Number(raw) : NaN;
         return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : NaN;
       };
       const sheet = String(f.get("sheet_i") ?? "").trim() ? Number(f.get("sheet_i")) : NaN;
-      const mark = Number.isInteger(sheet) && sheet >= 0 && [num("mx"), num("my"), num("mw"), num("mh")].every((v) => !Number.isNaN(v)) ? { sheet, x: num("mx"), y: num("my"), w: num("mw"), h: num("mh") } : void 0;
+      const mark = Number.isInteger(sheet) && sheet >= 0 && [num2("mx"), num2("my"), num2("mw"), num2("mh")].every((v) => !Number.isNaN(v)) ? { sheet, x: num2("mx"), y: num2("my"), w: num2("mw"), h: num2("mh") } : void 0;
       const p3 = ["px", "py", "pz"].map((k) => Number(String(f.get(k) ?? "").trim() || NaN));
       const pin = about.startsWith("model") && p3.every((v) => Number.isFinite(v) && Math.abs(v) < 1e5) ? p3 : void 0;
       let picks;
@@ -1448,15 +2739,16 @@ function legalPage(eula) {
   const body = eula ? "<p>This portal is used only by CJC Custom Carpentry LLC to share proposals, agreements and invoices with its own clients. It is provided as is. Clients use it to view and sign their own project documents and to reach QuickBooks\u2019 payment page for their invoices.</p>" : "<p>The portal keeps what CJC Custom Carpentry LLC publishes for each client (proposal, renderings, documents), the client\u2019s signature with its time, IP address and browser, and page view times. QuickBooks is used only to make and track the shop\u2019s own invoices; no QuickBooks data is shared with anyone else. Data is stored with Cloudflare. Contact the shop to have a record removed where the law allows.</p>";
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${eula ? "End-user agreement" : "Privacy"}</title><style>body{font:16px/1.55 system-ui,sans-serif;max-width:640px;margin:8vh auto;padding:0 16px}</style></head><body><h1>${eula ? "End-user license agreement" : "Privacy policy"}</h1>${body}</body></html>`;
 }
-async function setup(request, url, key) {
+async function setup(request, url, key, next = "") {
   if (!key) {
     const suggestion = randomToken(24);
     return setupPage("Almost there", `<p>Storage is connected. Now add a <b>Secret</b> named <code>SHOP_KEY</code> in this worker\u2019s <b>Settings \u2192 Variables and Secrets</b>. Make up a long password, or use this one (copy it somewhere safe first):</p><input readonly value="${suggestion}" onclick="this.select()"><p>Save and deploy, then reload this page.</p>`);
   }
   if (request.method === "POST") {
     const pasted = String((await request.formData()).get("key") || "").trim();
-    if (pasted && await shopCode(pasted) === await shopCode(key)) {
-      const address = `${url.origin}/${await shopCode(key)}`;
+    const match = [key, next].filter(Boolean).find((k) => k === pasted);
+    if (match) {
+      const address = `${url.origin}/${await shopCode(match)}`;
       return setupPage("Your connector address", `<p>In claude.ai go to <b>Settings \u2192 Connectors \u2192 Add custom connector</b>, name it <b>CJC Portal</b> and paste this address:</p><input readonly value="${address}" onclick="this.select()"><p><button onclick="navigator.clipboard.writeText('${address}');this.textContent='Copied'">Copy</button></p><p class="note">Keep it private: it can publish and read your client pages.</p>`);
     }
     return setupPage("That key doesn\u2019t match", "<p>Paste the same SHOP_KEY you saved in Cloudflare.</p>" + keyForm());
@@ -1543,6 +2835,19 @@ var TOOLS = [
   },
   { name: "delete_appointment", description: "Remove an appointment from the calendar.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
   { name: "calendar_feed", description: "The private calendar address for Cody\u2019s phone to subscribe to.", inputSchema: { type: "object", properties: {} } },
+  { name: "clock_state", description: "The Shop Clock now: the timer (project, activity, since when, running or paused), the last project and activity, active projects, activities, favorites, today\u2019s entries, the CNC, and alerts (a forgotten timer).", inputSchema: { type: "object", properties: {} } },
+  { name: "clock_op", description: "Change the Shop Clock: start (job_id, activity), switchActivity (activity; the project carries on), switchJob (job_id), pause, break, resume, resumeLast, stop. op_id makes it happen once; at (ms) is when it happened, for a change made offline.", inputSchema: { type: "object", properties: { op: { type: "string", enum: ["start", "switchActivity", "switchJob", "pause", "break", "resume", "resumeLast", "stop"] }, op_id: { type: "string" }, job_id: { type: "string" }, activity: { type: "string" }, at: { type: "number" }, device: { type: "string" } }, required: ["op", "op_id"] } },
+  { name: "clock_entries", description: "Labor entries, CNC runs and arrival/departure events between two times (ms).", inputSchema: { type: "object", properties: { from: { type: "number" }, to: { type: "number" } } } },
+  { name: "clock_save_entry", description: "Correct an entry or add one (entry: id to change, job_id, activity, start, end ms, note, status). mode: refuse (default) an overlap with other owner labor, trim the others, or fit this one into free time.", inputSchema: { type: "object", properties: { op_id: { type: "string" }, entry: { type: "object" }, mode: { type: "string", enum: ["refuse", "trim", "fit"] } }, required: ["op_id", "entry"] } },
+  { name: "clock_delete_entry", description: "Remove a labor entry.", inputSchema: { type: "object", properties: { op_id: { type: "string" }, id: { type: "string" } }, required: ["op_id", "id"] } },
+  { name: "clock_assign", description: "Assign entries to a project or activity, or confirm them, in one go.", inputSchema: { type: "object", properties: { op_id: { type: "string" }, ids: { type: "array", items: { type: "string" } }, job_id: { type: "string" }, activity: { type: "string" }, status: { type: "string", enum: ["confirmed", "estimated", "provisional"] } }, required: ["op_id", "ids"] } },
+  { name: "clock_provisional", description: "Time detected in Cabinet Studio, as provisional entries in time nothing else covers (list of job_id, activity, start, end).", inputSchema: { type: "object", properties: { op_id: { type: "string" }, list: { type: "array", items: { type: "object" } }, device: { type: "string" } }, required: ["op_id", "list"] } },
+  { name: "clock_machine", description: "The CNC\u2019s run time, apart from the owner\u2019s: start (job_id, attended) or stop; add a run typed in (start, end ms); delete one (id).", inputSchema: { type: "object", properties: { op_id: { type: "string" }, op: { type: "string", enum: ["start", "stop", "add", "delete"] }, job_id: { type: "string" }, attended: { type: "boolean" }, at: { type: "number" }, start: { type: "number" }, end: { type: "number" }, id: { type: "string" } }, required: ["op_id", "op"] } },
+  { name: "clock_sync_jobs", description: "The shop\u2019s jobs for the clock\u2019s project lists (id, name, code, client, status). No prices.", inputSchema: { type: "object", properties: { jobs: { type: "array", items: { type: "object" } } }, required: ["jobs"] } },
+  { name: "clock_settings", description: "The clock\u2019s settings (activities, favorites, activity detection, forgotten-timer limits, Lock Screen privacy, places, comparison periods); with patch, change them.", inputSchema: { type: "object", properties: { patch: { type: "object" } } } },
+  { name: "clock_import", description: "Bring labor entries and CNC runs onto the clock (from Cabinet Studio\u2019s own records, or a backup), by id, kept as they were.", inputSchema: { type: "object", properties: { entries: { type: "array", items: { type: "object" } }, runs: { type: "array", items: { type: "object" } } }, required: ["entries"] } },
+  { name: "clock_export", description: "Everything on the clock, for a backup.", inputSchema: { type: "object", properties: {} } },
+  { name: "clock_devices", description: "Paired clock devices (kiosk, iPhone): list them; pair: true makes a one-time pairing code (15 minutes) for a new one; revoke: an id, or all.", inputSchema: { type: "object", properties: { pair: { type: "boolean" }, label: { type: "string" }, revoke: { type: "string" } } } },
   { name: "qb_connect_link", description: "A one-time link (15 minutes) that starts connecting QuickBooks: open it, sign in to Intuit and pick the company. No SHOP_KEY needed.", inputSchema: { type: "object", properties: {} } },
   { name: "dropbox_connect_link", description: "A one-time link (15 minutes) that starts connecting Dropbox for photos. No SHOP_KEY needed.", inputSchema: { type: "object", properties: {} } },
   { name: "qb_status", description: "Whether QuickBooks Online is set up and connected, to which company, the invoice settings, and the address of the page for connecting it.", inputSchema: { type: "object", properties: {} } },
@@ -1591,7 +2896,7 @@ var TOOLS = [
 ];
 var rpcOk = (id, result) => ({ jsonrpc: "2.0", id, result });
 var rpcErr = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
-async function rpc(raw, env, url) {
+async function rpc2(raw, env, url) {
   const { id, method, params } = raw || {};
   if (id === void 0 || id === null) return null;
   try {
@@ -1795,6 +3100,38 @@ ${shop.terms}`);
       const t = randomToken(24);
       await env.PORTAL.put(`${which}link:${t}`, JSON.stringify(Date.now() + 15 * 6e4));
       return { url: `${url.origin}/${which === "qb" ? "qb" : "dropbox"}/start?t=${t}`, expiresInMinutes: 15 };
+    }
+    case "clock_state":
+      return clockCall(env, "state", {}, { source: "desktop" });
+    case "clock_op":
+      return clockCall(env, "op", { opId: a.op_id, op: a.op, jobId: a.job_id, activity: a.activity, at: a.at, device: a.device ?? "Cabinet Studio" }, { source: "desktop", device: "Cabinet Studio" });
+    case "clock_entries":
+      return clockCall(env, "entries", { from: a.from, to: a.to });
+    case "clock_save_entry": {
+      const e = a.entry ?? {};
+      return clockCall(env, "saveEntry", { opId: a.op_id, mode: a.mode, entry: { ...e, jobId: e.job_id ?? e.jobId, phase: e.activity ?? e.phase } }, { source: "desktop", device: "Cabinet Studio" });
+    }
+    case "clock_delete_entry":
+      return clockCall(env, "deleteEntry", { opId: a.op_id, id: a.id });
+    case "clock_assign":
+      return clockCall(env, "assign", { opId: a.op_id, ids: a.ids, patch: { ...a.job_id ? { jobId: a.job_id } : {}, ...a.activity ? { phase: a.activity } : {}, ...a.status ? { status: a.status } : {} } });
+    case "clock_provisional":
+      return clockCall(env, "provisional", { opId: a.op_id, list: (a.list ?? []).map((x) => ({ jobId: x.job_id ?? x.jobId, phase: x.activity ?? x.phase, start: x.start, end: x.end, note: x.note })) }, { device: String(a.device ?? "Cabinet Studio"), source: "auto" });
+    case "clock_machine":
+      return clockCall(env, "machine", { opId: a.op_id, op: a.op, jobId: a.job_id, attended: a.attended, at: a.at, start: a.start, end: a.end, id: a.id }, { source: "desktop" });
+    case "clock_sync_jobs":
+      return clockCall(env, "syncJobs", { jobs: a.jobs });
+    case "clock_settings":
+      return { settings: await clockCall(env, "settings", a.patch ? { patch: a.patch } : {}) };
+    case "clock_import":
+      return clockCall(env, "import", { entries: a.entries, runs: a.runs });
+    case "clock_export":
+      return clockCall(env, "export");
+    case "clock_devices": {
+      if (a.revoke) return { revoked: await revokeDevice(env, String(a.revoke) === "all" ? "all" : String(a.revoke)) };
+      const out = { devices: await listDevices(env), kiosk: `${url.origin}/clock`, live_activity_push: apnsReady(env) };
+      if (a.pair) out.pairing = await pairCode(env, String(a.label ?? "Device"));
+      return out;
     }
     case "qb_status": {
       const conn = qbReady(env) ? await getConn(env) : null;
@@ -2059,25 +3396,25 @@ ${shop.terms}`);
 }
 function cleanSummary(a) {
   const str = (v, n = 400) => String(v ?? "").slice(0, n);
-  const num = (v) => Number.isFinite(Number(v)) ? Number(v) : 0;
+  const num2 = (v) => Number.isFinite(Number(v)) ? Number(v) : 0;
   const arr = (v) => Array.isArray(v) ? v : [];
   const sm = a.summary ?? null;
   const out = {};
   const pk = a.pick ?? null;
-  const combos = (v) => Object.fromEntries(Object.entries(v ?? {}).slice(0, 63).map(([k, x]) => [k.replace(/[^a-z0-9+-]/g, ""), num(x)]).filter(([k, x]) => k && x > 0));
-  if (pk && num(pk.share) > 0 && num(pk.share) < 1) out.pick = { share: num(pk.share), combos: combos(pk.combos), checkCombos: combos(pk.checkCombos) };
+  const combos = (v) => Object.fromEntries(Object.entries(v ?? {}).slice(0, 63).map(([k, x]) => [k.replace(/[^a-z0-9+-]/g, ""), num2(x)]).filter(([k, x]) => k && x > 0));
+  if (pk && num2(pk.share) > 0 && num2(pk.share) < 1) out.pick = { share: num2(pk.share), combos: combos(pk.combos), checkCombos: combos(pk.checkCombos) };
   if (a.ways != null && String(a.ways).trim()) out.ways = str(a.ways, 160).trim();
   const py = a.pay ?? null;
-  if (py && num(py.discount) > 0 && num(py.discount) < 0.2 && (num(py.checkTotal) > 0 || out.pick)) {
+  if (py && num2(py.discount) > 0 && num2(py.discount) < 0.2 && (num2(py.checkTotal) > 0 || out.pick)) {
     const oc = py.optionCheck ?? {};
-    out.pay = { discount: num(py.discount), checkTotal: num(py.checkTotal), checkDeposit: num(py.checkDeposit), optionCheck: Object.fromEntries(Object.entries(oc).slice(0, 12).map(([k, v]) => [k.replace(/[^a-z0-9-]/g, ""), num(v)])) };
+    out.pay = { discount: num2(py.discount), checkTotal: num2(py.checkTotal), checkDeposit: num2(py.checkDeposit), optionCheck: Object.fromEntries(Object.entries(oc).slice(0, 12).map(([k, v]) => [k.replace(/[^a-z0-9-]/g, ""), num2(v)])) };
   }
   if (sm) out.summary = {
     areas: arr(sm.areas).slice(0, 30).map((x) => ({ title: str(x.title, 80), items: arr(x.items).slice(0, 60).map((i) => str(i)) })),
     materials: arr(sm.materials).slice(0, 20).map((x) => ({ label: str(x.label, 60), value: str(x.value, 200) }))
   };
-  if (Array.isArray(a.sections)) out.sections = arr(a.sections).slice(0, 20).map((x) => ({ label: str(x.label, 80), price: num(x.price) }));
-  if (Array.isArray(a.options)) out.options = arr(a.options).slice(0, 12).map((x) => ({ id: str(x.id, 40).replace(/[^a-z0-9-]/g, "") || "option", label: str(x.label, 80), price: num(x.price), items: arr(x.items).slice(0, 30).map((i) => str(i)), ...num(x.share) > 0 && num(x.share) <= 1 ? { share: num(x.share) } : {} }));
+  if (Array.isArray(a.sections)) out.sections = arr(a.sections).slice(0, 20).map((x) => ({ label: str(x.label, 80), price: num2(x.price) }));
+  if (Array.isArray(a.options)) out.options = arr(a.options).slice(0, 12).map((x) => ({ id: str(x.id, 40).replace(/[^a-z0-9-]/g, "") || "option", label: str(x.label, 80), price: num2(x.price), items: arr(x.items).slice(0, 30).map((i) => str(i)), ...num2(x.share) > 0 && num2(x.share) <= 1 ? { share: num2(x.share) } : {} }));
   return out;
 }
 function readCarried(html2) {
@@ -2098,5 +3435,6 @@ function depositFor(picked, total, share, base) {
   return Math.round(base * share + (sum > 0 ? dep * items / sum : 0));
 }
 export {
+  ShopClock,
   worker_default as default
 };

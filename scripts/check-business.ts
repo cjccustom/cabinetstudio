@@ -197,7 +197,7 @@ Net Income,5560,-490,11510,16580
   const o = newOrder({ customer: 'x' });
   useShop.setState({ runs: { r: { id: 'r', start: 1, end: 2, attended: false } }, orders: { [o.id]: o }, scenarios: { s1: newScenario('s1') }, owner: { hoursPerWeek: 45 }, baseline: { source: 'csv', importedAt: 5, months: [], classes: {} } });
   const b = shopBackup(useShop.getState(), 1);
-  eq('backup v3: CNC runs, orders, scenarios, owner settings and the baseline', b.version === 3 && ['runs', 'orders', 'scenarios'].every((k) => Object.keys(b.data[k as never] ?? {}).length === 1) && (b.owner as { hoursPerWeek: number }).hoursPerWeek === 45 && (b.baseline as { importedAt: number }).importedAt === 5, true);
+  eq('backup v3 on: CNC runs, orders, scenarios, owner settings and the baseline', b.version >= 3 && ['runs', 'orders', 'scenarios'].every((k) => Object.keys(b.data[k as never] ?? {}).length === 1) && (b.owner as { hoursPerWeek: number }).hoursPerWeek === 45 && (b.baseline as { importedAt: number }).importedAt === 5, true);
   useShop.setState({ runs: {}, orders: {}, scenarios: {} });
   eq('backup v3: restore brings them back', restorePlan(b).filter((x) => ['runs', 'orders', 'scenarios'].includes(x.kind)).length, 3);
 }

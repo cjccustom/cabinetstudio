@@ -22,6 +22,7 @@ import { cncProjection, ownerHoursLeft, ownerOf, timeBreakdown } from '../model/
 import { priceOrder } from '../model/production';
 import { jobHours } from '../shop/shop';
 import { pipelineTarget, useLeadRows } from './Business';
+import { useDayCheck } from './DayCheck';
 
 const DESIGN_FILE = 'Cabinet Studio design.json';
 /** The stages a dashboard covers: everything not finished or lost. */
@@ -153,6 +154,9 @@ function OwnerCards({ due }: { due: number }) {
   const cnc = cncProjection(sheets, 4, o);
   const target = pipelineTarget(shop);
   const pr = pipelineReport(rows, t, { target: target?.value, productionHoursPerWeek: left.perWeek });
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  const yesterday = useDayCheck(d0.getTime() - 864e5), todayCheck = useDayCheck(d0.getTime());
+  const toCheck = yesterday.issues.length + todayCheck.issues.filter((x) => x.kind !== 'gap').length;
   return (
     <>
       <div className="dash-cards">
@@ -161,6 +165,7 @@ function OwnerCards({ due }: { due: number }) {
         <div className="qs-card"><span className="qs-label">Your production hours left (4 wk)</span><span className={`qs-num${left.left < 0 ? ' warn-text' : ''}`}>{Math.round(left.left)} h</span><span className="muted">{Math.round(left.available)} available, {Math.round(left.planned)} sold</span></div>
         <div className="qs-card"><span className="qs-label">CNC load (4 wk)</span><span className="qs-num">{Math.round(cnc.utilization * 100)}%</span><span className="muted">{sheets} sheets in sold work</span></div>
       </div>
+      {toCheck > 0 && <p className="hint"><button className="link-btn" onClick={() => { try { localStorage.setItem('cabinet-studio.biz.part.v1', 'time'); } catch { /* fine */ } setMode('biz'); }}>Time to check: {toCheck} thing{toCheck === 1 ? '' : 's'} from yesterday and today (missing time, detected time to confirm, a forgotten timer)</button></p>}
       {pr.warnings.length > 0 && <ul className="qa-list">{pr.warnings.map((w, i) => <li key={i} className="qa-block"><button className="link-btn" onClick={() => setMode('biz')}>{w}</button></li>)}</ul>}
     </>
   );

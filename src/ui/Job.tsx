@@ -3,7 +3,7 @@ import { useStore } from '../store';
 import { releaseOf } from '../model/release';
 import {
   PHASES, deleteEntry, deleteTodo, dismissError, exportCsv, exportShopBackup, readBackup, restorePlan, restoreShopBackup, hours, jobHours, newTodo, saveEntry, saveJob, saveTodo, setRate, startShop, startTimer, stopTimer, useShop,
-  type Entry, type Phase, type ShopJob,
+  type Entry, type ShopJob,
 } from '../shop/shop';
 import { jobNumbers, starterTodos } from '../shop/fromDesign';
 import { uid } from '../model/defaults';
@@ -12,6 +12,11 @@ import { FileButton } from './FileButton';
 import { ShopPlanning } from './Planning';
 import { jobKeyOf } from '../model/procurement';
 import { askConfirm } from './Confirm';
+import { SHOP_JOB, activitiesNow, activityLabel, moveClockToPortal, op as clockOp, portalClockAvailable, applyState } from '../shop/clockSync';
+import { clockDevices, clockMachine, clockSettings, clockState } from '../portal';
+import { setClockAuthority } from '../shop/shop';
+
+const clockStateNow = () => clockState().then(applyState, () => undefined);
 
 const money = (v: number) => `${v < 0 ? '−' : ''}$${Math.abs(Math.round(v)).toLocaleString('en-US')}`;
 const hrs = (h: number) => `${h.toFixed(1)} hr`;
@@ -47,15 +52,33 @@ export function JobClock() {
   const shop = useShopStart();
   const linked = useStore((s) => s.project.shopJobId);
   const [pickJob, setPickJob] = useState<string | null>(null);
-  const [phase, setPhase] = useState<Phase>('Casework');
+  const [phase, setPhase] = useState<string>('Casework');
   const [adding, setAdding] = useState(false);
-  const t = shop.timer && shop.jobs[shop.timer.jobId] ? shop.timer : null;
-  useTick(!!t);
+  const [allActs, setAllActs] = useState(false);
+  const [busy, setBusy] = useState('');
+  const portal = shop.clock.authority === 'portal';
+  const cs = shop.clock.state;
+  const pt = portal ? cs?.timer ?? null : null;
+  const t = shop.timer && (shop.jobs[shop.timer.jobId] || shop.timer.jobId === SHOP_JOB) ? shop.timer : null;
+  useTick(!!t || pt?.state === 'paused');
+  useEffect(() => { if (!portal && shop.mode !== 'loading' && shop.clock.available == null) void portalClockAvailable(); }, [portal, shop.mode, shop.clock.available]);
   const active = activeJobs(shop.jobs);
-  const job = pickJob && shop.jobs[pickJob] ? pickJob : linked && shop.jobs[linked]?.status === 'active' ? linked : active[0]?.id;
+  const job = pickJob && (shop.jobs[pickJob] || pickJob === SHOP_JOB) ? pickJob : linked && shop.jobs[linked]?.status === 'active' ? linked : active[0]?.id;
   const today = dayKey(Date.now());
   const todays = Object.values(shop.entries).filter((e) => dayKey(e.start) === today).sort((a, b) => b.start - a.start);
   const total = todays.reduce((a, e) => a + e.end - e.start, 0) + (t ? Date.now() - t.start : 0);
+  const acts = activitiesNow().filter((a) => a.kind !== 'machine' && a.kind !== 'break');
+  const favs = (cs?.favorites ?? ['Casework', 'Face frames', 'Finishing', 'Install', 'CNC setup', 'Admin']).map((id) => acts.find((a) => a.id === id)).filter(Boolean) as typeof acts;
+  const shown = allActs ? acts : favs;
+  const jobName = (id: string) => (id === SHOP_JOB ? 'Shop and business' : shop.jobs[id]?.name ?? 'Project');
+  const run = async (label: string, f: () => Promise<unknown>) => { setBusy(label); try { await f(); } catch (e) { useShop.setState({ error: (e as Error).message }); } finally { setBusy(''); } };
+  const switchTo = (id: string) => {
+    const a = acts.find((x) => x.id === id);
+    if (!t) return setPhase(id);
+    if (portal) void run('Switching…', () => clockOp('switchActivity', { activity: id, ...(a?.project && t.jobId === SHOP_JOB ? { jobId: job && job !== SHOP_JOB ? job : undefined } : {}) }));
+    else void startTimer(t.jobId, id);
+  };
+  const alert = portal ? cs?.alerts?.[0] : undefined;
   return (
     <aside className="sidebar shop-clock">
       <div className="clock-top">
@@ -66,19 +89,35 @@ export function JobClock() {
         <div className="today"><div className="eyebrow">Today</div><b>{hrs(hours(total))}</b></div>
       </div>
       {shop.error && <p className="warn">{shop.error} <button className="mini" onClick={dismissError}>Dismiss</button></p>}
-      {shop.mode === 'local' && <p className="hint">Saving the clock in this browser only. Open Cabinet Studio from claude.ai to share it with your phone.</p>}
+      {shop.clock.error && <p className="warn">{shop.clock.error}</p>}
+      {shop.clock.notice && <p className="hint">{shop.clock.notice} <button className="mini" onClick={() => useShop.setState((s) => ({ clock: { ...s.clock, notice: undefined } }))}>OK</button></p>}
+      {shop.mode === 'local' && !portal && <p className="hint">Saving the clock in this browser only. Open Cabinet Studio from claude.ai to share it with your phone.</p>}
       {shop.mode === 'loading' && <p className="hint">Loading the clock…</p>}
+      {!portal && shop.clock.available && <MoveClock />}
+      {alert && <ForgottenTimer text={alert.text} since={pt?.since ?? alert.since} />}
       {t ? (
         <div className="clock-card running">
           <div className="row-between"><span className="pill live">On the clock</span><span className="muted">since {tod(t.start)}</span></div>
           <div className="elapsed">{clock(Date.now() - t.start)}</div>
-          <div><strong>{shop.jobs[t.jobId].name}</strong><div className="muted">{t.phase}</div></div>
-          <button className="big stop" onClick={() => void stopTimer()}>Clock out</button>
-          <div className="eyebrow">Switch task</div>
-          <div className="chips">{PHASES.filter((p) => p !== t.phase).map((p) => <button key={p} className="chip" onClick={() => void startTimer(t.jobId, p)}>{p}</button>)}</div>
+          <div><strong>{jobName(t.jobId)}</strong><div className="muted">{activityLabel(t.phase)}</div></div>
+          <div className="order-actions">
+            {portal && <><button className="mini" disabled={!!busy} onClick={() => void run('…', () => clockOp('break'))}>Break</button><button className="mini" disabled={!!busy} onClick={() => void run('…', () => clockOp('pause'))}>Pause</button></>}
+            <button className="big stop" disabled={!!busy} onClick={() => void stopTimer()}>Clock out</button>
+          </div>
+          <div className="row-between"><div className="eyebrow">Switch activity (the project carries on)</div><button className="mini" onClick={() => setAllActs(!allActs)}>{allActs ? 'Favorites' : 'All'}</button></div>
+          <div className="chips">{shown.filter((a) => a.id !== t.phase).map((a) => <button key={a.id} className="chip" onClick={() => switchTo(a.id)}>{a.label}</button>)}</div>
+          {portal && <label className="eyebrow">Switch project <select value={t.jobId} onChange={(e) => void run('…', () => clockOp('switchJob', { jobId: e.target.value }))}>{[...active.map((j) => <option key={j.id} value={j.id}>{j.name}</option>), <option key={SHOP_JOB} value={SHOP_JOB}>Shop and business</option>]}</select></label>}
         </div>
-      ) : active.length ? (
+      ) : pt?.state === 'paused' ? (
         <div className="clock-card">
+          <div className="row-between"><span className="pill">{pt.paused === 'break' ? 'On a break' : 'Paused'}</span><span className="muted">since {tod(pt.since)}</span></div>
+          <div className="elapsed">{clock(Date.now() - pt.since)}</div>
+          <div><strong>{jobName(pt.jobId)}</strong><div className="muted">{activityLabel(pt.activity)}</div></div>
+          <div className="order-actions"><button className="big primary" onClick={() => void run('…', () => clockOp('resume'))}>Resume</button><button className="big stop" onClick={() => void stopTimer()}>Clock out</button></div>
+        </div>
+      ) : active.length || portal ? (
+        <div className="clock-card">
+          {portal && cs?.last && <button className="big primary" onClick={() => void run('…', () => clockOp('resumeLast'))}>Start: {activityLabel(cs.last.activity)} · {jobName(cs.last.jobId)}</button>}
           <div className="eyebrow">Job</div>
           <div className="joblist">
             {active.map((j) => (
@@ -87,21 +126,105 @@ export function JobClock() {
                 <span className="muted">{hrs(jobHours(j.id, shop).total)}</span>
               </button>
             ))}
+            {portal && <button className="jobpick" aria-pressed={job === SHOP_JOB} onClick={() => setPickJob(SHOP_JOB)}><span><b>Shop and business</b><small className="muted"> · marketing, the books, maintenance</small></span></button>}
           </div>
-          <div className="eyebrow">Task</div>
-          <div className="chips">{PHASES.map((p) => <button key={p} className="chip" aria-pressed={phase === p} onClick={() => setPhase(p)}>{p}</button>)}</div>
-          <button className="big primary" disabled={!job} onClick={() => job && void startTimer(job, phase)}>Clock in</button>
+          <div className="row-between"><div className="eyebrow">Activity</div><button className="mini" onClick={() => setAllActs(!allActs)}>{allActs ? 'Favorites' : 'All'}</button></div>
+          <div className="chips">{shown.map((a) => <button key={a.id} className="chip" aria-pressed={phase === a.id} onClick={() => setPhase(a.id)}>{a.label}</button>)}</div>
+          <button className="big primary" disabled={!job || !!busy} onClick={() => { const a = acts.find((x) => x.id === phase); if (job) void startTimer(a && !a.project ? SHOP_JOB : job, phase); }}>Clock in</button>
         </div>
       ) : (
         <p className="hint">No open jobs on the clock yet. Add this design’s job from the middle of this page once it’s sold.</p>
       )}
+      {portal && <MachineCard />}
       <div className="row-between" style={{ marginTop: 14 }}>
         <h4 className="sub" style={{ margin: 0 }}>Today</h4>
-        {active.length > 0 && <button className="mini" onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add time by hand'}</button>}
+        <span>
+          <button className="mini" onClick={() => { try { localStorage.setItem('cabinet-studio.biz.part.v1', 'time'); } catch { /* fine */ } useStore.getState().setMode('biz'); }}>Check the day</button>
+          {active.length > 0 && <button className="mini" onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add time by hand'}</button>}
+        </span>
       </div>
       {adding && <EntryForm jobId={job} onDone={() => setAdding(false)} />}
       {todays.length ? <div className="entries">{todays.map((e) => <EntryRow key={e.id} e={e} />)}</div> : <p className="hint">Nothing logged yet today.</p>}
+      {portal && <ClockSetup />}
     </aside>
+  );
+}
+
+/** One tap: the clock moves to the portal, shared with the shop tablet and the iPhone. */
+function MoveClock() {
+  const shop = useShop();
+  const [step, setStep] = useState('');
+  const [done, setDone] = useState('');
+  const n = Object.keys(shop.entries).length;
+  const go = async () => {
+    try { const r = await moveClockToPortal(setStep); await setClockAuthority('portal'); useShop.setState((s) => ({ clock: { ...s.clock, notice: `Moved: ${r.entries} entries and ${r.runs} CNC runs copied to the portal. They’re still kept here too.` } })); }
+    catch (e) { setDone(`It didn’t finish: ${(e as Error).message}. Nothing was lost; try again.`); }
+    finally { setStep(''); }
+  };
+  return (
+    <div className="clock-card">
+      <b>Share the clock with the shop tablet and your iPhone</b>
+      <p className="hint">The clock moves to the portal so every device runs the same timer. Your {n} entries are copied there, and stay here as well.</p>
+      {done ? <p className="hint">{done}</p> : <button className="primary" disabled={!!step} onClick={() => void go()}>{step || 'Move the clock to the portal'}</button>}
+    </div>
+  );
+}
+
+/** A timer left running: when did work stop? */
+function ForgottenTimer({ text, since }: { text: string; since: number }) {
+  const [at, setAt] = useState(() => hhmm(Math.min(Date.now(), since + 8 * 36e5)));
+  const [day, setDay] = useState(() => dayKey(since));
+  return (
+    <div className="clock-card warn-card">
+      <b>{text}</b>
+      <div className="grid2"><input type="date" value={day} onChange={(e) => setDay(e.target.value)} /><input type="time" value={at} onChange={(e) => setAt(e.target.value)} /></div>
+      <div className="order-actions"><button className="stop" onClick={() => void stopTimer(Math.min(Date.now(), new Date(`${day}T${at}`).getTime()))}>Clock out at that time</button></div>
+    </div>
+  );
+}
+
+/** The CNC's own run time, apart from the owner's. */
+function MachineCard() {
+  const m = useShop((s) => s.clock.state?.machine);
+  const t = useShop((s) => s.timer);
+  const [att, setAtt] = useState(false);
+  useTick(!!m);
+  return (
+    <div className="row-between machine-row">
+      <span>CNC {m ? <b>running {clock(Date.now() - m.since)}</b> : 'idle'}</span>
+      {m ? <button className="mini" onClick={() => void clockMachine('stop').then(() => clockStateNow())}>CNC stop</button>
+        : <span><label className="mini-check"><input type="checkbox" checked={att} onChange={(e) => setAtt(e.target.checked)} /> attended</label> <button className="mini" onClick={() => void clockMachine('start', { jobId: t?.jobId, attended: att }).then(() => clockStateNow())}>CNC start</button></span>}
+    </div>
+  );
+}
+
+/** Devices (pair the kiosk and the iPhone, remove them) and Cabinet Studio's activity detection. */
+function ClockSetup() {
+  const cs = useShop((s) => s.clock.state);
+  const [devs, setDevs] = useState<Awaited<ReturnType<typeof clockDevices>> | null>(null);
+  const [code, setCode] = useState<{ code: string; expires: number } | null>(null);
+  const [label, setLabel] = useState('Shop tablet');
+  const load = () => clockDevices().then(setDevs, () => setDevs(null));
+  const auto = cs?.settings.auto;
+  const putAuto = (patch: Partial<NonNullable<typeof auto>>) => void clockSettings({ auto: { ...auto!, ...patch } }).then(() => clockStateNow());
+  return (
+    <details className="clock-setup" onToggle={(e) => { if ((e.target as HTMLDetailsElement).open && !devs) void load(); }}>
+      <summary className="eyebrow">Devices and detection</summary>
+      <h4 className="sub">Devices</h4>
+      {devs ? <ul className="dash-list">{devs.devices.map((d) => <li key={d.id}>{d.label} <span className="muted">({d.kind}{d.lastSeen ? `, seen ${new Date(d.lastSeen).toLocaleDateString()}` : ''})</span> <button className="mini" onClick={() => { if (confirm(`Remove ${d.label}? It stops working at once.`)) void clockDevices({ revoke: d.id }).then(load); }}>Remove</button></li>)}{!devs.devices.length && <li className="muted">None yet.</li>}</ul> : <p className="hint">Loading…</p>}
+      <div className="grid2"><input value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Device name" /><button className="mini" onClick={() => void clockDevices({ pair: true, label }).then((r) => { setCode(r.pairing ?? null); setDevs(r); })}>Pair a device</button></div>
+      {code && <p className="pair-code">Code <b>{code.code}</b> <span className="muted">(15 minutes, once)</span><br /><span className="hint">On the tablet or iPad open <b>{devs?.kiosk}</b> and type it; in the iPhone app, Pair. Add the kiosk to the Home Screen from the Share menu.</span></p>}
+      {devs && <p className="hint">Live Activity pushes to the iPhone: {devs.live_activity_push ? 'on' : 'not set up (the Apple key isn’t on the portal yet)'}.</p>}
+      <h4 className="sub">Detecting work in Cabinet Studio</h4>
+      {auto && <>
+        <label className="mini-check"><input type="checkbox" checked={auto.enabled} onChange={(e) => putAuto({ enabled: e.target.checked })} /> Note time spent working in Cabinet Studio (as provisional entries to confirm)</label>
+        <div className="grid2">
+          <label>Idle after, minutes <input type="number" min={1} max={60} defaultValue={auto.idleMinutes} onBlur={(e) => putAuto({ idleMinutes: Math.max(1, +e.target.value || 5) })} /></label>
+          <label>Shortest kept, minutes <input type="number" min={1} max={60} defaultValue={auto.minMinutes} onBlur={(e) => putAuto({ minMinutes: Math.max(1, +e.target.value || 3) })} /></label>
+        </div>
+        <p className="hint">Only that you were active, on which tab and design: never what you type. Nothing is noted while the timer runs, while the page is in the background, or after the idle time. Each tab counts as: {Object.entries(auto.map).map(([k, v]) => `${k} → ${activityLabel(v)}`).join(', ')}.</p>
+      </>}
+    </details>
   );
 }
 
@@ -111,7 +234,7 @@ function EntryRow({ e, showJob = true }: { e: Entry; showJob?: boolean }) {
   if (edit) return <EntryForm entry={e} onDone={() => setEdit(false)} />;
   return (
     <button className="entry" onClick={() => setEdit(true)} title="Edit">
-      <span>{showJob && <b>{jobs[e.jobId]?.name ?? 'Deleted job'}</b>}<small>{e.phase} · {tod(e.start)}–{tod(e.end)}{e.note ? ` · ${e.note}` : ''}</small></span>
+      <span>{showJob && <b>{e.jobId === SHOP_JOB ? 'Shop and business' : jobs[e.jobId]?.name ?? 'Deleted job'}</b>}<small>{activityLabel(e.phase)} · {tod(e.start)}–{tod(e.end)}{e.note ? ` · ${e.note}` : ''}{e.status === 'provisional' ? ' · detected' : e.status === 'estimated' ? ' · estimated' : ''}{e.review ? ' · check' : ''}</small></span>
       <span className="num">{dur(e.end - e.start)}</span>
     </button>
   );
@@ -120,22 +243,26 @@ function EntryRow({ e, showJob = true }: { e: Entry; showJob?: boolean }) {
 function EntryForm({ entry, jobId, onDone }: { entry?: Entry; jobId?: string; onDone: () => void }) {
   const jobs = useShop((s) => s.jobs);
   const now = Date.now();
-  const e = entry ?? { id: '', jobId: jobId ?? activeJobs(jobs)[0]?.id ?? '', phase: 'Casework' as Phase, start: now - 36e5, end: now };
+  const e: Entry = entry ?? { id: '', jobId: jobId ?? activeJobs(jobs)[0]?.id ?? '', phase: 'Casework', start: now - 36e5, end: now };
+  const [overlap, setOverlap] = useState(false);
   const [f, setF] = useState({ jobId: e.jobId, phase: e.phase, date: dayKey(e.start), start: hhmm(e.start), end: hhmm(e.end), note: e.note ?? '' });
   const [err, setErr] = useState('');
   const save = () => {
     const s = new Date(`${f.date}T${f.start}`).getTime(), en = new Date(`${f.date}T${f.end}`).getTime();
     if (!f.jobId || isNaN(s) || isNaN(en)) return setErr('Fill in the job, date, start and end.');
     if (en <= s) return setErr('End has to be after start.');
-    void saveEntry({ id: entry?.id || uid('time'), jobId: f.jobId, phase: f.phase, start: s, end: en, ...(f.note ? { note: f.note } : {}) });
-    onDone();
+    const next: Entry = { ...(entry ?? {}), id: entry?.id || uid('time'), jobId: f.jobId, phase: f.phase, start: s, end: en, ...(f.note ? { note: f.note } : {}), ...(entry?.status === 'provisional' ? { status: 'confirmed' as const } : {}) };
+    if (!entry?.note && !f.note) delete next.note;
+    saveEntry(next, mode).then(onDone, (x: Error) => { if (/overlaps other time/.test(x.message)) { setOverlap(true); setErr('That overlaps other time on the clock.'); } else setErr(x.message); });
   };
+  let mode: 'refuse' | 'trim' | 'fit' = 'refuse';
   return (
     <div className="entry-form">
       <select aria-label="Job" value={f.jobId} onChange={(x) => setF({ ...f, jobId: x.target.value })}>
         {Object.values(jobs).map((j) => <option key={j.id} value={j.id}>{j.name}{j.status === 'done' ? ' (finished)' : ''}</option>)}
+        <option value={SHOP_JOB}>Shop and business</option>
       </select>
-      <select aria-label="Task" value={f.phase} onChange={(x) => setF({ ...f, phase: x.target.value as Phase })}>{PHASES.map((p) => <option key={p}>{p}</option>)}</select>
+      <select aria-label="Activity" value={f.phase} onChange={(x) => setF({ ...f, phase: x.target.value })}>{[...activitiesNow().filter((a) => a.kind !== 'machine' && a.kind !== 'break').map((a) => <option key={a.id} value={a.id}>{a.label}</option>), ...(activitiesNow().some((a) => a.id === f.phase) ? [] : [<option key={f.phase} value={f.phase}>{activityLabel(f.phase)}</option>])]}</select>
       <div className="grid3">
         <input aria-label="Date" type="date" value={f.date} onChange={(x) => setF({ ...f, date: x.target.value })} />
         <input aria-label="Start" type="time" value={f.start} onChange={(x) => setF({ ...f, start: x.target.value })} />
@@ -143,6 +270,7 @@ function EntryForm({ entry, jobId, onDone }: { entry?: Entry; jobId?: string; on
       </div>
       <input aria-label="Note" placeholder="Note (optional)" value={f.note} onChange={(x) => setF({ ...f, note: x.target.value })} />
       {err && <p className="warn">{err}</p>}
+      {overlap && <div className="order-actions"><button className="mini" onClick={() => { mode = 'trim'; save(); }}>Make room (shorten the others)</button><button className="mini" onClick={() => { mode = 'fit'; save(); }}>Only the free time</button></div>}
       <div className="order-actions">
         <button className="primary" onClick={save}>{entry ? 'Save' : 'Add time'}</button>
         <button className="mini" onClick={onDone}>Cancel</button>
