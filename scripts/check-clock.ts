@@ -8,7 +8,7 @@ import { ShopClock } from '../portal/src/clockDO';
 import { livePayload } from '../portal/src/apns';
 import { readFileSync } from 'node:fs';
 import { AutoTracker } from '../src/shop/autoTrack';
-import { estimatePhaseOf } from '../src/shop/shop';
+import { estimatePhaseOf, shopBackup, restorePlan, useShop } from '../src/shop/shop';
 import { activityOf, timeBreakdown, defaultOwner, periodReport, periodOf } from '../src/model/ownerTime';
 import { checkDay, trackingCompleteness } from '../src/model/reconcile';
 
@@ -388,6 +388,16 @@ const label = (e: Entry) => `${e.phase}@${e.jobId}:${Math.round((e.start - T0) /
     eq('periods with time: before, and established CNC', rows.map((r) => r.period).join(','), '0,3');
     eq('before: 120 owner hours (admin included), revenue $83 and gross profit $50 an owner hour, 125% of the estimate', `${rows[0].ownerHours}|${rows[0].revenuePerHour.toFixed(2)}|${rows[0].profitPerHour}|${rows[0].nonbillable}|${rows[0].estimateRatio}`, '120|83.33|50|20|1.25');
     eq('with the CNC: fewer hours, more an hour; material handling, rework and the CNC counted', `${rows[1].ownerHours}|${rows[1].revenuePerHour}|${rows[1].materialHandling}|${rows[1].rework}|${rows[1].machineHours}|${rows[1].hoursPerThousand}`, '60|166.66666666666666|5|5|20|6');
+  }
+
+  /* ---------- Backup with the portal's clock ---------- */
+  {
+    const e = { id: 'time-b1', jobId: 'jobA', phase: 'Face frames', start: T0, end: T0 + H, status: 'confirmed' as const, source: 'kiosk' };
+    useShop.setState({ entries: { [e.id]: e }, runs: { r1: { id: 'r1', start: T0, end: T0 + H, attended: false } } });
+    const b = shopBackup(useShop.getState(), 1, { settings: { favorites: ['Casework'] }, presence: [{ id: 'p1', kind: 'arrive', place: 'shop', at: T0, confirmed: true }] });
+    eq('backup version 4: labor (with where it came from and its status), CNC runs, and the clock’s own settings and arrivals', `${b.version}|${(b.data.entries as Record<string, { source: string }>)['time-b1'].source}|${Object.keys(b.data.runs ?? {}).length}|${(b.clock?.presence ?? []).length}|${!!b.clock?.settings}`, '4|kiosk|1|1|true');
+    useShop.setState({ entries: {}, runs: {} });
+    eq('…and a restore brings the labor and runs back', restorePlan(b).filter((x) => x.kind === 'entries' || x.kind === 'runs').map((x) => `${x.kind}:${x.add}`).join(' '), 'entries:1 runs:1');
   }
 
   /* ---------- Activities against estimates and the owner's reports ---------- */
