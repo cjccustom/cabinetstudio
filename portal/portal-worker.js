@@ -1619,6 +1619,20 @@ var Clock = class {
   /** The CNC's run time, apart from the owner's: start and stop (or a run typed in). */
   async machineOp(opId, op, o = {}) {
     return this.once(opId, async () => {
+      if (op === "add") {
+        if (!(Number(o.end) > Number(o.start))) throw new ClockError("A run has to end after it starts.");
+        const id = uid("r");
+        await this.s.put(`r:${id}`, { id, ...o.jobId ? { jobId: o.jobId } : {}, start: Number(o.start), end: Number(o.end), attended: !!o.attended, source: o.source, createdAt: this.now() });
+        const m2 = await this.meta();
+        await this.bump(m2, this.now());
+        return { ok: true, id };
+      }
+      if (op === "delete") {
+        await this.s.delete(`r:${o.id}`);
+        const m2 = await this.meta();
+        await this.bump(m2, this.now());
+        return { ok: true };
+      }
       const at = Math.min(o.at ?? this.now(), this.now());
       const cur = await this.machine();
       if (op === "start") {
@@ -1680,8 +1694,9 @@ var Clock = class {
     for (const e of list) {
       if (!e?.id || !(e.end > e.start)) continue;
       const cur = await this.entry(e.id);
-      if (cur && JSON.stringify(cur) === JSON.stringify(e)) continue;
-      await this.putEntry({ source: "import", status: "confirmed", ...e });
+      const next = { source: "import", status: "confirmed", ...e };
+      if (cur && JSON.stringify(cur) === JSON.stringify(next)) continue;
+      await this.putEntry(next);
       if (cur) replaced++;
       else added++;
     }
@@ -1844,7 +1859,7 @@ var ShopClock = class {
       case "provisional":
         return c.provisional(String(a.opId), a.list ?? [], device);
       case "machine":
-        return c.machineOp(String(a.opId), a.op === "stop" ? "stop" : "start", { jobId: a.jobId, attended: a.attended, at: a.at, source });
+        return c.machineOp(String(a.opId), ["stop", "add", "delete"].includes(a.op) ? a.op : "start", { jobId: a.jobId, attended: a.attended, at: a.at, source, start: a.start, end: a.end, id: a.id });
       case "presence":
         return c.presenceOp(String(a.opId), { kind: a.kind === "depart" ? "depart" : "arrive", place: a.place === "jobsite" ? "jobsite" : "shop", ...a.jobId ? { jobId: String(a.jobId) } : {}, at: Number(a.at) || Date.now(), confirmed: !!a.confirmed, source });
       case "syncJobs":
@@ -1959,13 +1974,18 @@ async function clockApi(request, env, method, wait) {
       const tok = String(args.token ?? "");
       if (!/^[0-9a-f]{32,200}$/i.test(tok)) return jres({ ok: false, error: "Bad token" }, 400);
       await putToken(env, { kind: args.kind === "activity" ? "activity" : "start", token: tok, ...args.activityId ? { activityId: String(args.activityId).slice(0, 80) } : {}, sandbox: !!args.sandbox, device: d.id, updatedAt: Date.now() });
-      return jres({ ok: true, live: apnsReady(env) });
+      return jres({ ok: true, result: { live: apnsReady(env) } });
     }
     if (method === "settings" && args.patch) {
       const patch = Object.fromEntries(Object.entries(args.patch).filter(([k]) => DEVICE_SETTINGS.includes(k)));
       return jres({ ok: true, result: await clockCall(env, "settings", { patch }, { device: d.dev.label, source }, wait) });
     }
-    return jres({ ok: true, result: await clockCall(env, method, args, { device: d.dev.label, source }, wait) });
+    const result = await clockCall(env, method, args, { device: d.dev.label, source }, wait);
+    if (method === "state" && d.dev.kind === "ios") {
+      const from = new Date(Date.now() - 12 * 36e5).toISOString(), to = new Date(Date.now() + 36 * 36e5).toISOString();
+      result.appointments = (await listAppts(env).catch(() => [])).filter((a) => a.start >= from && a.start <= to && !a.cancelled).map((a) => ({ id: a.id, kind: a.kind, start: a.start, ...a.location ? { location: a.location } : {}, who: a.who }));
+    }
+    return jres({ ok: true, result });
   } catch (e) {
     const ce = e;
     return jres({ ok: false, error: ce.message, detail: ce.detail }, ce.status ?? 500);
@@ -2137,6 +2157,7 @@ label.chk input{width:26px;height:26px}
     };
   }
   function render() {
+    var old = document.querySelectorAll('.modal'); for (var i = 0; i < old.length; i++) old[i].remove();
     if (!token) return pairScreen();
     if (!st) { app.innerHTML = '<div class="pairbox"><p>Loading the clock\u2026</p></div>'; return; }
     var t = st.timer, n = now();
@@ -2821,7 +2842,7 @@ var TOOLS = [
   { name: "clock_delete_entry", description: "Remove a labor entry.", inputSchema: { type: "object", properties: { op_id: { type: "string" }, id: { type: "string" } }, required: ["op_id", "id"] } },
   { name: "clock_assign", description: "Assign entries to a project or activity, or confirm them, in one go.", inputSchema: { type: "object", properties: { op_id: { type: "string" }, ids: { type: "array", items: { type: "string" } }, job_id: { type: "string" }, activity: { type: "string" }, status: { type: "string", enum: ["confirmed", "estimated", "provisional"] } }, required: ["op_id", "ids"] } },
   { name: "clock_provisional", description: "Time detected in Cabinet Studio, as provisional entries in time nothing else covers (list of job_id, activity, start, end).", inputSchema: { type: "object", properties: { op_id: { type: "string" }, list: { type: "array", items: { type: "object" } }, device: { type: "string" } }, required: ["op_id", "list"] } },
-  { name: "clock_machine", description: "The CNC\u2019s run time, apart from the owner\u2019s: start (job_id, attended) or stop.", inputSchema: { type: "object", properties: { op_id: { type: "string" }, op: { type: "string", enum: ["start", "stop"] }, job_id: { type: "string" }, attended: { type: "boolean" }, at: { type: "number" } }, required: ["op_id", "op"] } },
+  { name: "clock_machine", description: "The CNC\u2019s run time, apart from the owner\u2019s: start (job_id, attended) or stop; add a run typed in (start, end ms); delete one (id).", inputSchema: { type: "object", properties: { op_id: { type: "string" }, op: { type: "string", enum: ["start", "stop", "add", "delete"] }, job_id: { type: "string" }, attended: { type: "boolean" }, at: { type: "number" }, start: { type: "number" }, end: { type: "number" }, id: { type: "string" } }, required: ["op_id", "op"] } },
   { name: "clock_sync_jobs", description: "The shop\u2019s jobs for the clock\u2019s project lists (id, name, code, client, status). No prices.", inputSchema: { type: "object", properties: { jobs: { type: "array", items: { type: "object" } } }, required: ["jobs"] } },
   { name: "clock_settings", description: "The clock\u2019s settings (activities, favorites, activity detection, forgotten-timer limits, Lock Screen privacy, places, comparison periods); with patch, change them.", inputSchema: { type: "object", properties: { patch: { type: "object" } } } },
   { name: "clock_import", description: "Bring labor entries and CNC runs onto the clock (from Cabinet Studio\u2019s own records, or a backup), by id, kept as they were.", inputSchema: { type: "object", properties: { entries: { type: "array", items: { type: "object" } }, runs: { type: "array", items: { type: "object" } } }, required: ["entries"] } },
@@ -3097,7 +3118,7 @@ ${shop.terms}`);
     case "clock_provisional":
       return clockCall(env, "provisional", { opId: a.op_id, list: (a.list ?? []).map((x) => ({ jobId: x.job_id ?? x.jobId, phase: x.activity ?? x.phase, start: x.start, end: x.end, note: x.note })) }, { device: String(a.device ?? "Cabinet Studio"), source: "auto" });
     case "clock_machine":
-      return clockCall(env, "machine", { opId: a.op_id, op: a.op, jobId: a.job_id, attended: a.attended, at: a.at }, { source: "desktop" });
+      return clockCall(env, "machine", { opId: a.op_id, op: a.op, jobId: a.job_id, attended: a.attended, at: a.at, start: a.start, end: a.end, id: a.id }, { source: "desktop" });
     case "clock_sync_jobs":
       return clockCall(env, "syncJobs", { jobs: a.jobs });
     case "clock_settings":
