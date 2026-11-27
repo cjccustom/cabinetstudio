@@ -72,6 +72,16 @@ Development builds run from Xcode use Apple's sandbox push service, and say so w
 1. Start with **TestFlight internal testing**. Set up **Xcode Cloud** (25 compute hours a month are included) to build from the `main` branch every time it changes, plus a scheduled build monthly. Builds then reach the phone automatically through the TestFlight app and never hit the 90-day expiry.
 2. Once the app has settled, submit it as an **unlisted App Store app**. Only someone with the link can find it, there's no expiry, and updates install like any other app. Apple reviews it once, and an unlisted request is a short form.
 
+**Setting up Xcode Cloud (once, about 20 minutes, on the Mac):**
+1. Do the first build above, so the project exists and signing works.
+2. In Xcode: Product → Xcode Cloud → Create Workflow, and connect the GitHub repository when asked.
+3. Workflow settings:
+   - Start conditions: Branch changes on `main`, limited to files in `ios/`; plus a monthly schedule, so a fresh build always lands well inside 90 days.
+   - Action: Archive (iOS).
+   - Post-action: TestFlight Internal Testing, your own group.
+4. `ci_scripts/ci_post_clone.sh` (already here) installs XcodeGen, makes the project and numbers each build.
+5. On the iPhone, install TestFlight and accept the invitation; new builds then install themselves.
+
 **Decisions only you can make:**
 - whether to pay for the developer membership;
 - the Apple ID it's under (yours, or the business's);
