@@ -13,6 +13,11 @@ app are unchanged until it's approved.
 | `e576b2c` | **B.** Recovery copies on the device; backup and restore of the shared shop data; tests B1–B5. |
 | `f3e2fed` | **K.** Benchmarks (`npm run bench`). |
 
+| `4c613c6` | **B-P1 and B-P2, done.** Job files are saved through the portal over themselves, so Dropbox keeps every version. The revision is checked in the same step. Clients shows earlier versions in Dropbox. Falls back to the connector if the portal isn't available. Tests B6. |
+| `0a9c1b5` | **B-P4, done.** Client pages send `frame-ancestors 'none'`, `X-Frame-Options: DENY` and `nosniff`. Test B7. Confirmed live on the deployed portal. |
+
+Merged to main and live: Cabinet Studio version 311, with the portal deployed. The audit suite now has 98 checks.
+
 `5bbbfae` and `e576b2c` belong together. `5bbbfae` imports `src/snapshots.ts`, which only arrives in
 `e576b2c`, so check out `e576b2c` to build them.
 
