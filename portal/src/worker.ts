@@ -6,6 +6,7 @@
 //   /qb                connecting QuickBooks Online (and /qb/callback, where Intuit returns)
 //   /dropbox           connecting Dropbox, for photos from the phone (and /dropbox/callback)
 //   /legal/...         the end-user agreement and privacy pages Intuit asks an app to have
+//   /fin, /fin/<token> the read-only financial reports connector for an AI (fin.ts)
 //   /cal/<code>.ics    Cody's private appointment calendar, for his iPhone to subscribe to
 // Setup in Cloudflare: a KV namespace bound as PORTAL, and a Secret named SHOP_KEY; for
 // QuickBooks, Secrets QB_CLIENT_ID and QB_CLIENT_SECRET (and QB_ENV = sandbox to test first);
@@ -16,6 +17,7 @@ import { agreementPage, changeOrderPage, receiptPage, clientName, drawingsPage, 
 import { canCancel, cancelDeadline, easternYmd } from './cancel';
 import { calendar, deleteAppt, feedCode, listAppts, saveAppt, apptLabel, type Appointment } from './calendar';
 import { dbxChunk, dbxConnectUrl, dbxDisconnect, dbxFinish, dbxFindFolders, dbxReadRevision, dbxReady, dbxRedirect, dbxRevisions, dbxSaveText, dbxUpload, dbxWhere, getDbx } from './dbx';
+import { finAdmin, finConnector } from './fin';
 import { connectUrl, disconnect, finishConnect, getConn, getQbSettings, listItems, makeInvoice, putQbSettings, qbReady, recordPayment, refreshInvoice, type QbInvoice } from './qb';
 
 const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer', 'content-security-policy': "frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' } });
@@ -77,6 +79,13 @@ export default {
       if (which === 'qb') { if (!qbReady(env)) return setupPage('QuickBooks isn’t set up', '<p>The QuickBooks keys aren’t in the portal yet.</p>'); return Response.redirect(await connectUrl(env, url.origin), 302); }
       if (!dbxReady(env)) return setupPage('Dropbox isn’t set up', '<p>The Dropbox keys aren’t in the portal yet.</p>');
       return Response.redirect(await dbxConnectUrl(env, url.origin), 302);
+    }
+    // The read-only financial reports connector, apart from this one (portal/src/fin.ts)
+    const fin = path.match(/^\/fin\/([A-Za-z0-9_-]+)$/);
+    if (fin) return finConnector(request, env, fin[1]);
+    if (path === '/fin') {
+      const pg = await finAdmin(request, env, url, async (pasted) => !!pasted && keys.length > 0 && (await Promise.all(keys.map(shopCode))).includes(await shopCode(pasted)));
+      return setupPage(pg.title, pg.body);
     }
     if (path === '/qb' || path === '/qb/connect' || path === '/qb/callback') return qbPage(request, env, url, key, path);
     if (path === '/dropbox' || path === '/dropbox/callback') return dbxPage(request, env, url, key, path);
