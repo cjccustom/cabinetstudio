@@ -1,0 +1,128 @@
+// The owner's time: in a one-person shop the owner is the constraint, so every hour is counted by what
+// it went to (selling and estimating, design, buying, CNC setup, attended machining, assembly,
+// finishing, installing, the books, rework), apart from the CNC's own run time, which can go on while
+// the owner does something else. From the clock: where the hours go, how many of them are production,
+// what's left in the coming weeks once the non-production work is allowed for, how busy the CNC is,
+// and before-and-after benchmarks across the day the CNC arrived.
+import type { Entry, Phase, ShopJob } from '../shop/shop';
+
+export type OwnerActivity = 'consult' | 'design' | 'purchasing' | 'cncSetup' | 'attended' | 'assembly' | 'finishPrep' | 'finishing' | 'install' | 'admin' | 'rework' | 'other';
+export const activityLabel: Record<OwnerActivity, string> = {
+  consult: 'Consultation and estimating', design: 'Design and engineering', purchasing: 'Material purchasing', cncSetup: 'Machine setup', attended: 'Attended machining',
+  assembly: 'Assembly', finishPrep: 'Finishing prep', finishing: 'Finishing', install: 'Installation', admin: 'Administration', rework: 'Rework', other: 'Other',
+};
+/** What each kind of hour is: production (it builds what's sold), selling, or overhead. Rework is production nobody pays for. */
+export const activityKind: Record<OwnerActivity, 'production' | 'selling' | 'overhead' | 'rework'> = {
+  consult: 'selling', design: 'production', purchasing: 'overhead', cncSetup: 'production', attended: 'production', assembly: 'production', finishPrep: 'production', finishing: 'production', install: 'production', admin: 'overhead', rework: 'rework', other: 'overhead',
+};
+const BY_PHASE: Record<string, OwnerActivity> = {
+  'Design & layout': 'design', 'Material run': 'purchasing', Milling: 'attended', Casework: 'assembly', 'Doors & drawers': 'assembly', Finishing: 'finishing', Install: 'install', Trim: 'install', Other: 'other',
+  'Consult & estimate': 'consult', 'CNC setup': 'cncSetup', 'CNC run (attended)': 'attended', 'Finish prep': 'finishPrep', Admin: 'admin', Rework: 'rework',
+};
+export const activityOf = (ph: Phase | string): OwnerActivity => BY_PHASE[ph] ?? 'other';
+
+/** The CNC's run time, logged apart from the owner's: unattended runs free the owner for other work. */
+export interface MachineRun { id: string; jobId?: string; jobKey?: string; orderId?: string; start: number; end: number; attended: boolean; sheets?: number; program?: string; note?: string }
+
+export interface OwnerSettings {
+  /** Hours the owner works in a week, everything included. */
+  hoursPerWeek: number;
+  /** Hours a week that go to selling, estimating, buying and the books, whatever the workload (until the clock shows otherwise). */
+  nonProductionPerWeek: number;
+  /** Hours a week the CNC could run (attended or not). */
+  machineHoursPerWeek: number;
+  /** YYYY-MM-DD the CNC started work, for before-and-after benchmarks. */
+  cncSince?: string;
+  /** Machine time a sheet takes on average, minutes, for projecting CNC load from the designs. */
+  minutesPerSheet: number;
+  /** Share of a CNC run the owner has to stand at (loading, watching, clearing), 0 to 1. */
+  attendedShare: number;
+  /** Cash on hand, typed in from the bank or QuickBooks, and when. */
+  cash?: { amount: number; asOf: string };
+  /** The revenue a month the business needs (from the baseline or the expansion plan), for the pipeline warnings. */
+  targetRevenuePerMonth?: number;
+}
+export const defaultOwner: OwnerSettings = { hoursPerWeek: 50, nonProductionPerWeek: 14, machineHoursPerWeek: 40, minutesPerSheet: 18, attendedShare: 0.3 };
+export const ownerOf = (o?: Partial<OwnerSettings> | null): OwnerSettings => ({ ...defaultOwner, ...o });
+
+const H = 36e5;
+export interface TimeBreakdown {
+  total: number;
+  byActivity: Record<OwnerActivity, number>;
+  production: number;
+  selling: number;
+  overhead: number;
+  rework: number;
+  /** Share of the owner's hours that were production. */
+  productionShare: number;
+  weeks: number;
+  perWeek: number;
+  machine: { hours: number; unattended: number; attended: number; /** Unattended run hours while the owner was on the clock doing something else. */ concurrent: number; utilization: number };
+}
+
+/** Where the owner's hours went between two times (ms), with the CNC's run time. */
+export function timeBreakdown(entries: Entry[], runs: MachineRun[], from: number, to: number, owner: OwnerSettings): TimeBreakdown {
+  const by = Object.fromEntries(Object.keys(activityLabel).map((k) => [k, 0])) as Record<OwnerActivity, number>;
+  const clip = (s: number, e: number) => Math.max(0, Math.min(e, to) - Math.max(s, from));
+  const own = entries.filter((e) => e.end > from && e.start < to);
+  for (const e of own) by[activityOf(e.phase)] += clip(e.start, e.end) / H;
+  const total = Object.values(by).reduce((t, v) => t + v, 0);
+  const kind = (k: 'production' | 'selling' | 'overhead' | 'rework') => (Object.keys(by) as OwnerActivity[]).filter((a) => activityKind[a] === k).reduce((t, a) => t + by[a], 0);
+  const rs = runs.filter((r) => r.end > from && r.start < to);
+  const runH = rs.reduce((t, r) => t + clip(r.start, r.end) / H, 0);
+  const un = rs.filter((r) => !r.attended);
+  const unH = un.reduce((t, r) => t + clip(r.start, r.end) / H, 0);
+  let concurrent = 0;
+  for (const r of un) for (const e of own) concurrent += Math.max(0, Math.min(r.end, e.end, to) - Math.max(r.start, e.start, from)) / H;
+  const weeks = Math.max(1 / 7, (to - from) / (7 * 24 * H));
+  return {
+    total, byActivity: by, production: kind('production'), selling: kind('selling'), overhead: kind('overhead'), rework: kind('rework'), productionShare: total ? kind('production') / total : 0,
+    weeks, perWeek: total / weeks,
+    machine: { hours: runH, unattended: unH, attended: runH - unH, concurrent: Math.min(concurrent, unH), utilization: owner.machineHoursPerWeek ? runH / (owner.machineHoursPerWeek * weeks) : 0 },
+  };
+}
+
+/**
+ * Production hours the owner has in a week: the hours worked less the non-production work. The clock
+ * decides once it has a few weeks: the share of hours that went to production then.
+ */
+export function productionHoursPerWeek(owner: OwnerSettings, recent?: TimeBreakdown): { hours: number; from: 'settings' | 'clock' } {
+  if (recent && recent.weeks >= 4 && recent.total >= 40) return { hours: Math.round(owner.hoursPerWeek * recent.productionShare * 10) / 10, from: 'clock' };
+  return { hours: Math.max(0, owner.hoursPerWeek - owner.nonProductionPerWeek), from: 'settings' };
+}
+
+/** The owner's hours left over the next weeks: production hours available less the planned production load. */
+export function ownerHoursLeft(owner: OwnerSettings, weeksAhead: number, plannedHours: number, recent?: TimeBreakdown) {
+  const per = productionHoursPerWeek(owner, recent);
+  const available = per.hours * weeksAhead;
+  return { available, planned: plannedHours, left: available - plannedHours, perWeek: per.hours, from: per.from };
+}
+
+/** The CNC's projected load: sheets to cut in the coming weeks at the minutes a sheet takes, against its hours. */
+export function cncProjection(sheets: number, weeksAhead: number, owner: OwnerSettings) {
+  const hours = (sheets * owner.minutesPerSheet) / 60;
+  const capacity = owner.machineHoursPerWeek * weeksAhead;
+  return { hours, capacity, utilization: capacity ? hours / capacity : 0, attendedHours: hours * owner.attendedShare };
+}
+
+export interface Benchmark { jobs: number; revenue: number; hours: number; productionHours: number; reworkHours: number; revenuePerHour: number; hoursPerThousand: number; machineHours: number }
+/**
+ * Before and after the CNC: finished jobs (by when their last hour was logged) on each side of the day
+ * it arrived, with revenue an owner hour, owner hours per $1,000 sold, rework and machine time.
+ */
+export function benchmarks(jobs: ShopJob[], entries: Entry[], runs: MachineRun[], since?: string): { before: Benchmark; after: Benchmark; since?: string } {
+  const cut = since ? new Date(`${since}T00:00`).getTime() : Infinity;
+  const empty = (): Benchmark => ({ jobs: 0, revenue: 0, hours: 0, productionHours: 0, reworkHours: 0, revenuePerHour: 0, hoursPerThousand: 0, machineHours: 0 });
+  const before = empty(), after = empty();
+  for (const j of jobs.filter((x) => x.status === 'done')) {
+    const es = entries.filter((e) => e.jobId === j.id);
+    if (!es.length) continue;
+    const last = Math.max(...es.map((e) => e.end));
+    const b = last >= cut ? after : before;
+    b.jobs++; b.revenue += j.quote || 0;
+    for (const e of es) { const h = (e.end - e.start) / H; b.hours += h; const k = activityKind[activityOf(e.phase)]; if (k === 'production') b.productionHours += h; if (k === 'rework') b.reworkHours += h; }
+    b.machineHours += runs.filter((r) => r.jobId === j.id).reduce((t, r) => t + (r.end - r.start) / H, 0);
+  }
+  for (const b of [before, after]) { b.revenuePerHour = b.hours ? b.revenue / b.hours : 0; b.hoursPerThousand = b.revenue ? b.hours / (b.revenue / 1000) : 0; }
+  return { before, after, ...(since ? { since } : {}) };
+}

@@ -15,6 +15,11 @@ export interface Capacity {
   leadDays: Record<string, number>;
   /** Subcontractors' weeks away (finisher, electrician): ranges of YYYY-MM-DD. */
   subsAway?: { name: string; from: string; to: string }[];
+  /**
+   * One person doing both: the owner's production hours a week (hours worked less selling, estimating,
+   * buying and the books). When set, shop and install hours together are held to it.
+   */
+  ownerProductionHoursPerWeek?: number;
 }
 export const defaultCapacity: Capacity = {
   shopHoursPerWeek: 40, installHoursPerWeek: 24,
@@ -92,6 +97,7 @@ export function checkPlan(jobs: PlanJob[], plans: Record<string, JobPlan>, cap: 
   for (const w of list) {
     if (w.shop > w.shopCap + 0.5) warnings.push({ text: `Week of ${w.week}: ${Math.round(w.shop)} shop hours planned, ${w.shopCap} available` });
     if (w.install > w.installCap + 0.5) warnings.push({ text: `Week of ${w.week}: ${Math.round(w.install)} install hours planned, ${w.installCap} available` });
+    if (cap.ownerProductionHoursPerWeek != null && w.shop + w.install > cap.ownerProductionHoursPerWeek + 0.5) warnings.push({ text: `Week of ${w.week}: ${Math.round(w.shop + w.install)} hours of shop and install work planned, the owner has ${cap.ownerProductionHoursPerWeek} production hours` });
   }
   for (const o of orderBy) if (o.late) warnings.push({ jobKey: o.jobKey, text: `${o.supplier}: should have been ordered by ${o.by}` });
   return { weeks: list, orderBy: orderBy.sort((a, b) => a.by.localeCompare(b.by)), warnings };

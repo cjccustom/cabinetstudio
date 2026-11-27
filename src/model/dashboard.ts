@@ -96,6 +96,8 @@ export interface ProjectSummary {
   /** For comparing like with like in the history report. */
   category: import('./ledger').JobCategory;
   lastActivity?: Activity;
+  /** The lead as the pipeline counts it (source, dates, value, outcome). */
+  lead?: Omit<import('./pipeline').LeadRow, 'key' | 'name' | 'inBacklog' | 'hoursLeft' | 'profit'>;
   updatedAt: number;
 }
 
@@ -118,7 +120,25 @@ export function summarize(p: Project, stage?: StageId, at = Date.now()): Project
     waiting: rel.ready ? [] : rel.waiting, blocks: blocking(designChecks(p), 'orders').length,
     decisions: dec.length, ...(dec.find((d) => d.deadline) ? { nextDeadline: dec.filter((d) => d.deadline).map((d) => d.deadline!).sort()[0] } : {}),
     fingerprint: designFingerprint(p), released: !!p.release?.released && !releasedChanged(p), category: categoryOf(p), ...(p.activity?.length ? { lastActivity: p.activity[p.activity.length - 1] } : {}),
+    lead: leadOf(p, stage ?? p.dropbox?.stage, Math.round(r.total), sold),
     updatedAt: at,
+  };
+}
+
+const ymd = (t?: number) => (t ? new Date(t).toISOString().slice(0, 10) : undefined);
+/** The lead from the client's record, filled in from what the job shows (the first proposal, the signature, the folder it's in). */
+export function leadOf(p: Project, stage: StageId | undefined, quoteTotal: number, sold?: number): NonNullable<ProjectSummary['lead']> {
+  const l = p.client?.lead ?? {};
+  const firstPub = Object.values(p.portal?.published ?? {}).map((x) => x.at).sort((a, b) => a - b)[0];
+  const sales = salesStatusOf(p, stage);
+  const outcome = l.outcome ?? (sales === 'signed' ? 'sold' : sales === 'lost' ? 'lost' : 'open');
+  const outcomeOn = l.outcomeOn ?? (outcome === 'sold' ? ymd(p.portal?.status?.signed?.at) ?? (/^\d{4}-\d{2}-\d{2}/.test(p.contract?.agreementDate ?? '') ? p.contract!.agreementDate.slice(0, 10) : undefined) : undefined);
+  const quoteOn = l.quoteOn ?? ymd(firstPub);
+  return {
+    source: p.client?.source ?? '', ...(l.projectType ? { projectType: l.projectType } : {}), ...(l.inquiryOn || p.client?.metOn ? { inquiryOn: l.inquiryOn || p.client!.metOn } : {}),
+    ...(l.qualification ? { qualification: l.qualification } : {}), ...(l.consultation ? { consultation: l.consultation } : {}), ...(quoteOn ? { quoteOn } : {}),
+    ...(l.quoteValue ?? (quoteOn && quoteTotal) ? { quoteValue: l.quoteValue ?? quoteTotal } : {}), ...(l.estValue ? { estValue: l.estValue } : {}), ...(l.followUp ? { followUp: l.followUp } : {}),
+    outcome, ...(outcomeOn ? { outcomeOn } : {}), ...(l.lostReason ? { lostReason: l.lostReason } : {}), ...(outcome === 'sold' && (sold ?? quoteTotal) ? { revenue: sold ?? quoteTotal } : {}),
   };
 }
 
