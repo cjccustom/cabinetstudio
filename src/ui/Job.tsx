@@ -12,9 +12,9 @@ import { FileButton } from './FileButton';
 import { ShopPlanning } from './Planning';
 import { jobKeyOf } from '../model/procurement';
 import { askConfirm } from './Confirm';
-import { SHOP_JOB, activitiesNow, activityLabel, moveClockToPortal, op as clockOp, portalClockAvailable, applyState } from '../shop/clockSync';
+import { SHOP_JOB, activitiesNow, activityLabel, moveClockToPortal, op as clockOp, portalClockAvailable, applyState, verifyMove } from '../shop/clockSync';
 import { clockDevices, clockMachine, clockSettings, clockState } from '../portal';
-import { setClockAuthority } from '../shop/shop';
+import { setClockAuthority, downloadText, shopBackup, timeLogCsv } from '../shop/shop';
 
 const clockStateNow = () => clockState().then(applyState, () => undefined);
 
@@ -156,16 +156,35 @@ function MoveClock() {
   const [step, setStep] = useState('');
   const [done, setDone] = useState('');
   const n = Object.keys(shop.entries).length;
+  const [saved, setSaved] = useState(n === 0);
+  const backup = async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    const a = await downloadText(`Shop clock before the move ${day}.json`, JSON.stringify(shopBackup(), null, 1));
+    const b = await downloadText(`Shop clock before the move ${day}.csv`, timeLogCsv(useShop.getState(), activityLabel), 'text/csv');
+    setSaved(a && b);
+    if (!a || !b) setDone('The backup wasn’t saved. Try again; the move waits for it.');
+  };
   const go = async () => {
-    try { const r = await moveClockToPortal(setStep); await setClockAuthority('portal'); useShop.setState((s) => ({ clock: { ...s.clock, notice: `Moved: ${r.entries} entries and ${r.runs} CNC runs copied to the portal. They’re still kept here too.` } })); }
-    catch (e) { setDone(`It didn’t finish: ${(e as Error).message}. Nothing was lost; try again.`); }
+    try {
+      const local = Object.values(useShop.getState().entries);
+      const r = await moveClockToPortal(setStep);
+      setStep('Checking every entry on the portal…');
+      const v = await verifyMove(local);
+      if (v.matched !== v.checked) { setDone(`Copied, but ${v.missing.length} entries are missing and ${v.differ.length} differ on the portal, so the clock stays here. Nothing was lost; try again.`); return; }
+      await setClockAuthority('portal');
+      useShop.setState((s) => ({ clock: { ...s.clock, notice: `Moved and checked: all ${v.checked} entries are on the portal with the same project, activity, start, end and note, and ${r.runs} CNC runs. They’re still kept here too.` } }));
+    }
+    catch (e) { setDone(`It didn’t finish: ${(e as Error).message}. Nothing was lost; try again (anything already copied isn’t copied twice).`); }
     finally { setStep(''); }
   };
   return (
     <div className="clock-card">
       <b>Share the clock with the shop tablet and your iPhone</b>
-      <p className="hint">The clock moves to the portal so every device runs the same timer. Your {n} entries are copied there, and stay here as well.</p>
-      {done ? <p className="hint">{done}</p> : <button className="primary" disabled={!!step} onClick={() => void go()}>{step || 'Move the clock to the portal'}</button>}
+      <p className="hint">The clock moves to the portal so every device runs the same timer. Your {n} entries on this device are copied there, checked one by one, and stay here as well. If you’ve used the clock on more than one browser, do this on each: entries already copied aren’t copied again.</p>
+      <ol className="hint">
+        <li><button className="mini" onClick={() => void backup()}>{saved && n ? 'Backup saved ✓ (save again)' : 'Save a backup first'}</button> (a full backup file, and the time log as a spreadsheet)</li>
+        <li>{done ? done : <button className="primary" disabled={!!step || !saved} onClick={() => void go()}>{step || 'Move the clock to the portal'}</button>}</li>
+      </ol>
     </div>
   );
 }

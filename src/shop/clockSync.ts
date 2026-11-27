@@ -50,7 +50,7 @@ let jobsTimer = 0;
 let lastJobs = '';
 /** Use the portal's clock: load it, keep it current (every 20 seconds while this page is in view), send the jobs list. */
 export async function startPortalClock() {
-  if (useShop.getState().clock.authority === 'portal' && timerId) return;
+  if (timerId) return;
   set({ authority: 'portal' });
   try { applyState(await P.clockState()); await refreshEntries(400); }
   catch (e) { set({ error: `The portal’s clock didn’t answer: ${(e as Error).message}` }); }
@@ -120,4 +120,22 @@ export async function moveClockToPortal(onStep: (t: string) => void = () => {}):
   }
   if (s.timer) { onStep('Carrying over the running timer…'); await P.clockOp('start', { jobId: s.timer.jobId, activity: s.timer.phase, at: s.timer.start, opId: `cs-move-${s.timer.start}` }).catch(() => undefined); }
   return { entries: entries.length, runs: runs.length };
+}
+
+/**
+ * After copying: every entry here, checked against the portal's copy (id, project, activity, start,
+ * end, note). Run before switching over, so nothing is relied on until it matches.
+ */
+export async function verifyMove(local: Entry[]): Promise<{ checked: number; matched: number; missing: string[]; differ: string[] }> {
+  if (!local.length) return { checked: 0, matched: 0, missing: [], differ: [] };
+  const from = Math.min(...local.map((e) => e.start)) - DAY, to = Math.max(...local.map((e) => e.end)) + DAY;
+  const r = await P.clockEntries(from, to);
+  const there = new Map(r.entries.map((e) => [e.id, e]));
+  const missing: string[] = [], differ: string[] = [];
+  for (const e of local) {
+    const p = there.get(e.id);
+    if (!p) { missing.push(e.id); continue; }
+    if (p.jobId !== e.jobId || String(p.phase) !== String(e.phase) || p.start !== e.start || p.end !== e.end || (p.note ?? '') !== (e.note ?? '')) differ.push(e.id);
+  }
+  return { checked: local.length, matched: local.length - missing.length - differ.length, missing, differ };
 }

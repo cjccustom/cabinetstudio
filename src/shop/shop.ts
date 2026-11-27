@@ -155,7 +155,7 @@ export async function startShop() {
   if (!db) {
     loadLocal();
     useShop.setState({ mode: 'local' });
-    try { if (localStorage.getItem('cabinet-studio.clock.authority') === 'portal') void import('./clockSync').then((c) => c.startPortalClock()); } catch { /* storage blocked */ }
+    try { if (localStorage.getItem('cabinet-studio.clock.authority') === 'portal') { useShop.setState((x) => ({ clock: { ...x.clock, authority: 'portal' } })); void import('./clockSync').then((c) => c.startPortalClock()); } } catch { /* storage blocked */ }
     return;
   }
   const toMap = <T,>(docs: { id: string; data(): Record<string, unknown> | undefined }[]) =>
@@ -177,7 +177,7 @@ export async function startShop() {
   db.collection('orders').onSnapshot((s) => useShop.setState({ orders: toMap<import('../model/production').ProductionOrder>(s.docs) }), lostConnection);
   db.collection('scenarios').onSnapshot((s) => useShop.setState({ scenarios: toMap<import('../model/expansion').Scenario>(s.docs) }), lostConnection);
   // Once the clock has moved to the portal, every device of Cabinet Studio uses it
-  db.doc('settings/clock').onSnapshot((d) => { if (d.exists && d.data()?.authority === 'portal') void import('./clockSync').then((c) => c.startPortalClock()); }, () => {});
+  db.doc('settings/clock').onSnapshot((d) => { if (d.exists && d.data()?.authority === 'portal') { useShop.setState((x) => ({ clock: { ...x.clock, authority: 'portal' } })); void import('./clockSync').then((c) => c.startPortalClock()); } }, () => {});
   db.doc('settings/owner').onSnapshot((d) => useShop.setState({ owner: d.exists ? (d.data() as Partial<import('../model/ownerTime').OwnerSettings>) : null }), () => {});
   db.doc('settings/baseline').onSnapshot((d) => { const v = d.exists ? d.data() : undefined; try { useShop.setState({ baseline: v && typeof v.json === 'string' ? (JSON.parse(v.json) as import('../model/finance').Baseline) : null }); } catch { useShop.setState({ baseline: null }); } }, () => {});
   db.doc('settings/costs').onSnapshot((d) => useShop.setState({ costs: d.exists ? (d.data() as Partial<import('../model/ledger').CostSettings>) : null }), () => {});
@@ -316,6 +316,30 @@ export function jobHours(jobId: string, s = useShop.getState(), now = Date.now()
   for (const e of Object.values(s.entries)) if (e.jobId === jobId) add(e.phase, e.end - e.start);
   if (s.timer?.jobId === jobId) add(s.timer.phase, now - s.timer.start);
   return { total, byPhase };
+}
+
+/** Offer a file to save: through claude.ai where the page runs there, else the browser's own download. Resolves whether it was offered. */
+export async function downloadText(filename: string, data: string, type = 'application/json'): Promise<boolean> {
+  if (downloads) { try { await downloads.save({ filename, data }); return true; } catch { return false; } }
+  try {
+    const url = URL.createObjectURL(new Blob([data], { type }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30e3);
+    return true;
+  } catch { return false; }
+}
+
+/** The time log as a spreadsheet's text (activity names as the clock shows them, and each entry's id). */
+export function timeLogCsv(s = useShop.getState(), label: (id: string) => string = (x) => x): string {
+  const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+  const lines = ['Date,Job,Client,Activity,Start,End,Hours,Note,Entry id,Job id,Start (ms),End (ms)'];
+  for (const e of Object.values(s.entries).sort((a, b) => a.start - b.start)) {
+    const j = s.jobs[e.jobId];
+    lines.push([day(e.start), q(j?.name ?? (e.jobId === 'shop' ? 'Shop and business' : '')), q(j?.client), q(label(String(e.phase))), new Date(e.start).toISOString(), new Date(e.end).toISOString(), hours(e.end - e.start).toFixed(2), q(e.note), q(e.id), q(e.jobId), e.start, e.end].join(','));
+  }
+  return lines.join('\n');
 }
 
 /** The time log as a spreadsheet, offered as a download where the page can. */
