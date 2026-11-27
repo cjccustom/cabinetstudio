@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { eagleRequests, requestText, requestTitle } from '../model/eagleRequest';
 import { releaseStatus } from '../model/release';
+import { logActivity } from '../model/dashboard';
 import { HeldBack, useBlocks } from './Checks';
 
 /** The quote requests to enter on Eagle's website, laid out like Eagle's confirmation emails. */
@@ -15,7 +16,7 @@ export function EagleRequests() {
   const blocks = useBlocks('orders');
   if (!requests.length) return null;
   const copy = (i: number) => {
-    navigator.clipboard.writeText(requestText(project.name, requests[i])).then(() => setCopied(i), () => setCopied(-1));
+    navigator.clipboard.writeText(requestText(project.name, requests[i])).then(() => { setCopied(i); if (release.ready) commit((p) => logActivity(p, 'order', `Eagle request copied to order: ${requestTitle[requests[i].kind].toLowerCase()}`)); }, () => setCopied(-1));
   };
   return (
     <div className="eagle-requests">

@@ -24,6 +24,7 @@ import { ReleasePanel } from './ui/Release';
 import { SaveStatus } from './ui/SaveStatus';
 import { AltTabs } from './ui/AltTabs';
 import { CommandSearch } from './ui/Commands';
+import { DashMain, DashSide } from './ui/Dashboard';
 import { EagleRequests } from './ui/EagleRequests';
 import { MoneyMain, MoneySide } from './ui/Money';
 import { HardwareOrder } from './ui/HardwareOrder';
@@ -110,6 +111,7 @@ export default function App() {
           <AltTabs />
         </div>
         <div className="seg mode" role="tablist" aria-label="Workspace">
+          <button role="tab" aria-selected={mode === 'dash'} className={mode === 'dash' ? 'on' : ''} onClick={() => setMode('dash')}>Dashboard</button>
           <button role="tab" aria-selected={mode === 'clients'} className={mode === 'clients' ? 'on' : ''} onClick={() => setMode('clients')}>Clients</button>
           <button role="tab" aria-selected={mode === 'design'} className={mode === 'design' ? 'on' : ''} onClick={() => setMode('design')}>Design</button>
           <button role="tab" aria-selected={mode === 'cutlist'} className={mode === 'cutlist' ? 'on' : ''} onClick={() => setMode('cutlist')}>Sheet cutlist</button>
@@ -154,6 +156,11 @@ export default function App() {
           <JobClock />
           <JobMain />
           <JobSide />
+        </>
+      ) : mode === 'dash' ? (
+        <>
+          <DashSide />
+          <DashMain />
         </>
       ) : mode === 'money' ? (
         <>

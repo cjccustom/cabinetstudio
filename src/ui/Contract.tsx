@@ -1,6 +1,7 @@
 // The Clients tab's Contract section: what the job sold for. Bring in a quote written in Word
 // from the client's Dropbox folder, or lock in Cabinet Studio's own quote; tick the options the
 // client chose, set the agreed total and payment schedule, and mark payments as they come in.
+import { freezeEstimate } from '../model/ledger';
 import { useState } from 'react';
 import { useStore } from '../store';
 import { clientOf, proposalLines } from '../model/client';
@@ -75,7 +76,7 @@ export function ContractSection() {
   const fromStudio = () => {
     const r = priceQuote(project);
     const lines: ContractLine[] = proposalLines(project).map((l) => ({ id: uid('cl'), label: l.label, price: l.price, option: false, chosen: true }));
-    commit((p) => ({ ...p, contract: { source: 'studio', importedAt: Date.now(), agreementDate: today(), title: p.name, scope: [], allowances: [], lines, totalOverride: undefined, schedule: paymentSchedule(p, r.total).map((l) => ({ id: uid('pay'), label: l.label, amount: l.amount })), notes: '' } }));
+    commit((p) => freezeEstimate({ ...p, contract: { source: 'studio', importedAt: Date.now(), agreementDate: today(), title: p.name, scope: [], allowances: [], lines, totalOverride: undefined, schedule: paymentSchedule(p, r.total).map((l) => ({ id: uid('pay'), label: l.label, amount: l.amount })), notes: '' } }, 'contract'));
     setWarnings([]);
   };
   const remove = async () => { if (await askConfirm('Remove the contract from this job? The Word file in Dropbox isn’t touched.', 'Remove')) commit((p) => ({ ...p, contract: undefined })); };

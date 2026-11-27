@@ -953,3 +953,9 @@ select.mixed, input.mixed { font-style: italic; color: var(--muted, #6b7280); }
 .qa-list { list-style: none; padding: 0; margin: 4px 0; font-size: 12px; display: grid; gap: 3px; }
 .qa-list .qa-block { color: var(--warn); }
 .qa-list .qa-info { color: var(--muted, #6b7280); }
+.dash-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 8px 0 14px; }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.dash-sec h3 { font-size: 14px; margin: 0 0 6px; }
+.dash-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: 13px; }
+.activity { list-style: none; padding: 0; margin: 4px 0; font-size: 12px; display: grid; gap: 2px; max-height: 220px; overflow: auto; }
+.decision, .purchase { border: 1px solid var(--line, #e5e7eb); border-radius: 6px; padding: 6px 8px; margin: 6px 0; }

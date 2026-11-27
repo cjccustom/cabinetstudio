@@ -12,6 +12,7 @@ import { listAppointments, listJobs, type Appointment, type JobStatus } from '..
 import { byMonth, receivablesFor, type RecJob, type RecLine } from '../model/receivables';
 import { setCustomDrawings } from '../model/moldings';
 import { saveExpected, startShop, useShop } from '../shop/shop';
+import { cashFlow, payables } from '../model/ledger';
 import { openFolder } from './Clients';
 import { Section } from './fields';
 
@@ -106,9 +107,7 @@ export function MoneySide() {
             </>
           )}
         </Section>
-        <Section title="Going out">
-          <p className="hint">Bills and supplier payments will go here.</p>
-        </Section>
+        <GoingOut />
       </div>
     </aside>
   );
@@ -136,6 +135,46 @@ function Row({ job, line, past }: { job: RecJob; line: RecLine; past: boolean })
             )}
       </td>
     </tr>
+  );
+}
+
+/** Orders placed and not yet paid for, and bills owed: from the jobs' purchase records and expenses. */
+function GoingOut() {
+  const shop = useShop();
+  const list = useMemo(() => payables(Object.values(shop.purchases), Object.values(shop.expenses), today()), [shop.purchases, shop.expenses]);
+  return (
+    <Section title="Going out">
+      {list.length ? (
+        <table className="money-sum"><tbody>
+          {list.slice(0, 20).map((x, i) => <tr key={i} className={x.due < today() ? 'warn-text' : ''}><td>{x.jobName ? `${x.jobName}: ` : ''}{x.what}<div className="muted">{x.basis === 'committed' ? 'ordered, not paid' : 'bill owed'}, due {day(x.due)}</div></td><td className="num">{money(x.amount)}</td></tr>)}
+          <tr className="strong"><td>Total</td><td className="num">{money(list.reduce((t, x) => t + x.amount, 0))}</td></tr>
+        </tbody></table>
+      ) : <p className="hint">Nothing owed: orders placed and bills entered on a job’s Clients page (Purchases, Expenses) show here until they’re paid.</p>}
+    </Section>
+  );
+}
+
+/** Month by month: money in (received and expected) and out (paid, and ordered or owed). */
+function CashFlow() {
+  const shop = useShop();
+  const jobs = useReceivables();
+  const rows = useMemo(() => {
+    const received = jobs.flatMap((j) => j.lines.filter((l) => l.status === 'received' && l.on).map((l) => ({ amount: l.amount, on: l.on! })));
+    const expectedIn = byMonth(jobs).map((m) => ({ amount: m.amount, month: m.month }));
+    const paid = Object.values(shop.expenses).filter((e) => e.date).map((e) => ({ amount: e.amount, on: e.date! }));
+    return cashFlow({ received, expectedIn, paid, payables: payables(Object.values(shop.purchases), Object.values(shop.expenses), today()) }, today()).filter((m) => m.month >= today().slice(0, 7) || m.inActual || m.outActual);
+  }, [jobs, shop.expenses, shop.purchases]);
+  if (!rows.length) return null;
+  let run = 0;
+  return (
+    <section className="money-job">
+      <h3>Cash flow</h3>
+      <table className="money-table">
+        <thead><tr><th>Month</th><th className="num">In, received</th><th className="num">In, expected</th><th className="num">Out, paid</th><th className="num">Out, ordered or owed</th><th className="num">Net</th><th className="num">Running</th></tr></thead>
+        <tbody>{rows.map((m) => { run += m.net; return <tr key={m.month}><td>{monthName(m.month)}</td><td className="num">{money(m.inActual)}</td><td className="num">{money(m.inExpected)}</td><td className="num">{money(m.outActual)}</td><td className="num">{money(m.outCommitted)}</td><td className="num">{money(m.net)}</td><td className="num">{money(run)}</td></tr>; })}</tbody>
+      </table>
+      <p className="hint">Expected money in comes from the receivables above (signed schedules and approved change orders); money out from the jobs’ purchases and expenses. QuickBooks stays the books of record.</p>
+    </section>
   );
 }
 
@@ -171,6 +210,7 @@ export function MoneyMain() {
           </section>
         );
       })}
+      <CashFlow />
     </main>
   );
 }

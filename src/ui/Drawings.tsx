@@ -19,6 +19,7 @@ import { cutListDocument, shopPacketDocument } from '../drawings/packet';
 import { markIssued, withPictures } from './setPictures';
 import { designFingerprint, issueJobRevision, jobRevisionPlan, revChanges, revDate, revSnapshot } from '../model/revisions';
 import { altRef } from '../model/alternatives';
+import { logActivity } from '../model/dashboard';
 import { jobRooms } from '../model/rooms';
 import { labelFormats, type LabelFormat } from '../drawings/labels';
 
@@ -520,7 +521,7 @@ function JobRevision() {
   const issues = project.drawingIssues ?? [];
   const issue = async () => {
     const p = useStore.getState().project;
-    const next = issueJobRevision(p, note, designFingerprint(p), altRef(p));
+    const next = logActivity(issueJobRevision(p, note, designFingerprint(p), altRef(p)), 'revision', `Drawings revision ${plan.rev} issued for every room`);
     commit(() => next);
     setOpen(false); setNote('');
     if (!next.dropbox) { setMsg(`Rev ${plan.rev} issued for every room.`); return; }

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { hardwareOrder, hardwareText } from '../model/hardware';
 import { releaseStatus } from '../model/release';
+import { logActivity } from '../model/dashboard';
 import { HeldBack, useBlocks } from './Checks';
 import { wwePriceDate } from '../model/woodworkerExpress';
 
@@ -16,7 +17,7 @@ export function HardwareOrder() {
   const [copied, setCopied] = useState('');
   const blocks = useBlocks('orders');
   if (!h.lines.length && !h.problems.length) return null;
-  const copy = () => navigator.clipboard.writeText(hardwareText(project.name, h)).then(() => setCopied('Copied.'), () => setCopied('Couldn’t reach the clipboard.'));
+  const copy = () => navigator.clipboard.writeText(hardwareText(project.name, h)).then(() => { setCopied('Copied.'); useStore.getState().commit((p) => logActivity(p, 'order', 'Hardware order copied for Woodworker Express')); }, () => setCopied('Couldn’t reach the clipboard.'));
   return (
     <div className="pgroup wwe-order">
       <div className="pgroup-head">

@@ -9,6 +9,8 @@ import { jobNumbers, starterTodos } from '../shop/fromDesign';
 import { uid } from '../model/defaults';
 import { Field, Section } from './fields';
 import { FileButton } from './FileButton';
+import { ShopPlanning } from './Planning';
+import { jobKeyOf } from '../model/procurement';
 import { askConfirm } from './Confirm';
 
 const money = (v: number) => `${v < 0 ? '−' : ''}$${Math.abs(Math.round(v)).toLocaleString('en-US')}`;
@@ -178,7 +180,7 @@ export function JobMain() {
           <div className="order-actions">
             <button className="primary" disabled={shop.mode === 'loading'} onClick={() => {
               const id = uid('job');
-              void saveJob({ id, name: project.name, client: '', ...nums, status: 'active', createdAt: Date.now() });
+              void saveJob({ id, name: project.name, client: '', ...nums, status: 'active', createdAt: Date.now(), jobKey: jobKeyOf(project) });
               for (const [i, text] of starterTodos(project).entries()) void saveTodo(newTodo(id, text, i));
               link(id);
             }}>Start this job on the shop clock</button>
@@ -191,6 +193,7 @@ export function JobMain() {
           </div>
           <p className="hint">Starting the job puts it on the clock with the quote, materials and the labor estimate split by task, and gives it a to-do list for ordering and install.</p>
         </div>
+      <ShopPlanning />
       </main>
     );
   }
@@ -270,6 +273,7 @@ export function JobMain() {
         </div>
       ))}
       {!entries.length && <p className="hint">Entries show up here as you clock in and out.</p>}
+      <ShopPlanning />
     </main>
   );
 }
