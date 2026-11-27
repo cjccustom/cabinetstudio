@@ -168,9 +168,23 @@ export async function dbxChunk(env: Env, a: { session?: string; offset: number; 
 
 /** The design file changed in Dropbox since the revision the app last had: saved from somewhere else. */
 export const CONFLICT = 'CONFLICT';
-const textPath = (path: string) => {
-  if (!path.startsWith('/') || /\/\.\.?(\/|$)/.test(path)) throw new Error('The path has to start with / and can’t step out of a folder.');
-  if (!/\.(json|md|html?|txt|csv)$/i.test(path)) throw new Error('Only a job’s text files (json, md, html, txt, csv) can be saved this way.');
+/** Where client folders live (Cabinet Studio's JOBS_ROOT): stage folder, then the client's folder. */
+export const JOBS_ROOT = '/CJC/Jobs';
+/** The only files these tools touch: the ones Cabinet Studio keeps in a client's folder. */
+export const JOB_TEXT_FILES = ['Cabinet Studio design.json', 'Client info.md', 'Quote and purchase agreement.html', 'Orders.md'];
+/**
+ * A job text file's path, checked: inside a client's folder under the Jobs folder (stage/client/file, or
+ * one level more for a stage folder's own subfolders; no . or .. steps) and one of Cabinet Studio's own job files. Anything
+ * else in the Dropbox can't be read or written through these tools.
+ */
+export const textPath = (path: string) => {
+  const parts = path.split('/');
+  const root = JOBS_ROOT.split('/');
+  // Dropbox paths aren't case sensitive; a stage folder may hold one level of its own (Completed/2025)
+  const inJobs = path.toLowerCase().startsWith(`${JOBS_ROOT.toLowerCase()}/`) && (parts.length === root.length + 3 || parts.length === root.length + 4);
+  const steps = parts.slice(root.length);
+  if (!inJobs || steps.some((x) => !x.trim() || x === '.' || x === '..')) throw new Error(`Only files in a client’s folder under ${JOBS_ROOT} (stage/client/file) can be saved or read this way.`);
+  if (!JOB_TEXT_FILES.includes(steps[steps.length - 1])) throw new Error(`Only Cabinet Studio’s job files (${JOB_TEXT_FILES.join(', ')}) can be saved or read this way.`);
   return path;
 };
 
@@ -212,6 +226,8 @@ export async function dbxReadRevision(env: Env, path: string, rev: string): Prom
   const token = await accessToken(env, conn);
   textPath(path);
   if (!/^[0-9a-f]{9,}$/i.test(rev)) throw new Error('That isn’t a Dropbox revision.');
+  // A revision is read by itself (rev:...), which would reach any file: only one of this file's own will do
+  if (!(await dbxRevisions(env, path, 100)).some((r) => r.rev === rev)) throw new Error('That revision isn’t one of this file’s.');
   const res = await fetch('https://content.dropboxapi.com/2/files/download', {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'Dropbox-API-Arg': asciiJson({ path: `rev:${rev}` }), ...rootHeader(conn) },

@@ -327,18 +327,30 @@ await (async () => {
     return new Response('{}');
   }) as typeof fetch;
   try {
-    const r = await dbxSaveText(env, '/Jobs/Test, Sample/Cabinet Studio design.json', '{}', 'abc111111');
+    const D = '/CJC/Jobs/To quote/Test, Sample/Cabinet Studio design.json';
+    const r = await dbxSaveText(env, D, '{}', 'abc111111');
     eq('B6 portal saves in place, only over the known revision', `${r.rev}|${JSON.stringify(calls[0].arg.mode)}|${calls[0].arg.autorename}`, 'abc123456|{".tag":"update","update":"abc111111"}|false');
-    await dbxSaveText(env, '/Jobs/Test, Sample/Cabinet Studio design.json', '{}');
+    await dbxSaveText(env, D, '{}');
     eq('B6 without a revision: overwrite', JSON.stringify(calls[1].arg.mode), '{".tag":"overwrite"}');
     let msg = '';
-    try { await dbxSaveText(env, '/Jobs/T/Cabinet Studio design.json', '{}', 'stale'); } catch (e) { msg = (e as Error).message; }
+    try { await dbxSaveText(env, D, '{}', 'stale'); } catch (e) { msg = (e as Error).message; }
     eq('B6 a changed file comes back as CONFLICT', /^CONFLICT/.test(msg), true);
+    // Only Cabinet Studio's own files, in a client's folder under the Jobs folder
+    const before = calls.length;
     let refused = 0;
-    for (const bad of ['/Jobs/x/../y/a.json', 'Jobs/a.json', '/Jobs/a.exe']) { try { await dbxSaveText(env, bad, ''); } catch { refused++; } }
-    eq('B6 paths outside a folder, relative paths and non-text files refused', refused, 3);
-    eq('B6 versions listed', (await dbxRevisions(env, '/Jobs/T/Cabinet Studio design.json')).length, 1);
-    eq('B6 an old version read by its revision', `${(await dbxReadRevision(env, '/Jobs/T/Cabinet Studio design.json', 'abc123456')).content}|${calls[calls.length - 1].arg.path}`, '{"old":true}|rev:abc123456');
+    const bad = [
+      '/CJC/Jobs/To quote/../Secret/Cabinet Studio design.json', 'CJC/Jobs/To quote/Test/Cabinet Studio design.json',
+      '/CJC/Accounting/Payroll/Cabinet Studio design.json', '/CJC/Jobs/To quote/Test, Sample/notes.json',
+      '/CJC/Jobs/Cabinet Studio design.json', '/CJC/Jobs/To quote/Test/a/b/Cabinet Studio design.json', '/CJC/Jobs/To quote/Test, Sample/Client info.exe',
+    ];
+    for (const p of bad) { try { await dbxSaveText(env, p, ''); } catch { refused++; } }
+    eq('B6 anything but a job file in a client folder is refused, before Dropbox is asked', `${refused}|${calls.length - before}`, `${bad.length}|0`);
+    eq('B6 a stage folder\'s own subfolder (Completed/2025) is allowed', !!(await dbxSaveText(env, '/CJC/Jobs/Completed/2025/Test, Sample/Orders.md', 'x')).rev, true);
+    eq('B6 versions listed', (await dbxRevisions(env, D)).length, 1);
+    eq('B6 an old version read by its revision', `${(await dbxReadRevision(env, D, 'abc123456')).content}|${calls[calls.length - 1].arg.path}`, '{"old":true}|rev:abc123456');
+    let foreign = '';
+    try { await dbxReadRevision(env, D, 'fff999999'); } catch (e) { foreign = (e as Error).message; }
+    eq('B6 a revision that isn\'t this file\'s is refused (it could be any file in the Dropbox)', /isn’t one of this file’s/.test(foreign), true);
   } finally { globalThis.fetch = realFetch; }
 })();
 
