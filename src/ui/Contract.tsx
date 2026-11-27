@@ -9,6 +9,10 @@ import { contractTotal, defaultSchedule, parseWordQuote, received, splitNames, t
 import { priceQuote } from '../model/quote';
 import { uid } from '../model/defaults';
 import { listFolder, readFile, DropboxError, type DbxEntry } from '../dropbox';
+
+/** A file named as a quote, proposal, estimate or agreement; and ones that are something else (cut lists, drawings...). */
+const QUOTE_NAME = /(^|[^a-z])(quote|proposal|estimate|agreement|contract)([^a-z]|$)/i;
+const NOT_QUOTE = /cut ?list|drawing|material|invoice|order|plan|spec|elevation|render/i;
 import { askConfirm } from './Confirm';
 
 const money = (v: number) => `$${Math.round(v).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
@@ -34,7 +38,13 @@ export function ContractSection() {
     const all = await listFolder(project.dropbox.path);
     const docs = all.filter((e) => e.type === 'file' && /\.(docx|pdf)$/i.test(e.name) && !/^~\$/.test(e.name));
     if (!docs.length) throw new Error('No Word or PDF quote in the client’s folder.');
-    setFiles(docs);
+    // Quotes first (named as one, the Word file before its PDF); cut lists, drawings and the like last
+    const rank = (n: string) => (QUOTE_NAME.test(n) ? 0 : NOT_QUOTE.test(n) ? 2 : 1) * 2 + (/\.docx$/i.test(n) ? 0 : 1);
+    const sorted = [...docs].sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
+    // One Word quote by name: bring it straight in
+    const words = sorted.filter((d) => QUOTE_NAME.test(d.name) && /\.docx$/i.test(d.name));
+    if (words.length === 1) { setFiles(null); await importFile(words[0]); return; }
+    setFiles(sorted);
   });
   const importFile = (f: DbxEntry) => run(`Reading ${f.name}…`, async () => {
     const text = await readFile(f.id || f.path);
@@ -82,7 +92,7 @@ export function ContractSection() {
         </div>
         {files && (
           <ul className="file-pick">
-            {files.map((f) => <li key={f.id || f.path}><button className="link-btn" onClick={() => importFile(f)}>{f.name}</button></li>)}
+            {files.map((f) => <li key={f.id || f.path}><button className="link-btn" onClick={() => importFile(f)}>{f.name}</button>{NOT_QUOTE.test(f.name) && !QUOTE_NAME.test(f.name) ? <span className="muted"> (not a quote?)</span> : null}</li>)}
           </ul>
         )}
         {error && <p className="warn">{error}</p>}

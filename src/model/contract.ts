@@ -102,11 +102,15 @@ export function parseWordQuote(text: string, file?: string): ParsedQuote {
   let total: number | undefined;
   const dateRaw = after(/^Agreement Date$/i).v;
   for (let k = Math.max(paAt, 0); k < L.length; k++) {
-    const l = L[k];
+    let l = L[k];
+    if (/^Project Payment Schedule/i.test(l)) break;
     if (!l || /^\$/.test(l)) continue;
+    // The price on the next line (Word's table), or on the same line after the label (the PDF of it)
+    const inline = l.match(/^(.*?[A-Za-z].*?)\s+(\$[\d,]+(?:\.\d\d)?)$/);
     const next = L.findIndex((x, j) => j > k && x !== '');
-    if (next < 0 || !/^\$/.test(L[next])) continue;
-    const price = money(L[next]);
+    if (!inline && (next < 0 || !/^\$/.test(L[next]))) continue;
+    const price = money(inline ? inline[2] : L[next]);
+    if (inline) l = inline[1];
     if (/^Total Project Investment/i.test(l)) { total = price ?? undefined; continue; }
     if (price == null) continue;
     priced.push({ id: uid('cl'), label: clean(l), price, option: /\b(option|alternate|alt\.)\b/i.test(l), chosen: !/\b(option|alternate|alt\.)\b/i.test(l) });
@@ -120,10 +124,23 @@ export function parseWordQuote(text: string, file?: string): ParsedQuote {
   const schedAt = L.findIndex((l) => /^Project Payment Schedule/i.test(l));
   if (schedAt >= 0) {
     for (let k = schedAt + 1; k < Math.min(L.length, schedAt + 8); k++) {
-      const m = L[k].match(/^(.+?)\s*[–-]\s*(\$[\d,.]+)?\s*$/);
+      // "Deposit Due at Agreement – $3,690", or as a share: "Deposit Due at Agreement – 30%"
+      const m = L[k].match(/^(.+?)\s*[–-]\s*(?:(\$[\d,.]+)|(\d+(?:\.\d+)?)\s*%)?\s*$/);
       if (!m || /supersedes/i.test(L[k])) continue;
-      schedule.push({ id: uid('pay'), label: clean(m[1]), amount: m[2] ? money(m[2]) ?? 0 : 0 });
+      schedule.push({ id: uid('pay'), label: clean(m[1]), amount: m[2] ? money(m[2]) ?? 0 : 0, ...(m[3] ? { pct: Number(m[3]) / 100 } : {}) } as Payment & { pct?: number });
     }
+  }
+  // Shares of the total worked out in dollars, the last taking what's left so they add up exactly
+  const shares = schedule as (Payment & { pct?: number })[];
+  const agreed = total ?? priced.filter((p) => p.chosen).reduce((t, p) => t + p.price, 0);
+  if (agreed && shares.some((p) => p.pct != null)) {
+    let left = agreed;
+    shares.forEach((p, i) => {
+      if (p.pct == null) { left -= p.amount; return; }
+      p.amount = i === shares.length - 1 ? left : Math.round(agreed * p.pct);
+      left -= p.amount;
+      delete p.pct;
+    });
   }
   if (schedule.length && schedule.every((p) => !p.amount)) warnings.push('The payment schedule has no amounts: fill in what you agreed.');
 

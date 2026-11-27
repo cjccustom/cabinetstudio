@@ -3218,3 +3218,13 @@ process.exit(failed ? 1 : 0);
   eq('receivables: portal job, deposit paid, balance and a change order to come', pr.lines.map((l) => `${l.amount}:${l.status}`).join(' '), '3000:received 7000:upcoming 500:upcoming');
   eq('receivables: portal total includes approved change orders', pr.total, 10500);
 }
+
+// A Word quote with its schedule in percentages, and the PDF of it (prices on the label's line)
+{
+  const { parseWordQuote, contractTotal } = await import('../src/model/contract');
+  const word = 'PURCHASE AGREEMENT\n\nAgreement Date\nOct 5, 2026\n\nWall demo\n$1,340\n\nCabinets\n$9,800\n\nTotal Project Investment\n$11,140\n\nProject Payment Schedule\nDeposit Due at Agreement – 30%\nProgress Payment Due at Cabinet Installation – 40%\nFinal Payment Due Upon Completion – 30%\nThis agreement supersedes all conversations.';
+  const pdf = 'PURCHASE AGREEMENT \nAgreement Date  Oct 5, 2026 \nWall demo $1,340 \n\nCabinets $9,800 \nTotal Project Investment $11,140 \n\nProject Payment Schedule  \nDeposit Due at Agreement – $3,342 \n\nFinal Payment Due Upon Completion – $7,798 \nThis agreement supersedes all conversations. ';
+  const w = parseWordQuote(word), d = parseWordQuote(pdf);
+  eq('quote import: schedule in percent worked out in dollars, adding up', w.contract.schedule.map((p) => p.amount).join(' '), '3342 4456 3342');
+  eq('quote import: PDF prices on the label line, schedule dollars not taken for prices', `${contractTotal(d.contract)} ${d.contract.lines.length} ${d.contract.schedule.map((p) => p.amount).join(' ')}`, '11140 2 3342 7798');
+}
