@@ -68,6 +68,10 @@ export interface DropboxLink {
   saved?: Record<string, number>;
   /** Dropbox's revision of the design file as this copy last read or wrote it: a different one there means another device saved since. */
   rev?: string;
+  /** Documents a save meant to write that didn't make it (the design was saved): out of date until saved again. */
+  stale?: string[];
+  /** How the design was last saved: through the portal (the revision checked in the same step) or the connector (checked first, then written). */
+  via?: 'portal' | 'connector';
 }
 
 export const emptyClient: ClientInfo = { first: '', last: '', partner: '', location: '', address: '', phone: '', phone2: '', email: '', source: '', scope: '', notes: '', measurements: [], todos: [], metOn: '' };

@@ -8,6 +8,7 @@ import { clientInfoDoc, clientName, clientOf, emptyClient, folderName, JOBS_ROOT
 import { releaseOf } from '../model/release';
 import { asciiHtml, filesByClient, createClientFolder, fileRev, listClients, listFolder, moveFolder, readFile, whereIs, writeFile, DropboxError, type DbxEntry } from '../dropbox';
 import { saveJobFiles, SaveConflict, type JobFile } from '../jobFiles';
+import { fromNewerApp, SCHEMA_VERSION } from '../model/schema';
 import { fileRevisions, readFileRevision, saveTextFile, type PortalError } from '../portal';
 import { Field, Section } from './fields';
 import { ClientPortal } from './Portal';
@@ -75,6 +76,8 @@ async function placeFolder(p: Project): Promise<Project> {
 
 /** Saving through the portal works this session (false once it's found not to: not added, not allowed, Dropbox not connected there). */
 let portalSaves = true;
+/** How the last file went: through the portal, or by the connector. */
+let lastVia: 'portal' | 'connector' = 'portal';
 /**
  * A job file written over itself through the portal, so Dropbox keeps its version history; with `rev`,
  * only if Dropbox still has that revision. Where the portal can't save, the Dropbox connector does it
@@ -83,14 +86,22 @@ let portalSaves = true;
 async function writeJobFile(folder: string, name: string, content: string, rev?: string): Promise<string | null> {
   const path = `${folder}/${name}`;
   if (portalSaves) {
-    try { return (await saveTextFile(path, /\.html?$/i.test(name) ? asciiHtml(content) : content, rev)).rev; }
+    try { const r = (await saveTextFile(path, /\.html?$/i.test(name) ? asciiHtml(content) : content, rev)).rev; lastVia = 'portal'; return r; }
     catch (e) {
       const pe = e as PortalError;
-      if (pe.code === 'tool_error' && !/isn’t connected to the portal|Unknown tool/i.test(pe.message)) throw new DropboxError(pe.message);
-      portalSaves = false;
+      // The portal refuses only for reasons the connector can still save around: not set up, not
+      // connected, an older portal, or a file outside the folders it saves (it never refuses a conflict
+      // this way: CONFLICT is passed on)
+      const outside = /Only files in a client|Only Cabinet Studio’s job files/i.test(pe.message);
+      if (pe.code === 'tool_error' && !outside && !/isn’t connected to the portal|Unknown tool/i.test(pe.message)) throw new DropboxError(pe.message);
+      // Not there or not allowed: stop asking it this session. A file outside its folders: just this one
+      if (!outside) portalSaves = false;
     }
   }
+  // The connector can't make the check and the write one step: checked here, then written straight
+  // after. A save from another device in that moment wouldn't be caught (the portal path would).
   if (rev) { const there = await fileRev(path); if (there && there !== rev) throw new DropboxError(`CONFLICT: ${name} changed in Dropbox.`); }
+  lastVia = 'connector';
   await writeFile(folder, name, content);
   return await fileRev(path).catch(() => null);
 }
@@ -100,6 +111,12 @@ async function writeJobFile(folder: string, name: string, content: string, rev?:
 export async function saveToDropbox(extra: { quote?: boolean; orders?: boolean } = {}): Promise<boolean> {
   const st = useStore.getState();
   if (!st.project.dropbox) return true;
+  // A design saved by a newer Cabinet Studio is never written over from here: this copy could drop
+  // what it doesn't understand. It can be kept as a separate copy beside it instead.
+  if (fromNewerApp(st.project)) return saveCompatibleCopy();
+  // Documents that didn't make it last time go again with this save
+  const stale = st.project.dropbox.stale ?? [];
+  extra = { quote: extra.quote || stale.includes(QUOTE_FILE), orders: extra.orders || stale.includes(ORDERS_FILE) };
   return (await run('Saving to Dropbox…', async () => {
     const placed = await placeFolder(st.project);
     const now = Date.now();
@@ -124,9 +141,32 @@ export async function saveToDropbox(extra: { quote?: boolean; orders?: boolean }
     const key: Record<string, string> = { [DESIGN_FILE]: 'design', [INFO_FILE]: 'info', [QUOTE_FILE]: 'quote', [ORDERS_FILE]: 'orders' };
     const saved = { ...placed.dropbox!.saved };
     for (const n of r.saved) saved[key[n]] = now;
-    const after = { ...next, dropbox: { ...next.dropbox!, saved, rev: r.rev ?? undefined } };
+    // What was meant to be written and wasn't: out of date until the next save, which retries it
+    const missed = files.map((f) => f.name).filter((n) => !r.saved.includes(n));
+    const after = { ...next, dropbox: { ...next.dropbox!, saved, rev: r.rev ?? undefined, via: lastVia, stale: missed.length ? missed : undefined } };
     useStore.getState().transient(() => after);
-    useDbx.getState().set({ note: `Saved to ${after.dropbox!.path}`, savedSig: sig(after), ...(r.failed ? { error: `The design was saved, but ${r.failed.name} wasn’t: ${r.failed.error} Save again to retry it.` } : {}) });
+    const how = lastVia === 'portal' ? '' : ' (through the Dropbox connector: the design was checked for changes from other devices just before it was written, not in the same step)';
+    useDbx.getState().set({ note: `Saved to ${after.dropbox!.path}${how}`, savedSig: sig(after), ...(r.failed ? { error: `The design was saved, but ${missed.join(', ')} ${missed.length > 1 ? 'weren’t' : 'wasn’t'}: ${r.failed.error} ${missed.length > 1 ? 'They’re' : 'It’s'} marked out of date; Save again to retry.` } : {}) });
+    return true;
+  })) === true;
+}
+
+/**
+ * A design from a newer Cabinet Studio, kept as a separate copy this version can open: the original
+ * design file isn't touched. Returns true once the copy is saved (so leaving the job is safe).
+ */
+async function saveCompatibleCopy(): Promise<boolean> {
+  const p = useStore.getState().project;
+  if (!(await askConfirm(`${p.name || 'This design'} was saved by a newer Cabinet Studio. Saving it from this one could lose what this version doesn’t know about, so the original stays as it is. Save your changes as a separate copy in the same folder instead? (Reload the page to get the newest Cabinet Studio and keep working on the original.)`, 'Save a separate copy'))) {
+    useDbx.getState().set({ error: 'Not saved: this design is from a newer Cabinet Studio. Reload to update, or save a separate copy.' });
+    return false;
+  }
+  return (await run('Saving a separate copy…', async () => {
+    const d = new Date();
+    const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+    const name = `Cabinet Studio design (separate copy ${stamp}).json`;
+    await writeFile(p.dropbox!.path, name, JSON.stringify({ ...p, version: SCHEMA_VERSION }));
+    useDbx.getState().set({ note: `Saved as ${name}. The original design file is unchanged.`, savedSig: sig(p) });
     return true;
   })) === true;
 }
@@ -511,6 +551,9 @@ export function ClientPanel() {
   const suggest: StageId | null = !link ? null
     : link.stage === 'quote' && rel.depositDate ? 'sold'
       : null;
+  // A document the last save didn't write, or one written before the design's latest save
+  const docNote = (file: string, k: string) => link?.stale?.includes(file) ? <span className="warn-text"> · not saved last time: out of date</span>
+    : link?.saved?.[k] && link.saved.design && link.saved[k] < link.saved.design ? <span> · from before the latest design save</span> : null;
   const when = (k: string) => (link?.saved?.[k] ? new Date(link.saved[k]).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'not yet');
 
   return (
@@ -534,10 +577,10 @@ export function ClientPanel() {
             <Section title="Documents in the folder">
               <table className="doc-table">
                 <tbody>
-                  <tr><td>Client info</td><td className="muted">{when('info')}</td><td></td></tr>
+                  <tr><td>Client info</td><td className="muted">{when('info')}{docNote(INFO_FILE, 'info')}</td><td></td></tr>
                   <tr><td>Design file</td><td className="muted">{when('design')}</td><td></td></tr>
-                  <tr><td>Quote & purchase agreement</td><td className="muted">{project.contract ? 'Sold: the contract is the agreement' : when('quote')}</td><td>{!project.contract && <button className="mini" disabled={!!busy} onClick={() => saveToDropbox({ quote: true })}>Save</button>}</td></tr>
-                  <tr><td>Orders (Eagle, hardware)</td><td className="muted">{when('orders')}</td><td><button className="mini" disabled={!!busy || !project.cabinets.length} onClick={() => saveToDropbox({ orders: true })}>Save</button></td></tr>
+                  <tr><td>Quote & purchase agreement</td><td className="muted">{project.contract ? 'Sold: the contract is the agreement' : <>{when('quote')}{docNote(QUOTE_FILE, 'quote')}</>}</td><td>{!project.contract && <button className="mini" disabled={!!busy} onClick={() => saveToDropbox({ quote: true })}>Save</button>}</td></tr>
+                  <tr><td>Orders (Eagle, hardware)</td><td className="muted">{when('orders')}{docNote(ORDERS_FILE, 'orders')}</td><td><button className="mini" disabled={!!busy || !project.cabinets.length} onClick={() => saveToDropbox({ orders: true })}>Save</button></td></tr>
                 </tbody>
               </table>
               <p className="hint">Save to Dropbox writes the client info and the design every time. The quote opens in Word or a browser and prints to PDF on your letterhead layout.</p>
