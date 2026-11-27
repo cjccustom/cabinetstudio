@@ -13,7 +13,8 @@
     "check:portal": "tsc --strict --noUnusedLocals --noEmit --target es2022 --moduleResolution bundler --module esnext --lib es2022,dom --skipLibCheck portal/src/worker.ts",
     "deploy:portal": "bash scripts/deploy-portal.sh",
     "check:audit": "esbuild scripts/check-audit.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/check-audit.mjs && node node_modules/.cache/check-audit.mjs",
-    "bench": "esbuild scripts/bench.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/bench.mjs && node node_modules/.cache/bench.mjs"
+    "bench": "esbuild scripts/bench.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/bench.mjs && node node_modules/.cache/bench.mjs",
+    "check:failures": "esbuild scripts/check-failures.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/check-failures.mjs && node node_modules/.cache/check-failures.mjs"
   },
   "dependencies": {
     "@react-three/drei": "9.114.0",

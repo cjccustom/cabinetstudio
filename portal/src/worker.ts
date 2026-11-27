@@ -264,7 +264,7 @@ async function autoChangeInvoice(env: Env, job: Job, c: ChangeOrder) {
   await putJob(env, job);
 }
 async function billChange(env: Env, job: Job, c: ChangeOrder) {
-  const inv = await makeInvoice(env, job, 'change', c.amount, `Change order ${c.number} on ${job.project}: ${c.title}. Approved ${new Date(c.signature!.at).toLocaleDateString('en-US', { timeZone: 'America/New_York' })}.`);
+  const inv = await makeInvoice(env, job, 'change', c.amount, `Change order ${c.number} on ${job.project}: ${c.title}. Approved ${new Date(c.signature!.at).toLocaleDateString('en-US', { timeZone: 'America/New_York' })}.`, `${job.jobId}:co:${c.id}`);
   job.invoices = [...(job.invoices ?? []), inv];
   c.invoiceId = inv.id;
 }
@@ -363,7 +363,7 @@ async function autoDeposit(env: Env, job: Job) {
   const [conn, s] = [await getConn(env), await getQbSettings(env)];
   if (!conn || !s.autoDeposit) return;
   try {
-    const inv = await makeInvoice(env, job, 'deposit', signedTotals(job).deposit, depositLine(job));
+    const inv = await makeInvoice(env, job, 'deposit', signedTotals(job).deposit, depositLine(job), `${job.jobId}:dep:v${job.proposal.version}`);
     job.invoices = [...(job.invoices ?? []), inv];
     job.invoiceError = undefined;
   } catch (e) {
@@ -754,6 +754,8 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
       const j = await getJob(env, String(a.job_id || ''));
       if (!j) throw new Error('No portal page for that job yet.');
       await catchUpSignedCopy(env, j);
+      // Signed but no deposit invoice and no error on record: the signing was cut off before it was made
+      if (j.signature && !j.cancelled && !j.invoiceError && !(j.invoices ?? []).some((i) => i.kind === 'deposit')) await autoDeposit(env, j);
       await freshInvoices(env, j, 0);
       return status(j, url);
     }
@@ -845,7 +847,16 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
       const amount = typeof a.amount === 'number' ? a.amount : kind === 'deposit' ? t.deposit : kind === 'final' ? total - before : 0;
       const fm = (n: number) => `$${n.toLocaleString('en-US')}`;
       const description = str('description') || (kind === 'deposit' ? depositLine(j) : kind === 'final' ? `Final payment on ${j.project}: project total ${fm(total)}${changes ? ` (${fm(t.total)} signed, ${changes > 0 ? '+' : '−'}${fm(Math.abs(changes))} in approved change orders)` : ''} less ${fm(before)} invoiced before.` : `Change order on ${j.project}.`);
-      const inv = await makeInvoice(env, j, kind, amount, description);
+      // One deposit invoice per job: asking again (a retry after a timeout) answers with the one there
+      if (kind === 'deposit' && (j.invoices ?? []).some((i) => i.kind === 'deposit')) {
+        if (typeof a.amount === 'number') throw new Error('This job already has a deposit invoice.');
+        return status(j, url);
+      }
+      // The same request again (the nth invoice of this kind, this amount) gets QuickBooks' first answer, never a second invoice
+      const nth = (j.invoices ?? []).filter((i) => i.kind === kind).length + 1;
+      const key = kind === 'deposit' ? `${j.jobId}:dep:v${j.proposal.version}` : `${j.jobId}:${kind}:${nth}:${Math.round(amount * 100)}`;
+      const inv = await makeInvoice(env, j, kind, amount, description, key);
+      if ((j.invoices ?? []).some((i) => i.id === inv.id)) return status(j, url);
       j.invoices = [...(j.invoices ?? []), inv];
       if (kind === 'deposit') j.invoiceError = undefined;
       await putJob(env, j);
@@ -855,7 +866,8 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
       const j = await getJob(env, String(a.job_id || ''));
       const inv = j?.invoices?.find((i) => i.id === str('invoice_id'));
       if (!j || !inv) throw new Error('That invoice isn’t on this job.');
-      await recordPayment(env, j, inv, (str('method') as 'check' | 'cash' | 'other') || 'check', Number(a.amount), str('ref'));
+      // Keyed by the invoice and how many payments it already has, so a retry can't record the same check twice
+      await recordPayment(env, j, inv, (str('method') as 'check' | 'cash' | 'other') || 'check', Number(a.amount), str('ref'), `${inv.id}:pay:${(inv.payments ?? []).length + 1}:${Math.round(Number(a.amount) * 100)}`);
       await putJob(env, j);
       return status(j, url);
     }

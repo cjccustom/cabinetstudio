@@ -194,7 +194,20 @@ export function parseAddress(s: string) {
 const due = (days: number) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
 
 /** Make an invoice for the job and (optionally) have QuickBooks email it. Lines are non-taxable: Cody pays the tax on materials. */
-export async function makeInvoice(env: Env, j: Job, kind: QbInvoice['kind'], amount: number, description: string): Promise<QbInvoice> {
+/**
+ * QuickBooks' own guard against doing a create twice: a repeated request with the same requestid
+ * gets the first one's answer instead of a second invoice or payment. The key says what the request is
+ * (this job's deposit on this agreement version, its nth final invoice...), so a retry after a failure
+ * partway (the invoice made in QuickBooks, the portal down before it was recorded) sends the same key.
+ * QuickBooks takes up to 50 characters.
+ */
+export async function requestId(key: string): Promise<string> {
+  if (key.length <= 50 && /^[A-Za-z0-9:_-]+$/.test(key)) return key;
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
+  return `h-${[...d].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 40)}`;
+}
+
+export async function makeInvoice(env: Env, j: Job, kind: QbInvoice['kind'], amount: number, description: string, key?: string): Promise<QbInvoice> {
   const s = await getQbSettings(env);
   if (!s.itemId) throw new Error('Pick the QuickBooks product/service for invoices first (Portal settings → QuickBooks).');
   if (!(amount > 0)) throw new Error('The invoice amount is $0.');
@@ -207,7 +220,7 @@ export async function makeInvoice(env: Env, j: Job, kind: QbInvoice['kind'], amo
     DueDate: due(kind === 'deposit' ? 3 : 10),
     CustomerMemo: { value: `${j.project}. Thank you!` },
     PrivateNote: `Client portal job ${j.jobId}, agreement version ${j.proposal.version}.`,
-  });
+  }, key ? { requestid: await requestId(key) } : {});
   const inv: QbInvoice = { kind, id: String(r.Invoice.Id), docNumber: r.Invoice.DocNumber, amount: round2(amount), balance: Number(r.Invoice.Balance ?? amount), createdAt: Date.now(), checkedAt: Date.now() };
   if (s.email && j.client.email) {
     await qb(env, 'POST', `invoice/${inv.id}/send`, '', { sendTo: j.client.email }).then(() => { inv.emailed = true; }, () => undefined);
@@ -226,7 +239,7 @@ export async function refreshInvoice(env: Env, inv: QbInvoice): Promise<QbInvoic
 }
 
 /** A check or cash payment received, applied to the invoice in QuickBooks. */
-export async function recordPayment(env: Env, j: Job, inv: QbInvoice, method: 'check' | 'cash' | 'other', amount: number, ref?: string): Promise<QbInvoice> {
+export async function recordPayment(env: Env, j: Job, inv: QbInvoice, method: 'check' | 'cash' | 'other', amount: number, ref?: string, key?: string): Promise<QbInvoice> {
   if (!(amount > 0)) throw new Error('The payment amount is $0.');
   const cust = await customerFor(env, j);
   const pm = method === 'other' ? null : (await select(env, `select Id, Name from PaymentMethod where Name = ${quote(method === 'check' ? 'Check' : 'Cash')}`)).PaymentMethod?.[0];
@@ -236,7 +249,7 @@ export async function recordPayment(env: Env, j: Job, inv: QbInvoice, method: 'c
     PaymentRefNum: ref ? ref.slice(0, 21) : undefined,
     Line: [{ Amount: round2(amount), LinkedTxn: [{ TxnId: inv.id, TxnType: 'Invoice' }] }],
     PrivateNote: `Recorded from Cabinet Studio (${method}${ref ? ` #${ref}` : ''}).`,
-  });
+  }, key ? { requestid: await requestId(key) } : {});
   inv.payments = [...(inv.payments ?? []), { method, amount: round2(amount), ref, at: Date.now(), id: String(r.Payment?.Id ?? '') }];
   return refreshInvoice(env, inv);
 }
