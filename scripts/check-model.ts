@@ -57,6 +57,8 @@ import { legWidth, mantelClearances } from "../src/model/mantel";
 import { defaultBack, planToProject, readPlan } from "../src/model/planImport";
 import { fromDwgDatabase, parseDxf } from "../src/import/cad";
 import { sampleProject, defaultSettings, presets, cabinetFromPreset } from "../src/model/defaults";
+import type { Project } from "../src/model/types";
+import type { JobStatus } from "../src/portal";
 import { evenRun, fillSpan, findIssues, footprint, gapBeside, nextFreeOffset, placeOn, resolveEnds, shiftInRoom } from "../src/model/layout";
 import { fmt, parseLength } from "../src/units";
 import { drawerBoxSize, eaglePrice, hingeHoles } from "../src/model/eagle";
@@ -3196,3 +3198,23 @@ eq('sample has no layout issues', findIssues(p.room, p.cabinets, s).map((i) => i
 
 console.log(failed ? `${failed} check(s) failed` : 'All model checks passed');
 process.exit(failed ? 1 : 0);
+
+// Receivables: a contract's schedule with what's in, and a portal job's payments laid against its schedule
+{
+  const { receivablesFor, byMonth } = await import('../src/model/receivables');
+  const pc = { ...sampleProject(), contract: { source: 'word', importedAt: 0, agreementDate: '2026-10-04', title: 't', scope: [], allowances: [], lines: [], totalOverride: 10000, notes: '',
+    schedule: [{ id: 'a', label: 'Deposit', amount: 3000, received: { on: '2026-10-06', method: 'check' } }, { id: 'b', label: 'Due at start of installation', amount: 5000 }, { id: 'c', label: 'Balance due upon completion', amount: 2000 }] } } as unknown as Project;
+  const r = receivablesFor({ id: 'f', name: 'J', path: '', stage: 'progress' }, pc, undefined, [{ id: 'x', kind: 'install', start: '2026-12-07T13:00:00Z', who: 'J', minutes: 60, remind: [], share: false, updatedAt: 0 }, { id: 'y', kind: 'install', start: '2026-12-09T13:00:00Z', who: 'J', minutes: 60, remind: [], share: false, updatedAt: 0 }]);
+  eq('receivables: contract received and still to come', `${r.received} ${r.total - r.received}`, '3000 7000');
+  eq('receivables: install payment takes the first install day, the balance the last', `${r.lines[1].expected} ${r.lines[2].expected}`, '2026-12-07 2026-12-09');
+  const set = receivablesFor({ id: 'f', name: 'J', path: '', stage: 'progress' }, pc, undefined, [], { '2': '2027-02-01' });
+  eq('receivables: a date set by hand wins', `${set.lines[2].expected} ${set.lines[2].expectedFrom}`, '2027-02-01 set');
+  eq('receivables: by month, unscheduled last', byMonth([set]).map((m) => `${m.month}:${m.amount}`).join(' '), '2027-02:2000 :5000');
+  const pp = { ...sampleProject(), quote: { ...sampleProject().quote, autoSchedule: false, payments: [{ id: 'd', label: 'Deposit', pct: 0.3 }] } } as Project;
+  const job = { job_id: 'j', signed: { name: 'C', at: 0, version: 1, current: true, total: 10000 }, cancelled: null, adjusted_total: 10500,
+    invoices: [{ id: '1', kind: 'deposit', number: null, amount: 3000, balance: 0, paid: true, emailed: true, payLink: true, createdAt: 0, payments: [] }],
+    change_orders: [{ id: 'co', number: 1, title: 'Extra shelf', lines: [], amount: 500, days: null, note: null, billing: 'now', publishedAt: 0, url: '', approved: { name: 'C', at: 0 }, declined: null, voided: null, invoiceId: null }] } as unknown as JobStatus;
+  const pr = receivablesFor({ id: 'g', name: 'K', path: '', stage: 'sold' }, pp, job, []);
+  eq('receivables: portal job, deposit paid, balance and a change order to come', pr.lines.map((l) => `${l.amount}:${l.status}`).join(' '), '3000:received 7000:upcoming 500:upcoming');
+  eq('receivables: portal total includes approved change orders', pr.total, 10500);
+}

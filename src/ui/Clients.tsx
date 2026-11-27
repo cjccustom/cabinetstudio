@@ -118,7 +118,7 @@ async function bringIntoFolder(f: DbxEntry, stage: StageId): Promise<boolean> {
 }
 
 /** Open a client folder: its saved design if there is one, else a new job for that client. */
-async function openFolder(f: DbxEntry, stage: StageId) {
+export async function openFolder(f: DbxEntry, stage: StageId) {
   const st = useStore.getState();
   const cur = st.project;
   const same = cur.dropbox?.id === f.id;

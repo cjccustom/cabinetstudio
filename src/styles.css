@@ -913,3 +913,16 @@ textarea.text-input { resize: vertical; }
 .render-list .warn.small { font-size: 12px; display: block; margin-top: 2px; }
 .part-3d-save { position: absolute; right: 10px; top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; max-width: 60%; }
 .part-3d-save .render-view-msg { font-size: 12px; background: rgba(255, 255, 255, 0.9); padding: 2px 8px; border-radius: 4px; }
+
+/* Money tab */
+.money-stage { grid-column: 2 / -1; }
+.money-stage h2 { margin: 0 0 12px; }
+.money-job { border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; max-width: 900px; }
+.money-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.money-head h3 { margin: 0 0 6px; font-size: 1.05em; }
+.money-table, .money-sum { width: 100%; border-collapse: collapse; }
+.money-table th, .money-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line, #eee); vertical-align: middle; }
+.money-table th.num, .money-table td.num, .money-sum td.num { text-align: right; white-space: nowrap; }
+.money-sum td { padding: 3px 0; }
+.money-sum tr.strong td { font-weight: 700; border-top: 1px solid var(--line, #ddd); }
+.money-when input[type=date] { padding: 2px 4px; }

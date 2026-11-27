@@ -75,9 +75,11 @@ interface ShopState {
   machine: Partial<import('../model/toolpath').CamSettings> | null;
   /** Prices and hours for work at height (staging, floor protection), the same for every job. */
   height: Partial<import('../model/quote').HeightSettings> | null;
+  /** When each job's payments are expected, set by hand on the Money tab: by client folder id, then payment key → YYYY-MM-DD. */
+  expected: Record<string, Record<string, string>>;
 }
 
-export const useShop = create<ShopState>(() => ({ mode: 'loading', jobs: {}, entries: {}, todos: {}, timer: null, rate: 75, prices: {}, parts: {}, furniture: {}, cabinets: {}, offcuts: {}, error: null, canExport: false, sent: null, machine: null, height: null }));
+export const useShop = create<ShopState>(() => ({ mode: 'loading', jobs: {}, entries: {}, todos: {}, timer: null, rate: 75, prices: {}, parts: {}, furniture: {}, cabinets: {}, offcuts: {}, error: null, canExport: false, sent: null, machine: null, height: null, expected: {} }));
 
 type Db = {
   doc(path: string): { set(d: Record<string, unknown>): Promise<void>; delete(): Promise<void>; onSnapshot(n: (s: { exists: boolean; data(): Record<string, unknown> | undefined }) => void, e?: (err: { code: string }) => void): () => void };
@@ -92,12 +94,12 @@ const LKEY = 'cabinet-studio.shop.v1';
 
 function saveLocal() {
   const s = useShop.getState();
-  try { localStorage.setItem(LKEY, JSON.stringify({ jobs: s.jobs, entries: s.entries, todos: s.todos, timer: s.timer, rate: s.rate, prices: s.prices, parts: s.parts, furniture: s.furniture, cabinets: s.cabinets, offcuts: s.offcuts, machine: s.machine, height: s.height })); } catch { /* storage blocked */ }
+  try { localStorage.setItem(LKEY, JSON.stringify({ jobs: s.jobs, entries: s.entries, todos: s.todos, timer: s.timer, rate: s.rate, prices: s.prices, parts: s.parts, furniture: s.furniture, cabinets: s.cabinets, offcuts: s.offcuts, machine: s.machine, height: s.height, expected: s.expected })); } catch { /* storage blocked */ }
 }
 function loadLocal() {
   try {
     const d = JSON.parse(localStorage.getItem(LKEY) || 'null');
-    if (d) useShop.setState({ jobs: d.jobs ?? {}, entries: d.entries ?? {}, todos: d.todos ?? {}, timer: d.timer ?? null, rate: d.rate ?? 75, prices: d.prices ?? {}, parts: d.parts ?? {}, furniture: d.furniture ?? {}, cabinets: d.cabinets ?? {}, offcuts: d.offcuts ?? {}, machine: d.machine ?? null, height: d.height ?? null });
+    if (d) useShop.setState({ jobs: d.jobs ?? {}, entries: d.entries ?? {}, todos: d.todos ?? {}, timer: d.timer ?? null, rate: d.rate ?? 75, prices: d.prices ?? {}, parts: d.parts ?? {}, furniture: d.furniture ?? {}, cabinets: d.cabinets ?? {}, offcuts: d.offcuts ?? {}, machine: d.machine ?? null, height: d.height ?? null, expected: d.expected ?? {} });
     setShopHeight(d.height);
   } catch { /* storage blocked */ }
 }
@@ -126,6 +128,7 @@ export async function startShop() {
   db.collection('jobs').onSnapshot((s) => useShop.setState({ jobs: toMap<ShopJob>(s.docs), mode: 'db' }), lostConnection);
   db.collection('entries').onSnapshot((s) => useShop.setState({ entries: toMap<Entry>(s.docs) }), lostConnection);
   db.collection('todos').onSnapshot((s) => useShop.setState({ todos: toMap<Todo>(s.docs) }), lostConnection);
+  db.collection('expected').onSnapshot((s) => useShop.setState({ expected: Object.fromEntries(s.docs.map((d) => [String(d.data()?.folderId ?? d.id), (d.data()?.dates ?? {}) as Record<string, string>])) }), () => {});
   db.collection('prices').onSnapshot((s) => useShop.setState({ prices: toMap<PriceItem>(s.docs) }), lostConnection);
   db.collection('parts').onSnapshot((s) => useShop.setState({ parts: toMap<import('../model/customParts').CustomPart>(s.docs) }), lostConnection);
   db.collection('furniture').onSnapshot((s) => useShop.setState({ furniture: toMap<import('../model/furnitureDesign').FurnitureDesign>(s.docs) }), lostConnection);
@@ -256,4 +259,15 @@ export async function exportCsv() {
     lines.push([day(e.start), q(j?.name), q(j?.client), q(e.phase), hm(e.start), hm(e.end), hours(e.end - e.start).toFixed(2), q(e.note)].join(','));
   }
   try { await downloads.save({ filename: `shop-time-log-${day(Date.now())}.csv`, data: lines.join('\n') }); } catch { /* viewer declined */ }
+}
+
+/** When a job's payments are expected (Money tab), shared by every device: by payment key, YYYY-MM-DD; blank clears it. */
+export async function saveExpected(folderId: string, key: string, date: string) {
+  const cur = { ...(useShop.getState().expected[folderId] ?? {}) };
+  if (date) cur[key] = date; else delete cur[key];
+  useShop.setState((s) => ({ expected: { ...s.expected, [folderId]: cur } }));
+  if (!db) { saveLocal(); return; }
+  const id = folderId.replace(/[^A-Za-z0-9_-]/g, '_');
+  try { await db.doc(`expected/${id}`).set({ folderId, dates: cur }); }
+  catch { useShop.setState({ error: 'Couldn’t save the expected date. Check the connection and try again.' }); }
 }

@@ -22,6 +22,7 @@ import { AddToolbar } from './ui/AddToolbar';
 import { OrderList, PartsTable } from './ui/PartsTable';
 import { ReleasePanel } from './ui/Release';
 import { EagleRequests } from './ui/EagleRequests';
+import { MoneyMain, MoneySide } from './ui/Money';
 import { HardwareOrder } from './ui/HardwareOrder';
 import { LightingOrder } from './ui/LightingOrder';
 import { JobClock, JobMain, JobSide } from './ui/Job';
@@ -102,6 +103,7 @@ export default function App() {
           <button role="tab" aria-selected={mode === 'parts'} className={mode === 'parts' ? 'on' : ''} onClick={() => setMode('parts')}>Part builder</button>
           <button role="tab" aria-selected={mode === 'furniture'} className={mode === 'furniture' ? 'on' : ''} onClick={() => setMode('furniture')}>Furniture builder</button>
           <button role="tab" aria-selected={mode === 'job'} className={mode === 'job' ? 'on' : ''} onClick={() => setMode('job')}>Job & clock</button>
+          <button role="tab" aria-selected={mode === 'money'} className={mode === 'money' ? 'on' : ''} onClick={() => setMode('money')}>Money</button>
         </div>
         {mode === 'design' && <div className="seg views" role="tablist" aria-label="View">
           {views.map((v, i) => (
@@ -134,6 +136,11 @@ export default function App() {
           <JobClock />
           <JobMain />
           <JobSide />
+        </>
+      ) : mode === 'money' ? (
+        <>
+          <MoneySide />
+          <MoneyMain />
         </>
       ) : mode === 'clients' ? (
         <>
