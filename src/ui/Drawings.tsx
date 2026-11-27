@@ -1,9 +1,10 @@
-import { memo, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { useStore } from '../store';
 import { customerSet, drawingsOf, installSet, jobCustomerSet, papers, setDocument, sheetCss, shopSet, type DrawingSettings, type Paper, type Sheet, type SheetText } from '../drawings/sheets';
 import { drawingQA, orphanEdits, type QaFinding } from '../drawings/qa';
+import { measureSheet } from '../drawings/qaLayout';
 import type { Project } from '../model/types';
 import { drawnDimIds, scaleName, scales, type AddedDim, type DimEdit } from '../drawings/draw';
 import { renderOf } from '../model/rendering';
@@ -18,6 +19,7 @@ import { cutListDocument, shopPacketDocument } from '../drawings/packet';
 import { markIssued, withPictures } from './setPictures';
 import { designFingerprint, issueJobRevision, jobRevisionPlan, revChanges, revDate, revSnapshot } from '../model/revisions';
 import { altRef } from '../model/alternatives';
+import { logActivity } from '../model/dashboard';
 import { jobRooms } from '../model/rooms';
 import { labelFormats, type LabelFormat } from '../drawings/labels';
 
@@ -54,6 +56,9 @@ function useSheetsAndDims(): { sheets: Sheet[]; drawn: Set<string> } {
   }, [project, d, kind]);
 }
 function useSheets(): Sheet[] { return useSheetsAndDims().sheets; }
+
+/** Findings measured on the rendered sheets (qaLayout), for the set and design on screen. */
+const useMeasured = create<{ key: unknown; findings: QaFinding[]; set: (key: unknown, findings: QaFinding[]) => void }>((set) => ({ key: null, findings: [], set: (key, findings) => set({ key, findings }) }));
 
 /** One sheet's drawing, set into the page only when it changes (so what's under the pointer stays put). */
 const SheetSvg = memo(function SheetSvg({ svg, zoom, w, h }: { svg: string; zoom: number; w: number; h: number }) {
@@ -285,6 +290,14 @@ export function DrawingsMain() {
   const sheets = useSheets();
   const { d, put } = useDrawings();
   const P = papers[d.paper];
+  // Once the sheets are on screen, measure them as the browser lays them out (tables, notes, labels)
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const found = sheets.flatMap((s) => { const el = document.getElementById(`sheet-${s.id}`); return el ? measureSheet(el, s.number, d.paper) : []; });
+      useMeasured.getState().set(sheets, found);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [sheets, d.paper]);
   // Start at the zoom that fits the sheet across the screen
   const fit = () => Math.max(0.3, Math.min(1, +((Math.max(600, window.innerWidth - 700) / (P.w * 96))).toFixed(2)));
   const [zoom, setZoom] = useState(fit);
@@ -508,7 +521,7 @@ function JobRevision() {
   const issues = project.drawingIssues ?? [];
   const issue = async () => {
     const p = useStore.getState().project;
-    const next = issueJobRevision(p, note, designFingerprint(p), altRef(p));
+    const next = logActivity(issueJobRevision(p, note, designFingerprint(p), altRef(p)), 'revision', `Drawings revision ${plan.rev} issued for every room`);
     commit(() => next);
     setOpen(false); setNote('');
     if (!next.dropbox) { setMsg(`Rev ${plan.rev} issued for every room.`); return; }
@@ -542,7 +555,15 @@ function JobRevision() {
 function DrawingQaSection() {
   const { sheets, drawn } = useSheetsAndDims();
   const { d, put } = useDrawings();
-  const findings = useMemo(() => drawingQA(sheets, d.paper, d.edits, drawn), [sheets, d, drawn]);
+  const measured = useMeasured();
+  // Measured on screen beats estimated: for a sheet that's been measured, its measured border and
+  // overlap findings replace the estimated ones
+  const findings = useMemo(() => {
+    const est = drawingQA(sheets, d.paper, d.edits, drawn);
+    if (measured.key !== sheets) return est;
+    const done = new Set(sheets.map((s) => s.number));
+    return [...measured.findings, ...est.filter((f) => !(done.has(f.sheet) && (f.kind === 'outside' || f.kind === 'overlap')))].sort((a, b) => ['block', 'warn', 'info'].indexOf(a.level) - ['block', 'warn', 'info'].indexOf(b.level));
+  }, [sheets, d, drawn, measured]);
   const orphans = useMemo(() => orphanEdits(d.edits, drawn), [d.edits, drawn]);
   const go = (n: string) => document.getElementById(`sheet-${n}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const dims = (fn: (m: Record<string, DimEdit>) => Record<string, DimEdit>) => { const next = fn({ ...d.edits?.dims }); put({ edits: { ...d.edits, dims: Object.keys(next).length ? next : undefined } }); };

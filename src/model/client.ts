@@ -56,6 +56,8 @@ export interface ClientInfo {
   metOn: string;
   /** Visits on site, from the meeting screen. */
   visits?: import('./meeting').Visit[];
+  /** The sales record: inquiry, qualification, consultation, quote, follow-up, sold or lost and why. */
+  lead?: import('./pipeline').Lead;
 }
 
 export interface DropboxLink {

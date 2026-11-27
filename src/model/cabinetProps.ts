@@ -122,7 +122,8 @@ export function shared(cabs: Cabinet[], p: CabProp): { mixed: boolean; value: un
   return { mixed, value: mixed ? undefined : p.read(cabs[0]) };
 }
 
-export const isLocked = (c: Cabinet, d: 'width' | 'height' | 'depth') => !!c.locks?.[d];
+/** A size locked on the cabinet itself, or (width) by a locked assembly it belongs to. */
+export const isLocked = (c: Cabinet, d: 'width' | 'height' | 'depth') => !!c.locks?.[d] || (d === 'width' && !!c.asm?.locked);
 
 /**
  * Set one property on several cabinets: only that property changes on each. A locked dimension is

@@ -24,7 +24,8 @@ async function main() {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('dialog', (d) => void d.accept('Option B'));
-  await page.addInitScript(() => { try { localStorage.clear(); localStorage.setItem('cabinet-studio.mode', 'design'); } catch { /* fine */ } });
+  // A clean start on the first load only (a reload later in the test keeps what it set up)
+  await page.addInitScript(() => { try { if (!sessionStorage.getItem('started')) { sessionStorage.setItem('started', '1'); localStorage.clear(); localStorage.setItem('cabinet-studio.mode', 'design'); } } catch { /* fine */ } });
   await page.goto(file.href);
   await page.waitForTimeout(2000);
   const project = () => page.evaluate(() => JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? 'null'));
@@ -88,6 +89,23 @@ async function main() {
   const qa = await page.locator('section:has(h3:text("Check the drawings"))').innerText().catch(() => '');
   check('drawings: the checks are listed for the set on screen', /to fix before printing/.test(qa), qa.slice(0, 80));
   check('drawings: the installation set is drawn', await page.locator('#sheet-I1').count() === 1 && /from the left corner/.test(await page.locator('#sheet-I2').innerText().catch(() => '')));
+  // Measured on screen: a cover note too long for its space is caught as cut off
+  await page.getByRole('radio', { name: 'For the customer' }).click();
+  await page.waitForTimeout(1500);
+  const clean = await page.locator('section:has(h3:text("Check the drawings")) .qa-list').innerText().catch(() => '');
+  check('measured QA: the sample’s customer set has nothing cut off', !/cut off on paper \(measured\)/.test(clean), clean.slice(0, 120));
+  await page.evaluate(() => {
+    const p = JSON.parse(localStorage.getItem('cabinet-studio.project.v1')!);
+    p.drawings = { ...(p.drawings ?? {}), notes: Array.from({ length: 120 }, (_, i) => `Note line ${i + 1}: verify this on site before fabrication.`).join('\n') };
+    localStorage.setItem('cabinet-studio.project.v1', JSON.stringify(p));
+  });
+  await page.reload();
+  await page.waitForTimeout(1500);
+  await page.getByRole('tab', { name: 'Drawings', exact: true }).click();
+  await page.getByRole('radio', { name: 'For the customer' }).click();
+  await page.waitForTimeout(2000);
+  const long = await page.locator('section:has(h3:text("Check the drawings"))').innerText().catch(() => '');
+  check('measured QA: a cover note too long for its space is caught as cut off', /cut off on paper \(measured\)/.test(long), long.slice(0, 160));
   check('no crashes', errors.length === 0, errors.slice(0, 2).join(' | '));
   await browser.close();
   console.log(failed ? `${failed} of ${failed + passed} browser design checks FAILED` : `All ${passed} browser design checks passed`);

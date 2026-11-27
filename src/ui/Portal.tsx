@@ -32,6 +32,9 @@ import { cardLines, cardOf, checkDiscountOf, payWaysText } from '../model/payDis
 import { priceQuote, finishingGap } from '../model/quote';
 import { designFingerprint } from '../model/revisions';
 import { altRef } from '../model/alternatives';
+import { paymentSchedule } from '../model/schedule';
+import { freezeEstimate } from '../model/ledger';
+import { logActivity, portalEvents } from '../model/dashboard';
 import { listedPrice } from '../model/selections';
 
 /** What goes on the customer's page, with no supplier names. */
@@ -201,7 +204,14 @@ export function ClientPortal() {
     try { await fn(); } catch (e) { setError(errText(e)); } finally { setBusy(''); }
   };
   const keep = (status: JobStatus, jobId: string) =>
-    commit((p) => ({ ...p, portal: { ...(p.portal?.jobId === jobId ? p.portal : {}), jobId, url: status.url, status, checkedAt: Date.now() } }));
+    commit((p) => {
+      const prev = p.portal?.jobId === jobId ? p.portal.status : undefined;
+      let next: Project = { ...p, portal: { ...(p.portal?.jobId === jobId ? p.portal : {}), jobId, url: status.url, status, checkedAt: Date.now() } };
+      // What the portal reports that's new (signed, change orders, invoices, payments, approvals) goes in the job's history
+      for (const e of portalEvents(prev, status)) next = logActivity(next, e.kind, e.text, e.at);
+      // Signed: the estimate as it stands is kept for comparing at the end (once; later changes don't touch it)
+      return status.signed && !status.cancelled ? freezeEstimate(next, 'signed', status.signed.at) : next;
+    });
 
   const publish = () => run(portal?.url ? 'Updating the client’s page…' : 'Publishing the proposal…', async () => {
     if (sold) throw new PortalError('This job is sold under its contract, so Cabinet Studio’s calculated proposal isn’t published.');
@@ -234,8 +244,8 @@ export function ClientPortal() {
     });
     keep(status, jobId);
     // What went out with this version: the design's fingerprint (so a later change shows) and any missing prices you okayed
-    const sent = { at: Date.now(), fingerprint: designFingerprint(project), ...altRef(project), ...(missingAck ? { missingAck } : {}) };
-    commit((p) => (p.portal ? { ...p, portal: { ...p.portal, published: { ...p.portal.published, [String(status.version)]: sent } } } : p));
+    const sent = { at: Date.now(), fingerprint: designFingerprint(project), ...altRef(project), ...(missingAck ? { missingAck } : {}), schedule: paymentSchedule(project, total).map((l) => ({ label: l.label, pct: l.pct })) };
+    commit((p) => (p.portal ? logActivity({ ...p, portal: { ...p.portal, published: { ...p.portal.published, [String(status.version)]: sent } } }, 'proposal', `Proposal version ${status.version} published${missingAck ? ` (with ${missingAck.labels.length} price${missingAck.labels.length > 1 ? 's' : ''} missing)` : ''}`) : p));
     const printed = await savePrintCopy(project, status.version);
     setNote(`Published version ${status.version}. Send ${c.first || 'the client'} the link below.${printed}${lastDropped.length ? ` Too many pictures to send at once: left off ${lastDropped.join(', ')}.` : ''}`);
   });
@@ -292,7 +302,7 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
     const sheets = jobCustomerSet(await withPictures(project));
     const s2 = await publishDrawings(portal!.jobId, setDocument(title, sheets, d.paper), 'Drawings for your review', sheetCss, sheets.map((x) => ({ number: x.number, title: x.title, svg: x.svg })), (i, of) => setNote(`Sending the drawings… ${Math.round((i / of) * 100)}%`));
     keep(s2, portal!.jobId);
-    if (s2.drawings) { const v = String(s2.drawings.version), fp = designFingerprint(project); commit((p) => (p.portal ? { ...p, portal: { ...p.portal, drawingsSent: { ...p.portal.drawingsSent, [v]: { at: Date.now(), fingerprint: fp, ...altRef(project) } } } } : p)); }
+    if (s2.drawings) { const v = String(s2.drawings.version), fp = designFingerprint(project); commit((p) => (p.portal ? logActivity({ ...p, portal: { ...p.portal, drawingsSent: { ...p.portal.drawingsSent, [v]: { at: Date.now(), fingerprint: fp, ...altRef(project) } } } }, 'drawings', `Drawing set ${v} sent for review`) : p)); }
     markIssued();
     // The 3D model goes with them, for the customer to look around and pin notes on
     let sent3d = '';

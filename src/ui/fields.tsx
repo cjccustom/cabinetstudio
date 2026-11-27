@@ -9,8 +9,11 @@ export function LengthInput(props: {
   min?: number;
   allowAuto?: boolean;
   placeholder?: string;
+  /** Shown but not editable (and why, as its tooltip). */
+  disabled?: boolean;
+  title?: string;
 }) {
-  const { id, value, onChange, min = 0, allowAuto, placeholder } = props;
+  const { id, value, onChange, min = 0, allowAuto, placeholder, disabled, title } = props;
   const shown = value == null ? '' : fmt(value);
   const [text, setText] = useState(shown);
   const [bad, setBad] = useState(false);
@@ -32,14 +35,14 @@ export function LengthInput(props: {
   };
 
   return (
-    <input
+    <input disabled={disabled}
       id={id}
       className={`len${bad ? ' bad' : ''}`}
       value={text}
       placeholder={placeholder}
       inputMode="decimal"
       spellCheck={false}
-      title={bad ? 'Use inches like 23 1/4, 23-1/4 or 23.25' : undefined}
+      title={bad ? 'Use inches like 23 1/4, 23-1/4 or 23.25' : title}
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {

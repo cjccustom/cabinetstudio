@@ -5,7 +5,7 @@ import { setShopHeight } from '../model/quote';
 import { create } from 'zustand';
 import { uid } from '../model/defaults';
 
-export const PHASES = ['Design & layout', 'Material run', 'Milling', 'Casework', 'Doors & drawers', 'Finishing', 'Install', 'Trim', 'Other'] as const;
+export const PHASES = ['Design & layout', 'Material run', 'Milling', 'Casework', 'Doors & drawers', 'Finishing', 'Install', 'Trim', 'Other', 'Consult & estimate', 'CNC setup', 'CNC run (attended)', 'Finish prep', 'Admin', 'Rework'] as const;
 export type Phase = (typeof PHASES)[number];
 
 export interface ShopJob {
@@ -20,6 +20,10 @@ export interface ShopJob {
   /** The quote's labor estimate split by task, so actual time can be checked against it. */
   estByPhase?: Partial<Record<Phase, number>>;
   status: 'active' | 'done';
+  /** The job's key (its client folder's Dropbox id, or its design's id), tying it to purchases, costs and the schedule. */
+  jobKey?: string;
+  /** Every cost recorded: the actual profit is final. */
+  costingDone?: boolean;
   createdAt: number;
   notes?: string;
 }
@@ -78,9 +82,31 @@ interface ShopState {
   height: Partial<import('../model/quote').HeightSettings> | null;
   /** When each job's payments are expected, set by hand on the Money tab: by client folder id, then payment key → YYYY-MM-DD. */
   expected: Record<string, Record<string, string>>;
+  /** Purchase records (model/procurement.ts), by id. */
+  purchases: Record<string, import('../model/procurement').Purchase>;
+  /** Expenses and bills (model/ledger.ts), by id. */
+  expenses: Record<string, import('../model/ledger').Expense>;
+  /** Each job's summary for the dashboard (model/dashboard.ts), by job key. */
+  summaries: Record<string, import('../model/dashboard').ProjectSummary>;
+  /** Planned weeks for each job's phases (model/capacity.ts), by job key. */
+  plans: Record<string, import('../model/capacity').JobPlan>;
+  /** The shop's direct labor cost and overhead, apart from what customers are billed. */
+  costs: Partial<import('../model/ledger').CostSettings> | null;
+  /** Hours a week for shop work and installs, and suppliers' lead times. */
+  capacity: Partial<import('../model/capacity').Capacity> | null;
+  /** The CNC's run time (model/ownerTime.ts), by id. */
+  runs: Record<string, import('../model/ownerTime').MachineRun>;
+  /** Manufacturing-only orders (model/production.ts), by id. */
+  orders: Record<string, import('../model/production').ProductionOrder>;
+  /** Shop expansion scenarios (model/expansion.ts), by id. */
+  scenarios: Record<string, import('../model/expansion').Scenario>;
+  /** The owner's hours, the CNC's hours, cash on hand and the revenue target. */
+  owner: Partial<import('../model/ownerTime').OwnerSettings> | null;
+  /** The financial baseline from QuickBooks (model/finance.ts). */
+  baseline: import('../model/finance').Baseline | null;
 }
 
-export const useShop = create<ShopState>(() => ({ mode: 'loading', jobs: {}, entries: {}, todos: {}, timer: null, rate: 75, prices: {}, parts: {}, furniture: {}, cabinets: {}, offcuts: {}, error: null, canExport: false, sent: null, machine: null, height: null, expected: {} }));
+export const useShop = create<ShopState>(() => ({ mode: 'loading', jobs: {}, entries: {}, todos: {}, timer: null, rate: 75, prices: {}, parts: {}, furniture: {}, cabinets: {}, offcuts: {}, error: null, canExport: false, sent: null, machine: null, height: null, expected: {}, purchases: {}, expenses: {}, summaries: {}, plans: {}, costs: null, capacity: null, runs: {}, orders: {}, scenarios: {}, owner: null, baseline: null }));
 
 type Db = {
   doc(path: string): { set(d: Record<string, unknown>): Promise<void>; delete(): Promise<void>; onSnapshot(n: (s: { exists: boolean; data(): Record<string, unknown> | undefined }) => void, e?: (err: { code: string }) => void): () => void };
@@ -95,12 +121,12 @@ const LKEY = 'cabinet-studio.shop.v1';
 
 function saveLocal() {
   const s = useShop.getState();
-  try { localStorage.setItem(LKEY, JSON.stringify({ jobs: s.jobs, entries: s.entries, todos: s.todos, timer: s.timer, rate: s.rate, prices: s.prices, parts: s.parts, furniture: s.furniture, cabinets: s.cabinets, offcuts: s.offcuts, machine: s.machine, height: s.height, expected: s.expected })); } catch { /* storage blocked */ }
+  try { localStorage.setItem(LKEY, JSON.stringify({ jobs: s.jobs, entries: s.entries, todos: s.todos, timer: s.timer, rate: s.rate, prices: s.prices, parts: s.parts, furniture: s.furniture, cabinets: s.cabinets, offcuts: s.offcuts, machine: s.machine, height: s.height, expected: s.expected, purchases: s.purchases, expenses: s.expenses, summaries: s.summaries, plans: s.plans, costs: s.costs, capacity: s.capacity, runs: s.runs, orders: s.orders, scenarios: s.scenarios, owner: s.owner, baseline: s.baseline })); } catch { /* storage blocked */ }
 }
 function loadLocal() {
   try {
     const d = JSON.parse(localStorage.getItem(LKEY) || 'null');
-    if (d) useShop.setState({ jobs: d.jobs ?? {}, entries: d.entries ?? {}, todos: d.todos ?? {}, timer: d.timer ?? null, rate: d.rate ?? 75, prices: d.prices ?? {}, parts: d.parts ?? {}, furniture: d.furniture ?? {}, cabinets: d.cabinets ?? {}, offcuts: d.offcuts ?? {}, machine: d.machine ?? null, height: d.height ?? null, expected: d.expected ?? {} });
+    if (d) useShop.setState({ jobs: d.jobs ?? {}, entries: d.entries ?? {}, todos: d.todos ?? {}, timer: d.timer ?? null, rate: d.rate ?? 75, prices: d.prices ?? {}, parts: d.parts ?? {}, furniture: d.furniture ?? {}, cabinets: d.cabinets ?? {}, offcuts: d.offcuts ?? {}, machine: d.machine ?? null, height: d.height ?? null, expected: d.expected ?? {}, purchases: d.purchases ?? {}, expenses: d.expenses ?? {}, summaries: d.summaries ?? {}, plans: d.plans ?? {}, costs: d.costs ?? null, capacity: d.capacity ?? null, runs: d.runs ?? {}, orders: d.orders ?? {}, scenarios: d.scenarios ?? {}, owner: d.owner ?? null, baseline: d.baseline ?? null });
     setShopHeight(d.height);
   } catch { /* storage blocked */ }
 }
@@ -135,6 +161,17 @@ export async function startShop() {
   db.collection('furniture').onSnapshot((s) => useShop.setState({ furniture: toMap<import('../model/furnitureDesign').FurnitureDesign>(s.docs) }), lostConnection);
   db.collection('cabinets').onSnapshot((s) => useShop.setState({ cabinets: toMap<SavedCabinet>(s.docs) }), lostConnection);
   db.collection('offcuts').onSnapshot((s) => useShop.setState({ offcuts: toMap<StockOffcut>(s.docs) }), lostConnection);
+  db.collection('purchases').onSnapshot((s) => useShop.setState({ purchases: toMap<import('../model/procurement').Purchase>(s.docs) }), lostConnection);
+  db.collection('expenses').onSnapshot((s) => useShop.setState({ expenses: toMap<import('../model/ledger').Expense>(s.docs) }), lostConnection);
+  db.collection('summaries').onSnapshot((s) => useShop.setState({ summaries: toMap<import('../model/dashboard').ProjectSummary>(s.docs) }), lostConnection);
+  db.collection('plans').onSnapshot((s) => useShop.setState({ plans: toMap<import('../model/capacity').JobPlan>(s.docs) }), lostConnection);
+  db.collection('runs').onSnapshot((s) => useShop.setState({ runs: toMap<import('../model/ownerTime').MachineRun>(s.docs) }), lostConnection);
+  db.collection('orders').onSnapshot((s) => useShop.setState({ orders: toMap<import('../model/production').ProductionOrder>(s.docs) }), lostConnection);
+  db.collection('scenarios').onSnapshot((s) => useShop.setState({ scenarios: toMap<import('../model/expansion').Scenario>(s.docs) }), lostConnection);
+  db.doc('settings/owner').onSnapshot((d) => useShop.setState({ owner: d.exists ? (d.data() as Partial<import('../model/ownerTime').OwnerSettings>) : null }), () => {});
+  db.doc('settings/baseline').onSnapshot((d) => { const v = d.exists ? d.data() : undefined; try { useShop.setState({ baseline: v && typeof v.json === 'string' ? (JSON.parse(v.json) as import('../model/finance').Baseline) : null }); } catch { useShop.setState({ baseline: null }); } }, () => {});
+  db.doc('settings/costs').onSnapshot((d) => useShop.setState({ costs: d.exists ? (d.data() as Partial<import('../model/ledger').CostSettings>) : null }), () => {});
+  db.doc('settings/capacity').onSnapshot((d) => useShop.setState({ capacity: d.exists ? (d.data() as Partial<import('../model/capacity').Capacity>) : null }), () => {});
   db.doc('timer/active').onSnapshot((d) => {
     const v = d.exists ? (d.data() as Partial<Timer>) : null;
     useShop.setState({ timer: v?.jobId ? (v as Timer) : null });
@@ -173,7 +210,7 @@ export async function clearSent() {
   try { await db?.doc('inbox/design').delete(); } catch { /* it clears next time */ }
 }
 
-type Kind = 'jobs' | 'entries' | 'todos' | 'prices' | 'parts' | 'furniture' | 'cabinets' | 'offcuts';
+type Kind = 'jobs' | 'entries' | 'todos' | 'prices' | 'parts' | 'furniture' | 'cabinets' | 'offcuts' | 'purchases' | 'expenses' | 'summaries' | 'plans' | 'runs' | 'orders' | 'scenarios';
 
 /** Change local state at once, then save to the database (or this browser). */
 async function write(kind: Kind | 'timer' | 'settings', id: string, data: Record<string, unknown> | null) {
@@ -276,12 +313,12 @@ export async function saveExpected(folderId: string, key: string, date: string) 
 /* ---------- Backup and restore of the shared shop data ---------- */
 
 /** The collections a backup holds: everything the shop shares except the timer and the inbox, which are of the moment. */
-const BACKUP_KINDS: Kind[] = ['jobs', 'entries', 'todos', 'prices', 'parts', 'furniture', 'cabinets', 'offcuts'];
-export interface ShopBackup { kind: 'cabinet-studio-shop-backup'; version: 1; at: number; data: Partial<Record<Kind, Record<string, unknown>>>; rate: number; machine: unknown; height: unknown; expected: Record<string, Record<string, string>> }
+const BACKUP_KINDS: Kind[] = ['jobs', 'entries', 'todos', 'prices', 'parts', 'furniture', 'cabinets', 'offcuts', 'purchases', 'expenses', 'summaries', 'plans', 'runs', 'orders', 'scenarios'];
+export interface ShopBackup { kind: 'cabinet-studio-shop-backup'; version: 1 | 2 | 3; at: number; data: Partial<Record<Kind, Record<string, unknown>>>; rate: number; machine: unknown; height: unknown; expected: Record<string, Record<string, string>>; /** Version 2 on. */ costs?: unknown; capacity?: unknown; /** Version 3 on. */ owner?: unknown; baseline?: unknown }
 
 /** Everything the shop shares, as one JSON document. */
 export function shopBackup(s = useShop.getState(), at = Date.now()): ShopBackup {
-  return { kind: 'cabinet-studio-shop-backup', version: 1, at, data: Object.fromEntries(BACKUP_KINDS.map((k) => [k, s[k]])), rate: s.rate, machine: s.machine, height: s.height, expected: s.expected };
+  return { kind: 'cabinet-studio-shop-backup', version: 3, at, data: Object.fromEntries(BACKUP_KINDS.map((k) => [k, s[k]])), rate: s.rate, machine: s.machine, height: s.height, expected: s.expected, costs: s.costs, capacity: s.capacity, owner: s.owner, baseline: s.baseline };
 }
 
 /** What a backup would change: per collection, entries added and replaced. Nothing is deleted by a restore. */
@@ -319,6 +356,48 @@ export async function restoreShopBackup(b: ShopBackup): Promise<number> {
   if (b.machine) await saveMachine(b.machine as Partial<import('../model/toolpath').CamSettings>);
   if (b.height) await saveHeight(b.height as Partial<import('../model/quote').HeightSettings>);
   if (b.rate && b.rate !== s.rate) await setRate(b.rate);
+  if (b.costs) await saveCosts(b.costs as Partial<import('../model/ledger').CostSettings>);
+  if (b.capacity) await saveCapacity(b.capacity as Partial<import('../model/capacity').Capacity>);
+  if (b.owner) await saveOwner(b.owner as Partial<import('../model/ownerTime').OwnerSettings>);
+  // A baseline is replaced only by a newer one
+  const bl = b.baseline as import('../model/finance').Baseline | undefined;
+  if (bl?.months && (!s.baseline || bl.importedAt > s.baseline.importedAt)) await saveBaseline(bl);
   for (const [folderId, dates] of Object.entries(b.expected ?? {})) for (const [key, date] of Object.entries(dates)) if (s.expected[folderId]?.[key] !== date) await saveExpected(folderId, key, date);
   return n;
+}
+
+/* ---------- Purchases, expenses, summaries, plans, and the costs and capacity settings ---------- */
+
+export const savePurchase = (x: import('../model/procurement').Purchase) => write('purchases', x.id, { ...x, updatedAt: Date.now() } as unknown as Record<string, unknown>);
+export const deletePurchase = (id: string) => write('purchases', id, null);
+export const saveExpense = (x: import('../model/ledger').Expense) => write('expenses', x.id, x as unknown as Record<string, unknown>);
+export const deleteExpense = (id: string) => write('expenses', id, null);
+/** A summary is keyed by the job; ids in the store can't hold every character a key can, so they're made safe. */
+export const summaryId = (jobKey: string) => jobKey.replace(/[^A-Za-z0-9_-]/g, '_');
+export const saveSummary = (x: import('../model/dashboard').ProjectSummary) => write('summaries', summaryId(x.jobKey), x as unknown as Record<string, unknown>);
+export const savePlan = (x: import('../model/capacity').JobPlan) => write('plans', summaryId(x.jobKey), x as unknown as Record<string, unknown>);
+
+async function saveSetting(path: 'settings/costs' | 'settings/capacity' | 'settings/owner', key: 'costs' | 'capacity' | 'owner', v: Record<string, unknown>) {
+  useShop.setState({ [key]: v } as Partial<ShopState>);
+  if (!db) { saveLocal(); return; }
+  try { await db.doc(path).set(v); } catch { useShop.setState({ error: 'Couldn’t save that setting. Check the connection and try again.' }); }
+}
+export const saveCosts = (c: Partial<import('../model/ledger').CostSettings>) => saveSetting('settings/costs', 'costs', c as Record<string, unknown>);
+export const saveCapacity = (c: Partial<import('../model/capacity').Capacity>) => saveSetting('settings/capacity', 'capacity', c as Record<string, unknown>);
+export const saveOwner = (o: Partial<import('../model/ownerTime').OwnerSettings>) => saveSetting('settings/owner', 'owner', o as Record<string, unknown>);
+
+/* ---------- The CNC's run time, manufacturing orders, expansion scenarios, the financial baseline ---------- */
+
+export const saveRun = (x: import('../model/ownerTime').MachineRun) => write('runs', x.id, x as unknown as Record<string, unknown>);
+export const deleteRun = (id: string) => write('runs', id, null);
+export const saveOrder = (x: import('../model/production').ProductionOrder) => write('orders', x.id, { ...x, updatedAt: Date.now() } as unknown as Record<string, unknown>);
+export const deleteOrder = (id: string) => write('orders', id, null);
+export const saveScenario = (x: import('../model/expansion').Scenario) => write('scenarios', x.id, x as unknown as Record<string, unknown>);
+export const deleteScenario = (id: string) => write('scenarios', id, null);
+/** The baseline is one document (kept as JSON text: its months are many nested numbers). */
+export async function saveBaseline(b: import('../model/finance').Baseline | null) {
+  useShop.setState({ baseline: b });
+  if (!db) { saveLocal(); return; }
+  try { if (b) await db.doc('settings/baseline').set({ json: JSON.stringify(b), importedAt: b.importedAt }); else await db.doc('settings/baseline').delete(); }
+  catch { useShop.setState({ error: 'Couldn’t save the financial baseline. Check the connection and try again.' }); }
 }

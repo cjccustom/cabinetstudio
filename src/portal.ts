@@ -17,6 +17,10 @@ export interface JobStatus {
   /** Where the portal saved the signed agreement in Dropbox when they signed, or why it couldn't. */
   signed_saved?: { at: number; version: number; path?: string; error?: string } | null;
   invoices?: Invoice[];
+  /** Drawing sets the client approved: the set's version, the design fingerprint sent with it, the alternative, who and when. */
+  drawing_approvals?: { version: number; fingerprint?: string; altName?: string; name: string; at: number }[];
+  /** Decisions the client has made on their page (picked an option), for the shop to bring in. */
+  decisions_made?: { id: string; optionId: string; name: string; at: number }[];
   invoiceError?: string | null;
   drawings?: { publishedAt: number; version: number; title: string } | null;
   model?: { publishedAt: number; version: number } | null;

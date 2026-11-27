@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { LeadSection } from './Business';
 import { askConfirm } from './Confirm';
 import { create } from 'zustand';
 import { useStore, normalize } from '../store';
@@ -9,6 +10,9 @@ import { releaseOf } from '../model/release';
 import { asciiHtml, filesByClient, createClientFolder, fileRev, listClients, listFolder, moveFolder, readFile, whereIs, writeFile, DropboxError, type DbxEntry } from '../dropbox';
 import { saveJobFiles, SaveConflict, type JobFile } from '../jobFiles';
 import { fromNewerApp, SCHEMA_VERSION } from '../model/schema';
+import { JobBusiness } from './JobBusiness';
+import { logActivity, summarize } from '../model/dashboard';
+import { saveSummary } from '../shop/shop';
 import { fileRevisions, readFileRevision, saveTextFile, type PortalError } from '../portal';
 import { Field, Section } from './fields';
 import { ClientPortal } from './Portal';
@@ -145,6 +149,8 @@ export async function saveToDropbox(extra: { quote?: boolean; orders?: boolean }
     const missed = files.map((f) => f.name).filter((n) => !r.saved.includes(n));
     const after = { ...next, dropbox: { ...next.dropbox!, saved, rev: r.rev ?? undefined, via: lastVia, stale: missed.length ? missed : undefined } };
     useStore.getState().transient(() => after);
+    // The job's summary for the dashboard, as just saved (best effort: the save itself is what matters)
+    void saveSummary(summarize(after, after.dropbox!.stage)).catch(() => undefined);
     const how = lastVia === 'portal' ? '' : ' (through the Dropbox connector: the design was checked for changes from other devices just before it was written, not in the same step)';
     useDbx.getState().set({ note: `Saved to ${after.dropbox!.path}${how}`, savedSig: sig(after), ...(r.failed ? { error: `The design was saved, but ${missed.join(', ')} ${missed.length > 1 ? 'weren’t' : 'wasn’t'}: ${r.failed.error} ${missed.length > 1 ? 'They’re' : 'It’s'} marked out of date; Save again to retry.` } : {}) });
     return true;
@@ -415,6 +421,8 @@ export function ClientMain() {
           {text('source', 'How they found us')}
         </section>
 
+        <LeadSection lead={c.lead} onChange={(lead) => put({ lead })} />
+
         <section className="sheet-sec meeting-start">
           <button className="primary" onClick={() => useStore.getState().setMeeting(true)}>Start meeting</button>
           <span className="hint">Full screen for the iPad: notes, sketches, measuring (laser ready), site conditions and photos, saved to this client’s folder.</span>
@@ -432,6 +440,8 @@ export function ClientMain() {
         <ContractSection />
 
         <ClientPortal />
+
+        <JobBusiness />
 
         <section className="sheet-sec">
           <h3>Measurements</h3>
@@ -543,7 +553,7 @@ export function ClientPanel() {
     const placed = await placeFolder(useStore.getState().project);
     const name = placed.dropbox!.path.slice(placed.dropbox!.path.lastIndexOf('/') + 1);
     const moved = await moveFolder(placed.dropbox!.id, `${JOBS_ROOT}/${stageById(stage).folder}/${name}`);
-    useStore.getState().commit((p) => ({ ...p, dropbox: { ...placed.dropbox!, path: moved.path, stage } }));
+    useStore.getState().commit((p) => logActivity({ ...p, dropbox: { ...placed.dropbox!, path: moved.path, stage } }, 'status', `Moved to ${stageById(stage).folder}`));
     useDbx.getState().set({ note: `Moved to ${moved.path}` });
     await listClients().then((folders) => useDbx.getState().set({ folders })).catch(() => undefined);
   });

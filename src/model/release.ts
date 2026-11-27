@@ -186,7 +186,7 @@ export function releaseStatus(p: Project, blocks = 0): ReleaseResult {
     ...(open ? [`${open} measurement${open > 1 ? 's' : ''} to take`] : []),
     ...(off ? [`${off} measurement${off > 1 ? 's' : ''} that don’t match the design`] : []),
     ...(blocks ? [`${blocks} design problem${blocks > 1 ? 's' : ''} that block ordering`] : []),
-    ...(releasedChanged(p) ? ['releasing again (the design changed after it was released)'] : []),
+    ...(releasedChanged(p) ? [p.alts?.length && r.released?.altId && r.released.altId !== (p.altId ?? 'alt-1') ? `the released alternative (${r.released.altName ?? 'another'}), which isn’t the one on screen` : 'releasing again (the design changed after it was released)'] : []),
   ];
   return { ready: !waiting.length, deposit, depositInfo, checks, waiting };
 }

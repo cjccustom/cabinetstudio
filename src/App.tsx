@@ -24,6 +24,8 @@ import { ReleasePanel } from './ui/Release';
 import { SaveStatus } from './ui/SaveStatus';
 import { AltTabs } from './ui/AltTabs';
 import { CommandSearch } from './ui/Commands';
+import { DashMain, DashSide } from './ui/Dashboard';
+import { BizMain, BizSide } from './ui/Business';
 import { EagleRequests } from './ui/EagleRequests';
 import { MoneyMain, MoneySide } from './ui/Money';
 import { HardwareOrder } from './ui/HardwareOrder';
@@ -110,6 +112,7 @@ export default function App() {
           <AltTabs />
         </div>
         <div className="seg mode" role="tablist" aria-label="Workspace">
+          <button role="tab" aria-selected={mode === 'dash'} className={mode === 'dash' ? 'on' : ''} onClick={() => setMode('dash')}>Dashboard</button>
           <button role="tab" aria-selected={mode === 'clients'} className={mode === 'clients' ? 'on' : ''} onClick={() => setMode('clients')}>Clients</button>
           <button role="tab" aria-selected={mode === 'design'} className={mode === 'design' ? 'on' : ''} onClick={() => setMode('design')}>Design</button>
           <button role="tab" aria-selected={mode === 'cutlist'} className={mode === 'cutlist' ? 'on' : ''} onClick={() => setMode('cutlist')}>Sheet cutlist</button>
@@ -121,6 +124,7 @@ export default function App() {
           <button role="tab" aria-selected={mode === 'furniture'} className={mode === 'furniture' ? 'on' : ''} onClick={() => setMode('furniture')}>Furniture builder</button>
           <button role="tab" aria-selected={mode === 'job'} className={mode === 'job' ? 'on' : ''} onClick={() => setMode('job')}>Job & clock</button>
           <button role="tab" aria-selected={mode === 'money'} className={mode === 'money' ? 'on' : ''} onClick={() => setMode('money')}>Money</button>
+          <button role="tab" aria-selected={mode === 'biz'} className={mode === 'biz' ? 'on' : ''} onClick={() => setMode('biz')}>Business</button>
         </div>
         {mode === 'design' && <div className="seg views" role="tablist" aria-label="View">
           {views.map((v, i) => (
@@ -154,6 +158,16 @@ export default function App() {
           <JobClock />
           <JobMain />
           <JobSide />
+        </>
+      ) : mode === 'dash' ? (
+        <>
+          <DashSide />
+          <DashMain />
+        </>
+      ) : mode === 'biz' ? (
+        <>
+          <BizSide />
+          <BizMain />
         </>
       ) : mode === 'money' ? (
         <>

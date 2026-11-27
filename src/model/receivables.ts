@@ -23,6 +23,8 @@ export interface RecLine {
   expectedFrom?: 'set' | 'install' | 'delivery';
   /** Part of it already in (a partial payment against this line). */
   partial?: number;
+  /** A change order billed on its own: its invoice. */
+  coInvoice?: string;
 }
 export interface RecJob {
   folderId: string;
@@ -52,14 +54,52 @@ function fromCalendar(label: string, appts: Appointment[], last: boolean): Pick<
   return {};
 }
 
-/** Payments in, laid against the schedule in order: earlier lines fill first. */
-function allocate(lines: RecLine[], paid: { amount: number; on?: string }[], open: number) {
-  let pool = paid.reduce((t, p) => t + p.amount, 0);
-  const lastOn = paid.map((p) => p.on).filter(Boolean).sort().pop();
+/**
+ * The payment schedule as signed: kept with the proposal version they signed (labels and shares), at
+ * the signed total, the first payment being the deposit they signed for. A version signed before
+ * schedules were kept: the signed deposit and the balance. Neither: the design's settings now.
+ */
+export function signedSchedule(p: Project, version: number, total: number, deposit?: number): RecLine[] {
+  const kept = p.portal?.published?.[String(version)]?.schedule;
+  const r = (v: number) => Math.round(v * 100) / 100;
+  let lines: { label: string; amount: number }[];
+  if (kept?.length) {
+    lines = kept.map((k, i) => ({ label: k.label, amount: i === 0 && deposit != null ? deposit : r(total * k.pct) }));
+    lines[lines.length - 1].amount = r(total - lines.slice(0, -1).reduce((t, l) => t + l.amount, 0));
+  } else if (deposit != null) lines = [{ label: 'Deposit due at agreement', amount: deposit }, { label: 'Final payment due upon completion', amount: r(total - deposit) }];
+  else lines = paymentSchedule(p, total).map((l) => ({ label: l.label, amount: l.amount }));
+  return lines.filter((l) => l.amount > 0).map((l, i) => ({ key: String(i), label: l.label, amount: l.amount, status: 'upcoming' }));
+}
+
+/**
+ * Payments against the obligation they were for: a deposit invoice's payments to the first line, a
+ * change order's invoice to its line, a final invoice to the last; anything over (or on an invoice
+ * of no kind) fills the earliest open lines. An open invoice marks its line invoiced.
+ */
+export function allocateByInvoice(lines: RecLine[], invoices: { id: string; kind: string; amount: number; balance: number; paid: boolean; createdAt: number; payments?: { at: number }[] }[]) {
+  const target = (x: (typeof invoices)[number]) => (x.kind === 'deposit' ? lines[0] : x.kind === 'final' ? lines[lines.length - 1] : lines.find((l) => l.coInvoice === x.id)) ?? null;
+  const got = new Map<RecLine, number>();
+  let pool = 0;
+  let lastOn: string | undefined;
+  for (const x of invoices) {
+    const paid = x.amount - x.balance;
+    const on = x.payments?.length ? ymd(Math.max(...x.payments.map((y) => y.at))) : x.paid ? ymd(x.createdAt) : undefined;
+    if (on && (!lastOn || on > lastOn)) lastOn = on;
+    const t = target(x);
+    if (t) {
+      const room = t.amount - (got.get(t) ?? 0);
+      const put = Math.max(0, Math.min(room, paid));
+      got.set(t, (got.get(t) ?? 0) + put);
+      pool += paid - put;
+      if (!x.paid && x.balance > 0.5) t.status = 'invoiced';
+    } else pool += paid;
+  }
   for (const l of lines) {
-    if (pool >= l.amount - 0.5) { l.status = 'received'; l.on = lastOn; pool -= l.amount; continue; }
-    if (pool > 0.5) { l.partial = Math.round(pool); pool = 0; }
-    if (open > 0.5) { l.status = 'invoiced'; open -= l.amount - (l.partial ?? 0); }
+    const room = l.amount - (got.get(l) ?? 0);
+    if (pool > 0.5 && room > 0.5) { const put = Math.min(room, pool); got.set(l, (got.get(l) ?? 0) + put); pool -= put; }
+    const have = got.get(l) ?? 0;
+    if (have >= l.amount - 0.5) { l.status = 'received'; l.on = lastOn; l.partial = undefined; }
+    else if (have > 0.5) l.partial = Math.round(have);
   }
 }
 
@@ -84,21 +124,22 @@ export function receivablesFor(f: { id: string; name: string; path: string; stag
     const lines: RecLine[] = c.schedule.map((s, i) => ({ key: String(i), label: s.label, amount: s.amount, status: s.received ? 'received' : 'upcoming', ...(s.received ? { on: s.received.on } : {}) }));
     return finish({ ...base, source: 'contract', total: contractTotal(c), received: 0, lines });
   }
-  // Signed on the portal: the schedule the proposal showed, at the signed total, plus approved change orders
+  // Signed on the portal: the schedule as signed (kept with the version they signed, never the design's
+  // settings now), at the signed total, plus approved change orders
   const s = portal?.signed;
   if (p && portal && s && !portal.cancelled) {
     const signedTotal = s.total ?? 0;
-    const lines: RecLine[] = paymentSchedule(p, signedTotal).filter((l) => l.amount > 0).map((l, i) => ({ key: String(i), label: l.label, amount: l.amount, status: 'upcoming' }));
+    const lines = signedSchedule(p, s.version, signedTotal, s.deposit);
     for (const co of portal.change_orders ?? []) {
       if (!co.approved || co.voided || !co.amount) continue;
-      // Billed with the final payment: it rides on the last line; billed now: its own line
-      if (co.billing === 'final' && lines.length) { const last = lines[lines.length - 1]; last.amount += co.amount; last.label += ` (with change order ${co.number})`; }
-      else lines.push({ key: `co-${co.id}`, label: `Change order ${co.number}: ${co.title}`, amount: co.amount, status: 'upcoming' });
+      // A credit always comes off the final payment; an extra billed with the final rides on it; billed now: its own line
+      if ((co.billing === 'final' || co.amount < 0) && lines.length) { const last = lines[lines.length - 1]; last.amount += co.amount; last.label += ` (${co.amount < 0 ? 'less' : 'with'} change order ${co.number})`; }
+      else lines.push({ key: `co-${co.id}`, label: `Change order ${co.number}: ${co.title}`, amount: co.amount, status: 'upcoming', coInvoice: co.invoiceId ?? undefined });
     }
-    const inv = portal.invoices ?? [];
-    const paid = inv.map((x) => ({ amount: x.amount - x.balance, on: x.payments?.length ? ymd(Math.max(...x.payments.map((y) => y.at))) : x.paid ? ymd(x.createdAt) : undefined })).filter((x) => x.amount > 0);
-    allocate(lines, paid, inv.reduce((t, x) => t + (x.paid ? 0 : x.balance), 0));
-    return finish({ ...base, source: 'portal', total: portal.adjusted_total ?? signedTotal, received: 0, lines });
+    allocateByInvoice(lines, portal.invoices ?? []);
+    const job = finish({ ...base, source: 'portal', total: portal.adjusted_total ?? signedTotal, received: 0, lines });
+    if (!p.portal?.published?.[String(s.version)]?.schedule && s.deposit == null) job.note = 'Payment schedule from the design’s current settings (the version signed predates keeping it): check it against the signed agreement.';
+    return job;
   }
   return { ...base, source: 'none', total: 0, received: 0, lines: [], note: p ? 'No signed amount: not signed on the portal and no contract brought in.' : 'No saved design in the folder.' };
 }

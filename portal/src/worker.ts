@@ -6,6 +6,7 @@
 //   /qb                connecting QuickBooks Online (and /qb/callback, where Intuit returns)
 //   /dropbox           connecting Dropbox, for photos from the phone (and /dropbox/callback)
 //   /legal/...         the end-user agreement and privacy pages Intuit asks an app to have
+//   /fin, /fin/<token> the read-only financial reports connector for an AI (fin.ts)
 //   /cal/<code>.ics    Cody's private appointment calendar, for his iPhone to subscribe to
 // Setup in Cloudflare: a KV namespace bound as PORTAL, and a Secret named SHOP_KEY; for
 // QuickBooks, Secrets QB_CLIENT_ID and QB_CLIENT_SECRET (and QB_ENV = sandbox to test first);
@@ -16,6 +17,7 @@ import { agreementPage, changeOrderPage, receiptPage, clientName, drawingsPage, 
 import { canCancel, cancelDeadline, easternYmd } from './cancel';
 import { calendar, deleteAppt, feedCode, listAppts, saveAppt, apptLabel, type Appointment } from './calendar';
 import { dbxChunk, dbxConnectUrl, dbxDisconnect, dbxFinish, dbxFindFolders, dbxReadRevision, dbxReady, dbxRedirect, dbxRevisions, dbxSaveText, dbxUpload, dbxWhere, getDbx } from './dbx';
+import { finAdmin, finConnector } from './fin';
 import { connectUrl, disconnect, finishConnect, getConn, getQbSettings, listItems, makeInvoice, putQbSettings, qbReady, recordPayment, refreshInvoice, type QbInvoice } from './qb';
 
 const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer', 'content-security-policy': "frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' } });
@@ -46,14 +48,17 @@ export default {
     if (co) return changeOrder(request, env, co[1], co[2], co[3] ?? '');
     const key = String(env.SHOP_KEY || '').trim();
     const cal = path.match(/^\/cal\/([a-f0-9]{32})\.ics$/);
+    // Rotating the key: the new one (SHOP_KEY_NEXT) works alongside the current one until it replaces it
+    const next = String(env.SHOP_KEY_NEXT || '').trim();
+    const keys = [key, next].filter(Boolean);
     if (cal) {
-      if (!key || cal[1] !== (await feedCode(key))) return new Response('Not found', { status: 404 });
+      if (!keys.length || !(await Promise.all(keys.map(feedCode))).includes(cal[1])) return new Response('Not found', { status: 404 });
       const since = new Date(Date.now() - 90 * 864e5).toISOString();
       // Cancelled ones drop off the phone
       const appts = (await listAppts(env)).filter((a) => a.start >= since && !a.cancelled);
       return new Response(calendar(appts, 'CJC Jobs'), { headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'no-store' } });
     }
-    if (path === '/' || path === '/setup') return setup(request, url, key);
+    if (path === '/' || path === '/setup') return setup(request, url, key, next);
     // A one-time link from the connector (no SHOP_KEY to paste): good for 15 minutes, once
     if (path === '/qb/start' || path === '/dropbox/start') {
       const t = url.searchParams.get('t') || '';
@@ -75,16 +80,23 @@ export default {
       if (!dbxReady(env)) return setupPage('Dropbox isn’t set up', '<p>The Dropbox keys aren’t in the portal yet.</p>');
       return Response.redirect(await dbxConnectUrl(env, url.origin), 302);
     }
+    // The read-only financial reports connector, apart from this one (portal/src/fin.ts)
+    const fin = path.match(/^\/fin\/([A-Za-z0-9_-]+)$/);
+    if (fin) return finConnector(request, env, fin[1]);
+    if (path === '/fin') {
+      const pg = await finAdmin(request, env, url, async (pasted) => !!pasted && keys.length > 0 && (await Promise.all(keys.map(shopCode))).includes(await shopCode(pasted)));
+      return setupPage(pg.title, pg.body);
+    }
     if (path === '/qb' || path === '/qb/connect' || path === '/qb/callback') return qbPage(request, env, url, key, path);
     if (path === '/dropbox' || path === '/dropbox/callback') return dbxPage(request, env, url, key, path);
     if (path === '/legal/eula' || path === '/legal/privacy') return html(legalPage(path.endsWith('eula')));
     // A Home Screen shortcut for Cabinet Studio: Safari won't keep a claude.ai address for one, so it
     // keeps this one, which goes straight on to the app (it's private on claude.ai: sign in there)
     if (path === '/studio') return html(studioPage());
-    const code = key ? await shopCode(key) : '';
+    const codes = await Promise.all(keys.map(shopCode));
     let p = path;
     try { p = decodeURIComponent(p); } catch { /* leave it */ }
-    if (!code || p !== `/${code}`) return new Response('Not found', { status: 404 });
+    if (!codes.length || !codes.some((c) => p === `/${c}`)) return new Response('Not found', { status: 404 });
     if (request.method === 'GET') return new Response('CJC client portal connector is running.\n', { headers: { 'content-type': 'text/plain' } });
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
     let msg: unknown;
@@ -465,15 +477,17 @@ function legalPage(eula: boolean) {
 
 /* ---------- Setup page ---------- */
 
-async function setup(request: Request, url: URL, key: string): Promise<Response> {
+async function setup(request: Request, url: URL, key: string, next = ''): Promise<Response> {
   if (!key) {
     const suggestion = randomToken(24);
     return setupPage('Almost there', `<p>Storage is connected. Now add a <b>Secret</b> named <code>SHOP_KEY</code> in this worker’s <b>Settings → Variables and Secrets</b>. Make up a long password, or use this one (copy it somewhere safe first):</p><input readonly value="${suggestion}" onclick="this.select()"><p>Save and deploy, then reload this page.</p>`);
   }
   if (request.method === 'POST') {
     const pasted = String((await request.formData()).get('key') || '').trim();
-    if (pasted && (await shopCode(pasted)) === (await shopCode(key))) {
-      const address = `${url.origin}/${await shopCode(key)}`;
+    // The current key, or the new one while rotating (its address works too, until it replaces the old)
+    const match = [key, next].filter(Boolean).find((k) => k === pasted);
+    if (match) {
+      const address = `${url.origin}/${await shopCode(match)}`;
       return setupPage('Your connector address', `<p>In claude.ai go to <b>Settings → Connectors → Add custom connector</b>, name it <b>CJC Portal</b> and paste this address:</p><input readonly value="${address}" onclick="this.select()"><p><button onclick="navigator.clipboard.writeText('${address}');this.textContent='Copied'">Copy</button></p><p class="note">Keep it private: it can publish and read your client pages.</p>`);
     }
     return setupPage('That key doesn’t match', '<p>Paste the same SHOP_KEY you saved in Cloudflare.</p>' + keyForm());

@@ -12,6 +12,7 @@ import { openingIssues } from './room';
 import { ladderIssues } from './ladder';
 import { doorSwingIssues } from './doorSwing';
 import { hingeHoles } from './eagle';
+import { assemblyIssues } from './assembly';
 import { fmt } from '../units';
 
 export type CheckLevel = 'block' | 'warn' | 'info';
@@ -102,7 +103,13 @@ function designChecksUncached(p: Project): Check[] {
     // The layout checks that were already there: shown as warnings, as before
     const old = [...findIssues(rp.room, rp.cabinets, rp.settings), ...openingIssues(rp), ...ladderIssues(rp), ...doorSwingIssues(rp)];
     for (const i of old) if (!i.echo) out.push({ level: 'warn', area: 'design', message: i.message, cabinetId: i.cabinetId, room });
+    // A placed assembly edited one cabinet at a time so its rules no longer hold
+    for (const a of assemblyIssues(rp)) out.push({ level: 'warn', area: 'design', message: `Assembly ${a.name}: ${a.problems.join('; ')}. Set its overall width to put its rules back, or detach the cabinets that should go their own way.`, room });
   }
+  // A design released for production is what's ordered and cut: with another alternative on screen,
+  // nothing is ordered or machined from the screen until the released one is back (or released again)
+  const rel = p.release?.released;
+  if (rel?.altId && p.alts?.length && rel.altId !== (p.altId ?? 'alt-1')) out.push({ level: 'block', area: 'design', message: `On screen: ${p.altName?.trim() || 'Design A'}. Released for production: ${rel.altName ?? 'another alternative'}. Orders and machine files come from the released design: switch back to it, or release this one.` });
   const rank: Record<CheckLevel, number> = { block: 0, warn: 1, info: 2 };
   return out.sort((a, b) => rank[a.level] - rank[b.level]);
 }
