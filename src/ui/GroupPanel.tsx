@@ -12,7 +12,7 @@ import { wallNames, wallLength } from '../model/layout';
 import { fmt } from '../units';
 import { Field, LengthInput, Section } from './fields';
 import { OverridesSection } from './Overrides';
-import { ArrangeSection, GroupSizes, MatchProperties } from './GroupTools';
+import { ArrangeSection, AssemblyResize, GroupSizes, MatchProperties, SaveAssembly } from './GroupTools';
 
 export function GroupPanel() {
   const project = useStore((s) => s.project);
@@ -59,7 +59,9 @@ export function GroupPanel() {
       </Section>
       <GroupSizes cabs={cabs} />
       {one && <ArrangeSection cabs={cabs} primary={selectedId ?? cabs[0].id} />}
+      {[...new Set(cabs.map((c) => c.asm?.inst).filter((x): x is string => !!x))].map((inst) => <AssemblyResize key={inst} inst={inst} />)}
       <MatchProperties cabs={cabs} primary={selectedId ?? cabs[0].id} />
+      {one && <SaveAssembly cabs={cabs} />}
       <OverridesSection cabs={cabs.filter((c) => c.kind !== 'mantel')} settings={project.settings} />
       <Section title="Case plywood">
         <CasePlywoodField cabs={cabs.filter((c) => c.kind !== 'pilaster' && c.kind !== 'mantel' && c.kind !== 'shelf')} />

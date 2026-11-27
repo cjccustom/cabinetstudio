@@ -46,7 +46,8 @@ export interface PriceItem {
 }
 
 /** A cabinet saved to use again: the whole cabinet as built, minus where it stood. */
-export interface SavedCabinet { id: string; name: string; note?: string; cab: import('../model/types').Cabinet; updatedAt: number }
+/** A cabinet saved to reuse; with `assembly`, several (cab is then its first, for older copies of the app). */
+export interface SavedCabinet { id: string; name: string; note?: string; cab: import('../model/types').Cabinet; assembly?: import('../model/assembly').Assembly; updatedAt: number }
 /** A piece of plywood kept for a later job. */
 export interface StockOffcut { id: string; material: string; thickness: number; l: number; w: number; from: string; at: number; usedBy?: string }
 

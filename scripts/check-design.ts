@@ -7,7 +7,8 @@ import { cabinetProps, matchProps, propById, setProp, shared } from '../src/mode
 import { alignDepth, alignVertical, equalGaps, fitRun, matchRows, pack, runSpan } from '../src/model/arrange';
 import { layoutRows } from '../src/model/parts';
 import { blocking, designChecks } from '../src/model/validate';
-import type { Cabinet, Project } from '../src/model/types';
+import type { Cabinet, CabinetKind, Project } from '../src/model/types';
+import { columnWidths, makeAssembly, placeAssembly, placedWidth, resizePlaced, resized } from '../src/model/assembly';
 
 let failed = 0, passed = 0;
 export const eq = (what: string, got: unknown, want: unknown) => {
@@ -115,6 +116,55 @@ const strip = (c: Cabinet, ...keys: string[]) => JSON.stringify(Object.fromEntri
   const lockedRow = { ...twin, cabinets: twin.cabinets.map((c) => (c.id === ids[1] ? { ...c, rows: c.rows.map((r, i) => (i === 0 ? { ...r, locked: true } : r)) } : c)) };
   eq('C5 a locked row at another height: nothing changes, it says why', /locked row/.test(matchRows(lockedRow, [ids[0], ids[1]], ids[0]).problems.join()), true);
   eq('C3 the fitted run still passes the design checks', blocking(designChecks({ ...p, cabinets: fit.cabinets }), 'orders').length, 0);
+}
+
+/* ---------- C4: assemblies keep their rules when resized ---------- */
+{
+  const p = base();
+  const proto = p.cabinets.find((c) => c.kind === 'base')!;
+  const mk = (kind: CabinetKind, offset: number, width: number, extra: Partial<Cabinet> = {}): Cabinet => ({ ...structuredClone(proto), id: `t-${kind}-${offset}-${extra.elevation ?? 0}`, name: 'x', kind, wall: 'back', offset, width, ...extra });
+  const widthsOf = (cabs: Cabinet[]) => [...new Map(cabs.sort((x, y) => x.offset - y.offset).map((c) => [c.offset, c.width])).values()];
+  // A bookcase wall: pilaster, two bookcases, pilaster
+  const book = makeAssembly([mk('pilaster', 0, 4), mk('tall', 4, 30), mk('tall', 34, 30), mk('pilaster', 64, 4)], 'Bookcase wall').assembly!;
+  eq('C4 bookcases: pilasters fixed, bookcases one equal group, symmetric', `${book.columns.map((c) => c.rule).join()}|${book.columns[1].group === book.columns[2].group}|${book.symmetric}`, 'fixed,flex,flex,fixed|true|true');
+  const b80 = resized(book, 80).cabs!;
+  eq('C4 bookcases at 80": pilasters stay 4", bookcases equal', widthsOf(b80).join(), '4,36,36,4');
+  eq('C4 bookcases at 80": they still meet end to end', b80.sort((x, y) => x.offset - y.offset).every((c, i, all) => i === 0 || Math.abs(c.offset - (all[i - 1].offset + all[i - 1].width)) < 1e-9), true);
+  eq('C4 bookcases at 80" 1/16: the total is exact, in sixteenths', columnWidths(book, 80.0625).widths!.reduce((t, w) => t + w, 0), 80.0625);
+  // A mudroom: lockers either side of a bench with an upper over it (one column)
+  const mud = makeAssembly([mk('tall', 0, 18), mk('base', 18, 48), mk('wall', 18, 48, { elevation: 60 }), mk('tall', 66, 18)], 'Mudroom').assembly!;
+  mud.columns[1] = { rule: 'flex', min: 36, max: 60 };
+  const m96 = resized(mud, 96).cabs!;
+  eq('C4 mudroom: bench and the upper over it stay one width', m96.filter((c) => c.kind === 'base' || c.kind === 'wall').map((c) => c.width).join(), [m96.find((c) => c.kind === 'base')!.width, m96.find((c) => c.kind === 'base')!.width].join());
+  eq('C4 mudroom: lockers stay equal', new Set(m96.filter((c) => c.kind === 'tall').map((c) => c.width)).size, 1);
+  eq('C4 mudroom: past the bench’s maximum is refused with the reason', /too wide/.test(resized({ ...mud, columns: mud.columns.map((c) => ({ ...c, max: 60 })) }, 400).problem ?? ''), true);
+  // A fireplace built-in: bookcases either side of a fixed mantel, mirrored
+  const fire = makeAssembly([mk('tall', 0, 24), mk('mantel', 24, 60), mk('tall', 84, 24)], 'Fireplace').assembly!;
+  const f120 = resized(fire, 120).cabs!;
+  eq('C4 fireplace: the mantel stays 60", the sides mirror', widthsOf(f120).join(), '30,60,30');
+  eq('C4 fireplace: too narrow for the mantel is refused', /too narrow/.test(resized(fire, 70).problem ?? ''), true);
+  // A closet: hanging, a fixed drawer tower, hanging; one hanging section has a maximum
+  const closet = makeAssembly([mk('tall', 0, 30), mk('tall', 30, 18), mk('tall', 48, 40)], 'Closet').assembly!;
+  closet.columns = [{ rule: 'flex', min: 24, max: 36 }, { rule: 'fixed' }, { rule: 'flex', min: 24 }];
+  closet.symmetric = false;
+  const c120 = widthsOf(resized(closet, 120).cabs!);
+  eq('C4 closet: the drawer tower stays 18"', c120[1], 18);
+  eq('C4 closet: a hanging section stops at its maximum, the other takes the rest', `${c120[0]}|${c120[2]}|${c120[0] + c120[1] + c120[2]}`, '36|66|120');
+  // Placed in a job: new ids and names, the rules kept, resizable later
+  const placed = placeAssembly(p, book, 'left', 10)!;
+  const mine = placed.project!.cabinets.filter((c) => placed.ids!.includes(c.id));
+  eq('C4 placed: every cabinet gets a new id and name, rows too', new Set(mine.map((c) => c.id)).size === 4 && mine.every((c) => !p.cabinets.some((x) => x.id === c.id || x.name === c.name)) && mine.every((c) => c.rows.every((r) => !p.cabinets.some((x) => x.rows.some((y) => y.id === r.id)))), true);
+  const twice = placeAssembly(placed.project!, book, 'right', 10)!;
+  eq('C4 placed twice: the two copies share no ids or names', new Set(twice.project!.cabinets.map((c) => c.id)).size === twice.project!.cabinets.length && new Set(twice.project!.cabinets.map((c) => c.name)).size === twice.project!.cabinets.length, true);
+  const inst = mine[0].asm!.inst;
+  const grown = resizePlaced(placed.project!, inst, 92).project!;
+  eq('C4 a placed assembly resized: 92" overall, pilasters 4", bookcases equal', `${placedWidth(grown, inst)}|${widthsOf(grown.cabinets.filter((c) => c.asm?.inst === inst)).join()}`, '92|4,42,42,4');
+  eq('C4 resizing keeps the left end and each cabinet’s own edits', (() => { const g = grown.cabinets.filter((c) => c.asm?.inst === inst); return Math.min(...g.map((c) => c.offset)) === 10 && g.every((c) => strip(c, 'width', 'offset') === strip(placed.project!.cabinets.find((x) => x.id === c.id)!, 'width', 'offset')); })(), true);
+  const lockedOne = { ...placed.project!, cabinets: placed.project!.cabinets.map((c) => (c.id === mine.find((x) => x.kind === 'tall')!.id ? { ...c, locks: { width: true } } : c)) };
+  const held = resizePlaced(lockedOne, inst, 92);
+  eq('C4 a locked width holds its equal set: it can’t grow, and it says so', `${!held.project}|${/too wide/.test(held.problem ?? '')}`, 'true|true');
+  eq('C4 ... and at the width it can be, it is', widthsOf(resizePlaced(lockedOne, inst, 68).project!.cabinets.filter((c) => c.asm?.inst === inst)).join(), '4,30,30,4');
+  eq('C4 an older saved cabinet (no assembly) still reads as one cabinet', makeAssembly([mk('tall', 0, 30)], 'One').problem !== undefined, true);
 }
 
 export const report = () => {

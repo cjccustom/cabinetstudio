@@ -23,6 +23,7 @@ import { Field, LengthInput, Section } from './fields';
 import { edgeProfiles, type EdgeProfile } from '../model/edgeProfiles';
 import { OrderList, PartsTable } from './PartsTable';
 import { OverridesSection } from './Overrides';
+import { AssemblyResize } from './GroupTools';
 import { MoldSlot } from './ProfilePicker';
 import { ModelField } from './ModelField';
 import { friezeHeight, shelfFor, fuelLabel, hearthRequired, legWidth, mantelClearances, mantelCodeBasis, mantelOf, needsManualChart, usesListing, usesMasonryRules, widthFor, type Fuel, type MantelSpec } from '../model/mantel';
@@ -119,6 +120,7 @@ export function Inspector({ cab, issues, tab }: { cab: Cabinet; issues: string[]
         <FitButtons cab={cab} />
         <SlopeFit cab={cab} set={set} />
       </Section>}
+      {show('size', true) && cab.asm && <AssemblyResize inst={cab.asm.inst} />}
 
       {show('size', true) && cab.kind !== 'pilaster' && cab.kind !== 'mantel' && cab.kind !== 'shelf' && <CabinetFinishSection cabs={[cab]} />}
       {show('proposal') && <Section title="On the proposal">

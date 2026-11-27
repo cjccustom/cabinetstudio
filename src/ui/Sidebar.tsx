@@ -121,6 +121,15 @@ function MyCabinets({ wall }: { wall: WallId }) {
       <div className="lib">
         {list.map((m) => (
           <div key={m.id} className="lib-row">
+            {m.assembly ? (
+              <button className="lib-item" onClick={() => { const problem = useStore.getState().addAssembly(m.assembly!, wall); if (problem) void askConfirm(problem, 'OK'); }}>
+                <AssemblyGlyph a={m.assembly} />
+                <span className="lib-text">
+                  <span>{m.name}</span>
+                  <span className="muted mono">{m.assembly.cabs.length} cabinets · {fmt(m.assembly.width)} wide</span>
+                </span>
+              </button>
+            ) : (
             <button className="lib-item" onClick={() => add(m.cab)}>
               <PresetGlyph rows={m.cab.rows.map((r) => ({ type: r.type, doors: r.doors, h: r.height }))} w={m.cab.width} h={m.cab.height} kind={m.cab.kind} />
               <span className="lib-text">
@@ -128,11 +137,23 @@ function MyCabinets({ wall }: { wall: WallId }) {
                 <span className="muted mono">{fmt(m.cab.width)} × {fmt(m.cab.height)} × {fmt(m.cab.depth)}</span>
               </span>
             </button>
+            )}
             <button className="mini danger" aria-label={`Delete ${m.name} from My cabinets`} onClick={async () => { if (await askConfirm(`Delete “${m.name}” from My cabinets? Jobs already using it keep their cabinets.`, 'Delete')) void deleteCabinet(m.id); }}>×</button>
           </div>
         ))}
       </div>
     </Section>
+  );
+}
+
+/** An assembly's cabinets as boxes, front on, to scale. */
+function AssemblyGlyph({ a }: { a: import('../model/assembly').Assembly }) {
+  const top = Math.max(...a.cabs.map((c) => c.elevation + c.height));
+  const k = 36 / Math.max(a.width, top);
+  return (
+    <svg className="glyph" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+      {a.cabs.map((c) => <rect key={c.id} x={4 + c.offset * k} y={40 - (c.elevation + c.height) * k} width={Math.max(1, c.width * k)} height={Math.max(1, c.height * k)} className={c.kind === 'pilaster' ? 'g-door' : 'g-frame'} />)}
+    </svg>
   );
 }
 

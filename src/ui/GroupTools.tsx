@@ -7,6 +7,8 @@ import type { Cabinet, Project } from '../model/types';
 import { cabinetProps, categoryLabel, matchProps, PLACEMENT_CATEGORIES, setProp, shared, type PropCategory } from '../model/cabinetProps';
 import { alignDepth, alignVertical, equalGaps, fitRun, matchRows, pack, runSpan, type ArrangeResult } from '../model/arrange';
 import { cabinetChecks } from '../model/validate';
+import { columnsOf, makeAssembly, placedWidth, resizePlaced, type Assembly } from '../model/assembly';
+import { saveCabinet } from '../shop/shop';
 import { fmt } from '../units';
 import { Field, LengthInput, Section } from './fields';
 
@@ -136,6 +138,83 @@ export function ArrangeSection({ cabs, primary }: { cabs: Cabinet[]; primary: st
       </div>
       <p className="hint">Locked widths stay; the others share the rest. If it can’t be done (a locked width leaves no room, a cabinet would come out under 6") nothing changes and it says why.</p>
       {msg && <p className={msg.kind}>{msg.text}</p>}
+    </Section>
+  );
+}
+
+/** Save the picked cabinets as an assembly in My cabinets, with its rules for changing width. */
+export function SaveAssembly({ cabs }: { cabs: Cabinet[] }) {
+  const [name, setName] = useState('');
+  const [draft, setDraft] = useState<Assembly | null>(null);
+  const [msg, setMsg] = useState('');
+  const start = () => { const r = makeAssembly(cabs, name || 'Assembly'); if (r.problem) setMsg(r.problem); else { setDraft(r.assembly!); setMsg(''); } };
+  const cols = draft ? columnsOf(draft.cabs) : [];
+  const put = (i: number, patch: Partial<Assembly['columns'][number]>) => setDraft((d) => d && { ...d, columns: d.columns.map((c, k) => (k === i ? { ...c, ...patch } : c)) });
+  const save = async () => {
+    if (!draft) return;
+    const a = { ...draft, name: name.trim() || draft.name };
+    await saveCabinet({ id: a.id, name: a.name, cab: a.cabs[0], assembly: a, updatedAt: Date.now() });
+    setMsg(`Saved “${a.name}” to My cabinets. Pick it there to put it on a wall.`);
+    setDraft(null);
+  };
+  return (
+    <Section title="Save as an assembly">
+      <div className="grid2">
+        <Field label="Name" htmlFor="asm-name"><input id="asm-name" value={name} placeholder="e.g. Bookcase wall with pilasters" onChange={(e) => setName(e.target.value)} /></Field>
+        {!draft && <button className="mini" style={{ alignSelf: 'end' }} onClick={start}>Set it up…</button>}
+      </div>
+      {draft && (
+        <>
+          <p className="hint">How it changes width: fixed columns stay as they are; flexible ones share the rest, within their minimum and maximum; flexible columns with the same group name stay the same width.</p>
+          <table className="doc-table">
+            <thead><tr><th>Column</th><th>Width</th><th>Rule</th><th>Min</th><th>Max</th><th>Equal group</th></tr></thead>
+            <tbody>
+              {cols.map((k, i) => {
+                const c = draft.columns[i];
+                const what = draft.cabs.filter((x) => k.ids.includes(x.id)).map((x) => x.kind).join(' + ');
+                return (
+                  <tr key={i}>
+                    <td>{i + 1}. {what}</td>
+                    <td className="num">{fmt(k.to - k.from)}</td>
+                    <td><select aria-label={`Column ${i + 1} rule`} value={c.rule} onChange={(e) => put(i, { rule: e.target.value as 'fixed' | 'flex' })}><option value="fixed">Fixed</option><option value="flex">Flexible</option></select></td>
+                    <td><LengthInput id={`asm-min-${i}`} value={c.min ?? null} allowAuto placeholder="6" onChange={(v) => put(i, { min: v ?? undefined })} /></td>
+                    <td><LengthInput id={`asm-max-${i}`} value={c.max ?? null} allowAuto placeholder="none" onChange={(v) => put(i, { max: v ?? undefined })} /></td>
+                    <td><input aria-label={`Column ${i + 1} equal group`} value={c.group ?? ''} disabled={c.rule === 'fixed'} onChange={(e) => put(i, { group: e.target.value || undefined })} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <div className="checks"><label><input type="checkbox" checked={!!draft.symmetric} onChange={(e) => setDraft({ ...draft, symmetric: e.target.checked })} /> Symmetric: widths mirror left to right</label></div>
+          <div className="order-actions"><button className="primary" onClick={() => void save()}>Save to My cabinets</button><button className="mini" onClick={() => setDraft(null)}>Cancel</button></div>
+        </>
+      )}
+      {msg && <p className="hint">{msg}</p>}
+    </Section>
+  );
+}
+
+/** A placed assembly's overall width, changed by its rules. */
+export function AssemblyResize({ inst }: { inst: string }) {
+  const project = useStore((s) => s.project);
+  const commit = useStore((s) => s.commit);
+  const def = project.assemblies?.[inst];
+  const [msg, setMsg] = useState('');
+  if (!def) return null;
+  const now = placedWidth(project, inst);
+  return (
+    <Section title={`Assembly: ${def.name}`}>
+      <Field label="Overall width" htmlFor={`asm-w-${inst}`}>
+        <LengthInput id={`asm-w-${inst}`} value={now} min={6} onChange={(v) => {
+          if (v == null) return;
+          const r = resizePlaced(useStore.getState().project, inst, v);
+          if (!r.project) { setMsg(`Not resized: ${r.problem}`); return; }
+          commit(() => r.project!);
+          setMsg(`Resized to ${fmt(v)}; fixed columns, equal groups and locked widths kept.`);
+        }} />
+      </Field>
+      <p className="hint">Its fixed columns (pilasters, a mantel) and locked widths stay; the flexible ones share the change within their limits.</p>
+      {msg && <p className="hint">{msg}</p>}
     </Section>
   );
 }

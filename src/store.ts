@@ -7,6 +7,7 @@ import { setCustomDrawings } from './model/moldings';
 import { crownFit } from './model/parts';
 import { fileVersion, SCHEMA_VERSION } from './model/schema';
 import { shrinkSnapshots, SNAP_EVERY, takeSnapshot } from './snapshots';
+import { placeAssembly } from './model/assembly';
 
 export type ViewMode = '3d' | 'plan' | `elev-${WallId}`;
 
@@ -99,6 +100,8 @@ interface State {
   duplicateCabinet: (id: string) => void;
   /** Put a saved cabinet on a wall, in its first open spot. */
   addSavedCabinet: (cab: Cabinet, wall: WallId) => void;
+  /** Put a saved assembly on a wall at its saved width (or the width given), in the first free spot. Returns a problem when its rules don't allow that width. */
+  addAssembly: (a: import('./model/assembly').Assembly, wall: WallId, width?: number) => string | null;
   loadProject: (p: Project) => void;
   addPanel: (panel: WallPanel) => void;
   updatePanel: (id: string, patch: Partial<WallPanel>) => void;
@@ -235,7 +238,7 @@ export const useStore = create<State>((set, get) => ({
     const prefix = src.name.match(/^[A-Za-z]+/)?.[0] ?? 'C';
     let n = 1;
     while (project.cabinets.some((c) => c.name === `${prefix}${n}`)) n++;
-    const copy: Cabinet = { ...src, id: uid('cab'), name: `${prefix}${n}`, offset, rows: src.rows.map((r) => ({ ...r, id: uid('row') })) };
+    const copy: Cabinet = { ...src, asm: undefined, id: uid('cab'), name: `${prefix}${n}`, offset, rows: src.rows.map((r) => ({ ...r, id: uid('row') })) };
     get().commit((p) => ({ ...p, cabinets: [...p.cabinets, copy] }));
     set({ selectedId: copy.id });
   },
@@ -245,9 +248,20 @@ export const useStore = create<State>((set, get) => ({
     const prefix = src.name.match(/^[A-Za-z]+/)?.[0] ?? 'C';
     let n = 1;
     while (project.cabinets.some((c) => c.name === `${prefix}${n}`)) n++;
-    const copy: Cabinet = { ...structuredClone(src), id: uid('cab'), name: `${prefix}${n}`, wall, offset, wallInset: src.island ? src.wallInset : undefined, rows: src.rows.map((r) => ({ ...structuredClone(r), id: uid('row') })) };
+    const copy: Cabinet = { ...structuredClone(src), asm: undefined, id: uid('cab'), name: `${prefix}${n}`, wall, offset, wallInset: src.island ? src.wallInset : undefined, rows: src.rows.map((r) => ({ ...structuredClone(r), id: uid('row') })) };
     get().commit((p) => ({ ...p, cabinets: [...p.cabinets, copy] }));
     set({ selectedId: copy.id });
+  },
+  addAssembly: (a, wall, width) => {
+    const { project } = get();
+    const w = width ?? a.width;
+    const top = Math.max(...a.cabs.map((c) => c.elevation + c.height)), bottom = Math.min(...a.cabs.map((c) => c.elevation));
+    const at = nextFreeOffset(project.room, project.cabinets, wall, w, bottom, top, Math.max(...a.cabs.map((c) => c.depth)));
+    const r = placeAssembly(project, a, wall, at, w);
+    if (!r.project) return r.problem ?? 'It couldn’t be placed.';
+    get().commit(() => r.project!);
+    set({ selectedId: r.ids![0], group: r.ids!.length > 1 ? r.ids! : [] });
+    return null;
   },
   addPanel: (panel) => {
     get().commit((p) => ({ ...p, panels: [...(p.panels ?? []), panel] }));

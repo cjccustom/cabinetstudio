@@ -125,6 +125,8 @@ export interface Cabinet {
   corner?: { side: 'left' | 'right'; width2: number; lazySusan: boolean };
   /** Any shop standard changed for just this cabinet. */
   overrides?: Partial<ShopSettings>;
+  /** Placed as part of an assembly: which placement, and its column (model/assembly.ts). */
+  asm?: import('./assembly').AsmTag;
   /** Sizes that stay put: arranging, fitting a run and resizing an assembly leave a locked one alone. */
   locks?: { width?: boolean; height?: boolean; depth?: boolean };
   /** How this case goes together, where it differs from the usual way. */
@@ -532,6 +534,8 @@ export interface Project {
   faceFrame?: Partial<import('./faceframe').FaceFrameStock>;
   quote?: Partial<import('./quote').QuoteSettings>;
   release?: Partial<import('./release').ReleaseState>;
+  /** Assemblies placed in this job, by placement: their rules, so they can be resized (model/assembly.ts). */
+  assemblies?: Record<string, import('./assembly').Assembly>;
   /** This design's job on the shop clock. */
   shopJobId?: string;
   openings?: Opening[];
