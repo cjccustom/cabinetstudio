@@ -18,7 +18,7 @@ import { calendar, deleteAppt, feedCode, listAppts, saveAppt, apptLabel, type Ap
 import { dbxChunk, dbxConnectUrl, dbxDisconnect, dbxFinish, dbxFindFolders, dbxReadRevision, dbxReady, dbxRedirect, dbxRevisions, dbxSaveText, dbxUpload, dbxWhere, getDbx } from './dbx';
 import { connectUrl, disconnect, finishConnect, getConn, getQbSettings, listItems, makeInvoice, putQbSettings, qbReady, recordPayment, refreshInvoice, type QbInvoice } from './qb';
 
-const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' } });
+const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer', 'content-security-policy': "frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' } });
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 
 export default {
@@ -110,7 +110,7 @@ async function client(request: Request, env: Env, token: string, what: string, i
     const got = known ? await env.PORTAL.getWithMetadata(key, 'arrayBuffer') : { value: null, metadata: null };
     if (!got.value) return new Response('Not found', { status: 404 });
     const meta = (got.metadata ?? {}) as { mimeType?: string };
-    return new Response(got.value, { headers: { 'content-type': meta.mimeType || 'application/octet-stream', 'cache-control': 'private, max-age=3600', 'x-robots-tag': 'noindex' } });
+    return new Response(got.value, { headers: { 'content-type': meta.mimeType || 'application/octet-stream', 'cache-control': 'private, max-age=3600', 'x-robots-tag': 'noindex', 'x-content-type-options': 'nosniff' } });
   }
   if (what === 'visit') {
     const a = (await listAppts(env)).find((x) => x.id === id && x.jobId === job.jobId && x.share && !x.cancelled);
@@ -132,7 +132,7 @@ async function client(request: Request, env: Env, token: string, what: string, i
     if (what === 'model.glb') {
       const glb = ok ? ((await env.PORTAL.get(`glb:${job.jobId}`, 'arrayBuffer')) as ArrayBuffer | null) : null;
       if (!glb) return new Response('Not found', { status: 404 });
-      return new Response(glb, { headers: { 'content-type': 'model/gltf-binary', 'cache-control': 'private, max-age=300' } });
+      return new Response(glb, { headers: { 'content-type': 'model/gltf-binary', 'cache-control': 'private, max-age=300', 'x-content-type-options': 'nosniff' } });
     }
     if (!ok) return html(simplePage('The 3D model isn’t ready yet', 'It will appear here with your drawings.', shop), 404);
     return html(modelPage(job, shop, token, new URL(request.url).searchParams.has('sent')));

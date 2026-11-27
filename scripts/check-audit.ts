@@ -18,6 +18,7 @@ import { fromNewerApp, SCHEMA_VERSION } from '../src/model/schema';
 import { listSnapshots, takeSnapshot, type KV } from '../src/snapshots';
 import { restorePlan, shopBackup, useShop } from '../src/shop/shop';
 import { dbxReadRevision, dbxRevisions, dbxSaveText } from '../portal/src/dbx';
+import worker from '../portal/src/worker';
 
 let failed = 0, passed = 0;
 const eq = (label: string, got: unknown, want: unknown) => {
@@ -339,6 +340,14 @@ await (async () => {
     eq('B6 versions listed', (await dbxRevisions(env, '/Jobs/T/Cabinet Studio design.json')).length, 1);
     eq('B6 an old version read by its revision', `${(await dbxReadRevision(env, '/Jobs/T/Cabinet Studio design.json', 'abc123456')).content}|${calls[calls.length - 1].arg.path}`, '{"old":true}|rev:abc123456');
   } finally { globalThis.fetch = realFetch; }
+})();
+
+// B7. Client pages can't be framed by another site, and their type can't be sniffed
+await (async () => {
+  const env = { PORTAL: { get: async () => null, put: async () => undefined, list: async () => ({ keys: [] }) } } as never;
+  const res = await worker.fetch(new Request('https://portal.example/p/notarealtoken123'), env);
+  eq('B7 client page: frame-ancestors none', res.headers.get('content-security-policy'), "frame-ancestors 'none'");
+  eq('B7 client page: nosniff and no framing', `${res.headers.get('x-content-type-options')}|${res.headers.get('x-frame-options')}`, 'nosniff|DENY');
 })();
 
 console.log(failed ? `${failed} of ${failed + passed} audit checks FAILED` : `All ${passed} audit checks passed`);
