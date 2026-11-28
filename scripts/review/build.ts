@@ -196,9 +196,9 @@ ${viewerCss}
   writeFileSync(resolve(OUT, 'Cabinet Studio review.html'), scrubbed);
   writeFileSync(resolve(OUT, 'Customer portal demo.html'), scrub(demoHtml));
   writeFileSync(resolve(OUT, 'README.md'), readme({ commit, dirty, version, built, jobs: seeded.jobs, projects: seeded.projects }));
-  const zip = `cabinet-studio-review-${commit.slice(0, 7)}.zip`;
-  execSync(`cd "${OUT}" && zip -q -9 "${zip}" "Cabinet Studio review.html" "Customer portal demo.html" README.md`);
-  console.log(`Review build written to review-build/ (${(scrubbed.length / 1e6).toFixed(1)} MB app, ${(demoHtml.length / 1e6).toFixed(1)} MB portal demo) and ${zip}`);
+  // The same app with 3D turned off by the review flag: every view falls back to its drawing, for browsers without WebGL
+  writeFileSync(resolve(OUT, 'Cabinet Studio review (2D, no WebGL).html'), scrubbed.replace(/<head>/i, () => '<head><script>window.__CS_GRAPHICS__="2d"</script>').replace('<title>Cabinet Studio (review build)</title>', '<title>Cabinet Studio (review build, 2D)</title>'));
+  console.log(`Review build written to review-build/ (${(scrubbed.length / 1e6).toFixed(1)} MB app, a 2D copy, ${(demoHtml.length / 1e6).toFixed(1)} MB portal demo); run review:package to add the benchmarks, presentations, results and documents, and zip it`);
 })();
 
 function readme(o: { commit: string; dirty: boolean; version: string; built: string; jobs: { name: string; state: string; try: string }[]; projects: Project[] }) {
@@ -214,11 +214,16 @@ function readme(o: { commit: string; dirty: boolean; version: string; built: str
 
 ## What's in the package
 
-- **Cabinet Studio review.html** is the complete app, with fictional samples loaded the first time it opens. It also contains a simulated client portal (the real portal code, running in the page). A bar at the bottom left switches samples, opens the client's pages, and resets everything.
+- **Cabinet Studio review.html** is the complete app, with its normal 3D, with fictional samples loaded the first time it opens. It also contains a simulated client portal (the real portal code, running in the page). A bar at the bottom left switches samples, opens the client's pages, and resets everything.
+- **Cabinet Studio review (2D, no WebGL).html** is the same app with 3D turned off, for a browser that can't create a WebGL graphics context. Every 3D view shows its plan, elevation or drawing instead, with a note saying why. Cabinets and furniture parts are picked from lists. Everything else (design, estimating, drawings, furniture engineering, presentations, the portal, business, Shop Clock) works the same. "Try 3D" in the note turns 3D back on where the browser can.
 - **Customer portal demo.html** is the client's side on its own, with three fictional jobs in different states. You can sign, choose, approve, comment and review change orders.
+- **benchmarks/** has ten fictional engineering and estimating benchmarks for independent checking: project files, readable inputs, the app's outputs (CSV and JSON), and customer, shop, installation and furniture engineering drawings. See benchmarks/README.md.
+- **presentations/** has representative customer presentation packages: standalone HTML (works offline) and the same printed to PDF.
+- **test-results.md** has every automated suite's result for this commit, and what each covers.
+- **docs/** has the Phase 6 implementation report and the requirement completion matrix.
 - **README.md** is this file.
 
-Open either file in a current desktop Chrome, Edge or Firefox from a folder on your computer. Everything you do is kept in that browser only. Use **Reset all** (in the app) or **Reset the demo** to start again. Adding \`#reset\` to the address does the same.
+Open the pages in a current desktop Chrome, Edge or Firefox from a folder on your computer. Everything you do is kept in that browser only. Use **Reset all** (in the app) or **Reset the demo** to start again. Adding \`#reset\` to the address does the same.
 
 ## Sample data
 
@@ -262,11 +267,14 @@ Every request to an outside service is refused by the page itself, so nothing le
 - GPU rendering speed on real hardware: software rendering in a test browser is much slower.
 - Fonts load from Google Fonts when online; offline, the system fonts stand in.
 
-## Known limitations (also in docs/audit/phase-5.md)
+## Known limitations (also in docs/phase-6-report.md)
 
-- In the exploded view, shaped legs show as their bounding boxes; the component drawings show the true profile.
-- Joinery engineering covers table-type pieces; beds and case pieces use the existing estimating.
+- In the 2D (no WebGL) copy, photo renders and publishing the 3D model to the client's page need 3D and say so. Cabinets and furniture parts are picked from lists rather than clicked in the view.
+- Furniture engineering is geometry and rules of thumb, never an engineering rating. Its hours are shown beside the shop's standards, which set the price.
+- Drawing templates cover the paper, which optional customer sheets to include, the title block, standard notes and the furniture disclaimer. Default drawing scales and dimensioning styles aren't template settings yet: views are scaled to fit, as before.
 - The internal-wording check is pattern-based: it can miss wording it has no pattern for and can flag ordinary wording, so the owner confirms.
-- Kept for later, from the original audit: furniture engineering for beds and case pieces, custom drawing templates, production tracking, and performance testing.
+- PDF output is the browser's print (Save as PDF) of the checked package. The PDFs here were printed by a test browser.
+- Rendering speed, GPU memory and render cancellation need checking on the owner's own MacBook Air. Software-rendered test runs say nothing about real GPU performance.
+- Outside Phase 6 (in the backlog): bookkeeping automation, more financial connectors, the operations connector, marketing and analytics integrations, new production management modules, part tracking and barcodes, remakes, CNC post-processors and commissioning.
 `;
 }

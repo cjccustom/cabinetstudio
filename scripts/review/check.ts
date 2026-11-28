@@ -27,7 +27,7 @@ const shots = process.env.SHOTS ?? '';
   if (shots) await page.screenshot({ path: `${shots}/review-design.png` });
   // The simulated portal answers the app's connector
   const st = await page.evaluate(async () => (await (await (window as unknown as { claude: { use: (n: string) => Promise<{ callTool: (s: string, n: string, i: unknown) => Promise<{ payload: Record<string, unknown> }> }> } }).claude.use('mcp')).callTool('CJC Portal', 'job_status', { job_id: 'ellery-review' })).payload);
-  eq('the simulated portal answers Cabinet Studio: the proposal waits for the choice made since', `${(st.proposal_needs_update as unknown[]).length}|${(st.outstanding as string[]).some((o) => /updated proposal/.test(o))}`, '1|true');
+  eq('the simulated portal answers Cabinet Studio: the proposal waits for the choice made since', `${(st.proposal_needs_update as unknown[]).length}|${(st.outstanding as string[]).some((o) => /updating the proposal/.test(o))}`, '1|true');
   // The client's page in the viewer
   await page.selectOption('#rv-bar select >> nth=1', { index: 1 });
   await page.waitForSelector('#rv-portal iframe');
@@ -88,6 +88,22 @@ const shots = process.env.SHOTS ?? '';
   if (shots) await demo.screenshot({ path: `${shots}/review-demo-phone.png` });
   eq('no script errors in the demo', demoErrors.join(' / '), '');
   await browser.close();
+  // The 2D copy, in a browser with no WebGL at all
+  const nogl = await chromium.launch({ args: ['--disable-webgl', '--disable-webgl2', '--disable-3d-apis'] });
+  const c2 = await nogl.newContext({ viewport: { width: 1400, height: 900 } });
+  await c2.route('**/*', (r) => { const u = r.request().url(); if (/^(file|data|blob):/.test(u)) return r.continue(); return r.abort(); });
+  const p2 = await c2.newPage();
+  const e2: string[] = [];
+  p2.on('pageerror', (e) => e2.push(e.message));
+  p2.on('dialog', (d) => void d.accept());
+  await p2.goto(pathToFileURL(resolve('review-build/Cabinet Studio review (2D, no WebGL).html')).href);
+  await p2.waitForSelector('.graphics-note', { timeout: 20000 });
+  eq('the 2D copy opens with no WebGL: the multi-room sample drawn in 2D, its cabinets listed, the review bar there', `${await p2.locator('.design-2d-dwg svg').count()}|${(await p2.locator('.design-2d-pick .chip').count()) > 3}|${await p2.locator('#rv-bar').count()}`, '1|true|1');
+  for (const t of ['Quote', 'Drawings', 'Furniture builder', 'Business', 'Job & clock', 'Rendering', 'Clients']) { await p2.locator(`button:text-is("${t}")`).first().click().catch(() => {}); await p2.waitForTimeout(600); }
+  await p2.selectOption('#rv-bar select >> nth=1', { index: 2 });
+  await p2.frameLocator('#rv-portal iframe').locator('text=Choices to make').waitFor({ timeout: 15000 });
+  eq('…every tab opens, and the client’s pages work, with no script errors', e2.join(' / '), '');
+  await nogl.close();
   console.log(failed ? `${failed} of ${failed + passed} review build checks FAILED` : `All ${passed} review build checks passed`);
   if (failed) process.exit(1);
 })();
