@@ -77,6 +77,8 @@ interface ShopState {
   furniture: Record<string, import('../model/furnitureDesign').FurnitureDesign>;
   /** Cabinets saved from jobs to use again (the shop's own catalog), shared by every job. */
   cabinets: Record<string, SavedCabinet>;
+  /** Drawing templates (drawings/templates.ts): the owner's preferred set settings, applied to any job. */
+  templates: Record<string, import('../drawings/templates').DrawingTemplate>;
   /** Plywood offcuts kept from earlier jobs, used first by the cut diagrams. */
   offcuts: Record<string, StockOffcut>;
   /** A design Claude put in the app's inbox to open (inbox/design: name, at, project as JSON text; or profiles as JSON text to merge into the open design) */
@@ -113,7 +115,7 @@ interface ShopState {
   clock: { authority: 'local' | 'portal'; available?: boolean; state?: import('../portal').ClockState; error?: string; notice?: string; checkedAt?: number; presence?: import('../portal').Presence[] };
 }
 
-export const useShop = create<ShopState>(() => ({ mode: 'loading', jobs: {}, entries: {}, todos: {}, timer: null, rate: 75, prices: {}, parts: {}, furniture: {}, cabinets: {}, offcuts: {}, error: null, canExport: false, sent: null, machine: null, height: null, expected: {}, purchases: {}, expenses: {}, summaries: {}, plans: {}, costs: null, capacity: null, runs: {}, orders: {}, scenarios: {}, owner: null, baseline: null, clock: { authority: 'local' } }));
+export const useShop = create<ShopState>(() => ({ mode: 'loading', jobs: {}, entries: {}, todos: {}, timer: null, rate: 75, prices: {}, parts: {}, furniture: {}, cabinets: {}, templates: {}, offcuts: {}, error: null, canExport: false, sent: null, machine: null, height: null, expected: {}, purchases: {}, expenses: {}, summaries: {}, plans: {}, costs: null, capacity: null, runs: {}, orders: {}, scenarios: {}, owner: null, baseline: null, clock: { authority: 'local' } }));
 
 type Db = {
   doc(path: string): { set(d: Record<string, unknown>): Promise<void>; delete(): Promise<void>; onSnapshot(n: (s: { exists: boolean; data(): Record<string, unknown> | undefined }) => void, e?: (err: { code: string }) => void): () => void };
@@ -128,12 +130,12 @@ const LKEY = 'cabinet-studio.shop.v1';
 
 function saveLocal() {
   const s = useShop.getState();
-  try { localStorage.setItem(LKEY, JSON.stringify({ jobs: s.jobs, entries: s.entries, todos: s.todos, timer: s.timer, rate: s.rate, prices: s.prices, parts: s.parts, furniture: s.furniture, cabinets: s.cabinets, offcuts: s.offcuts, machine: s.machine, height: s.height, expected: s.expected, purchases: s.purchases, expenses: s.expenses, summaries: s.summaries, plans: s.plans, costs: s.costs, capacity: s.capacity, runs: s.runs, orders: s.orders, scenarios: s.scenarios, owner: s.owner, baseline: s.baseline })); } catch { /* storage blocked */ }
+  try { localStorage.setItem(LKEY, JSON.stringify({ jobs: s.jobs, entries: s.entries, todos: s.todos, timer: s.timer, rate: s.rate, prices: s.prices, parts: s.parts, furniture: s.furniture, cabinets: s.cabinets, templates: s.templates, offcuts: s.offcuts, machine: s.machine, height: s.height, expected: s.expected, purchases: s.purchases, expenses: s.expenses, summaries: s.summaries, plans: s.plans, costs: s.costs, capacity: s.capacity, runs: s.runs, orders: s.orders, scenarios: s.scenarios, owner: s.owner, baseline: s.baseline })); } catch { /* storage blocked */ }
 }
 function loadLocal() {
   try {
     const d = JSON.parse(localStorage.getItem(LKEY) || 'null');
-    if (d) useShop.setState({ jobs: d.jobs ?? {}, entries: d.entries ?? {}, todos: d.todos ?? {}, timer: d.timer ?? null, rate: d.rate ?? 75, prices: d.prices ?? {}, parts: d.parts ?? {}, furniture: d.furniture ?? {}, cabinets: d.cabinets ?? {}, offcuts: d.offcuts ?? {}, machine: d.machine ?? null, height: d.height ?? null, expected: d.expected ?? {}, purchases: d.purchases ?? {}, expenses: d.expenses ?? {}, summaries: d.summaries ?? {}, plans: d.plans ?? {}, costs: d.costs ?? null, capacity: d.capacity ?? null, runs: d.runs ?? {}, orders: d.orders ?? {}, scenarios: d.scenarios ?? {}, owner: d.owner ?? null, baseline: d.baseline ?? null });
+    if (d) useShop.setState({ jobs: d.jobs ?? {}, entries: d.entries ?? {}, todos: d.todos ?? {}, timer: d.timer ?? null, rate: d.rate ?? 75, prices: d.prices ?? {}, parts: d.parts ?? {}, furniture: d.furniture ?? {}, cabinets: d.cabinets ?? {}, templates: d.templates ?? {}, offcuts: d.offcuts ?? {}, machine: d.machine ?? null, height: d.height ?? null, expected: d.expected ?? {}, purchases: d.purchases ?? {}, expenses: d.expenses ?? {}, summaries: d.summaries ?? {}, plans: d.plans ?? {}, costs: d.costs ?? null, capacity: d.capacity ?? null, runs: d.runs ?? {}, orders: d.orders ?? {}, scenarios: d.scenarios ?? {}, owner: d.owner ?? null, baseline: d.baseline ?? null });
     setShopHeight(d.height);
   } catch { /* storage blocked */ }
 }
@@ -169,6 +171,7 @@ export async function startShop() {
   db.collection('parts').onSnapshot((s) => useShop.setState({ parts: toMap<import('../model/customParts').CustomPart>(s.docs) }), lostConnection);
   db.collection('furniture').onSnapshot((s) => useShop.setState({ furniture: toMap<import('../model/furnitureDesign').FurnitureDesign>(s.docs) }), lostConnection);
   db.collection('cabinets').onSnapshot((s) => useShop.setState({ cabinets: toMap<SavedCabinet>(s.docs) }), lostConnection);
+  db.collection('templates').onSnapshot((s) => useShop.setState({ templates: toMap<import('../drawings/templates').DrawingTemplate>(s.docs) }), () => {});
   db.collection('offcuts').onSnapshot((s) => useShop.setState({ offcuts: toMap<StockOffcut>(s.docs) }), lostConnection);
   db.collection('purchases').onSnapshot((s) => useShop.setState({ purchases: toMap<import('../model/procurement').Purchase>(s.docs) }), lostConnection);
   db.collection('expenses').onSnapshot((s) => useShop.setState({ expenses: toMap<import('../model/ledger').Expense>(s.docs) }), lostConnection);
@@ -221,7 +224,7 @@ export async function clearSent() {
   try { await db?.doc('inbox/design').delete(); } catch { /* it clears next time */ }
 }
 
-type Kind = 'jobs' | 'entries' | 'todos' | 'prices' | 'parts' | 'furniture' | 'cabinets' | 'offcuts' | 'purchases' | 'expenses' | 'summaries' | 'plans' | 'runs' | 'orders' | 'scenarios';
+type Kind = 'jobs' | 'entries' | 'todos' | 'prices' | 'parts' | 'furniture' | 'cabinets' | 'templates' | 'offcuts' | 'purchases' | 'expenses' | 'summaries' | 'plans' | 'runs' | 'orders' | 'scenarios';
 
 /** Change local state at once, then save to the database (or this browser). */
 async function write(kind: Kind | 'timer' | 'settings', id: string, data: Record<string, unknown> | null) {
@@ -293,6 +296,12 @@ export const saveFurniture = (d: import('../model/furnitureDesign').FurnitureDes
 export const deleteFurniture = (id: string) => write('furniture', id, null);
 export const saveCabinet = (c: SavedCabinet) => write('cabinets', c.id, { ...c, updatedAt: Date.now() } as unknown as Record<string, unknown>);
 export const deleteCabinet = (id: string) => write('cabinets', id, null);
+/** A drawing template saved (one default at a time). */
+export async function saveTemplate(t: import('../drawings/templates').DrawingTemplate) {
+  if (t.isDefault) for (const o of Object.values(useShop.getState().templates)) if (o.id !== t.id && o.isDefault) await write('templates', o.id, { ...o, isDefault: false } as unknown as Record<string, unknown>);
+  await write('templates', t.id, { ...t, updatedAt: Date.now() } as unknown as Record<string, unknown>);
+}
+export const deleteTemplate = (id: string) => write('templates', id, null);
 export const saveOffcut = (o: StockOffcut) => write('offcuts', o.id, o as unknown as Record<string, unknown>);
 export const deleteOffcut = (id: string) => write('offcuts', id, null);
 export const dismissError = () => useShop.setState({ error: null });
@@ -372,7 +381,7 @@ export async function saveExpected(folderId: string, key: string, date: string) 
 /* ---------- Backup and restore of the shared shop data ---------- */
 
 /** The collections a backup holds: everything the shop shares except the timer and the inbox, which are of the moment. */
-const BACKUP_KINDS: Kind[] = ['jobs', 'entries', 'todos', 'prices', 'parts', 'furniture', 'cabinets', 'offcuts', 'purchases', 'expenses', 'summaries', 'plans', 'runs', 'orders', 'scenarios'];
+const BACKUP_KINDS: Kind[] = ['jobs', 'entries', 'todos', 'prices', 'parts', 'furniture', 'cabinets', 'templates', 'offcuts', 'purchases', 'expenses', 'summaries', 'plans', 'runs', 'orders', 'scenarios'];
 export interface ShopBackup { kind: 'cabinet-studio-shop-backup'; version: 1 | 2 | 3 | 4; at: number; data: Partial<Record<Kind, Record<string, unknown>>>; rate: number; machine: unknown; height: unknown; expected: Record<string, Record<string, string>>; /** Version 2 on. */ costs?: unknown; capacity?: unknown; /** Version 3 on. */ owner?: unknown; baseline?: unknown; /** Version 4: the portal clock's own records (settings, arrivals and departures). */ clock?: { settings?: unknown; presence?: unknown[] } }
 
 /** Everything the shop shares, as one JSON document. */

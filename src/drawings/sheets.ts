@@ -113,6 +113,14 @@ export interface DrawingSettings {
   revisions?: import('../model/revisions').Revision[];
   /** The design as the set last went out (by cabinet tag), to tell what the next revision changed. */
   revBase?: Record<string, string>;
+  /** From a drawing template (templates.ts): customer sheets left out, the title block's company lines and logo, standard and installation notes, the furniture disclaimer, and which template. */
+  omit?: import('./templates').OptionalSheet[];
+  titleCompany?: string[];
+  noLogo?: boolean;
+  stdNotes?: string;
+  installNotes?: string;
+  disclaimer?: string;
+  template?: { id: string; name: string; at: number };
 }
 export const drawingsOf = (p: Project): DrawingSettings => ({ paper: 'tabloid', rev: 0, notes: '', ...p.drawings });
 
@@ -151,10 +159,10 @@ function titleBlock(p: Project, s: DrawingSettings, number: string, title: strin
     ...xs.slice(1, -1).map((x) => `<line class="thin" x1="${x}" y1="${y}" x2="${x}" y2="${y + h}"/>`),
     `<line class="thin" x1="${xs[4]}" y1="${y}" x2="${xs[4]}" y2="${y + h}"/>`,
     // Logo, then address, phone and licenses
-    `<image href="${LOGO}" x="${xs[0] + 0.12}" y="${y + 0.07}" width="${(h * 0.4) * LOGO_ASPECT}" height="${h * 0.4}"/>`,
-    t(xs[0] + 0.12, y + h * 0.6, COMPANY[1], 0.075),
-    t(xs[0] + 0.12, y + h * 0.73, COMPANY[2], 0.075),
-    t(xs[0] + 0.12, y + h * 0.86, COMPANY[3], 0.065),
+    ...(s.noLogo ? [t(xs[0] + 0.12, y + h * 0.36, (s.titleCompany ?? COMPANY)[0] ?? COMPANY[0], 0.12, 700)] : [`<image href="${LOGO}" x="${xs[0] + 0.12}" y="${y + 0.07}" width="${(h * 0.4) * LOGO_ASPECT}" height="${h * 0.4}"/>`]),
+    t(xs[0] + 0.12, y + h * 0.6, (s.titleCompany ?? COMPANY.slice(1))[s.titleCompany ? 1 : 0] ?? '', 0.075),
+    t(xs[0] + 0.12, y + h * 0.73, (s.titleCompany ?? COMPANY.slice(1))[s.titleCompany ? 2 : 1] ?? '', 0.075),
+    t(xs[0] + 0.12, y + h * 0.86, (s.titleCompany ?? COMPANY.slice(1))[s.titleCompany ? 3 : 2] ?? '', 0.065),
     t(xs[1] + 0.12, y + 0.2, 'CLIENT / PROJECT', 0.065, 600),
     t(xs[1] + 0.12, y + 0.38, clientName(c) || p.name, fit(clientName(c) || p.name, 0.13, 1), 700),
     t(xs[1] + 0.12, y + 0.54, c.address || c.location || '', 0.09),
@@ -277,29 +285,30 @@ function customerSheets(p: Project, s: DrawingSettings): Sheet[] {
   // A wall with nothing on it still gets an elevation when it's asked to show the side walls in section
   const walls = wallOrder.filter((w) => cabinetsOn(p, w).length > 0 || !!s.sides?.[w]);
   const sheets: Sheet[] = [];
-  const ceiling = cofferOf(p).on;
+  const om = (k: import('./templates').OptionalSheet) => (s.omit ?? []).includes(k);
+  const ceiling = cofferOf(p).on && !om('ceiling');
   const first = ceiling ? 3 : 2;
   const placed = placeDetails(p, 'customer', 'A', first + walls.length);
   const detailIdx = [...new Set(placed.map((x) => x.sheet))].map((n) => [n, 'Details']);
   // The door style sheet goes last, after any details
-  const doorStyle = styleById(eff({ overrides: undefined } as never, p.settings).doorStyleId).profile !== 'slab' && p.cabinets.some((c) => c.rows.some((r) => r.type === 'doors' || r.type === 'drawer'));
+  const doorStyle = !om('door') && styleById(eff({ overrides: undefined } as never, p.settings).doorStyleId).profile !== 'slab' && p.cabinets.some((c) => c.rows.some((r) => r.type === 'doors' || r.type === 'drawer'));
   // After the details: the 3D views (a wall or two to a sheet, then any saved pictures), the schedule
   // and selections, the door style, the moulding and beadboard profiles, each table, then the lighting spec
   let nextNo = first + walls.length + detailIdx.length;
   // 3D views saved from the design view ("Add to drawings"), then saved renderings: four to a sheet
-  const pics = [...(s.shots ?? []).map((x) => ({ url: x.url, label: x.label })), ...(s.views ?? []).filter((u) => u.startsWith('data:')).slice(0, 4).map((url) => ({ url, label: 'Rendering' }))];
+  const pics = om('pictures') ? [] : [...(s.shots ?? []).map((x) => ({ url: x.url, label: x.label })), ...(s.views ?? []).filter((u) => u.startsWith('data:')).slice(0, 4).map((url) => ({ url, label: 'Rendering' }))];
   // Each wall's work drawn in 3D, two walls to a sheet
-  const isoWalls = walls.filter((w) => cabinetsOn(p, w).length > 0);
+  const isoWalls = om('iso') ? [] : walls.filter((w) => cabinetsOn(p, w).length > 0);
   const isoNos = Array.from({ length: Math.ceil(isoWalls.length / 2) }, () => `A${nextNo++}`);
   const picNos = Array.from({ length: Math.ceil(pics.length / 4) }, () => `A${nextNo++}`);
   const schedNo = `A${nextNo++}`;
   const doorNo = `A${doorStyle ? nextNo++ : nextNo}`;
-  const profiles = profileItems(p);
+  const profiles = om('profiles') ? [] : profileItems(p);
   const profNo = `A${profiles.length ? nextNo++ : nextNo}`;
   const tableNos = furnitureOf(p).map(() => `A${nextNo++}`);
   const pieces = piecesOf(p);
   const pieceNos = pieces.map(() => `A${nextNo++}`);
-  const spec = lightingSpecHtml(p);
+  const spec = om('lighting') ? '' : lightingSpecHtml(p);
   const specNo = `A${nextNo}`;
   const index = [['A0', 'Cover'], ['A1', 'Floor plan'], ...(ceiling ? [['A2', 'Ceiling plan']] : []), ...walls.map((w, i) => [`A${i + first}`, `${wallNames[w]} elevation`]), ...detailIdx, ...isoNos.map((n) => [n, '3D drawings']), ...picNos.map((n) => [n, '3D views']), [schedNo, 'Schedule & selections'], ...(doorStyle ? [[doorNo, 'Door style']] : []), ...(profiles.length ? [[profNo, 'Moulding & beadboard profiles']] : []), ...furnitureOf(p).map((t, i) => [tableNos[i], t.name]), ...pieces.map((pc, i) => [pieceNos[i], pc.name]), ...(spec ? [[specNo, 'Cabinet lighting']] : [])];
   // Cover: the picture, the job, and what's in the set
@@ -314,7 +323,7 @@ function customerSheets(p: Project, s: DrawingSettings): Sheet[] {
       <p>${esc(c.address || c.location || '')}</p>
       <h2>Drawings</h2>
       <table class="idx">${(jobSet?.index ?? index).map(([n, t]) => `<tr><td>${n}</td><td>${esc(t)}</td></tr>`).join('')}</table>
-      ${s.notes ? `<h2>Notes</h2><p>${esc(s.notes).replace(/\n/g, '<br>')}</p>` : ''}
+      ${s.stdNotes || s.notes ? `<h2>Notes</h2>${[s.stdNotes, s.notes].filter(Boolean).map((n) => `<p>${esc(n!).replace(/\n/g, '<br>')}</p>`).join('')}` : ''}
       <p class="small">Drawings show design intent. Final dimensions are field verified before fabrication.</p>
       ${revTableHtml(s)}
       <div class="approve"><h2>Approval</h2><p>I have reviewed these drawings and the selections on ${esc(schedNo)}, and approve them ☐ as drawn ☐ with the changes marked.</p>
@@ -836,7 +845,7 @@ export function installSet(p: Project, s: DrawingSettings): Sheet[] {
     const walls = wallOrder.filter((w) => cabinetsOn(p, w).length > 0);
     const sheets: Sheet[] = [];
     const plan = inView('inst-plan', 'Floor plan', () => floorPlan(p, { ...A, w: A.w * 0.7 }));
-    sheets.push(sheet(p, s, 'I1', 'Install: floor plan', scaleName(plan.scale), plan.svg + html({ x: A.x + A.w * 0.72, y: A.y, w: A.w * 0.28, h: A.h }, installGeneral(p), fs)));
+    sheets.push(sheet(p, s, 'I1', 'Install: floor plan', scaleName(plan.scale), plan.svg + html({ x: A.x + A.w * 0.72, y: A.y, w: A.w * 0.28, h: A.h }, installGeneral(p) + (s.installNotes ? `<h3>Standard installation notes</h3><p>${esc(s.installNotes).replace(/\n/g, '<br>')}</p>` : ''), fs)));
     walls.forEach((w, i) => {
       const e = inView(`inst-elev:${w}`, `${wallNames[w]} install`, () => wallElevation(p, w, { ...A, w: A.w * 0.7 }, 'install'));
       sheets.push(sheet(p, s, `I${i + 2}`, `Install: ${wallNames[w].toLowerCase()}`, scaleName(e.scale), e.svg + html({ x: A.x + A.w * 0.72, y: A.y, w: A.w * 0.28, h: A.h }, installWall(p, w), fs)));

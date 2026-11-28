@@ -92,6 +92,29 @@ const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 
 (async () => {
 
+  /* ---------- Group 9: drawing templates ---------- */
+  {
+    const { customerSet, installSet, drawingsOf } = await import('../src/drawings/sheets');
+    const { applyTemplate, newTemplate, withDefaultTemplate } = await import('../src/drawings/templates');
+    const base = multiRoom();
+    const before = customerSet(base, drawingsOf(base));
+    const tpl = { ...newTemplate('Lean customer set'), paper: 'letter' as const, omit: ['iso' as const, 'door' as const, 'pictures' as const], titleCompany: ['Fictional Shop LLC', '1 Example Way, Sampletown', 'Phone 555-0100', 'License #0000'], noLogo: true, stdNotes: 'All dimensions to be field verified.', installNotes: 'Shim to level; scribe to the wall.' };
+    const p2 = applyTemplate(base, tpl);
+    const after = customerSet(p2, drawingsOf(p2));
+    const cover = after[0].svg;
+    eq('templates: sheets left out are gone from the set and from the cover’s index', `${after.length < before.length}|${after.some((s) => /3D drawings|Door style/.test(s.title))}|${/3D drawings|Door style/.test(cover)}`, 'true|false|false');
+    eq('templates: the title block’s company lines and no logo, on every sheet', `${after.every((s) => s.svg.includes('1 Example Way, Sampletown'))}|${after.some((s) => /<image href="data:image\/(png|svg)/.test(s.svg.split('CLIENT / PROJECT')[0].slice(-3000)))}`, 'true|false');
+    eq('templates: standard notes on the cover, ahead of the job’s own', /All dimensions to be field verified/.test(cover), true);
+    eq('templates: installation notes on the install set’s first sheet', installSet(p2, drawingsOf(p2))[0].svg.includes('Shim to level; scribe to the wall.'), true);
+    eq('templates: the paper follows the template (letter and tabloid both)', `${drawingsOf(p2).paper}|${customerSet(applyTemplate(base, { ...tpl, paper: 'tabloid' }), drawingsOf(applyTemplate(base, { ...tpl, paper: 'tabloid' }))).length === after.length}`, 'letter|true');
+    const same = { ...tpl, paper: 'tabloid' as const, noLogo: false, titleCompany: undefined, omit: [] };
+    const p3 = applyTemplate(base, same);
+    const elevs = (list: typeof before) => list.filter((x) => /elevation/i.test(x.title)).map((x) => x.svg).join('');
+    eq('templates don’t change the drawing itself: with the same paper and title block, every elevation is identical', elevs(customerSet(p3, drawingsOf(p3))) === elevs(before) && elevs(before).length > 1000, true);
+    eq('templates: a job with none takes the default once; a job that chose one keeps it', `${withDefaultTemplate(base, [{ ...tpl, isDefault: true }]).drawings?.template?.name}|${withDefaultTemplate(p2, [{ ...tpl, id: 'other', name: 'Other', isDefault: true }]).drawings?.template?.name}`, 'Lean customer set|Lean customer set');
+    eq('templates keep the job’s revisions and notes', (() => { const q = applyTemplate({ ...base, drawings: { ...base.drawings, rev: 3, notes: 'Job note' } }, tpl); return `${q.drawings?.rev}|${q.drawings?.notes}`; })(), '3|Job note');
+  }
+
 /* ---------- Groups 3–5: furniture engineering beyond tables ---------- */
   {
   const { engineerBed, engineerCase } = await import('../src/model/pieceEngineering');

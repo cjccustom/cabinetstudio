@@ -1,4 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { applyTemplate, newTemplate, optionalSheetLabel, withDefaultTemplate, type OptionalSheet } from '../drawings/templates';
+import { saveTemplate, startShop, useShop } from '../shop/shop';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { useStore } from '../store';
@@ -8,7 +10,7 @@ import { measureSheet } from '../drawings/qaLayout';
 import type { Project } from '../model/types';
 import { drawnDimIds, scaleName, scales, type AddedDim, type DimEdit } from '../drawings/draw';
 import { renderOf } from '../model/rendering';
-import { clientName, clientOf } from '../model/client';
+import { clientName, clientOf, COMPANY } from '../model/client';
 import { blobToDataUrl, capability, shrinkImage, type Downloads } from '../runtime';
 import { asciiHtml, writeFile } from '../dropbox';
 import { Field, Section } from './fields';
@@ -142,6 +144,7 @@ export function DrawingsSide() {
   return (
     <aside className="sidebar">
       <div className="side-body">
+        <TemplatePanel />
         <Section title="Drawing set">
           <div className="seg" role="radiogroup" aria-label="Set">
             <button role="radio" aria-checked={kind === 'customer'} className={kind === 'customer' ? 'on' : ''} onClick={() => set('customer')}>For the customer</button>
@@ -754,4 +757,53 @@ function mark(s: Snap): SVGCircleElement {
   c.setAttribute('cx', String(s.px)); c.setAttribute('cy', String(s.py)); c.setAttribute('r', '0.03');
   s.svg.appendChild(c);
   return c;
+}
+
+/** Drawing templates: apply the owner's saved settings to this job, save this job's as a template, set the default. */
+function TemplatePanel() {
+  const { project, d, put } = useDrawings();
+  const commit = useStore((st) => st.commit);
+  const lib = useShop((st) => st.templates);
+  const list = useMemo(() => Object.values(lib).sort((a, b) => a.name.localeCompare(b.name)), [lib]);
+  const [name, setName] = useState('');
+  const [open, setOpen] = useState(false);
+  useEffect(() => { void startShop(); }, []);
+  // A job that hasn't chosen a template takes the default, once
+  useEffect(() => { if (!project.drawings?.template && list.some((t) => t.isDefault)) commit((p) => withDefaultTemplate(p, list)); }, [list.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const omit = d.omit ?? [];
+  return (
+    <Section title="Template">
+      <div className="grid2">
+        <Field label="Use a template" htmlFor="dw-tpl">
+          <select id="dw-tpl" value={d.template?.id ?? ''} onChange={(e) => { const t = lib[e.target.value]; if (t) commit((p) => applyTemplate(p, t)); }}>
+            <option value="">{d.template ? `${d.template.name} (as applied)` : 'None'}</option>
+            {list.map((t) => <option key={t.id} value={t.id}>{t.name}{t.isDefault ? ' (default)' : ''}</option>)}
+          </select>
+        </Field>
+        <div className="order-actions" style={{ alignSelf: 'end' }}><button className="mini" onClick={() => setOpen(!open)}>{open ? 'Done' : 'Edit settings'}</button></div>
+      </div>
+      {open && (
+        <div className="template-edit">
+          <fieldset className="checks"><legend className="hint">Customer set: sheets to include</legend>
+            {(Object.keys(optionalSheetLabel) as OptionalSheet[]).map((k) => <label key={k}><input type="checkbox" checked={!omit.includes(k)} onChange={() => put({ omit: omit.includes(k) ? omit.filter((x) => x !== k) : [...omit, k] })} /> {optionalSheetLabel[k]}</label>)}
+          </fieldset>
+          <label className="chk-row"><input type="checkbox" checked={!d.noLogo} onChange={(e) => put({ noLogo: !e.target.checked })} /> Logo in the title block</label>
+          <Field label="Title block company lines (one per line: name, address, phone, licenses)" htmlFor="dw-tc"><textarea id="dw-tc" rows={4} value={(d.titleCompany ?? COMPANY).join('\n')} onChange={(e) => put({ titleCompany: e.target.value.split('\n').slice(0, 4) })} /></Field>
+          <Field label="Standard notes (on the cover, before this job’s notes)" htmlFor="dw-sn"><textarea id="dw-sn" rows={3} value={d.stdNotes ?? ''} onChange={(e) => put({ stdNotes: e.target.value })} /></Field>
+          <Field label="Furniture engineering sets: added disclaimer (the engineering note always stays)" htmlFor="dw-dc"><textarea id="dw-dc" rows={2} value={d.disclaimer ?? ''} onChange={(e) => put({ disclaimer: e.target.value })} /></Field>
+          <Field label="Standard installation notes (install set)" htmlFor="dw-in"><textarea id="dw-in" rows={3} value={d.installNotes ?? ''} onChange={(e) => put({ installNotes: e.target.value })} /></Field>
+          <div className="grid2">
+            <Field label="Save these as a template" htmlFor="dw-tn"><input id="dw-tn" value={name} placeholder="Template name" onChange={(e) => setName(e.target.value)} /></Field>
+            <div className="order-actions" style={{ alignSelf: 'end' }}>
+              <button className="mini" disabled={!name.trim()} onClick={() => { const t = newTemplate(name.trim(), d); void saveTemplate(t); commit((p) => applyTemplate(p, t)); setName(''); }}>Save template</button>
+              {d.template && lib[d.template.id] && <button className="mini" onClick={() => void saveTemplate({ ...newTemplate(lib[d.template!.id].name, d), id: d.template!.id, isDefault: lib[d.template!.id].isDefault })}>Update “{lib[d.template.id].name}”</button>}
+              {d.template && lib[d.template.id] && !lib[d.template.id].isDefault && <button className="mini" onClick={() => void saveTemplate({ ...lib[d.template!.id], isDefault: true })}>Make it the default</button>}
+            </div>
+          </div>
+          <p className="hint">A template sets the paper, the sheets, the title block and the standard notes. It doesn’t change the drawings themselves: revisions, dimension edits and the drawing checks work as before.</p>
+        </div>
+      )}
+      {d.template && <p className="hint">Template: {d.template.name}.</p>}
+    </Section>
+  );
 }

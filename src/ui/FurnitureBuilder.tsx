@@ -478,7 +478,7 @@ function EngineeringPanel({ t, put }: { t: DiningTable; put: (p: Partial<DiningT
       {e.checks.length > 0 && <ul className="table-checks">{e.checks.map((c) => <li key={c}>{c}</li>)}</ul>}
       <p className="hint">{e.note}</p>
       <div className="order-actions">
-        <button className="mini" onClick={() => void save(`${t.name} - engineering set.html`, engineeringHtml(t, { company: COMPANY, job: project.name, client: clientName(clientOf(project)) || undefined }), 'text/html')}>Engineering set (drawings, stock, hardware)</button>
+        <button className="mini" onClick={() => void save(`${t.name} - engineering set.html`, engineeringHtml(t, { company: project.drawings?.titleCompany ?? COMPANY, job: project.name, client: clientName(clientOf(project)) || undefined, disclaimer: project.drawings?.disclaimer }), 'text/html')}>Engineering set (drawings, stock, hardware)</button>
         <button className="mini" onClick={() => void save(`${t.name} - outlines.dxf`, outlinesDxf(componentOutlines(t)), 'application/dxf')}>CNC outlines (DXF)</button>
       </div>
       {msg && <p className="hint">{msg}</p>}
@@ -516,7 +516,7 @@ function PieceEngineeringPanel({ kind, piece, put }: { kind: 'bed' | 'case'; pie
       {e.checks.length > 0 && <ul className="table-checks">{e.checks.map((c) => <li key={c}>{c}</li>)}</ul>}
       <p className="hint">{e.note}</p>
       <div className="order-actions">
-        <button className="mini" onClick={() => void save(`${piece.name} - engineering set.html`, pieceEngineeringHtml({ kind, name: piece.name, size, species: piece.species, parts, e, company: COMPANY, job: project.name, client: clientName(clientOf(project)) || undefined }), 'text/html')}>Engineering set (drawings, stock, hardware)</button>
+        <button className="mini" onClick={() => void save(`${piece.name} - engineering set.html`, pieceEngineeringHtml({ kind, name: piece.name, size, species: piece.species, parts, e, company: project.drawings?.titleCompany ?? COMPANY, job: project.name, client: clientName(clientOf(project)) || undefined, disclaimer: project.drawings?.disclaimer }), 'text/html')}>Engineering set (drawings, stock, hardware)</button>
         <button className="mini" onClick={() => void save(`${piece.name} - outlines.dxf`, outlinesDxf(partOutlines(parts)), 'application/dxf')}>Part outlines (DXF)</button>
       </div>
       {msg && <p className="hint">{msg}</p>}

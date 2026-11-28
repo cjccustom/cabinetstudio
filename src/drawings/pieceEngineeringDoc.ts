@@ -41,7 +41,7 @@ function outlineSvg(o: Outline & { id: string }, W = 340, H = 110): string {
 </svg>`;
 }
 
-export function pieceEngineeringHtml(o: { kind: 'bed' | 'case'; name: string; size: string; species: string; parts: TablePart[]; e: PieceEngineering; company: string[]; job: string; client?: string }): string {
+export function pieceEngineeringHtml(o: { kind: 'bed' | 'case'; name: string; size: string; species: string; parts: TablePart[]; e: PieceEngineering; company: string[]; job: string; client?: string; disclaimer?: string }): string {
   const { e } = o;
   const parts = o.parts.filter((p) => p.role !== 'cushion' || o.kind === 'bed');
   const overall = pieceDrawingSvg({ id: 'eng', name: o.name, kind: o.kind, parts, scope: '', checks: [], notes: '', heights: [], size: o.size }, 10, 3.4);
@@ -58,7 +58,7 @@ figure{margin:0}figcaption{font-weight:600;margin-bottom:4px}.views svg{width:10
 ${drawingCss}
 @media print{section{break-inside:avoid-page}}
 </style></head><body>
-<header><p class="muted">${o.company.map(esc).join(' · ')}</p><h1>${esc(o.name)}: engineering set</h1><p>${esc(o.job)}${o.client ? ` · ${esc(o.client)}` : ''} · ${esc(o.size)} · ${esc(o.species)}</p><p class="muted">${esc(e.note)}</p></header>
+<header><p class="muted">${o.company.map(esc).join(' · ')}</p><h1>${esc(o.name)}: engineering set</h1><p>${esc(o.job)}${o.client ? ` · ${esc(o.client)}` : ''} · ${esc(o.size)} · ${esc(o.species)}</p><p class="muted">${esc(e.note)}</p>${o.disclaimer ? `<p class="muted">${esc(o.disclaimer)}</p>` : ''}</header>
 ${sec('Overall', `<div class="views">${overall}</div>`)}
 ${sec('Exploded', `<div class="views"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 7" class="dwg">${iso}</svg></div>`)}
 ${sec('Components: finished and rough', `<table><tr><th>ID</th><th>Part</th><th class="num">Qty</th><th class="num">Finished L × W × T</th><th class="num">Rough L × W</th><th>Stock</th><th class="num">BF each</th><th>Grain</th><th>Joints</th></tr>${e.components.map((c) => `<tr><td>${esc(idOf.get(c.name) ?? '')}</td><td>${esc(c.name)}${c.note ? `<br><span class="muted">${esc(c.note)}</span>` : ''}</td><td class="num">${c.qty}</td><td class="num">${fi(c.finished.l)} × ${fi(c.finished.w)} × ${fi(c.finished.t)}</td><td class="num">${c.bfEach ? `${fi(c.rough.l)} × ${fi(c.rough.w)}` : '—'}</td><td>${esc(c.rough.nominal)}</td><td class="num">${c.bfEach ? c.bfEach.toFixed(2) : '—'}</td><td>${esc(c.grain)}</td><td>${c.joints.join(', ')}</td></tr>`).join('')}</table><p>Solid wood: ${e.bf.finished} BF finished, ${e.bf.rough} rough, <b>${e.bf.withWaste} to buy</b> with 15% waste. Rough sizes allow 1" in length and 1/4" in width for milling. Sheet goods are listed by size only.</p>`)}

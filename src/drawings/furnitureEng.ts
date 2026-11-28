@@ -83,7 +83,7 @@ ${kind === 'dowel' ? `<rect x="${ox + legPx - ten}" y="${oy + set + aT / 2 - 0.1
 }
 
 /** The whole engineering set as one document. */
-export function engineeringHtml(t: DiningTable, who: { company: string[]; job: string; client?: string }): string {
+export function engineeringHtml(t: DiningTable, who: { company: string[]; job: string; client?: string; disclaimer?: string }): string {
   const e = engineer(t);
   const parts = tableParts(t);
   const overall = tableViews(t, { plan: { x: 0.4, y: 0.4, w: 6.2, h: 3.2 }, side: { x: 0.4, y: 3.9, w: 6.2, h: 2.8 }, end: { x: 6.9, y: 3.9, w: 3.2, h: 2.8 }, section: { x: 6.9, y: 0.4, w: 3.2, h: 3.2 } });
@@ -112,7 +112,7 @@ figure{margin:0}figcaption{font-weight:600;margin-bottom:4px}.views svg{width:10
 ${drawingCss}
 @media print{section{break-inside:avoid-page}}
 </style></head><body>
-<header><p class="muted">${who.company.map(esc).join(' · ')}</p><h1>${esc(t.name)}: engineering set</h1><p>${esc(who.job)}${who.client ? ` · ${esc(who.client)}` : ''} · ${dt(t.length)}" × ${dt(t.width)}" × ${dt(t.height)}" · ${esc(t.species)}</p><p class="muted">${esc(e.note)}</p></header>
+<header><p class="muted">${who.company.map(esc).join(' · ')}</p><h1>${esc(t.name)}: engineering set</h1><p>${esc(who.job)}${who.client ? ` · ${esc(who.client)}` : ''} · ${dt(t.length)}" × ${dt(t.width)}" × ${dt(t.height)}" · ${esc(t.species)}</p><p class="muted">${esc(e.note)}</p>${who.disclaimer ? `<p class="muted">${esc(who.disclaimer)}</p>` : ''}</header>
 ${sec('Overall: plan, side, end, edge section', `<div class="views"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10.5 7" class="dwg">${overall.svg}</svg></div>`)}
 ${sec('Exploded', `<div class="views"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 7" class="dwg">${iso}</svg></div>`)}
 ${sec('Components: finished and rough', `<table><tr><th>Part</th><th class="num">Qty</th><th class="num">Finished L × W × T</th><th class="num">Rough L × W</th><th>Stock</th><th class="num">BF each</th><th>Grain</th><th>Joints</th></tr>${e.components.map((c) => `<tr><td>${esc(c.name)}${c.note ? `<br><span class="muted">${esc(c.note)}</span>` : ''}</td><td class="num">${c.qty}</td><td class="num">${fi(c.finished.l)} × ${fi(c.finished.w)} × ${fi(c.finished.t)}</td><td class="num">${fi(c.rough.l)} × ${fi(c.rough.w)}</td><td>${esc(c.rough.nominal)}</td><td class="num">${c.bfEach.toFixed(2)}</td><td>${esc(c.grain)}</td><td>${c.joints.join(', ')}</td></tr>`).join('')}</table><p>Board feet: ${e.bf.finished} finished, ${e.bf.rough} rough, <b>${e.bf.withWaste} to buy</b> with 15% waste. Rough sizes allow 1" in length and 1/4" in width for milling.</p>`)}
