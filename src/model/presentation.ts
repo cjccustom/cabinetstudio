@@ -177,3 +177,6 @@ export function presentedSummary(p: Project): { presented: number; firstOn?: str
     threeD: list.some((x) => x.threeD), pictures: Math.max(...list.map((x) => x.pictures)),
   };
 }
+
+/** A phrase without its asides in parentheses: "Unlacquered (living) brass, bar pulls" reads "Unlacquered brass, bar pulls" (never cut at the first parenthesis). */
+export const withoutAsides = (x: string) => x.replace(/\s*\([^)]*\)/g, '').replace(/\s{2,}/g, ' ').trim();

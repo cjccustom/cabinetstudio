@@ -257,5 +257,5 @@ export const clockDevices = (a: { pair?: boolean; label?: string; revoke?: strin
 
 export interface PortalSelection { id: string; title: string; required: boolean; deadline?: string; affects?: string[]; options: { id: string; label: string; price_delta: number; note?: string }[] }
 export const publishSelections = (jobId: string, selections: PortalSelection[]) => call<JobStatus>('publish_selections', { job_id: jobId, selections });
-export const updateProjectInfo = (jobId: string, info: { milestones?: { label: string; date?: string; done?: boolean }[]; care?: string; warranty?: string; alternatives?: { id: string; name: string; total: number; highlights: string[]; current?: boolean }[] }) =>
+export const updateProjectInfo = (jobId: string, info: { milestones?: { label: string; date?: string; done?: boolean }[]; care?: string; care_for?: string; warranty?: string; alternatives?: { id: string; name: string; total: number; highlights: string[]; current?: boolean }[] }) =>
   call<JobStatus>('update_project_info', { job_id: jobId, ...info });

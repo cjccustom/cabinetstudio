@@ -6,7 +6,7 @@ import { normalize } from '../../src/store';
 import { addRoom, switchRoom, activeRoomId } from '../../src/model/rooms';
 import { addAlt, altTabs, switchAlt } from '../../src/model/alternatives';
 import { newDecision, choose } from '../../src/model/decisions';
-import { newTable } from '../../src/model/furniture';
+import { newBench, newTable } from '../../src/model/furniture';
 import { newDesign } from '../../src/model/furnitureDesign';
 import { summarize } from '../../src/model/dashboard';
 import { newExpense } from '../../src/model/ledger';
@@ -48,7 +48,8 @@ export function multiRoom(): Project {
   p = { ...p, altName: 'Painted shaker' };
   p = addAlt(p, 'Stained walnut');
   const W = p.altId!;
-  p = { ...p, settings: { ...p.settings, finish: 'stain', woodSpecies: 'Walnut', pullFinish: 'unlacquered-brass' } };
+  // The finish and what the doors are made of, changed together (as the app's finish picker does)
+  p = { ...p, settings: { ...p.settings, finish: 'stain', woodSpecies: 'Walnut', doorMaterial: 'Walnut', pullFinish: 'unlacquered-brass' } };
   p = addAlt(p, 'Budget option (internal)');
   p = { ...p, settings: { ...p.settings, pullFinish: 'black' } };
   p = switchAlt(p, A);
@@ -66,8 +67,8 @@ export function multiRoom(): Project {
 /** A furniture-only job: a walnut dining table with sabre legs, arched aprons and mortise-and-tenon joinery, and a matching bench. */
 export function furnitureJob(): Project {
   const base = normalize(sampleProject());
-  const table = { ...newTable(), id: 'tbl-review', name: 'Walnut dining table', species: 'Walnut', length: 90, width: 40, leg: 'sabre', legSize: 2.75, apronArch: 1.25, stretchers: 'none', joinery: 'mortise', topAttach: 'buttons' } as never;
-  const benchT = { ...newTable(), id: 'bench-review', type: 'bench', name: 'Matching bench', species: 'Walnut', length: 72, width: 15, height: 18, leg: 'tapered4', legSize: 2, apron: 3, joinery: 'dowel', topAttach: 'figure8' } as never;
+  const table = { ...newTable(), id: 'tbl-review', name: 'Walnut dining table', species: 'Walnut', length: 90, width: 40, leg: 'sabre', legSize: 2.75, apronArch: 1.25, stretchers: 'none', joinery: 'mortise-tenon', topAttach: 'buttons' } as never;
+  const benchT = { ...newBench(), id: 'bench-review', name: 'Matching bench', species: 'Walnut', length: 72, width: 15, height: 18, leg: 'tapered4', legSize: 2, apron: 3, joinery: 'dowel', topAttach: 'figure8' } as never;
   return { ...base, name: 'Novak dining table and bench', projectId: 'review-novak', cabinets: [], room: { width: 180, depth: 160, height: 96 }, furniture: [table, benchT], client: client('Riley', 'Novak', 'Sampleford') as never };
 }
 

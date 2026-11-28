@@ -8,8 +8,8 @@ import { publishChangeOrder, publishSelections, updateProjectInfo, type JobStatu
 import { activeAltId, clientAltIds } from '../model/alternatives';
 import { customerFindings, findingsText } from '../model/customerSafe';
 import { askConfirm } from './Confirm';
-import { presentationData, newPlan } from '../model/presentation';
-import { DEFAULT_CARE, DEFAULT_WARRANTY } from '../model/showroomText';
+import { presentationData, newPlan, withoutAsides } from '../model/presentation';
+import { careFor, DEFAULT_WARRANTY } from '../model/showroomText';
 
 export function PortalShowroom({ st, busy, run, keep }: { st: JobStatus; busy: boolean; run: (label: string, fn: () => Promise<void>) => void; keep: (s: JobStatus) => void }) {
   const project = useStore((s) => s.project);
@@ -28,8 +28,8 @@ export function PortalShowroom({ st, busy, run, keep }: { st: JobStatus; busy: b
     keep(await publishSelections(st.job_id, decisions.map((d) => ({ id: d.id, title: d.title, required: d.required, ...(d.deadline ? { deadline: d.deadline } : {}), ...(d.affects?.length ? { affects: d.affects } : {}), options: d.options.map((o) => ({ id: o.id, label: o.label, price_delta: o.priceDelta, ...(o.note ? { note: o.note } : {}) })) }))));
   });
   const sendInfo = () => run('Updating the client’s page…', async () => {
-    const alts = shownAlts.length > 1 ? presentationData({ ...project, clientAlts: shownAlts }, newPlan(project)).alternatives.map((a) => ({ id: a.id, name: a.name, total: a.price, highlights: [a.compare.Finish, a.compare.Doors, a.compare.Hardware].filter(Boolean).map((x) => x.split(' (')[0]), current: a.id === (project.altId ?? 'alt-1') })) : [];
-    const payload = { milestones: info.milestones ?? [], care: info.care ?? DEFAULT_CARE, warranty: info.warranty ?? DEFAULT_WARRANTY, alternatives: alts };
+    const alts = shownAlts.length > 1 ? presentationData({ ...project, clientAlts: shownAlts }, newPlan(project)).alternatives.map((a) => ({ id: a.id, name: a.name, total: a.price, highlights: [a.compare.Finish, a.compare.Doors, a.compare.Hardware].filter(Boolean).map(withoutAsides), current: a.id === (project.altId ?? 'alt-1') })) : [];
+    const payload = { milestones: info.milestones ?? [], care: info.care ?? careFor(project).care, care_for: careFor(project).heading, warranty: info.warranty ?? DEFAULT_WARRANTY, alternatives: alts };
     if (!(await checked(payload))) return;
     keep(await updateProjectInfo(st.job_id, payload));
   });
@@ -73,7 +73,7 @@ export function PortalShowroom({ st, busy, run, keep }: { st: JobStatus; busy: b
           ))}
           <div className="order-actions">{['Final measure', 'Shop drawings approved', 'Cabinets in production', 'Delivery and installation', 'Finishing', 'Walk-through'].filter((l) => !ms.some((m) => m.label === l)).map((l) => <button key={l} className="mini" onClick={() => put({ milestones: [...ms, { label: l }] })}>+ {l}</button>)}</div>
           <h4>Care</h4>
-          <textarea rows={6} value={info.care ?? DEFAULT_CARE} onChange={(e) => put({ care: e.target.value })} />
+          <textarea rows={6} value={info.care ?? careFor(project).care} onChange={(e) => put({ care: e.target.value })} />
           <h4>Warranty</h4>
           <textarea rows={6} value={info.warranty ?? DEFAULT_WARRANTY} onChange={(e) => put({ warranty: e.target.value })} />
           <p className="hint">These are starting points: check them against your terms before sending. The client sees care and warranty once they’ve signed.</p>

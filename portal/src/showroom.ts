@@ -39,7 +39,7 @@ export interface Selection {
   history?: Choice[];
 }
 export interface AltCard { id: string; name: string; total: number; highlights: string[]; current?: boolean }
-export interface ProjectInfo { milestones?: { label: string; date?: string; done?: boolean }[]; care?: string; warranty?: string; alternatives?: AltCard[] }
+export interface ProjectInfo { milestones?: { label: string; date?: string; done?: boolean }[]; care?: string; warranty?: string; alternatives?: AltCard[]; /** What the care is for: "your cabinetry", "your furniture", "your cabinetry and furniture". */ careFor?: string }
 
 /** The approvals a job holds, its selections, its extra info (kept on the job). */
 export type Showroom = {
@@ -226,12 +226,12 @@ export function reconcile(j: Job): { selections: { id: string; title: string; ch
 export function outstanding(j: Job, today = new Date().toISOString().slice(0, 10)): { text: string; href: string; due?: string; late?: boolean }[] {
   const s = sr(j);
   const out: { text: string; href: string; due?: string; late?: boolean }[] = [];
-  if (j.proposal?.version && !j.signature && !j.cancelled) out.push({ text: 'Review and sign the proposal', href: '#signing' });
+  const waiting = !j.signature ? choicesNotInProposal(j) : [];
+  if (j.proposal?.version && !j.signature && !j.cancelled && !waiting.length) out.push({ text: 'Review and sign the proposal', href: '#signing' });
   for (const inv of (j.invoices ?? []).filter((i) => i.balance > 0.005)) out.push({ text: `Pay ${invLabel(inv.kind)}: ${money(inv.balance)}`, href: inv.link || '#signing' });
   if (j.drawings && j.signature && !(s.approvals ?? []).some((a) => a.kind === 'drawings' && a.version === j.drawings!.version)) out.push({ text: `Approve the drawings (version ${j.drawings.version})`, href: 'drawings#approve' });
   for (const c of (j.changeOrders ?? []).filter((c) => !c.signature && !c.declined && !c.voided)) out.push({ text: `Review change order ${c.number ?? ''}: ${c.title}`.replace('  ', ' '), href: `change/${c.id}` });
-  const notIn = choicesNotInProposal(j);
-  if (notIn.length && !j.signature) out.push({ text: `Wait for the updated proposal with your ${notIn.length === 1 ? `choice for ${notIn[0].title}` : `${notIn.length} choices`}`, href: '#choices' });
+  if (waiting.length && !j.cancelled) out.push({ text: `Nothing to sign yet: we’re updating the proposal to include your ${waiting.length === 1 ? `choice for ${waiting[0].title}` : `${waiting.length} choices`}, and will let you know when it’s ready`, href: '#choices' });
   for (const x of (s.selections ?? []).filter((x) => x.required && !x.chosen && !x.settled)) out.push({ text: `Choose: ${x.title}`, href: `#sel-${x.id}`, ...(x.deadline ? { due: x.deadline, late: x.deadline < today } : {}) });
   return out.sort((a, b) => (a.due ?? '9').localeCompare(b.due ?? '9'));
 }
@@ -248,8 +248,10 @@ export function timeline(j: Job): { at: string; text: string; done: boolean }[] 
   for (const a of s.approvals ?? []) ev.push({ at: ymd(a.at), text: `Drawings version ${a.version} approved by ${a.name}`, done: true });
   for (const c of j.changeOrders ?? []) if (c.signature) ev.push({ at: ymd(c.signature.at), text: `Change order ${c.number ?? ''} approved`.replace('  ', ' '), done: true });
   for (const x of s.selections ?? []) for (const c of [...(x.history ?? []), ...(x.chosen ? [x.chosen] : [])].filter((c, i, a) => c.by !== 'The proposal' && a.findIndex((d) => d.at === c.at && d.optionId === c.optionId) === i)) ev.push({ at: ymd(c.at), text: `Chose ${c.label} for ${x.title}`, done: true });
-  for (const m of s.info?.milestones ?? []) if (m.date || m.done) ev.push({ at: m.date ?? '', text: m.label, done: !!m.done });
-  return ev.sort((a, b) => (a.at || '9').localeCompare(b.at || '9'));
+  for (const m of s.info?.milestones ?? []) ev.push({ at: m.date ?? '', text: m.label, done: !!m.done });
+  // Done first (in date order; done without a date after the dated ones), then what's planned (dated, then not yet scheduled)
+  const rank = (e: { at: string; done: boolean }) => (e.done ? (e.at ? 0 : 1) : e.at ? 2 : 3);
+  return ev.sort((a, b) => rank(a) - rank(b) || a.at.localeCompare(b.at));
 }
 
 /** The showroom's sections on the project page. */
@@ -289,8 +291,8 @@ ${signed ? '<p class="muted">On a signed agreement, changing a choice that’s p
 <p class="row"><input type="text" name="name" placeholder="Your name" autocomplete="name" required> <button class="btn">${x.chosen ? 'Change my choice' : 'Save my choice'}</button></p></form>`;
   }).join('')}</section>`);
   const tl = timeline(j);
-  if (tl.length) parts.push(`<section class="card"><h2>Timeline</h2><ol class="tl">${tl.map((e) => `<li class="${e.done ? 'done' : 'next'}"><span class="muted">${e.at ? esc(dateText(e.at)) : 'to be scheduled'}</span> ${esc(e.text)}</li>`).join('')}</ol></section>`);
-  if (j.signature && (s.info?.care || s.info?.warranty)) parts.push(`<section class="card"><h2>Care and warranty</h2>${s.info?.care ? `<details><summary>Caring for your cabinetry</summary>${paras(s.info.care)}</details>` : ''}${s.info?.warranty ? `<details><summary>Warranty</summary>${paras(s.info.warranty)}</details>` : ''}</section>`);
+  if (tl.length) parts.push(`<section class="card"><h2>Timeline</h2><ol class="tl">${tl.map((e) => `<li class="${e.done ? 'done' : 'next'}"><span class="muted">${e.done ? (e.at ? `${esc(dateText(e.at))} ✓` : 'Done ✓') : e.at ? `${esc(dateText(e.at))} (planned)` : 'To be scheduled'}</span> ${esc(e.text)}</li>`).join('')}</ol></section>`);
+  if (j.signature && (s.info?.care || s.info?.warranty)) parts.push(`<section class="card"><h2>Care and warranty</h2>${s.info?.care ? `<details><summary>Caring for ${esc(s.info?.careFor || 'your cabinetry')}</summary>${paras(s.info.care)}</details>` : ''}${s.info?.warranty ? `<details><summary>Warranty</summary>${paras(s.info.warranty)}</details>` : ''}</section>`);
   return parts.join('\n');
 }
 const paras = (t: string) => t.trim().split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
@@ -313,3 +315,16 @@ export const showroomCss = `.todo{margin:0;padding-left:20px}.todo li{margin:4px
 .alts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.alt{border:1px solid #e3ddd2;border-radius:10px;padding:10px 12px}.alt.cur{border-color:#2b4a3c;box-shadow:0 0 0 1px #2b4a3c inset}.alt h3{margin:0 0 4px;font-size:16px}.alt .big{font-size:22px;font-weight:700;margin:2px 0 6px}.alt ul{margin:0;padding-left:18px;font-size:14px}
 .sel{border-top:1px solid #eee;padding-top:10px;margin-top:10px}.sel h3{font-size:16px;margin:0 0 6px}.sel input[type=text]{max-width:220px}
 .tl{list-style:none;margin:0;padding:0}.tl li{padding:6px 0 6px 16px;border-left:2px solid #2b4a3c;margin-left:4px}.tl li.next{border-left-style:dashed;color:#555}`;
+
+/** The drawings, said one way everywhere: approved (and when), waiting for approval, or a revision that replaces an approved set. */
+export function drawingsState(j: Job): { approved?: Approval; replaces?: Approval; text: string } {
+  const s = sr(j);
+  if (!j.drawings) return { text: '' };
+  const v = j.drawings.version;
+  const mine = (s.approvals ?? []).filter((a) => a.kind === 'drawings');
+  const approved = mine.find((a) => a.version === v);
+  if (approved) return { approved, text: `You approved version ${v} on ${new Date(approved.at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })}. Building follows this version.` };
+  const replaces = [...mine].sort((a, b) => b.version - a.version)[0];
+  if (replaces) return { replaces, text: `Version ${v} replaces version ${replaces.version}, which you approved. Please look it over and approve it: building follows the version you approve.` };
+  return { text: `Version ${v} is ready for your review and approval.` };
+}

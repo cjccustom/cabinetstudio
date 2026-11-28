@@ -1,7 +1,7 @@
 // The pages a client sees from their private link: a phone-first project page (renderings,
 // proposal, terms, licenses and insurance, about the shop, and signing), and the signed agreement
 // as one printable document, the Notice of Cancellation inside the terms with its dates filled in.
-import { approveCard, showroomCss, showroomHtml } from './showroom';
+import { approveCard, choicesNotInProposal, drawingsState, showroomCss, showroomHtml } from './showroom';
 import { type ChangeOrder, type DrawingSheets, type Job, type PortalComment, type Shop, signedTotals, hasProposal, isDraft } from './store';
 import { apptLabel, whenEastern, type Appointment } from './calendar';
 import { cancelDeadline, easternYmd, longDate, noticeOfCancellation } from './cancel';
@@ -249,6 +249,8 @@ ${open && pr.options?.length ? `<script>(()=>{const base=${pr.total},share=${sha
 <div class="row"><a class="btn" href="${base}/agreement" target="_blank" rel="noopener">Your signed agreement</a></div>
 ${payBlock(j, shop)}
 `
+      : choicesNotInProposal(j).length
+        ? `<div class="warn">Nothing to sign yet. You’ve made ${choicesNotInProposal(j).length === 1 ? `a choice (${esc(choicesNotInProposal(j)[0].title)}) that isn’t` : 'choices that aren’t'} in this proposal. We’re updating it to include ${choicesNotInProposal(j).length === 1 ? 'it' : 'them'}, and you’ll sign the updated version.</div>`
       : `<p>Read the scope, price and terms above.${pick ? ' Tick at least one item above; the ones you tick are what you sign for.' : pr.options?.length ? ' Any options you ticked are included.' : ''} When you’re ready, sign below; your signed copy opens right away to save or print.</p>
 <form id="sign" method="post" action="${base}/sign">
 ${pr.pay ? `<fieldset class="payby"><legend><b>How will you pay?</b></legend>
@@ -279,9 +281,9 @@ ${build}${mats}${price}
 <section class="card"><h2>Terms and conditions</h2>${termsOf(j, shop) ? `<details><summary>Read the terms</summary>${termsHtml(termsOf(j, shop), j.signature?.at)}</details>` : '<p class="muted">Terms are attached to the agreement.</p>'}${termsDoc ? `<p><a href="${base}/doc/${esc(termsDoc.id)}" target="_blank" rel="noopener">${esc(termsDoc.title)} (PDF)</a></p>` : ''}</section>
 ${docs.length ? `<section class="card"><h2>Licenses and insurance</h2><ul class="docs">${docs.map((d) => `<li><a href="${base}/doc/${esc(d.id)}" target="_blank" rel="noopener">${esc(d.title)}</a>${d.expires ? `<span class="muted">valid through ${esc(new Date(`${d.expires}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }))}</span>` : ''}</li>`).join('')}</ul></section>` : ''}
 ${shop.about ? `<section class="card"><h2>About CJC Custom Carpentry</h2>${paras(shop.about)}</section>` : ''}
-<section class="card" id="signing"><h2>${s ? 'Signed' : 'Sign the agreement'}</h2>${signBlock}</section>
+<section class="card" id="signing"><h2>${s ? 'Signed' : !j.cancelled && choicesNotInProposal(j).length ? 'Your agreement' : 'Sign the agreement'}</h2>${signBlock}</section>
 ${changeOrdersBlock(j, base)}
-${s && !j.cancelled ? `<section class="card"><h2>Your drawings</h2>${j.drawings ? `<p>Version ${j.drawings.version} is ready for your review (${esc(longDate(easternYmd(j.drawings.publishedAt)))}).</p><p class="row"><a class="btn" href="${base}/drawings">Review the drawings</a>${j.model ? ` <a class="btn ghost" href="${base}/model">Look around in 3D</a>` : ''}</p>` : '<p class="muted">Your detailed drawings come next, with every size, for you to review and approve here.</p>'}</section>` : ''}
+${s && !j.cancelled ? `<section class="card"><h2>Your drawings</h2>${j.drawings ? `<p${drawingsState(j).approved ? ' class="ok"' : ''}>${esc(drawingsState(j).text)}</p><p class="muted">Shared ${esc(longDate(easternYmd(j.drawings.publishedAt)))}.</p><p class="row"><a class="btn" href="${base}/drawings">${drawingsState(j).approved ? 'See the approved drawings' : 'Review and approve the drawings'}</a>${j.model ? ` <a class="btn ghost" href="${base}/model">Look around in 3D</a>` : ''}</p>` : '<p class="muted">Your detailed drawings come next, with every size, for you to review and approve here.</p>'}</section>` : ''}
 ${commentsBlock(j, base, 'proposal', s ? 'Questions about your project? Write here and Cody will answer on this page.' : 'Questions about the proposal, or something you’d like changed? Write here and Cody will answer on this page.', sent)}`;
   return shell(`${j.project} · CJC Custom Carpentry`, body, shop, esc(clientName(j)));
 }

@@ -141,7 +141,7 @@ export const newBench = (): DiningTable => ({
   ...newTable(), id: uid('bench'), kind: 'bench', name: 'Bench', use: 'bench', length: 48, width: 16, height: 18, top: 1.125,
   leg: 'square', legSize: 2, apron: 3, shelf: 'none', shelfHeight: 5, cushion: false, cushionThick: 2,
 });
-export const isBench = (t: DiningTable) => t.kind === 'bench';
+export const isBench = (t: DiningTable) => t.kind === 'bench' || (t as { type?: string }).type === 'bench' || (t as { type?: string }).type === 'stool';
 /** The stretchers a table or bench actually gets: four-leg bases only, and not under a bench shelf (its rails brace the legs). */
 export const stretchersOf = (t: DiningTable): 'none' | 'h' | 'box' => (t.base !== 'legs' || (isBench(t) && t.shelf && t.shelf !== 'none') ? 'none' : t.stretchers ?? 'none');
 const stretcherWords = (t: DiningTable) => ({ none: '', h: ' and an H stretcher', box: ' and stretchers all around' })[stretchersOf(t)];

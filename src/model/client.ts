@@ -1,6 +1,7 @@
 // The customer side of a job: who they are, what they want, what was measured on site, and where
 // their folder lives in Dropbox (/CJC/Jobs/<stage>/<Last, First - Location>). The documents written
 // into that folder are built here as plain text so they read well in the Dropbox app.
+import { jobRooms } from './rooms';
 import { forCustomer } from './moldings';
 import { cardLines, cardOf, checkDiscountOf, paySchedule, payWaysText, pctText as discPct } from './payDiscount';
 import type { Project } from './types';
@@ -201,7 +202,7 @@ ${!full && summary.materials.length ? `<h3>Materials &amp; finishes</h3><table c
 ${!full ? '' : r.extras.length ? `<p><b>Additional work:</b> ${r.extras.map((e) => esc(e.label)).join('; ')}</p>` : ''}
 ${summary.options.length && pick ? `<h3>Choose the items you’d like</h3><p>Each item is priced on its own, its painting included, so you can do one now and others later. Choose more than one and the total is what doing them together costs, which is less than their prices added up, since they share setup, delivery and the painter’s visit. The total is the items you choose at signing.</p><ul>${summary.options.map((o) => `<li><b>${esc(o.label)}</b> (${money(o.price)})${o.items.length ? `: ${o.items.map(esc).join('; ')}` : ''}</li>`).join('')}</ul>` : summary.options.length ? `<h3>Options</h3><p>Added to the work above only when chosen at signing:</p><ul>${summary.options.map((o) => `<li><b>${esc(o.label)}</b> (${money(o.price)})${o.items.length ? `: ${o.items.map(esc).join('; ')}` : ''}</li>`).join('')}</ul>` : ''}
 ${furnitureDrawingsHtml(base)}
-<p>${full ? 'Final dimensions will be field verified.' : 'Sizes shown are approximate; exact sizes are set on the shop drawings you approve after signing, from measurements taken on site.'} The homeowner will approve door style, finish${hasHardware(p) ? ' and hardware' : ''} before ordering.${hardwareScope(p).map((t) => ` ${t}.`).join('')}</p></section>
+<p>${full ? 'Final dimensions will be field verified.' : jobRooms(p).some((r) => r.project.cabinets.length > 0) ? 'Sizes shown are approximate; exact sizes are set on the shop drawings you approve after signing, from measurements taken on site.' : 'Sizes shown are approximate; exact sizes are set on the drawings you approve after signing.'} ${approvalNote(p)}${hardwareScope(p).map((t) => ` ${t}.`).join('')}</p></section>
 <section>${head}<h1>PURCHASE AGREEMENT</h1>${who}<tr><th>Agreement Date</th><td>${date()}</td></tr><tr><th>Estimated Start Date</th><td>${esc(p.proposalStart ?? '')}</td></tr><tr><th>Project Duration</th><td>${esc(p.proposalDuration ?? '')}</td></tr></table>
 <p style="font-size:9.5pt">The above Estimated Start Date is an approximation valid on the above listed Agreement Date and is used for planning purposes only. CJC Custom Carpentry, LLC cannot be held responsible for delays caused by weather or other unforeseen circumstances before or during the project. All pricing is valid for (14) days from agreement date.</p>
 ${pick ? `<table class="price">${summary.options.map((o) => `<tr><th>${esc(o.label)}</th><td>${money(cardOf(o.price, d))}${d ? ` (${money(o.price)} by check or bank transfer)` : ''}</td></tr>`).join('')}</table><p style="font-size:9.5pt">${opts.online ? 'The items you choose when signing make up the total and are listed with the signature; the deposit and final payment follow that total.' : 'Items chosen: ____________________ &nbsp; Total Project Investment: $__________'}</p>
@@ -223,4 +224,14 @@ export function ordersDoc(p: Project): string {
   for (const req of eagleRequests(p)) out.push('```', requestText(job, req), '```', '');
   if (hw.lines.length) out.push('```', hardwareText(job, hw), '```', '');
   return out.join('\n');
+}
+
+/** What the client approves before work starts: door style only where there are doors; the wood and finish for furniture. */
+function approvalNote(p: Project): string {
+  const cabinetry = jobRooms(p).some((r) => r.project.cabinets.length > 0);
+  const furniture = (p.furniture?.length ?? 0) + (p.beds?.length ?? 0) + (p.cases?.length ?? 0) > 0;
+  const what = [...(cabinetry ? ['door style'] : []), ...(cabinetry || furniture ? ['finish'] : []), ...(hasHardware(p) ? ['hardware'] : [])];
+  if (!what.length) return '';
+  const list = what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what[what.length - 1]}` : what[0];
+  return `The homeowner will approve the ${list}${furniture && !cabinetry ? ' (with a finished sample of the wood)' : ''} before ${cabinetry ? 'ordering' : 'the lumber is milled'}.`;
 }

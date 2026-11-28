@@ -1,6 +1,7 @@
 // What the customer sees before they sign: the work in plain words, grouped by area, the materials
 // and finishes, the price in sections, and options they can add. No dimensioned drawings and no
 // cabinet-by-cabinet sizes until the job is sold, so the design can't be shopped to another builder.
+import { topAttachLabel } from './joinery';
 import { bedScope, bedsOf } from './bed';
 import { caseScope, casesOf } from './casePiece';
 import { jobRooms } from './rooms';
@@ -9,7 +10,7 @@ import type { Cabinet, Project, WallId } from './types';
 import { cofferScope, electricianScopeOf, extraScope, isInterior, priceQuote, quoteOf, scopeLine, splitFor } from './quote';
 import { autoSchedule, isAuto } from './schedule';
 import { ladderScope } from './ladder';
-import { furnitureOf, tableScope } from './furniture';
+import { furnitureOf, tableFinishLabel, tableScope } from './furniture';
 import { wallNames } from './layout';
 import { styleById } from './eagle';
 import { customerProfile, profileByNum } from './moldings';
@@ -227,6 +228,29 @@ function plywoodInteriors(p: Project): string {
 
 /** Materials and finishes, in a few lines. */
 export function materialsOf(p: Project): { label: string; value: string }[] {
+  // Cabinetry's specifications only where there's cabinetry (any room); furniture gets its own
+  const cabinetry = jobRooms(p).some((r) => r.project.cabinets.length > 0 || (r.project.panels ?? []).length > 0);
+  return [...(cabinetry ? cabinetryMaterials(p) : []), ...furnitureMaterials(p, cabinetry)];
+}
+
+/** Furniture's wood, finish and construction, piece by piece where they differ. */
+export function furnitureMaterials(p: Project, withCabinetry = false): { label: string; value: string }[] {
+  const tables = furnitureOf(p), beds = bedsOf(p), cases = casesOf(p);
+  const pieces = [...tables.map((t) => ({ name: t.name, wood: `solid ${t.species.toLowerCase()}`, finish: t.finish })),
+    ...[...beds, ...cases].map((x) => ({ name: x.name, wood: x.grade === 'solid' ? `solid ${x.species.toLowerCase()}` : x.grade === 'stain' ? `${x.species.toLowerCase()} veneer plywood with solid ${x.species.toLowerCase()} edges and frames` : 'paint-grade birch plywood and poplar', finish: x.finish }))];
+  if (!pieces.length) return [];
+  const each = (f: (x: (typeof pieces)[number]) => string) => { const v = pieces.map(f); return new Set(v).size === 1 ? v[0].charAt(0).toUpperCase() + v[0].slice(1) : pieces.map((x, i) => `${x.name}: ${v[i]}`).join('; '); };
+  const pre = withCabinetry ? 'Furniture ' : '';
+  const out = [
+    { label: `${pre}wood`.replace(/^./, (c) => c.toUpperCase()), value: each((x) => x.wood) },
+    { label: `${pre}finish`.replace(/^./, (c) => c.toUpperCase()), value: each((x) => (x.finish === 'painter' ? 'finished by others' : `${tableFinishLabel[x.finish].replace(' (shop)', '').toLowerCase()}, applied in the shop`)) },
+  ];
+  const joined = tables.filter((t) => !t.metal && t.base === 'legs');
+  if (joined.length) out.push({ label: `${pre}construction`.replace(/^./, (c) => c.toUpperCase()), value: joined.map((t) => `${joined.length > 1 ? `${t.name}: ` : ''}${({ 'mortise-tenon': 'mortise-and-tenon', 'loose-tenon': 'loose-tenon (Domino-style)', dowel: 'doweled' } as const)[t.joinery ?? 'mortise-tenon']} base; top held with ${topAttachLabel[t.topAttach ?? 'buttons'].toLowerCase()} so it can move with the seasons`).join('; ') });
+  return out;
+}
+
+function cabinetryMaterials(p: Project): { label: string; value: string }[] {
   const s = p.settings;
   const style = styleById(s.doorStyleId);
   const material = style.line === 'MDF' ? 'MDF' : s.doorMaterial;

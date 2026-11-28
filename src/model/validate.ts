@@ -96,6 +96,7 @@ export function designChecks(p: Project): Check[] {
 function designChecksUncached(p: Project): Check[] {
   const out: Check[] = [];
   const rooms = jobRooms(p);
+  out.push(...finishMaterialChecks(p, rooms.map((r) => r.project)));
   for (const r of rooms) {
     const rp = r.project;
     const room = rooms.length > 1 ? r.name : undefined;
@@ -117,4 +118,21 @@ function designChecksUncached(p: Project): Check[] {
 /** What holds back Eagle requests and the hardware order ('design'), or the CNC files ('cnc'). */
 export function blocking(checks: Check[], what: 'orders' | 'cnc'): Check[] {
   return checks.filter((c) => c.level === 'block' && (what === 'cnc' || c.area !== 'cnc'));
+}
+
+/**
+ * The finish and what the doors are made of have to agree: a stained job drawn and rendered in its
+ * wood, but with paint-grade (or another species') doors in the cut list, order and quote, would be
+ * sold one way and built another. Changing the finish doesn't change the material by itself, so it's said.
+ */
+export function finishMaterialChecks(p: Project, rooms: Project[] = [p]): Check[] {
+  const s = p.settings;
+  const fronts = rooms.some((r) => r.cabinets.some((c) => c.rows.some((x) => x.type === 'doors' || x.type === 'drawer' || x.covered)));
+  if (!fronts) return [];
+  const dm = (s.doorMaterial || '').toLowerCase(), sp = (s.woodSpecies || '').toLowerCase().replace(/^hard\s+/, '');
+  if (s.finish === 'stain') {
+    if (/paint|mdf/.test(dm)) return [{ level: 'warn', area: 'design', message: `Stained ${sp}, but the doors and drawer fronts are set to ${dm}: the quote, cut list and door order follow the door material, the rendering follows the finish. Set the door material to ${sp} (Shop standards), or choose the finish again so the two match.` }];
+    if (sp && dm && !dm.includes(sp.split(' ')[0])) return [{ level: 'warn', area: 'design', message: `Stained ${sp}, but the doors and drawer fronts are ${dm}. If that’s intended (a different species for the fronts), leave it; otherwise set the door material to ${sp}.` }];
+  }
+  return [];
 }

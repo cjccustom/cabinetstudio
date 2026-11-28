@@ -21,8 +21,8 @@ import { altRef, activeAltId } from '../../src/model/alternatives';
 import { jobCustomerSet, setDocument, sheetCss, drawingsOf } from '../../src/drawings/sheets';
 import { withChoicesDoc, withClientChoices } from '../../src/ui/Portal';
 import { CJC_TERMS } from '../../src/model/terms';
-import { presentationData, newPlan } from '../../src/model/presentation';
-import { DEFAULT_CARE, DEFAULT_WARRANTY } from '../../src/model/showroomText';
+import { presentationData, newPlan, withoutAsides } from '../../src/model/presentation';
+import { careFor, DEFAULT_CARE, DEFAULT_WARRANTY } from '../../src/model/showroomText';
 import { customerFindings } from '../../src/model/customerSafe';
 import type { Project } from '../../src/model/types';
 import { ORIGIN, SHOP_KEY, viewerCss } from './runtime';
@@ -101,7 +101,7 @@ async function seedPortal(projects: Project[]) {
   let st = await publishProposal(ellery, 'ellery-review');
   const te = tokenOf(st);
   await mcp('publish_selections', { job_id: 'ellery-review', selections: selectionsOf(ellery) });
-  await mcp('update_project_info', { job_id: 'ellery-review', milestones: [{ label: 'Final measure', date: '2026-12-08' }, { label: 'Shop drawings approved' }, { label: 'Cabinets in production' }, { label: 'Delivery and installation', date: '2027-02-15' }], care: DEFAULT_CARE, warranty: DEFAULT_WARRANTY, alternatives: presentationData(ellery, newPlan(ellery)).alternatives.map((a) => ({ id: a.id, name: a.name, total: a.price, highlights: [a.compare.Finish, a.compare.Doors, a.compare.Hardware].filter(Boolean).map((x) => x.split(' (')[0]), ...(a.id === activeAltId(ellery) ? { current: true } : {}) })) });
+  await mcp('update_project_info', { job_id: 'ellery-review', milestones: [{ label: 'Final measure', date: '2026-12-08' }, { label: 'Shop drawings approved' }, { label: 'Cabinets in production' }, { label: 'Delivery and installation', date: '2027-02-15' }], care: DEFAULT_CARE, warranty: DEFAULT_WARRANTY, alternatives: presentationData(ellery, newPlan(ellery)).alternatives.map((a) => ({ id: a.id, name: a.name, total: a.price, highlights: [a.compare.Finish, a.compare.Doors, a.compare.Hardware].filter(Boolean).map(withoutAsides), ...(a.id === activeAltId(ellery) ? { current: true } : {}) })) });
   await call(`/p/${te}/select`, form({ selection: 'dec-paint', option: ellery.decisions![1].options[0].id, rev: revOf('ellery-review', 'dec-paint'), name: 'Morgan Ellery' }));
   await call(`/p/${te}/select`, form({ selection: 'dec-hardware', option: ellery.decisions![0].options[1].id, rev: revOf('ellery-review', 'dec-hardware'), name: 'Morgan Ellery' }));
   st = await mcp('job_status', { job_id: 'ellery-review' });
@@ -138,7 +138,7 @@ async function seedPortal(projects: Project[]) {
   const drawn = await publishDrawings(novak, 'novak-review');
   if (drawn) await call(`/p/${tn}/approve`, form({ version: String(drawn.drawings.version), name: 'Riley Novak', agree: 'on' }));
   await call(`/p/${tn}/comment`, form({ name: 'Riley Novak', text: 'Could the bench be an inch lower? Our chairs sit at 17.', about: 'proposal' }));
-  await mcp('update_project_info', { job_id: 'novak-review', milestones: [{ label: 'Agreement signed', done: true }, { label: 'Drawings approved', done: !!drawn }, { label: 'Milling and joinery' }, { label: 'Delivery', date: '2027-01-20' }], care: 'Wipe with a soft, barely damp cloth. Use coasters and trivets. Keep the table out of direct sun for the first months while the walnut settles in color.', warranty: DEFAULT_WARRANTY });
+  await mcp('update_project_info', { job_id: 'novak-review', milestones: [{ label: 'Agreement signed', done: true }, { label: 'Drawings approved', done: !!drawn }, { label: 'Milling and joinery' }, { label: 'Delivery', date: '2027-01-20' }], care: careFor(novak).care, care_for: careFor(novak).heading, warranty: DEFAULT_WARRANTY });
   st = await mcp('job_status', { job_id: 'novak-review' });
   novak = linked(novak, 'novak-review', st, !!drawn);
   jobs.push({ token: tn, name: 'Novak dining table', state: 'signed; drawings approved; change order approved', try: 'The timeline, care and warranty, the approved change order, the approval on record.' });
