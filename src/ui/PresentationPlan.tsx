@@ -37,7 +37,7 @@ export function PresentationPlanPanel() {
     commit((p) => logPresentation(p, { how: 'in person', altIds: presentationData(p, plan).alternatives.map((a) => a.id), optionNames: plan.optionNames ?? opts.map((o) => o.label), pictures: (plan.pictureIds.length || pictures.length), ai: pictures.filter((x) => sourceOf(x) === 'ai').length, threeD: true }));
     useStore.getState().setPresent(true);
   };
-  const download = async () => {
+  const download = async (how: 'file' | 'print' = 'file') => {
     setMsg('Putting it together…');
     try {
       const d = presentationData(project, plan);
@@ -65,6 +65,8 @@ export function PresentationPlanPanel() {
       if (meta.length) { setMsg(`Held back: a picture still carries ${meta[0]} metadata.`); return; }
       const found = customerFindings(html);
       if (found.length && !(await askConfirm(`This reads like something internal:\n${findingsText(found)}\n\nFix the notes or names it comes from, or download anyway if it’s meant for the client.`, 'Download anyway'))) { setMsg('Not downloaded: fix what it found, then download again.'); return; }
+      // The same package, printed: the browser's print window, where "Save as PDF" makes the PDF
+      if (how === 'print') { const r = await printHtml(html); setMsg(r); if (/print window/.test(r)) commit((p) => logPresentation(p, { how: 'package', altIds: d.alternatives.map((a) => a.id), optionNames: d.options.map((o) => o.label), pictures: Object.keys(images).length, ai: d.alternatives.flatMap((a) => a.pictures).filter((x) => x.label).length, threeD: false })); return; }
       const ok = await downloadText(`${plan.title}.html`, html, 'text/html');
       if (ok) commit((p) => logPresentation(p, { how: 'package', altIds: d.alternatives.map((a) => a.id), optionNames: d.options.map((o) => o.label), pictures: Object.keys(images).length, ai: d.alternatives.flatMap((a) => a.pictures).filter((x) => x.label).length, threeD: false }));
       setMsg(ok ? 'Saved: open it in a browser to look it over, print it to PDF, or send it.' : 'It wasn’t saved.');
@@ -97,9 +99,28 @@ export function PresentationPlanPanel() {
       <div className="order-actions">
         <button className="primary" onClick={present}>Present</button>
         <button onClick={() => void download()}>Download presentation</button>
+        <button onClick={() => void download('print')} title="Opens the print window: choose Save as PDF for a PDF">Print or save as PDF</button>
       </div>
       {msg && <p className="hint">{msg}</p>}
       <p className="hint">Only what the customer sees: prices, scope, materials and pictures. Never costs, margins, hours or shop details.</p>
     </Section>
   );
+}
+
+/** Print a document from a hidden frame (the browser's print window, where Save as PDF makes the PDF). */
+async function printHtml(html: string): Promise<string> {
+  const f = document.createElement('iframe');
+  f.setAttribute('aria-hidden', 'true');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  document.body.appendChild(f);
+  try {
+    await new Promise<void>((ok) => { f.onload = () => ok(); f.srcdoc = html; });
+    const w = f.contentWindow;
+    if (!w) throw new Error('no frame');
+    await Promise.all(Array.from(w.document.images).map((i) => (i.complete ? null : new Promise((ok) => { i.onload = i.onerror = ok; }))));
+    w.focus(); w.print();
+    return 'Opened the print window: choose “Save as PDF” as the printer for a PDF, or print it.';
+  } catch {
+    return 'This browser didn’t open the print window from here: use Download presentation, open the file and print it (Save as PDF).';
+  } finally { setTimeout(() => f.remove(), 60_000); }
 }

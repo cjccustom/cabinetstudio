@@ -92,6 +92,11 @@ function png(rgb: [number, number, number], text?: string): string {
   const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length;
   eq('printed to PDF: several pages, the pictures and drawings included', pages >= 3 && pdf.length > 50_000, true);
   await ctx.close();
+  // Print or save as PDF: the same package, printed from a hidden frame (the print window stubbed here)
+  await page.evaluate(() => { const proto = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'srcdoc')!; Object.defineProperty(HTMLIFrameElement.prototype, 'srcdoc', { set(v: string) { proto.set!.call(this, v); this.addEventListener('load', () => { const w = this.contentWindow as Window & { print: () => void }; w.print = () => { (window as unknown as { __printed?: string }).__printed = w.document.body.innerText.slice(0, 400); }; }, { once: true, capture: true }); }, get() { return proto.get!.call(this); }, configurable: true }); });
+  await page.click('button:has-text("Print or save as PDF")');
+  await page.waitForFunction(() => !!(window as unknown as { __printed?: string }).__printed, null, { timeout: 15000 }).catch(() => {});
+  eq('Print or save as PDF: the package goes to the print window (where Save as PDF makes the PDF)', /Design Presentation|Prepared for/.test(await page.evaluate(() => (window as unknown as { __printed?: string }).__printed ?? '')), true);
   // What's included follows the set-up: no prices, and only one design
   await page.click('fieldset:has-text("Include") label:has-text("Prices") input');
   await altBoxes.nth(1).uncheck();
@@ -118,7 +123,7 @@ function png(rgb: [number, number, number], text?: string): string {
   eq('switching designs in 3D', before !== after, true);
   await page.click('.present-bar button:has-text("Exit")');
   const saved = JSON.parse((await page.evaluate(() => localStorage.getItem('cabinet-studio.project.v1'))) ?? '{}') as { presentations?: { how: string }[]; clientAlts?: string[] };
-  eq('the presentations are noted on the job (two packages and in person)', (saved.presentations ?? []).map((x) => x.how).join(), 'package,package,in person');
+  eq('the presentations are noted on the job (two packages, one printed, and in person)', (saved.presentations ?? []).map((x) => x.how).join(), 'package,package,package,in person');
   eq('…and which designs are cleared is kept with the job', (saved.clientAlts ?? []).sort().join(), [A, W].sort().join());
   eq('no script errors', errors.join(' / '), '');
   await browser.close();
