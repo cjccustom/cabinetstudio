@@ -174,4 +174,24 @@ The portal gains two client actions, `/p/<token>/approve` and `/p/<token>/select
 
 ## Deployment and review build
 
-See the end of this document for what was deployed, how it was checked, and the review build.
+### Deployed (2026-11-28)
+
+- **Merged** `phase-5` into `main` (4037a47).
+- **Portal deployed** from main, with the approval and selection routes and the new tools; storage, secrets and settings kept.
+- **SHOP_KEY converted to a Cloudflare Secret** with the same value. The value was read from Cloudflare and written back inside one process, never printed or saved. Every other binding (the clock's Durable Object, the KV store, the QuickBooks secrets) is unchanged.
+- **Cabinet Studio published** as artifact version 316. The CJC Portal connector list now has 45 tools, including `publish_selections` and `update_project_info`.
+
+**Checked after the deploy and again after the key change**, without opening any client's main page (which would count as a visit) and without sending anything:
+- The connector answered: list_jobs, job_status, clock_state. Its address comes from the key, so this shows the key's value is unchanged.
+- QuickBooks is connected to the same company, and Dropbox to the same account.
+- All seven jobs are as before, with the same views, signatures, invoices, change orders and comments.
+- Agreements open on all four jobs with proposals, and the drawings pages open on the three that have drawings; an unknown link returns 404.
+- The kiosk page and the financial connector's page load.
+
+**What clients see that's new:** on the three signed jobs with drawings, the drawings page now asks for a formal approval, and their page lists it under "What's next". Nothing was sent to them.
+
+**What changes for the owner:** on those jobs, release to production now waits for the client's approval of the current revision. It can be recorded "on paper" or "in person" in the Release panel.
+
+### Review build
+
+`npm run build:preview && npm run review:build` writes `review-build/`: the standalone app with fictional samples and a simulated portal, a standalone customer portal demo, a README, and a zip of all three. `npm run review:check` opens both in Chromium with the network cut and walks the main paths: 13 checks, all passing.

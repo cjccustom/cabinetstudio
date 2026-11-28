@@ -35,6 +35,243 @@ function signedTotals(j) {
   return s?.total != null ? { total: s.total, deposit: s.deposit ?? j.proposal.deposit } : { total: j.proposal.total, deposit: j.proposal.deposit };
 }
 
+// portal/src/showroom.ts
+var sr = (j) => j;
+var invLabel = (k) => k === "deposit" ? "the deposit" : k === "final" ? "the final payment" : "a change order";
+var esc = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+var money = (v) => `$${Math.round(Math.abs(v)).toLocaleString("en-US")}`;
+var dateText = (ymd2) => (/* @__PURE__ */ new Date(`${ymd2}T12:00:00Z`)).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+function approveDrawings(j, a) {
+  const s = sr(j);
+  if (!j.drawings) return { ok: false, why: "There\u2019s no drawing set to approve yet." };
+  if (a.version !== j.drawings.version) return { ok: false, why: "A newer drawing set has been published since this page was opened: look over the latest version." };
+  if (!a.name.trim()) return { ok: false, why: "Type your name to approve." };
+  if ((s.approvals ?? []).some((x) => x.kind === "drawings" && x.version === a.version)) return { ok: true };
+  s.approvals = [...s.approvals ?? [], { kind: "drawings", version: a.version, ...s.drawingsDesign ? { design: s.drawingsDesign } : {}, name: a.name.trim().slice(0, 80), at: a.at ?? Date.now(), ip: a.ip, ua: a.ua.slice(0, 200) }];
+  return { ok: true };
+}
+function selectionRev(x) {
+  const t = JSON.stringify([x.title, x.options.map((o) => [o.id, o.label, o.priceDelta, o.note ?? ""])]);
+  let h = 2166136261;
+  for (let i = 0; i < t.length; i++) {
+    h ^= t.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+var signedJob = (j) => !!j.signature && !j.cancelled;
+function choose(j, a) {
+  const s = sr(j);
+  const sel = (s.selections ?? []).find((x) => x.id === a.selectionId);
+  const opt = sel?.options.find((o) => o.id === a.optionId);
+  if (!sel || !opt) return { ok: false, why: "That choice isn\u2019t on this project." };
+  if (j.cancelled) return { ok: false, why: "This project was cancelled." };
+  if (a.rev !== sel.rev) return { ok: false, why: `The options for \u201C${sel.title}\u201D changed since this page was opened. Look them over again and choose.` };
+  if (sel.chosen && sel.chosen.optionId === a.optionId) return { ok: true, awaitingChangeOrder: sel.chosen.state === "awaiting-change-order" };
+  const at = a.at ?? Date.now();
+  const snap = { optionId: opt.id, label: opt.label, priceDelta: opt.priceDelta, rev: sel.rev, by: a.name.trim().slice(0, 80) || "Client", at, ip: a.ip };
+  let state;
+  if (!signedJob(j)) state = "pending-proposal";
+  else if (sel.settled) state = sel.settled.optionId === opt.id ? sel.settled.state : "awaiting-change-order";
+  else state = opt.priceDelta === 0 ? "confirmed" : "awaiting-change-order";
+  if (sel.chosen) sel.history = [...sel.history ?? [], { ...sel.chosen, supersededAt: at, why: "chose again" }];
+  sel.chosen = state === "awaiting-change-order" || !sel.settled || sel.settled.optionId !== opt.id ? { ...snap, state } : { ...sel.settled };
+  if (state === "confirmed") sel.settled = sel.chosen;
+  return { ok: true, awaitingChangeOrder: state === "awaiting-change-order" };
+}
+var choiceDelta = (x) => x.chosen ? x.chosen.priceDelta - (x.settled?.priceDelta ?? 0) : 0;
+function putSelections(j, incoming, at = Date.now()) {
+  const s = sr(j);
+  const old = new Map((s.selections ?? []).map((x) => [x.id, x]));
+  s.selections = incoming.map((x) => {
+    const prev = old.get(x.id);
+    const sel = { ...x, rev: selectionRev(x), ...prev?.settled ? { settled: prev.settled } : {}, ...prev?.history?.length ? { history: prev.history } : {} };
+    const c = prev?.chosen;
+    if (c) {
+      const o = x.options.find((o2) => o2.id === c.optionId);
+      if (o && o.label === c.label && o.priceDelta === c.priceDelta) sel.chosen = c;
+      else {
+        sel.history = [...sel.history ?? [], { ...c, supersededAt: at, why: o ? "the shop changed this option" : "the shop took this option off" }];
+        if (sel.settled) sel.chosen = sel.settled;
+      }
+    }
+    return sel;
+  });
+  const kept = new Set(incoming.map((x) => x.id));
+  const retired = Array.from(old.values()).filter((x) => !kept.has(x.id) && (x.chosen || x.settled || x.history?.length));
+  if (retired.length) s.retiredSelections = [...(s.retiredSelections ?? []).filter((r) => !retired.some((x) => x.id === r.id)), ...retired];
+}
+function choicesNotInProposal(j) {
+  const s = sr(j), inc = s.proposalChoices;
+  return (s.selections ?? []).filter((x) => {
+    const c = x.chosen;
+    if (!c || c.state !== "pending-proposal") return false;
+    if (inc?.[x.id] === c.optionId) return false;
+    return !(c.priceDelta === 0 && inc?.[x.id] === void 0);
+  });
+}
+function settleAtSigning(j, version, at = Date.now()) {
+  const s = sr(j), inc = s.proposalChoices ?? {};
+  for (const x of s.selections ?? []) {
+    const c = x.chosen;
+    if (c && c.state === "pending-proposal") {
+      x.chosen = { ...c, state: "in-agreement", proposalVersion: version };
+      x.settled = x.chosen;
+      continue;
+    }
+    const optId = inc[x.id], o = optId ? x.options.find((o2) => o2.id === optId) : void 0;
+    if (o && !c) {
+      x.settled = { optionId: o.id, label: o.label, priceDelta: o.priceDelta, rev: x.rev, by: "The proposal", at, ip: "", state: "in-agreement", proposalVersion: version };
+      x.chosen = x.settled;
+    }
+  }
+}
+function linkChangeOrder(j, coId, coNumber, refs) {
+  const s = sr(j);
+  for (const r of refs) {
+    const x = (s.selections ?? []).find((y) => y.id === r.id);
+    if (!x) return `There\u2019s no selection \u201C${r.id}\u201D on this job.`;
+    if (x.chosen?.optionId !== r.optionId) return `The client\u2019s choice for \u201C${x.title}\u201D is now ${x.chosen ? `\u201C${x.chosen.label}\u201D` : "not made"}: make the change order for that.`;
+    if (x.chosen.state !== "awaiting-change-order") return `The choice for \u201C${x.title}\u201D doesn\u2019t need a change order.`;
+  }
+  for (const r of refs) {
+    const x = s.selections.find((y) => y.id === r.id);
+    x.chosen = { ...x.chosen, changeOrderId: coId, changeOrderNumber: coNumber, baseDelta: x.settled?.priceDelta ?? 0 };
+  }
+  s.coChoices = { ...s.coChoices ?? {}, [coId]: refs };
+  return null;
+}
+function changeOrderOutdated(j, coId) {
+  const s = sr(j);
+  return (s.coChoices?.[coId] ?? []).map((r) => (s.selections ?? []).find((x) => x.id === r.id && !(x.chosen?.optionId === r.optionId && x.chosen.changeOrderId === coId)) ?? null).find((x) => x) ?? void 0;
+}
+function settleChangeOrder(j, coId, at = Date.now()) {
+  const s = sr(j);
+  for (const r of s.coChoices?.[coId] ?? []) {
+    const x = (s.selections ?? []).find((y) => y.id === r.id);
+    if (!x?.chosen || x.chosen.changeOrderId !== coId) continue;
+    if (x.settled) x.history = [...x.history ?? [], { ...x.settled, supersededAt: at, why: `replaced by change order ${x.chosen.changeOrderNumber ?? ""}`.trim() }];
+    x.chosen = { ...x.chosen, state: "in-change-order" };
+    x.settled = x.chosen;
+  }
+}
+function reconcile(j) {
+  const s = sr(j);
+  const cos = j.changeOrders ?? [];
+  const coState2 = (c) => c.signature ? "approved" : c.declined ? "declined" : c.voided ? "taken back" : "waiting for the client";
+  const selections = (s.selections ?? []).map((x) => {
+    const co = x.chosen?.changeOrderId ? cos.find((c) => c.id === x.chosen.changeOrderId) : void 0;
+    let problem;
+    if (x.chosen?.state === "awaiting-change-order") problem = !co ? "waiting for a change order: none sent yet" : co.declined ? `change order ${co.number} was declined` : co.voided ? `change order ${co.number} was taken back` : void 0;
+    return { id: x.id, title: x.title, ...x.chosen ? { chosen: x.chosen } : {}, ...x.settled ? { inForce: x.settled } : {}, delta: x.chosen?.state === "awaiting-change-order" ? choiceDelta(x) : 0, ...co ? { changeOrder: { number: co.number, state: coState2(co) } } : {}, ...problem ? { problem } : {} };
+  });
+  const changeOrders = cos.filter((c) => s.coChoices?.[c.id]?.length && !c.voided).map((c) => {
+    const refs = s.coChoices[c.id];
+    const expected = refs.reduce((t, r) => {
+      const x = (s.selections ?? []).find((y) => y.id === r.id);
+      const ch = x ? [x.chosen, x.settled, ...x.history ?? []].find((h) => h?.changeOrderId === c.id) : void 0;
+      return t + (ch ? ch.priceDelta - (ch.baseDelta ?? 0) : 0);
+    }, 0);
+    const problem = Math.abs(expected - c.amount) > 0.5 ? `its amount (${money(c.amount)}${c.amount < 0 ? " credit" : ""}) isn\u2019t the price change of the choices it settles (${expected < 0 ? "\u2212" : ""}${money(expected)})` : void 0;
+    return { number: c.number, amount: c.amount, choices: refs.length, ...problem ? { problem } : {} };
+  });
+  return { selections, changeOrders };
+}
+function outstanding(j, today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)) {
+  const s = sr(j);
+  const out = [];
+  if (j.proposal?.version && !j.signature && !j.cancelled) out.push({ text: "Review and sign the proposal", href: "#signing" });
+  for (const inv of (j.invoices ?? []).filter((i) => i.balance > 5e-3)) out.push({ text: `Pay ${invLabel(inv.kind)}: ${money(inv.balance)}`, href: inv.link || "#signing" });
+  if (j.drawings && j.signature && !(s.approvals ?? []).some((a) => a.kind === "drawings" && a.version === j.drawings.version)) out.push({ text: `Approve the drawings (version ${j.drawings.version})`, href: "drawings#approve" });
+  for (const c of (j.changeOrders ?? []).filter((c2) => !c2.signature && !c2.declined && !c2.voided)) out.push({ text: `Review change order ${c.number ?? ""}: ${c.title}`.replace("  ", " "), href: `change/${c.id}` });
+  const notIn = choicesNotInProposal(j);
+  if (notIn.length && !j.signature) out.push({ text: `Wait for the updated proposal with your ${notIn.length === 1 ? `choice for ${notIn[0].title}` : `${notIn.length} choices`}`, href: "#choices" });
+  for (const x of (s.selections ?? []).filter((x2) => x2.required && !x2.chosen && !x2.settled)) out.push({ text: `Choose: ${x.title}`, href: `#sel-${x.id}`, ...x.deadline ? { due: x.deadline, late: x.deadline < today } : {} });
+  return out.sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));
+}
+function timeline(j) {
+  const s = sr(j);
+  const ymd2 = (t) => new Date(t).toISOString().slice(0, 10);
+  const ev = [];
+  if (j.proposal?.publishedAt) ev.push({ at: ymd2(j.proposal.publishedAt), text: `Proposal ${j.proposal.version > 1 ? `version ${j.proposal.version} ` : ""}sent`, done: true });
+  if (j.signature) ev.push({ at: ymd2(j.signature.at), text: `Agreement signed by ${j.signature.name}`, done: true });
+  for (const i of j.invoices ?? []) {
+    if (i.createdAt) ev.push({ at: ymd2(i.createdAt), text: `Invoice for ${invLabel(i.kind)}`, done: true });
+    for (const p of i.payments ?? []) ev.push({ at: ymd2(p.at), text: `Payment received for ${invLabel(i.kind)}`, done: true });
+  }
+  if (j.drawings) ev.push({ at: ymd2(j.drawings.publishedAt), text: `Drawings version ${j.drawings.version} shared`, done: true });
+  for (const a of s.approvals ?? []) ev.push({ at: ymd2(a.at), text: `Drawings version ${a.version} approved by ${a.name}`, done: true });
+  for (const c of j.changeOrders ?? []) if (c.signature) ev.push({ at: ymd2(c.signature.at), text: `Change order ${c.number ?? ""} approved`.replace("  ", " "), done: true });
+  for (const x of s.selections ?? []) for (const c of [...x.history ?? [], ...x.chosen ? [x.chosen] : []].filter((c2, i, a) => c2.by !== "The proposal" && a.findIndex((d) => d.at === c2.at && d.optionId === c2.optionId) === i)) ev.push({ at: ymd2(c.at), text: `Chose ${c.label} for ${x.title}`, done: true });
+  for (const m of s.info?.milestones ?? []) if (m.date || m.done) ev.push({ at: m.date ?? "", text: m.label, done: !!m.done });
+  return ev.sort((a, b) => (a.at || "9").localeCompare(b.at || "9"));
+}
+function showroomHtml(j, base, today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), selWhy) {
+  const s = sr(j);
+  const base_ = base;
+  const todo = outstanding(j, today);
+  const parts = [];
+  if (todo.length) parts.push(`<section class="card" id="todo"><h2>What\u2019s next for you</h2><ul class="todo">${todo.map((t) => `<li${t.late ? ' class="late"' : ""}><a href="${t.href.startsWith("#") || t.href.startsWith("http") ? t.href : `${base}/${t.href}`}">${esc(t.text)}</a>${t.due ? ` <span class="muted">by ${esc(dateText(t.due))}${t.late ? " (past due)" : ""}</span>` : ""}</li>`).join("")}</ul></section>`);
+  const alts = s.info?.alternatives ?? [];
+  if (alts.length > 1) parts.push(`<section class="card"><h2>The designs we priced</h2><div class="alts">${alts.map((a) => `<div class="alt${a.current ? " cur" : ""}"><h3>${esc(a.name)}${a.current ? ' <span class="muted">(this proposal)</span>' : ""}</h3><p class="big">${money(a.total)}</p><ul>${a.highlights.map((h) => `<li>${esc(h)}</li>`).join("")}</ul></div>`).join("")}</div><p class="muted">Prefer another design? Say so below and we\u2019ll send you that proposal to sign.</p></section>`);
+  const sels = s.selections ?? [];
+  const notIn = new Set(choicesNotInProposal(j).map((x) => x.id));
+  const signed = signedJob(j);
+  const stateText = (x) => {
+    const c = x.chosen;
+    if (!c) return x.settled ? `In your agreement: ${esc(x.settled.label)}.` : "";
+    const who = c.by === "The proposal" ? "" : `, by ${esc(c.by)}`;
+    const head = `Chosen: ${esc(c.label)}${who}`;
+    switch (c.state) {
+      case "pending-proposal":
+        return notIn.has(x.id) ? `${head}. It isn\u2019t in the proposal on this page yet: we\u2019ll send an updated proposal that includes it, and that\u2019s the one to sign.` : `${head}. It\u2019s included in the proposal on this page.`;
+      case "in-agreement":
+        return `${head}. It\u2019s part of your signed agreement.`;
+      case "confirmed":
+        return `${head}.`;
+      case "in-change-order":
+        return `${head}. Approved with change order ${c.changeOrderNumber ?? ""}.`.replace(" .", ".");
+      case "awaiting-change-order":
+        return `${head}. It changes your signed agreement${x.settled ? ` (now: ${esc(x.settled.label)})` : ""}, so it takes effect only once you approve the change order we send for it${c.changeOrderNumber ? ` (change order ${c.changeOrderNumber})` : ""}. Until then your agreement stands as signed.`;
+    }
+  };
+  if (sels.length) parts.push(`<section class="card" id="choices"><h2>Choices to make</h2>${sels.map((x) => {
+    const cur = x.chosen?.optionId;
+    const base2 = x.settled?.priceDelta ?? 0;
+    const priceText = (o) => {
+      const d = o.priceDelta - (signed ? base2 : 0);
+      return d ? ` <b>${d > 0 ? "adds" : "saves"} ${money(d)}</b>` : ' <span class="muted">no change in price</span>';
+    };
+    const flash = selWhy && selWhy.id === x.id ? `<p class="warn">${esc(selWhy.why)}</p>` : "";
+    return `<form class="sel" id="sel-${esc(x.id)}" method="post" action="${base_}/select"><input type="hidden" name="selection" value="${esc(x.id)}"><input type="hidden" name="rev" value="${esc(x.rev)}"><h3>${esc(x.title)}${x.deadline ? ` <span class="muted">by ${esc(dateText(x.deadline))}</span>` : ""}</h3>${flash}
+${x.options.map((o) => `<label class="chk"><input type="radio" name="option" value="${esc(o.id)}"${cur === o.id ? " checked" : ""} required> <span>${esc(o.label)}${priceText(o)}${o.note ? `<br><span class="muted">${esc(o.note)}</span>` : ""}</span></label>`).join("")}
+${x.chosen || x.settled ? `<p class="${x.chosen?.state === "awaiting-change-order" || notIn.has(x.id) ? "warn" : "ok"}">${stateText(x)}</p>` : ""}
+${signed ? '<p class="muted">On a signed agreement, changing a choice that\u2019s part of it, or one that changes the price, takes effect once you approve the change order we send for it.</p>' : ""}
+<p class="row"><input type="text" name="name" placeholder="Your name" autocomplete="name" required> <button class="btn">${x.chosen ? "Change my choice" : "Save my choice"}</button></p></form>`;
+  }).join("")}</section>`);
+  const tl = timeline(j);
+  if (tl.length) parts.push(`<section class="card"><h2>Timeline</h2><ol class="tl">${tl.map((e) => `<li class="${e.done ? "done" : "next"}"><span class="muted">${e.at ? esc(dateText(e.at)) : "to be scheduled"}</span> ${esc(e.text)}</li>`).join("")}</ol></section>`);
+  if (j.signature && (s.info?.care || s.info?.warranty)) parts.push(`<section class="card"><h2>Care and warranty</h2>${s.info?.care ? `<details><summary>Caring for your cabinetry</summary>${paras(s.info.care)}</details>` : ""}${s.info?.warranty ? `<details><summary>Warranty</summary>${paras(s.info.warranty)}</details>` : ""}</section>`);
+  return parts.join("\n");
+}
+var paras = (t) => t.trim().split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+function approveCard(j, base, flash = "") {
+  const s = sr(j);
+  if (!j.drawings || !j.signature || j.cancelled) return "";
+  const done = (s.approvals ?? []).find((a) => a.kind === "drawings" && a.version === j.drawings.version);
+  const d = s.drawingsDesign;
+  const what = `drawing set version ${j.drawings.version}${d?.altName ? `, design \u201C${d.altName}\u201D` : ""}${d?.fingerprint ? ` (revision ${d.fingerprint.slice(0, 8)})` : ""}`;
+  if (done) return `<section class="card" id="approve"><h2>Approved</h2><p>You approved ${esc(what)} on ${esc(new Date(done.at).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" }))} (${esc(done.name)}).</p></section>`;
+  return `<section class="card" id="approve"><h2>Approve these drawings</h2>${flash ? `<p class="warn">${esc(flash)}</p>` : ""}<p>When everything looks right, approve the ${esc(what)}. Building starts from what you approve. Anything you\u2019d like changed, note it below instead.</p>
+<form method="post" action="${base}/approve"><input type="hidden" name="version" value="${j.drawings.version}">
+<label class="chk"><input type="checkbox" name="agree" required> <span>I\u2019ve reviewed these drawings and approve them as the design to build.</span></label>
+<p class="row"><input type="text" name="name" placeholder="Your full name" autocomplete="name" required> <button class="btn">Approve version ${j.drawings.version}</button></p></form></section>`;
+}
+var showroomCss = `.todo{margin:0;padding-left:20px}.todo li{margin:4px 0}.todo li.late a{color:#9a3412}
+.alts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.alt{border:1px solid #e3ddd2;border-radius:10px;padding:10px 12px}.alt.cur{border-color:#2b4a3c;box-shadow:0 0 0 1px #2b4a3c inset}.alt h3{margin:0 0 4px;font-size:16px}.alt .big{font-size:22px;font-weight:700;margin:2px 0 6px}.alt ul{margin:0;padding-left:18px;font-size:14px}
+.sel{border-top:1px solid #eee;padding-top:10px;margin-top:10px}.sel h3{font-size:16px;margin:0 0 6px}.sel input[type=text]{max-width:220px}
+.tl{list-style:none;margin:0;padding:0}.tl li{padding:6px 0 6px 16px;border-left:2px solid #2b4a3c;margin-left:4px}.tl li.next{border-left-style:dashed;color:#555}`;
+
 // portal/src/calendar.ts
 var apptLabel = { measure: "Measure", design: "Design meeting", review: "Review & sign", install: "Install", delivery: "Delivery", other: "Appointment" };
 async function listAppts(env) {
@@ -194,17 +431,17 @@ function noticeOfCancellation(signedYmd, seller, address) {
 var LOGO = "data:image/png;base64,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";
 
 // portal/src/pages.ts
-var esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-var money = (v) => `$${Math.round(v).toLocaleString("en-US")}`;
-var paras = (text2) => text2.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+var esc2 = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+var money2 = (v) => `$${Math.round(v).toLocaleString("en-US")}`;
+var paras2 = (text2) => text2.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${esc2(p).replace(/\n/g, "<br>")}</p>`).join("");
 var termsOf = (j, shop) => j.proposal.terms ?? shop.terms;
 function termsHtml(text2, signedAt, seller = "CJC Custom Carpentry LLC", address = "") {
   const ymd2 = signedAt ? easternYmd(signedAt) : "";
   const filled = text2.replace(/\[DATE OF TRANSACTION\]/gi, ymd2 ? longDate(ymd2) : "(the date you sign)").replace(/\[CANCELLATION DEADLINE\]/gi, ymd2 ? longDate(cancelDeadline(ymd2)).toUpperCase() : "(THE THIRD BUSINESS DAY AFTER YOU SIGN)");
   const at = filled.search(/^\s*NOTICE OF CANCELLATION\s*$/m);
-  if (at < 0) return paras(filled) + (ymd2 ? noticeOfCancellation(ymd2, seller, address) : "");
+  if (at < 0) return paras2(filled) + (ymd2 ? noticeOfCancellation(ymd2, seller, address) : "");
   const notice = filled.slice(at).replace(/^\s*NOTICE OF CANCELLATION\s*/, "");
-  return `${paras(filled.slice(0, at))}<section class="notice"><h3>NOTICE OF CANCELLATION</h3>${paras(notice)}</section>`;
+  return `${paras2(filled.slice(0, at))}<section class="notice"><h3>NOTICE OF CANCELLATION</h3>${paras2(notice)}</section>`;
 }
 var clientName = (j) => [j.client.first, j.client.last].filter(Boolean).join(" ") || "there";
 var msgCss = `.tip{background:#fff7e6;border:1px solid #f0d9a8;border-radius:8px;padding:10px 12px;margin:0 0 10px}.sheet-head{display:flex;gap:8px;align-items:baseline;margin-bottom:8px}.sheet-head .big-btn{margin-left:auto}button.link{background:none;border:0;color:var(--accent);font:inherit;font-weight:600;cursor:pointer;padding:4px}.sheet-scroll{overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:6px}.sheet-box{position:relative}.sheet-box img{display:block;width:100%;height:auto}.sheet.big .sheet-box{width:280%}.layer{position:absolute;inset:0}.marking .layer{touch-action:none;cursor:crosshair;background:rgba(194,65,12,.06);outline:2px dashed #c2410c;outline-offset:-2px}.mk{position:absolute;border:2.5px solid #c2410c;border-radius:50%;box-sizing:border-box;display:block}.mk.shop{border-color:var(--accent)}.mk.new{border-style:dashed}.mk .n,.pin{display:inline-block;background:#c2410c;color:#fff;border-radius:50%;width:22px;height:22px;font:700 12px/22px sans-serif;text-align:center;text-decoration:none}.mk .n{position:absolute;top:-11px;left:-11px}.markform{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 18px rgba(0,0,0,.15);padding:12px max(16px,env(safe-area-inset-left)) calc(12px + env(safe-area-inset-bottom));z-index:20}.markform textarea{min-height:80px}.msg .state{font-size:13px;color:var(--accent);margin-top:6px}.sent{margin:10px 0}details.more{margin-top:12px}details.more>summary{display:inline-block;list-style:none;cursor:pointer}details.more>summary::-webkit-details-marker{display:none}details.more[open]>summary{display:none}.msg{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0;background:#fff}.msg.shop{background:#eef3ef;border-color:#cfdcd3}.msg .who{font-size:13px;color:var(--muted);margin-bottom:4px}.msg p{margin:4px 0}textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px}iframe.dwgs{height:80vh}`;
@@ -221,6 +458,7 @@ h1{font-size:26px;line-height:1.2;margin:28px 0 4px}h2{font-size:19px;margin:0 0
 .price{display:flex;gap:24px;flex-wrap:wrap;margin:6px 0 12px}.price div{min-width:140px}.price b{display:block;font-size:24px}
 iframe.doc{width:100%;height:70vh;border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:10px}
 .design{margin:16px 0}.design .hero{display:block;border-radius:12px;overflow:hidden;background:#ddd;box-shadow:0 2px 14px rgba(0,0,0,.12)}.design .hero img{width:100%;display:block}.design .gallery{margin-top:10px}.design p{font-size:14px;margin:8px 2px 0}
+.pic{margin:0}.ai-label{font-size:12.5px;line-height:1.35;color:#6b4a12;background:#fdf3df;border:1px solid #ecd3a0;border-radius:6px;padding:6px 8px;margin-top:6px}
 h3{font-size:16px;margin:16px 0 6px}ul.items{margin:0;padding-left:20px}ul.items li{margin:5px 0}
 dl.mat{margin:0;display:grid;gap:10px}dl.mat div{display:grid;grid-template-columns:170px 1fr;gap:12px;border-top:1px solid var(--line);padding-top:10px}dl.mat div:first-child{border-top:0;padding-top:0}dt{color:var(--muted)}dd{margin:0}
 @media (max-width:520px){dl.mat div{grid-template-columns:1fr;gap:2px}}
@@ -239,19 +477,19 @@ canvas.pad{width:100%;height:160px;border:1px dashed #a9a296;border-radius:8px;b
 @media print{body{background:#fff}header.top,.noprint{display:none}main{max-width:none;padding:0}.card{border:0;padding:0}}`;
 function shell(title, body, shop, who = "") {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
-<title>${esc(title)}</title><style>${css}</style></head><body>
+<title>${esc2(title)}</title><style>${css}${showroomCss}</style></head><body>
 <header class="top"><div class="in"><img src="${LOGO}" alt="CJC Custom Carpentry"><div class="who">${who}</div></div></header>
-<main>${body}<footer>${shop.company.map(esc).join(" \xB7 ")}</footer></main></body></html>`;
+<main>${body}<footer>${shop.company.map(esc2).join(" \xB7 ")}</footer></main></body></html>`;
 }
 function payBlock(j, shop) {
   const invs = (j.invoices ?? []).filter((i) => i.amount > 0);
   if (!invs.length) return "";
   const payee = shop.company[0] || "CJC Custom Carpentry LLC";
   const label = { deposit: "Deposit", final: "Final payment", change: "Change order" };
-  const receipt = (i) => i.balance < i.amount ? ` <a href="/p/${j.token}/receipt/${esc(i.id)}" target="_blank" rel="noopener">Receipt</a>` : "";
-  return `<div class="pay">${invs.map((i) => i.balance <= 0 ? `<p class="ok">${label[i.kind]} of ${money(i.amount)} received. Thank you!${receipt(i)}</p>` : `<p><b>${label[i.kind]} due: ${money(i.balance)}</b>${i.docNumber ? ` <span class="muted">(invoice ${esc(i.docNumber)})</span>` : ""}</p>
-${i.link ? `<div class="row"><a class="btn" href="${esc(i.link)}" target="_blank" rel="noopener">Pay by card or bank transfer</a></div>` : ""}
-${i.balance < i.amount ? `<p class="muted">${money(i.amount - i.balance)} received so far.${receipt(i)}</p>` : ""}<p class="muted">${i.link ? "Or pay" : "Pay"} by check to <b>${esc(payee)}</b>${shop.company[1] ? `, ${esc(shop.company[1])}` : ""}, or in person.</p>`).join("")}</div>`;
+  const receipt = (i) => i.balance < i.amount ? ` <a href="/p/${j.token}/receipt/${esc2(i.id)}" target="_blank" rel="noopener">Receipt</a>` : "";
+  return `<div class="pay">${invs.map((i) => i.balance <= 0 ? `<p class="ok">${label[i.kind]} of ${money2(i.amount)} received. Thank you!${receipt(i)}</p>` : `<p><b>${label[i.kind]} due: ${money2(i.balance)}</b>${i.docNumber ? ` <span class="muted">(invoice ${esc2(i.docNumber)})</span>` : ""}</p>
+${i.link ? `<div class="row"><a class="btn" href="${esc2(i.link)}" target="_blank" rel="noopener">Pay by card or bank transfer</a></div>` : ""}
+${i.balance < i.amount ? `<p class="muted">${money2(i.amount - i.balance)} received so far.${receipt(i)}</p>` : ""}<p class="muted">${i.link ? "Or pay" : "Pay"} by check to <b>${esc2(payee)}</b>${shop.company[1] ? `, ${esc2(shop.company[1])}` : ""}, or in person.</p>`).join("")}</div>`;
 }
 var padScript = (formId, busy) => `<script>(()=>{const c=document.getElementById('pad'),x=c.getContext('2d');let drawn=false,down=false;
 const fit=()=>{const r=c.getBoundingClientRect(),k=devicePixelRatio||1;c.width=r.width*k;c.height=r.height*k;x.scale(k,k);x.lineWidth=2.2;x.lineCap='round';x.strokeStyle='#111'};fit();
@@ -262,7 +500,7 @@ c.addEventListener('pointermove',e=>{if(!down)return;x.lineTo(...p(e));x.stroke(
 c.addEventListener('pointerup',()=>{down=false;ready()});
 document.getElementById('clear').onclick=()=>{x.clearRect(0,0,c.width,c.height);drawn=false;ready()};
 f.addEventListener('submit',()=>{document.getElementById('image').value=c.toDataURL('image/png');go.disabled=true;go.textContent='${busy}'});})();</script>`;
-var signedMoney = (n) => `${n < 0 ? "\u2212" : ""}${money(Math.abs(n))}`;
+var signedMoney = (n) => `${n < 0 ? "\u2212" : ""}${money2(Math.abs(n))}`;
 var coState = (c) => c.signature ? `Approved ${longDate(easternYmd(c.signature.at))}` : c.declined ? `Declined ${longDate(easternYmd(c.declined.at))}` : "Waiting for your approval";
 function changeOrderPage(j, c, shop, token, flash = "") {
   const base = `/p/${token}/change/${c.id}`;
@@ -272,20 +510,20 @@ function changeOrderPage(j, c, shop, token, flash = "") {
   const sched = c.hours ? `Adds about ${c.hours} hour${c.hours === 1 ? "" : "s"} of work.` : c.days == null ? "" : c.days === 0 ? "No change to the schedule." : c.days > 0 ? `Adds about ${c.days} working day${c.days === 1 ? "" : "s"} to the schedule.` : `Takes about ${-c.days} working day${c.days === -1 ? "" : "s"} off the schedule.`;
   const bill = c.amount <= 0 ? c.amount < 0 ? "The credit comes off your final payment." : "" : c.billing === "now" ? "Invoiced once you approve it." : "Added to your final payment.";
   const payBy = j.signature?.payBy === "check" && j.proposal.pay ? `<p class="muted">Prices are at your check or bank transfer rate, as in your agreement.</p>` : "";
-  const doc = `<section class="card"><h2>Change order ${c.number}: ${esc(c.title)}</h2>
-<p class="muted">A change to the agreement for ${esc(j.project)} signed ${esc(longDate(easternYmd(signedAt)))}. Issued ${esc(longDate(easternYmd(c.publishedAt)))}.</p>
-<table class="lines">${c.lines.map((l) => `<tr><td>${esc(l.label)}</td><td class="num">${signedMoney(l.amount)}</td></tr>`).join("")}
+  const doc = `<section class="card"><h2>Change order ${c.number}: ${esc2(c.title)}</h2>
+<p class="muted">A change to the agreement for ${esc2(j.project)} signed ${esc2(longDate(easternYmd(signedAt)))}. Issued ${esc2(longDate(easternYmd(c.publishedAt)))}.</p>
+<table class="lines">${c.lines.map((l) => `<tr><td>${esc2(l.label)}</td><td class="num">${signedMoney(l.amount)}</td></tr>`).join("")}
 <tr class="sub"><td>${c.amount < 0 ? "Credit" : "This change"}</td><td class="num">${signedMoney(c.amount)}</td></tr></table>
 ${payBy}
-<div class="price"><div><span class="muted">Contract total before this change</span><b>${money(before)}</b></div><div><span class="muted">New contract total</span><b>${money(before + c.amount)}</b></div></div>
-${sched ? `<p>${esc(sched)}</p>` : ""}${bill ? `<p>${esc(bill)}</p>` : ""}${c.note ? paras(c.note) : ""}
+<div class="price"><div><span class="muted">Contract total before this change</span><b>${money2(before)}</b></div><div><span class="muted">New contract total</span><b>${money2(before + c.amount)}</b></div></div>
+${sched ? `<p>${esc2(sched)}</p>` : ""}${bill ? `<p>${esc2(bill)}</p>` : ""}${c.note ? paras2(c.note) : ""}
 <p class="muted">Everything else in your agreement, including the Terms and Conditions, stays the same.</p></section>`;
   const open = !c.signature && !c.declined;
   const s = c.signature;
-  const answer = s ? `<section class="card"><h2>Approved</h2><div class="ok">Approved by <b>${esc(s.name)}</b> on ${esc(new Date(s.at).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "long", timeStyle: "short" }))} (Eastern). Thank you!</div>
-<p><img src="${esc(s.image)}" alt="Signature of ${esc(s.name)}" style="max-width:320px;border-bottom:1px solid #111"></p>
-<p class="muted" style="font-size:12px">Signed electronically from ${esc(s.ip)}. Change order fingerprint (SHA-256) ${esc(c.hash.slice(0, 32))}.</p>
-<div class="row noprint"><button class="btn ghost" onclick="print()">Print or save</button><a class="btn ghost" href="/p/${token}">Back to your project</a></div></section>` : c.declined ? `<section class="card"><h2>Declined</h2><p class="warn">You declined this change on ${esc(longDate(easternYmd(c.declined.at)))}. The work goes ahead as in your agreement.</p>${c.declined.reason ? `<p class="muted">Your note: ${esc(c.declined.reason)}</p>` : ""}<p class="row"><a class="btn ghost" href="/p/${token}">Back to your project</a></p></section>` : `<section class="card" id="signing"><h2>Approve this change</h2>
+  const answer = s ? `<section class="card"><h2>Approved</h2><div class="ok">Approved by <b>${esc2(s.name)}</b> on ${esc2(new Date(s.at).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "long", timeStyle: "short" }))} (Eastern). Thank you!</div>
+<p><img src="${esc2(s.image)}" alt="Signature of ${esc2(s.name)}" style="max-width:320px;border-bottom:1px solid #111"></p>
+<p class="muted" style="font-size:12px">Signed electronically from ${esc2(s.ip)}. Change order fingerprint (SHA-256) ${esc2(c.hash.slice(0, 32))}.</p>
+<div class="row noprint"><button class="btn ghost" onclick="print()">Print or save</button><a class="btn ghost" href="/p/${token}">Back to your project</a></div></section>` : c.declined ? `<section class="card"><h2>Declined</h2><p class="warn">You declined this change on ${esc2(longDate(easternYmd(c.declined.at)))}. The work goes ahead as in your agreement.</p>${c.declined.reason ? `<p class="muted">Your note: ${esc2(c.declined.reason)}</p>` : ""}<p class="row"><a class="btn ghost" href="/p/${token}">Back to your project</a></p></section>` : `<section class="card" id="signing"><h2>Approve this change</h2>
 <form id="cosign" method="post" action="${base}/sign">
 <label class="chk"><input type="checkbox" name="consent" required> <span>I agree to sign this change order electronically. I can save or print it, and ask CJC Custom Carpentry for a paper copy at any time.</span></label>
 <label class="chk"><input type="checkbox" name="agree" required> <span>I approve this change to my agreement, at the price and schedule above.</span></label>
@@ -298,8 +536,8 @@ ${sched ? `<p>${esc(sched)}</p>` : ""}${bill ? `<p>${esc(bill)}</p>` : ""}${c.no
 <form method="post" action="${base}/decline"><p>If you decline, the work goes ahead as in your agreement.</p>
 <textarea name="reason" rows="3" placeholder="Anything you\u2019d like Cody to know (optional)"></textarea>
 <div class="row"><button class="btn ghost">Decline the change</button></div></form></details></section>`;
-  const body = `${flash ? `<p class="warn">${esc(flash)}</p>` : ""}<h1>${esc(j.project)}</h1><p class="muted">For ${esc(clientName(j))}${j.client.address ? ` \xB7 ${esc(j.client.address)}` : ""}${open ? "" : ` \xB7 ${esc(coState(c))}`}</p>${doc}${answer}`;
-  return shell(`Change order ${c.number} \xB7 ${j.project}`, body, shop, esc(clientName(j)));
+  const body = `${flash ? `<p class="warn">${esc2(flash)}</p>` : ""}<h1>${esc2(j.project)}</h1><p class="muted">For ${esc2(clientName(j))}${j.client.address ? ` \xB7 ${esc2(j.client.address)}` : ""}${open ? "" : ` \xB7 ${esc2(coState(c))}`}</p>${doc}${answer}`;
+  return shell(`Change order ${c.number} \xB7 ${j.project}`, body, shop, esc2(clientName(j)));
 }
 function changeOrdersBlock(j, base) {
   const list = (j.changeOrders ?? []).filter((c) => !c.voided);
@@ -307,9 +545,9 @@ function changeOrdersBlock(j, base) {
   const approved = list.filter((c) => c.signature).reduce((t, c) => t + c.amount, 0);
   const waiting = list.filter((c) => !c.signature && !c.declined).length;
   return `<section class="card" id="changes"><h2>Change orders</h2>${waiting ? `<p class="warn"><b>${waiting === 1 ? "A change is" : `${waiting} changes are`} waiting for your approval.</b></p>` : ""}
-<table class="lines">${list.map((c) => `<tr><td><a href="${base}/change/${esc(c.id)}">${c.number}. ${esc(c.title)}</a><br><span class="muted">${esc(coState(c))}</span></td><td class="num">${signedMoney(c.amount)}</td></tr>`).join("")}</table>
-<div class="price"><div><span class="muted">Signed contract</span><b>${money(signedTotals(j).total)}</b></div><div><span class="muted">With approved changes</span><b>${money(signedTotals(j).total + approved)}</b></div></div>
-${list.filter((c) => !c.signature && !c.declined).map((c) => `<p class="row"><a class="btn" href="${base}/change/${esc(c.id)}">Review change order ${c.number}</a></p>`).join("")}</section>`;
+<table class="lines">${list.map((c) => `<tr><td><a href="${base}/change/${esc2(c.id)}">${c.number}. ${esc2(c.title)}</a><br><span class="muted">${esc2(coState(c))}</span></td><td class="num">${signedMoney(c.amount)}</td></tr>`).join("")}</table>
+<div class="price"><div><span class="muted">Signed contract</span><b>${money2(signedTotals(j).total)}</b></div><div><span class="muted">With approved changes</span><b>${money2(signedTotals(j).total + approved)}</b></div></div>
+${list.filter((c) => !c.signature && !c.declined).map((c) => `<p class="row"><a class="btn" href="${base}/change/${esc2(c.id)}">Review change order ${c.number}</a></p>`).join("")}</section>`;
 }
 function receiptPage(j, inv, shop) {
   const label = { deposit: "Deposit", final: "Final payment", change: "Change order" };
@@ -318,63 +556,63 @@ function receiptPage(j, inv, shop) {
   const paidHere = recorded.reduce((t, x) => t + x.amount, 0);
   const received = Math.max(0, inv.amount - inv.balance);
   const online = Math.round((received - paidHere) * 100) / 100;
-  const how = (x) => x.method === "check" ? `Check${x.ref ? ` #${esc(x.ref)}` : ""}` : x.method === "cash" ? "Cash" : `Payment${x.ref ? ` (${esc(x.ref)})` : ""}`;
+  const how = (x) => x.method === "check" ? `Check${x.ref ? ` #${esc2(x.ref)}` : ""}` : x.method === "cash" ? "Cash" : `Payment${x.ref ? ` (${esc2(x.ref)})` : ""}`;
   const rows = [
-    ...recorded.map((x) => `<tr><td>${esc(day2(x.at))}</td><td>${how(x)}</td><td class="num">${money(x.amount)}</td></tr>`),
-    ...online > 4e-3 ? [`<tr><td>${esc(day2(inv.checkedAt))}</td><td>Paid online (card or bank transfer)</td><td class="num">${money(online)}</td></tr>`] : []
+    ...recorded.map((x) => `<tr><td>${esc2(day2(x.at))}</td><td>${how(x)}</td><td class="num">${money2(x.amount)}</td></tr>`),
+    ...online > 4e-3 ? [`<tr><td>${esc2(day2(inv.checkedAt))}</td><td>Paid online (card or bank transfer)</td><td class="num">${money2(online)}</td></tr>`] : []
   ].join("");
-  const no = `${inv.docNumber ? `${esc(inv.docNumber)}-` : ""}${recorded.length + (online > 4e-3 ? 1 : 0)}`;
+  const no = `${inv.docNumber ? `${esc2(inv.docNumber)}-` : ""}${recorded.length + (online > 4e-3 ? 1 : 0)}`;
   const company = shop.company.length ? shop.company : ["CJC Custom Carpentry LLC"];
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
-<title>Receipt \xB7 ${esc(j.project)}</title><style>body{font:15px/1.5 system-ui,-apple-system,sans-serif;color:#1f2328;max-width:640px;margin:24px auto;padding:0 16px}h1{font-size:22px;margin:16px 0 4px}.muted{color:#646b73}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{padding:8px 4px;border-bottom:1px solid #e3e0da;text-align:left}.num{text-align:right;white-space:nowrap}.tot td{font-weight:700;border-bottom:0}.head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.head img{height:56px}.btn{display:inline-block;padding:10px 16px;border-radius:8px;background:#2b4a3c;color:#fff;border:0;font:inherit;cursor:pointer}@media print{.noprint{display:none}body{margin:0}}</style></head><body>
-<div class="head"><div><b>${esc(company[0])}</b>${company.slice(1).map((l) => `<br><span class="muted">${esc(l)}</span>`).join("")}</div><img src="${LOGO}" alt=""></div>
-<h1>Payment receipt</h1><p class="muted">Receipt ${no} \xB7 ${esc(day2(Date.now()))}</p>
-<p><b>Received from</b> ${esc(clientName(j))}${j.client.address ? `<br>${esc(j.client.address)}` : ""}<br><b>For</b> ${esc(j.project)}: ${esc(label[inv.kind].toLowerCase())}${inv.docNumber ? ` (invoice ${esc(inv.docNumber)})` : ""}</p>
+<title>Receipt \xB7 ${esc2(j.project)}</title><style>body{font:15px/1.5 system-ui,-apple-system,sans-serif;color:#1f2328;max-width:640px;margin:24px auto;padding:0 16px}h1{font-size:22px;margin:16px 0 4px}.muted{color:#646b73}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{padding:8px 4px;border-bottom:1px solid #e3e0da;text-align:left}.num{text-align:right;white-space:nowrap}.tot td{font-weight:700;border-bottom:0}.head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.head img{height:56px}.btn{display:inline-block;padding:10px 16px;border-radius:8px;background:#2b4a3c;color:#fff;border:0;font:inherit;cursor:pointer}@media print{.noprint{display:none}body{margin:0}}</style></head><body>
+<div class="head"><div><b>${esc2(company[0])}</b>${company.slice(1).map((l) => `<br><span class="muted">${esc2(l)}</span>`).join("")}</div><img src="${LOGO}" alt=""></div>
+<h1>Payment receipt</h1><p class="muted">Receipt ${no} \xB7 ${esc2(day2(Date.now()))}</p>
+<p><b>Received from</b> ${esc2(clientName(j))}${j.client.address ? `<br>${esc2(j.client.address)}` : ""}<br><b>For</b> ${esc2(j.project)}: ${esc2(label[inv.kind].toLowerCase())}${inv.docNumber ? ` (invoice ${esc2(inv.docNumber)})` : ""}</p>
 <table><thead><tr><th>Date</th><th>Paid by</th><th class="num">Amount</th></tr></thead><tbody>${rows}
-<tr class="tot"><td></td><td>Total received</td><td class="num">${money(received)}</td></tr></tbody></table>
-<p>Invoice amount ${money(inv.amount)} \xB7 ${inv.balance <= 0 ? "<b>paid in full</b>" : `balance due ${money(inv.balance)}`}</p>
+<tr class="tot"><td></td><td>Total received</td><td class="num">${money2(received)}</td></tr></tbody></table>
+<p>Invoice amount ${money2(inv.amount)} \xB7 ${inv.balance <= 0 ? "<b>paid in full</b>" : `balance due ${money2(inv.balance)}`}</p>
 <p>Thank you!</p>
 <p class="noprint"><button class="btn" onclick="print()">Print or save as PDF</button></p></body></html>`;
 }
-function projectPage(j, shop, token, flash = "", visits = [], sent = false) {
+function projectPage(j, shop, token, flash = "", visits = [], sent = false, selWhy) {
   const base = `/p/${token}`;
   const s = j.signature;
   const [hero, ...more] = j.renderings;
-  const img = (r, cls = "") => `<a href="${base}/img/${esc(r.id)}" target="_blank" rel="noopener"${cls ? ` class="${cls}"` : ""}><img src="${base}/img/${esc(r.id)}" alt="${esc(r.name)}"${cls ? "" : ' loading="lazy"'}></a>`;
+  const img = (r, cls = "") => `<figure class="pic${r.ai ? " ai" : ""}"><a href="${base}/img/${esc2(r.id)}" target="_blank" rel="noopener"${cls ? ` class="${cls}"` : ""}><img src="${base}/img/${esc2(r.id)}" alt="${esc2(r.name)}"${cls ? "" : ' loading="lazy"'}></a>${r.ai ? '<figcaption class="ai-label"><b>AI-enhanced visualization.</b> It may differ from the engineered design; the drawings, the model renderings and the written scope are what will be built.</figcaption>' : ""}</figure>`;
   const shots = hero ? `<section class="design">${img(hero, "hero")}${more.length ? `<div class="gallery">${more.map((r) => img(r)).join("")}</div>` : ""}<p class="muted">${isDraft(j) ? "Renderings show the look of the work; the design draft below has the sizes." : "Renderings show the look of the work. Exact sizes come with the shop drawings you approve after signing."}</p></section>` : "";
-  const draftCard = isDraft(j) ? `<section class="card"><h2>Your design draft</h2><p>A working draft of the design for us to talk through. Nothing is final${hasProposal(j) ? "" : ", and there\u2019s no price yet: that comes once the layout is settled"}.</p>${j.drawings ? `<p>Version ${j.drawings.version}, ${esc(longDate(easternYmd(j.drawings.publishedAt)))}.</p><p class="row"><a class="btn" href="${base}/drawings">Look over the drawings</a>${j.model ? ` <a class="btn ghost" href="${base}/model">Look around in 3D</a>` : ""}</p><p class="muted">Tap a spot on a drawing or the 3D model to tell Cody what you\u2019d change.</p>` : '<p class="muted">The drawings will appear here shortly.</p>'}</section>` : "";
+  const draftCard = isDraft(j) ? `<section class="card"><h2>Your design draft</h2><p>A working draft of the design for us to talk through. Nothing is final${hasProposal(j) ? "" : ", and there\u2019s no price yet: that comes once the layout is settled"}.</p>${j.drawings ? `<p>Version ${j.drawings.version}, ${esc2(longDate(easternYmd(j.drawings.publishedAt)))}.</p><p class="row"><a class="btn" href="${base}/drawings">Look over the drawings</a>${j.model ? ` <a class="btn ghost" href="${base}/model">Look around in 3D</a>` : ""}</p><p class="muted">Tap a spot on a drawing or the 3D model to tell Cody what you\u2019d change.</p>` : '<p class="muted">The drawings will appear here shortly.</p>'}</section>` : "";
   if (!hasProposal(j)) {
-    const body2 = `${flash ? `<p class="ok">${esc(flash)}</p>` : ""}
-<h1>${esc(j.project)}</h1><p class="muted">Prepared for ${esc(clientName(j))}${j.client.address ? ` \xB7 ${esc(j.client.address)}` : ""}</p>
-${visits.length ? `<section class="card"><h2>Coming up</h2>${visits.map((v) => `<p><b>${esc(apptLabel[v.kind])}</b> \xB7 ${esc(whenEastern(v.start))}${v.location ? `<br><span class="muted">${esc(v.location)}</span>` : ""}${v.clientNote ? `<br>${esc(v.clientNote)}` : ""}</p><p><a class="btn ghost" href="${base}/visit/${esc(v.id)}.ics">Add to my calendar</a></p>`).join("")}</section>` : ""}
+    const body2 = `${flash ? `<p class="ok">${esc2(flash)}</p>` : ""}
+<h1>${esc2(j.project)}</h1><p class="muted">Prepared for ${esc2(clientName(j))}${j.client.address ? ` \xB7 ${esc2(j.client.address)}` : ""}</p>
+${visits.length ? `<section class="card"><h2>Coming up</h2>${visits.map((v) => `<p><b>${esc2(apptLabel[v.kind])}</b> \xB7 ${esc2(whenEastern(v.start))}${v.location ? `<br><span class="muted">${esc2(v.location)}</span>` : ""}${v.clientNote ? `<br>${esc2(v.clientNote)}` : ""}</p><p><a class="btn ghost" href="${base}/visit/${esc2(v.id)}.ics">Add to my calendar</a></p>`).join("")}</section>` : ""}
 ${shots}${draftCard}
-${shop.about ? `<section class="card"><h2>About CJC Custom Carpentry</h2>${paras(shop.about)}</section>` : ""}
+${shop.about ? `<section class="card"><h2>About CJC Custom Carpentry</h2>${paras2(shop.about)}</section>` : ""}
 ${commentsBlock(j, base, "proposal", "Questions about the design, or something you\u2019d like changed? Write here and Cody will answer on this page.", sent)}`;
-    return shell(`${j.project} \xB7 CJC Custom Carpentry`, body2, shop, esc(clientName(j)));
+    return shell(`${j.project} \xB7 CJC Custom Carpentry`, body2, shop, esc2(clientName(j)));
   }
   const pr = j.proposal;
-  const build = pr.summary?.areas.length ? `<section class="card"><h2>What we\u2019ll build</h2>${pr.summary.areas.map((a) => `<h3>${esc(a.title)}</h3><ul class="items">${a.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`).join("")}</section>` : "";
-  const mats = pr.summary?.materials.length ? `<section class="card"><h2>Materials &amp; finishes</h2><dl class="mat">${pr.summary.materials.map((m) => `<div><dt>${esc(m.label)}</dt><dd>${esc(m.value)}</dd></div>`).join("")}</dl></section>` : "";
+  const build = pr.summary?.areas.length ? `<section class="card"><h2>What we\u2019ll build</h2>${pr.summary.areas.map((a) => `<h3>${esc2(a.title)}</h3><ul class="items">${a.items.map((i) => `<li>${esc2(i)}</li>`).join("")}</ul>`).join("")}</section>` : "";
+  const mats = pr.summary?.materials.length ? `<section class="card"><h2>Materials &amp; finishes</h2><dl class="mat">${pr.summary.materials.map((m) => `<div><dt>${esc2(m.label)}</dt><dd>${esc2(m.value)}</dd></div>`).join("")}</dl></section>` : "";
   const share = pr.pick ? pr.pick.share : pr.total ? pr.deposit / pr.total : 0.3;
   const pick = !!pr.pick && !!pr.options?.length;
   const chosen = (pr.options ?? []).filter((o) => s?.options?.includes(o.id));
   const signedFor = s?.total != null ? { total: s.total, deposit: s.deposit ?? pr.deposit } : { total: pr.total, deposit: pr.deposit };
   const open = !s && !j.cancelled;
-  const optionsBlock = pr.options?.length ? open ? `<h3>${pick ? "Choose the items you\u2019d like" : "Options"}</h3><p class="muted" style="margin-top:0">${pick ? "Each item is priced on its own, its painting included, so you can do one now and others later. Tick the ones you\u2019d like: the total and deposit add up as you go, and what you tick is what you sign for. Done together, items share setup, delivery and the painter\u2019s visit, so several cost less than their prices added up." : "Tick any you\u2019d like added. The total and deposit update, and what you tick is part of what you sign."}</p>${pr.options.map((o) => `<label class="opt"><input type="checkbox" name="opt_${esc(o.id)}" form="sign" data-price="${o.price}"${o.share != null ? ` data-share="${o.share}"` : ""}${pr.pay?.optionCheck?.[o.id] != null ? ` data-check="${pr.pay.optionCheck[o.id]}"` : ""}><span><b>${esc(o.label)}</b>${o.items.length ? `<span class="muted">${o.items.map(esc).join("; ")}</span>` : ""}</span><b class="add">${pick ? "" : "+"}${money(o.price)}</b></label>`).join("")}` : chosen.length ? `<h3>${pick ? "Items chosen" : "Options chosen"}</h3><ul class="items">${chosen.map((o) => `<li>${esc(o.label)} (+${money(o.price)})</li>`).join("")}</ul>` : "" : "";
+  const optionsBlock = pr.options?.length ? open ? `<h3>${pick ? "Choose the items you\u2019d like" : "Options"}</h3><p class="muted" style="margin-top:0">${pick ? "Each item is priced on its own, its painting included, so you can do one now and others later. Tick the ones you\u2019d like: the total and deposit add up as you go, and what you tick is what you sign for. Done together, items share setup, delivery and the painter\u2019s visit, so several cost less than their prices added up." : "Tick any you\u2019d like added. The total and deposit update, and what you tick is part of what you sign."}</p>${pr.options.map((o) => `<label class="opt"><input type="checkbox" name="opt_${esc2(o.id)}" form="sign" data-price="${o.price}"${o.share != null ? ` data-share="${o.share}"` : ""}${pr.pay?.optionCheck?.[o.id] != null ? ` data-check="${pr.pay.optionCheck[o.id]}"` : ""}><span><b>${esc2(o.label)}</b>${o.items.length ? `<span class="muted">${o.items.map(esc2).join("; ")}</span>` : ""}</span><b class="add">${pick ? "" : "+"}${money2(o.price)}</b></label>`).join("")}` : chosen.length ? `<h3>${pick ? "Items chosen" : "Options chosen"}</h3><ul class="items">${chosen.map((o) => `<li>${esc2(o.label)} (+${money2(o.price)})</li>`).join("")}</ul>` : "" : "";
   const rows = (pr.sections?.length ?? 0) > 1 ? pr.sections : [];
-  const lines = pick ? "" : rows.length || pr.options?.length ? `<table class="lines">${rows.map((l) => `<tr><td>${esc(l.label)}</td><td class="num">${money(l.price)}</td></tr>`).join("")}${pr.options?.length ? `<tr class="sub"><td>${rows.length ? "Before options" : "Base price"}</td><td class="num">${money(pr.total)}</td></tr>` : ""}</table>` : "";
+  const lines = pick ? "" : rows.length || pr.options?.length ? `<table class="lines">${rows.map((l) => `<tr><td>${esc2(l.label)}</td><td class="num">${money2(l.price)}</td></tr>`).join("")}${pr.options?.length ? `<tr class="sub"><td>${rows.length ? "Before options" : "Base price"}</td><td class="num">${money2(pr.total)}</td></tr>` : ""}</table>` : "";
   const pay = pr.pay;
   const pct = pay ? `${+(pay.discount * 100).toFixed(1)}%` : "";
-  const payNote = pay && open ? `<div class="price"><div><span class="muted">Paying by check or bank transfer (${pct} off)</span><b id="ctot">${money(pay.checkTotal)}</b></div><div><span class="muted">Deposit at signing</span><b id="cdep">${money(pay.checkDeposit)}</b></div></div>` : pay && s ? `<p class="muted">${s.payBy === "check" ? `Paying by check or bank transfer (${pct} off the listed price).` : "Paying by card, at the listed price."}</p>` : "";
+  const payNote = pay && open ? `<div class="price"><div><span class="muted">Paying by check or bank transfer (${pct} off)</span><b id="ctot">${money2(pay.checkTotal)}</b></div><div><span class="muted">Deposit at signing</span><b id="cdep">${money2(pay.checkDeposit)}</b></div></div>` : pay && s ? `<p class="muted">${s.payBy === "check" ? `Paying by check or bank transfer (${pct} off the listed price).` : "Paying by card, at the listed price."}</p>` : "";
   const price = `<section class="card"><h2>Your investment</h2>${lines}${optionsBlock}${pick && open ? '<p class="muted" id="together"></p>' : ""}
-<div class="price"><div><span class="muted">Total project investment${pay && open ? " (paying by card)" : ""}</span><b id="tot">${money(signedFor.total)}</b></div><div><span class="muted">Deposit at signing (${Math.round(share * 100)}%)</span><b id="dep">${money(signedFor.deposit)}</b></div></div>
-${payNote}${!pay && pr.ways ? `<p class="muted">${esc(pr.ways)}</p>` : ""}
+<div class="price"><div><span class="muted">Total project investment${pay && open ? " (paying by card)" : ""}</span><b id="tot">${money2(signedFor.total)}</b></div><div><span class="muted">Deposit at signing (${Math.round(share * 100)}%)</span><b id="dep">${money2(signedFor.deposit)}</b></div></div>
+${payNote}${!pay && pr.ways ? `<p class="muted">${esc2(pr.ways)}</p>` : ""}
 ${open && pr.options?.length ? `<script>(()=>{const base=${pr.total},share=${share},cbase=${pay ? pay.checkTotal : 0},cshare=${pick ? share : pay && pay.checkTotal ? pay.checkDeposit / pay.checkTotal : 0},d=${pay ? pay.discount : 0},f=n=>'$'+Math.round(n).toLocaleString('en-US');const combos=${JSON.stringify(pr.pick?.combos ?? {})},ccombos=${JSON.stringify(pr.pick?.checkCombos ?? {})};const go=()=>{let t=base,c=cbase;const on=[];document.querySelectorAll('input[data-price]').forEach(i=>{if(i.checked){on.push(i.name.slice(4));t+=+i.dataset.price;c+=+(i.dataset.check||Math.round(i.dataset.price*(1-d)))}});const k=on.sort().join('+');if(on.length>1&&combos[k]!=null){t=combos[k];c=ccombos[k]!=null?ccombos[k]:Math.round(t*(1-d))}const tg=document.getElementById('together');if(tg){const sum=[...document.querySelectorAll('input[data-price]')].filter(i=>i.checked).reduce((s,i)=>s+ +i.dataset.price,0);tg.textContent=on.length>1&&sum>t?'Done together, these come to '+f(t)+', '+f(sum-t)+' less than their prices added up.':''}const ticked=[...document.querySelectorAll('input[data-price]')].filter(i=>i.checked),own=ticked.some(i=>i.dataset.share),psum=ticked.reduce((s,i)=>s+ +i.dataset.price,0),pdep=ticked.reduce((s,i)=>s+ +i.dataset.price*(i.dataset.share?+i.dataset.share:share),0),dshare=own&&t>0?(base*share+(psum?pdep*(t-base)/psum:0))/t:share;document.getElementById('tot').textContent=f(t);document.getElementById('dep').textContent=f(Math.round(t*dshare));const ct=document.getElementById('ctot');if(ct){ct.textContent=f(c);document.getElementById('cdep').textContent=f(Math.round(c*(own?dshare:cshare)))}};document.querySelectorAll('input[data-price]').forEach(i=>i.addEventListener('change',go));go()})();</script>` : ""}
-<details class="agree"><summary>Read the full proposal and agreement</summary><iframe class="doc" title="Project scope and purchase agreement" sandbox srcdoc="${esc(pr.agreementHtml)}"></iframe></details>
+<details class="agree"><summary>Read the full proposal and agreement</summary><iframe class="doc" title="Project scope and purchase agreement" sandbox srcdoc="${esc2(pr.agreementHtml)}"></iframe></details>
 <p class="row"><a href="${base}/agreement" target="_blank" rel="noopener">Open the full agreement to print or save</a></p></section>`;
   const docs = shop.docs.filter((d) => d.kind !== "terms");
   const termsDoc = shop.docs.find((d) => d.kind === "terms");
-  const signBlock = j.cancelled ? `<div class="warn">This agreement was cancelled on ${esc(longDate(easternYmd(j.cancelled.at)))}. Any deposit paid will be returned within 10 business days.</div>` : s ? `<div class="ok">Signed by <b>${esc(s.name)}</b> on ${esc(longDate(easternYmd(s.at)))}. Thank you!</div>
+  const signBlock = j.cancelled ? `<div class="warn">This agreement was cancelled on ${esc2(longDate(easternYmd(j.cancelled.at)))}. Any deposit paid will be returned within 10 business days.</div>` : s ? `<div class="ok">Signed by <b>${esc2(s.name)}</b> on ${esc2(longDate(easternYmd(s.at)))}. Thank you!</div>
 <div class="row"><a class="btn" href="${base}/agreement" target="_blank" rel="noopener">Your signed agreement</a></div>
 ${payBlock(j, shop)}
 ` : `<p>Read the scope, price and terms above.${pick ? " Tick at least one item above; the ones you tick are what you sign for." : pr.options?.length ? " Any options you ticked are included." : ""} When you\u2019re ready, sign below; your signed copy opens right away to save or print.</p>
@@ -398,19 +636,20 @@ c.addEventListener('pointermove',e=>{if(!down)return;x.lineTo(...p(e));x.stroke(
 c.addEventListener('pointerup',()=>{down=false;ready()});
 document.getElementById('clear').onclick=()=>{x.clearRect(0,0,c.width,c.height);drawn=false;ready()};
 f.addEventListener('submit',()=>{document.getElementById('image').value=c.toDataURL('image/png');go.disabled=true;go.textContent='Signing\u2026'});})();</script>`;
-  const body = `${flash ? `<p class="ok">${esc(flash)}</p>` : ""}
-<h1>${esc(j.project)}</h1><p class="muted">Prepared for ${esc(clientName(j))}${j.client.address ? ` \xB7 ${esc(j.client.address)}` : ""}</p>
-${visits.length ? `<section class="card"><h2>Coming up</h2>${visits.map((v) => `<p><b>${esc(apptLabel[v.kind])}</b> \xB7 ${esc(whenEastern(v.start))}${v.location ? `<br><span class="muted">${esc(v.location)}</span>` : ""}${v.clientNote ? `<br>${esc(v.clientNote)}` : ""}</p><p><a class="btn ghost" href="${base}/visit/${esc(v.id)}.ics">Add to my calendar</a></p>`).join("")}</section>` : ""}
+  const body = `${flash ? `<p class="ok">${esc2(flash)}</p>` : ""}
+<h1>${esc2(j.project)}</h1><p class="muted">Prepared for ${esc2(clientName(j))}${j.client.address ? ` \xB7 ${esc2(j.client.address)}` : ""}</p>
+${visits.length ? `<section class="card"><h2>Coming up</h2>${visits.map((v) => `<p><b>${esc2(apptLabel[v.kind])}</b> \xB7 ${esc2(whenEastern(v.start))}${v.location ? `<br><span class="muted">${esc2(v.location)}</span>` : ""}${v.clientNote ? `<br>${esc2(v.clientNote)}` : ""}</p><p><a class="btn ghost" href="${base}/visit/${esc2(v.id)}.ics">Add to my calendar</a></p>`).join("")}</section>` : ""}
+${showroomHtml(j, base, void 0, selWhy)}
 ${shots}${draftCard}
 ${build}${mats}${price}
-<section class="card"><h2>Terms and conditions</h2>${termsOf(j, shop) ? `<details><summary>Read the terms</summary>${termsHtml(termsOf(j, shop), j.signature?.at)}</details>` : '<p class="muted">Terms are attached to the agreement.</p>'}${termsDoc ? `<p><a href="${base}/doc/${esc(termsDoc.id)}" target="_blank" rel="noopener">${esc(termsDoc.title)} (PDF)</a></p>` : ""}</section>
-${docs.length ? `<section class="card"><h2>Licenses and insurance</h2><ul class="docs">${docs.map((d) => `<li><a href="${base}/doc/${esc(d.id)}" target="_blank" rel="noopener">${esc(d.title)}</a>${d.expires ? `<span class="muted">valid through ${esc((/* @__PURE__ */ new Date(`${d.expires}T12:00:00Z`)).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }))}</span>` : ""}</li>`).join("")}</ul></section>` : ""}
-${shop.about ? `<section class="card"><h2>About CJC Custom Carpentry</h2>${paras(shop.about)}</section>` : ""}
+<section class="card"><h2>Terms and conditions</h2>${termsOf(j, shop) ? `<details><summary>Read the terms</summary>${termsHtml(termsOf(j, shop), j.signature?.at)}</details>` : '<p class="muted">Terms are attached to the agreement.</p>'}${termsDoc ? `<p><a href="${base}/doc/${esc2(termsDoc.id)}" target="_blank" rel="noopener">${esc2(termsDoc.title)} (PDF)</a></p>` : ""}</section>
+${docs.length ? `<section class="card"><h2>Licenses and insurance</h2><ul class="docs">${docs.map((d) => `<li><a href="${base}/doc/${esc2(d.id)}" target="_blank" rel="noopener">${esc2(d.title)}</a>${d.expires ? `<span class="muted">valid through ${esc2((/* @__PURE__ */ new Date(`${d.expires}T12:00:00Z`)).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }))}</span>` : ""}</li>`).join("")}</ul></section>` : ""}
+${shop.about ? `<section class="card"><h2>About CJC Custom Carpentry</h2>${paras2(shop.about)}</section>` : ""}
 <section class="card" id="signing"><h2>${s ? "Signed" : "Sign the agreement"}</h2>${signBlock}</section>
 ${changeOrdersBlock(j, base)}
-${s && !j.cancelled ? `<section class="card"><h2>Your drawings</h2>${j.drawings ? `<p>Version ${j.drawings.version} is ready for your review (${esc(longDate(easternYmd(j.drawings.publishedAt)))}).</p><p class="row"><a class="btn" href="${base}/drawings">Review the drawings</a>${j.model ? ` <a class="btn ghost" href="${base}/model">Look around in 3D</a>` : ""}</p>` : '<p class="muted">Your detailed drawings come next, with every size, for you to review and approve here.</p>'}</section>` : ""}
+${s && !j.cancelled ? `<section class="card"><h2>Your drawings</h2>${j.drawings ? `<p>Version ${j.drawings.version} is ready for your review (${esc2(longDate(easternYmd(j.drawings.publishedAt)))}).</p><p class="row"><a class="btn" href="${base}/drawings">Review the drawings</a>${j.model ? ` <a class="btn ghost" href="${base}/model">Look around in 3D</a>` : ""}</p>` : '<p class="muted">Your detailed drawings come next, with every size, for you to review and approve here.</p>'}</section>` : ""}
 ${commentsBlock(j, base, "proposal", s ? "Questions about your project? Write here and Cody will answer on this page." : "Questions about the proposal, or something you\u2019d like changed? Write here and Cody will answer on this page.", sent)}`;
-  return shell(`${j.project} \xB7 CJC Custom Carpentry`, body, shop, esc(clientName(j)));
+  return shell(`${j.project} \xB7 CJC Custom Carpentry`, body, shop, esc2(clientName(j)));
 }
 function agreementPage(j, shop) {
   const html2 = j.proposal.agreementHtml;
@@ -418,16 +657,16 @@ function agreementPage(j, shop) {
   const inner = html2.match(/<body[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? html2;
   const s = j.signature;
   const signed = s ? `<section style="page-break-before:always"><h2>Electronic signature</h2>
-<p>Signed by <b>${esc(s.name)}</b> on ${esc(new Date(s.at).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "long", timeStyle: "short" }))} (Eastern), from ${esc(s.ip)}.</p>
-${s.total != null ? `<p>${j.proposal.options?.length ? `<b>Options chosen:</b> ${(j.proposal.options ?? []).filter((o) => s.options?.includes(o.id)).map((o) => `${esc(o.label)} (+${money(o.price)})`).join("; ") || "none"}.<br>` : ""}${s.payBy ? `<b>Paying ${s.payBy === "check" ? `by check or bank transfer (${+((j.proposal.pay?.discount ?? 0) * 100).toFixed(1)}% off the listed price)` : "by card, at the listed price"}.</b><br>` : ""}<b>Total project investment: ${money(s.total)}</b>; deposit ${money(s.deposit ?? 0)}, balance ${money(s.total - (s.deposit ?? 0))} on completion.</p>` : ""}
-<p><img src="${esc(s.image)}" alt="Signature of ${esc(s.name)}" style="max-width:360px;border-bottom:1px solid #111"></p>
-<p class="muted" style="font-size:12px">The signer agreed to sign electronically and confirmed reading the Project Scope of Work, Purchase Agreement and Terms and Conditions. Document fingerprint (SHA-256) ${esc(s.hash.slice(0, 32))}, version ${s.version}.</p>
+<p>Signed by <b>${esc2(s.name)}</b> on ${esc2(new Date(s.at).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "long", timeStyle: "short" }))} (Eastern), from ${esc2(s.ip)}.</p>
+${s.total != null ? `<p>${j.proposal.options?.length ? `<b>Options chosen:</b> ${(j.proposal.options ?? []).filter((o) => s.options?.includes(o.id)).map((o) => `${esc2(o.label)} (+${money2(o.price)})`).join("; ") || "none"}.<br>` : ""}${s.payBy ? `<b>Paying ${s.payBy === "check" ? `by check or bank transfer (${+((j.proposal.pay?.discount ?? 0) * 100).toFixed(1)}% off the listed price)` : "by card, at the listed price"}.</b><br>` : ""}<b>Total project investment: ${money2(s.total)}</b>; deposit ${money2(s.deposit ?? 0)}, balance ${money2(s.total - (s.deposit ?? 0))} on completion.</p>` : ""}
+<p><img src="${esc2(s.image)}" alt="Signature of ${esc2(s.name)}" style="max-width:360px;border-bottom:1px solid #111"></p>
+<p class="muted" style="font-size:12px">The signer agreed to sign electronically and confirmed reading the Project Scope of Work, Purchase Agreement and Terms and Conditions. Document fingerprint (SHA-256) ${esc2(s.hash.slice(0, 32))}, version ${s.version}.</p>
 </section>` : '<p class="muted">Not signed yet.</p>';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
-<title>${esc(j.project)} agreement</title><style>body{font:11pt/1.45 Georgia,serif;max-width:7.5in;margin:.5in auto;padding:0 16px;color:#111}${style}${noticeCss}
+<title>${esc2(j.project)} agreement</title><style>body{font:11pt/1.45 Georgia,serif;max-width:7.5in;margin:.5in auto;padding:0 16px;color:#111}${style}${noticeCss}
 .terms p{font-size:10pt}</style></head><body>${inner}
 ${termsOf(j, shop) ? `<section class="terms" style="page-break-before:always"><h2>Terms and Conditions</h2>${termsHtml(termsOf(j, shop), s?.at, shop.company[0] || void 0, shop.company[1] || "")}</section>` : s ? noticeOfCancellation(easternYmd(s.at), shop.company[0] || "CJC Custom Carpentry LLC", shop.company[1] || "") : ""}
-${signed}${(j.changeOrders ?? []).some((c) => c.signature && !c.voided) ? `<section><h2>Approved change orders</h2>${(j.changeOrders ?? []).filter((c) => c.signature && !c.voided).map((c) => `<p><b>${c.number}. ${esc(c.title)}</b>: ${signedMoney(c.amount)}, approved by ${esc(c.signature.name)} on ${esc(longDate(easternYmd(c.signature.at)))}.</p>`).join("")}<p><b>Contract total with approved changes: ${money(signedTotals(j).total + (j.changeOrders ?? []).filter((c) => c.signature && !c.voided).reduce((t, c) => t + c.amount, 0))}</b></p></section>` : ""}</body></html>`;
+${signed}${(j.changeOrders ?? []).some((c) => c.signature && !c.voided) ? `<section><h2>Approved change orders</h2>${(j.changeOrders ?? []).filter((c) => c.signature && !c.voided).map((c) => `<p><b>${c.number}. ${esc2(c.title)}</b>: ${signedMoney(c.amount)}, approved by ${esc2(c.signature.name)} on ${esc2(longDate(easternYmd(c.signature.at)))}.</p>`).join("")}<p><b>Contract total with approved changes: ${money2(signedTotals(j).total + (j.changeOrders ?? []).filter((c) => c.signature && !c.voided).reduce((t, c) => t + c.amount, 0))}</b></p></section>` : ""}</body></html>`;
 }
 function commentsBlock(j, base, about, intro, sent = false) {
   const all = (j.comments ?? []).filter((c) => about === "drawings" ? c.about.startsWith("drawings") : about === "model" ? c.about.startsWith("model") : !c.about.startsWith("drawings") && !c.about.startsWith("model"));
@@ -437,30 +676,30 @@ function commentsBlock(j, base, about, intro, sent = false) {
   const asked = all.some((c) => c.from === "client");
   const form = `<form method="post" action="${base}/comment">
 ${about === "drawings" ? `<p><input type="text" name="sheet" placeholder="Which sheet or cabinet (optional)" oninput="this.form.about.value=this.value?'drawings: '+this.value:'drawings'"></p>` : ""}
-<input type="hidden" name="about" value="${esc(about)}">
+<input type="hidden" name="about" value="${esc2(about)}">
 <p><textarea name="text" rows="4" required maxlength="2000" placeholder="Write a question or a change you'd like"></textarea></p>
 <div class="row"><button class="btn">${asked ? "Send this question" : "Send to CJC Custom Carpentry"}</button></div></form>`;
-  return `<section class="card" id="comments"><h2>Questions and changes</h2><p class="muted">${esc(intro)}</p>
+  return `<section class="card" id="comments"><h2>Questions and changes</h2><p class="muted">${esc2(intro)}</p>
 ${sent ? '<div class="ok sent">Your question was sent to Cody. The answer will show up right here on this page.</div>' : ""}
-${all.map((c, i) => `<div class="msg ${c.from}" id="c-${esc(c.id)}"><div class="who">${c.mark ? `<a class="pin" href="#sheet-${c.mark.sheet}">${(j.comments ?? []).filter((x) => x.mark).indexOf(c) + 1}</a> ` : c.pin ? `<a class="pin" href="#view" data-pin="${esc(c.id)}">${(j.comments ?? []).filter((x) => x.pin).indexOf(c) + 1}</a> ` : ""}${esc(c.from === "shop" ? `${c.name} answered` : c.name)} \xB7 ${esc(when(c.at))}${c.about !== "proposal" && c.about !== "drawings" && c.about !== "model" ? ` \xB7 ${esc(c.about.replace(/^(drawings|model):\s*/, ""))}` : ""}</div>${paras(c.text)}${status2(c, i)}</div>`).join("")}
+${all.map((c, i) => `<div class="msg ${c.from}" id="c-${esc2(c.id)}"><div class="who">${c.mark ? `<a class="pin" href="#sheet-${c.mark.sheet}">${(j.comments ?? []).filter((x) => x.mark).indexOf(c) + 1}</a> ` : c.pin ? `<a class="pin" href="#view" data-pin="${esc2(c.id)}">${(j.comments ?? []).filter((x) => x.pin).indexOf(c) + 1}</a> ` : ""}${esc2(c.from === "shop" ? `${c.name} answered` : c.name)} \xB7 ${esc2(when(c.at))}${c.about !== "proposal" && c.about !== "drawings" && c.about !== "model" ? ` \xB7 ${esc2(c.about.replace(/^(drawings|model):\s*/, ""))}` : ""}</div>${paras2(c.text)}${status2(c, i)}</div>`).join("")}
 ${asked ? `<details class="more"><summary class="btn ghost">Ask another question</summary>${form}</details>` : form}</section>`;
 }
-function drawingsPage(j, shop, token, doc, sent = false, split = null) {
+function drawingsPage(j, shop, token, doc, sent = false, split = null, why = "") {
   const base = `/p/${token}`;
   const d = j.drawings;
   const top = `<p><a href="${base}">\u2190 Back to your project</a></p>
-<h1>${esc(d.title)}</h1><p class="muted">${esc(j.project)} \xB7 version ${d.version}, ${esc(longDate(easternYmd(d.publishedAt)))}</p>${isDraft(j) ? `<p class="warn"><b>Draft for discussion.</b> This is a working design for us to talk through: nothing is final, and the price comes once the layout is settled. Mark anything you\u2019d like changed.</p>` : ""}
-<p class="row"><a class="btn ghost" href="${base}/drawings?print" target="_blank" rel="noopener">Open full size to zoom, print or save</a></p>`;
+<h1>${esc2(d.title)}</h1><p class="muted">${esc2(j.project)} \xB7 version ${d.version}, ${esc2(longDate(easternYmd(d.publishedAt)))}</p>${isDraft(j) ? `<p class="warn"><b>Draft for discussion.</b> This is a working design for us to talk through: nothing is final, and the price comes once the layout is settled. Mark anything you\u2019d like changed.</p>` : ""}
+<p class="row"><a class="btn ghost" href="${base}/drawings?print" target="_blank" rel="noopener">Open full size to zoom, print or save</a></p>${approveCard(j, base, why)}`;
   if (!split?.sheets.length) {
-    return shell(`${d.title} \xB7 ${j.project}`, `${top}<section class="card"><iframe class="doc dwgs" title="Drawings" sandbox srcdoc="${esc(doc)}"></iframe></section>
-${commentsBlock(j, base, "drawings", "Questions or changes about the drawings. Say which sheet.", sent)}`, shop, esc(clientName(j)));
+    return shell(`${d.title} \xB7 ${j.project}`, `${top}<section class="card"><iframe class="doc dwgs" title="Drawings" sandbox srcdoc="${esc2(doc)}"></iframe></section>
+${commentsBlock(j, base, "drawings", "Questions or changes about the drawings. Say which sheet.", sent)}`, shop, esc2(clientName(j)));
   }
   const marked = (j.comments ?? []).filter((c) => c.mark);
-  const markHtml = (i) => marked.map((c, k) => c.mark.sheet === i ? `<a class="mk ${c.from}" href="#c-${esc(c.id)}" title="${esc(c.text.slice(0, 80))}" style="left:${c.mark.x * 100}%;top:${c.mark.y * 100}%;width:${c.mark.w * 100}%;height:${c.mark.h * 100}%"><span class="n">${k + 1}</span></a>` : "").join("");
+  const markHtml = (i) => marked.map((c, k) => c.mark.sheet === i ? `<a class="mk ${c.from}" href="#c-${esc2(c.id)}" title="${esc2(c.text.slice(0, 80))}" style="left:${c.mark.x * 100}%;top:${c.mark.y * 100}%;width:${c.mark.w * 100}%;height:${c.mark.h * 100}%"><span class="n">${k + 1}</span></a>` : "").join("");
   const img = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace(/^<svg([^>]*)>/, `<svg$1><style>${split.css}</style>`))}`;
-  const sheets = split.sheets.map((sh, i) => `<section class="card sheet" id="sheet-${i}" data-i="${i}" data-label="${esc(`${sh.number} ${sh.title}`.trim())}">
-<div class="sheet-head"><b>${esc(sh.number)}</b> ${esc(sh.title)}<button type="button" class="link big-btn">Enlarge</button></div>
-<div class="sheet-scroll"><div class="sheet-box"><img src="${img(sh.svg)}" alt="Sheet ${esc(sh.number)}: ${esc(sh.title)}"><div class="layer">${markHtml(i)}</div></div></div>
+  const sheets = split.sheets.map((sh, i) => `<section class="card sheet" id="sheet-${i}" data-i="${i}" data-label="${esc2(`${sh.number} ${sh.title}`.trim())}">
+<div class="sheet-head"><b>${esc2(sh.number)}</b> ${esc2(sh.title)}<button type="button" class="link big-btn">Enlarge</button></div>
+<div class="sheet-scroll"><div class="sheet-box"><img src="${img(sh.svg)}" alt="Sheet ${esc2(sh.number)}: ${esc2(sh.title)}"><div class="layer">${markHtml(i)}</div></div></div>
 <p class="row"><button type="button" class="btn ghost mark-btn">Mark a change on this sheet</button></p></section>`).join("");
   const how = `<section class="card"><h2>How to review</h2>
 <p class="tip"><b>Tip:</b> drawings are easiest to read on a laptop or computer. On a phone, turn it sideways and use <b>Enlarge</b>.</p>
@@ -496,13 +735,13 @@ document.getElementById('mf-cancel').onclick=()=>{clear()};
 f.addEventListener('submit',()=>{f.querySelector('button').disabled=true;f.querySelector('button').textContent='Sending\u2026'});})();</script>`;
   const body = `${top}${sent ? '<div class="ok sent">Your note was sent to Cody, with the spot you marked. The answer will show up on this page.</div>' : ""}${how}${sheets}
 ${commentsBlock(j, base, "drawings", "Your notes on the drawings, and Cody\u2019s answers. Numbers match the marks on the sheets.", false)}${dialog}${script}`;
-  return shell(`${d.title} \xB7 ${j.project}`, body, shop, esc(clientName(j)));
+  return shell(`${d.title} \xB7 ${j.project}`, body, shop, esc2(clientName(j)));
 }
 function modelPage(j, shop, token, sent = false) {
   const base = `/p/${token}`;
   const pins = (j.comments ?? []).filter((c) => c.pin).map((c, i) => ({ id: c.id, n: i + 1, p: c.pin, from: c.from, text: c.text.slice(0, 80) }));
   const top = `<p><a href="${base}">\u2190 Back to your project</a> \xB7 <a href="${base}/drawings">Drawings</a></p>
-<h1>Your project in 3D</h1><p class="muted">${esc(j.project)} \xB7 version ${j.model.version}, ${esc(longDate(easternYmd(j.model.publishedAt)))}</p>${isDraft(j) ? `<p class="warn"><b>Draft for discussion.</b> This is a working design for us to talk through: nothing is final, and the price comes once the layout is settled. Mark anything you\u2019d like changed.</p>` : ""}`;
+<h1>Your project in 3D</h1><p class="muted">${esc2(j.project)} \xB7 version ${j.model.version}, ${esc2(longDate(easternYmd(j.model.publishedAt)))}</p>${isDraft(j) ? `<p class="warn"><b>Draft for discussion.</b> This is a working design for us to talk through: nothing is final, and the price comes once the layout is settled. Mark anything you\u2019d like changed.</p>` : ""}`;
   const how = `<section class="card"><h2>How to use it</h2><ol class="items">
 <li><b>Stand in the room</b> puts you inside it at eye height: drag to look around, tap the floor to walk there, tap a cabinet to walk up to it.</li>
 <li><b>Turn</b> the room by dragging with one finger (or the mouse). <b>Zoom</b> by pinching (or scrolling). <b>Slide</b> it with two fingers (or right-drag).</li>
@@ -615,9 +854,9 @@ f.addEventListener('submit',()=>{f.querySelector('button').disabled=true;f.query
 </script>`;
   const body = `${css3}${top}${sent ? '<div class="ok sent">Your note was sent to Cody, pinned where you tapped. The answer will show up on this page.</div>' : ""}${how}${view}${opts}
 ${commentsBlock(j, base, "model", "Your notes on the 3D model, and Cody\u2019s answers. Numbers match the pins.", false)}${dialog}${script}`;
-  return shell(`3D \xB7 ${j.project}`, body, shop, esc(clientName(j)));
+  return shell(`3D \xB7 ${j.project}`, body, shop, esc2(clientName(j)));
 }
-var simplePage = (title, text2, shop) => shell(title, `<h1>${esc(title)}</h1><p>${esc(text2)}</p>`, shop);
+var simplePage = (title, text2, shop) => shell(title, `<h1>${esc2(title)}</h1><p>${esc2(text2)}</p>`, shop);
 
 // portal/src/dbx.ts
 var dbxReady = (env) => Boolean(env.DBX_APP_KEY && env.DBX_APP_SECRET);
@@ -1240,7 +1479,7 @@ async function finConnector(request, env, token) {
   const res = await rpc(msg, env, a.hash, a.acc);
   return res ? jsonRes(res) : new Response(null, { status: 202 });
 }
-var esc2 = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+var esc3 = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 async function finAdmin(request, env, url, keyMatches) {
   const form = (msg = "") => `${msg}<form method="post" action="/fin"><input name="key" type="password" placeholder="SHOP_KEY" autocomplete="off" required><input name="label" placeholder="Which AI (Claude, ChatGPT)" maxlength="60"><p><button name="action" value="create">Make an address</button> <button name="action" value="list" style="background:#47525e">Show addresses</button> <button name="action" value="revoke_all" style="background:#8a2a1e">Revoke all</button></p></form>`;
   const intro = "<p>A separate, <b>read-only</b> connector for asking Claude or ChatGPT about the books in QuickBooks: profit and loss, balance sheet, cash flow, expenses, bills, receivables, payables, accounts and sales by customer. It can\u2019t make invoices or record payments. Make one address per AI and revoke it here any time.</p>";
@@ -1250,14 +1489,14 @@ async function finAdmin(request, env, url, keyMatches) {
   const action = String(f.get("action") || "");
   if (action === "create") {
     const token = await createFinAccess(env, String(f.get("label") || "").trim());
-    return { title: "Address made", body: `<p>Copy it now; it isn\u2019t shown again. Add it as a custom connector (no authentication) in ${esc2(String(f.get("label") || "the AI"))}:</p><input readonly value="${url.origin}/fin/${token}" onclick="this.select()"><p class="note">Anyone with this address can read the reports, so keep it private like a password. Revoke it here if it\u2019s ever shared.</p>` };
+    return { title: "Address made", body: `<p>Copy it now; it isn\u2019t shown again. Add it as a custom connector (no authentication) in ${esc3(String(f.get("label") || "the AI"))}:</p><input readonly value="${url.origin}/fin/${token}" onclick="this.select()"><p class="note">Anyone with this address can read the reports, so keep it private like a password. Revoke it here if it\u2019s ever shared.</p>` };
   }
   if (action === "revoke_all") return { title: "Revoked", body: `<p>${await revokeFinAccess(env, "all")} address(es) no longer work.</p>` + form() };
   if (action.startsWith("revoke:")) return { title: "Revoked", body: `<p>${await revokeFinAccess(env, action.slice(7).replace(/[^a-f0-9]/g, "").slice(0, 12) || "none")} address(es) no longer work.</p>` + form() };
   const list = await listFinAccess(env);
   const log = (await finLog(env)).slice(-20).reverse();
   const d = (t) => t ? new Date(t).toLocaleString("en-US", { timeZone: "America/New_York" }) : "never";
-  return { title: "Financial reports connector", body: `${list.length ? `<form method="post" action="/fin"><input type="hidden" name="key" value="${esc2(String(f.get("key") || ""))}"><ul>${list.map((x) => `<li><b>${esc2(x.acc.label)}</b>: made ${d(x.acc.createdAt)}, last used ${d(x.acc.lastUsed)}, ${x.acc.calls ?? 0} calls <button name="action" value="revoke:${x.id}" style="background:#8a2a1e;padding:3px 10px">Revoke</button></li>`).join("")}</ul></form>` : "<p>No addresses.</p>"}${log.length ? `<p class="note">Recent: ${log.map((l) => `${d(l.at)} ${esc2(l.label)} ${esc2(l.tool)}`).join("; ")}</p>` : ""}` + form() };
+  return { title: "Financial reports connector", body: `${list.length ? `<form method="post" action="/fin"><input type="hidden" name="key" value="${esc3(String(f.get("key") || ""))}"><ul>${list.map((x) => `<li><b>${esc3(x.acc.label)}</b>: made ${d(x.acc.createdAt)}, last used ${d(x.acc.lastUsed)}, ${x.acc.calls ?? 0} calls <button name="action" value="revoke:${x.id}" style="background:#8a2a1e;padding:3px 10px">Revoke</button></li>`).join("")}</ul></form>` : "<p>No addresses.</p>"}${log.length ? `<p class="note">Recent: ${log.map((l) => `${d(l.at)} ${esc3(l.label)} ${esc3(l.tool)}`).join("; ")}</p>` : ""}` + form() };
 }
 
 // portal/src/clockCore.ts
@@ -2285,7 +2524,7 @@ var worker_default = {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
     if (!env.PORTAL) return setupPage("Almost there", "<p>The portal is running, but its storage isn\u2019t connected. In Cloudflare open this worker\u2019s <b>Settings \u2192 Bindings</b>, add a <b>KV namespace</b> binding named <code>PORTAL</code> (create a namespace called <b>cjc-portal</b> if you don\u2019t have one), then reload this page.</p>");
-    const m = path.match(/^\/p\/([A-Za-z0-9_-]+)(?:\/(img|doc|visit)\/([A-Za-z0-9_-]+)(?:\.ics)?|\/(agreement|sign|cancel|drawings|comment|model|model\.glb))?$/);
+    const m = path.match(/^\/p\/([A-Za-z0-9_-]+)(?:\/(img|doc|visit)\/([A-Za-z0-9_-]+)(?:\.ics)?|\/(agreement|sign|cancel|drawings|comment|model|model\.glb|approve|select))?$/);
     if (m) return client(request, env, m[1], m[2] ?? m[4] ?? "", m[3] ?? "");
     const rc = path.match(/^\/p\/([A-Za-z0-9_-]+)\/receipt\/([A-Za-z0-9_-]+)$/);
     if (rc) {
@@ -2396,7 +2635,7 @@ async function client(request, env, token, what, id) {
     const doc = new TextDecoder().decode(set);
     if (new URL(request.url).searchParams.has("print")) return html(isDraft(job) ? doc.replace(/<body([^>]*)>/i, `<body$1><div style="position:fixed;top:0;left:0;right:0;z-index:9;text-align:center;font:600 13px system-ui,sans-serif;color:#9a3412;background:#fff7ed;border-bottom:1px solid #fdba74;padding:4px">DRAFT for discussion \xB7 not for construction \xB7 no price yet</div>`) : doc);
     const split = await env.PORTAL.get(`dwgs:${job.jobId}`, "json");
-    return html(drawingsPage(job, shop, token, doc, new URL(request.url).searchParams.has("sent"), split));
+    return html(drawingsPage(job, shop, token, doc, new URL(request.url).searchParams.has("sent"), split, new URL(request.url).searchParams.get("why") ?? ""));
   }
   if (what === "model" || what === "model.glb") {
     const ok2 = canSeeDesign(job) && job.model;
@@ -2447,6 +2686,26 @@ async function client(request, env, token, what, id) {
     return Response.redirect(new URL(back, request.url).href, 303);
   }
   const ip = request.headers.get("cf-connecting-ip") || "";
+  if (what === "approve" && request.method === "POST") {
+    const f = await request.formData();
+    if (!f.get("agree")) return Response.redirect(new URL(`/p/${token}/drawings#approve`, request.url).href, 303);
+    const r = approveDrawings(job, { version: Number(f.get("version")), name: String(f.get("name") || ""), ip, ua: request.headers.get("user-agent") || "" });
+    if (r.ok) await putJob(env, job);
+    return Response.redirect(new URL(`/p/${token}/drawings${r.ok ? "" : `?why=${encodeURIComponent(r.why ?? "")}`}#approve`, request.url).href, 303);
+  }
+  if (what === "select" && request.method === "POST") {
+    const f = await request.formData();
+    const sel = String(f.get("selection") || "");
+    const r = choose(job, { selectionId: sel, optionId: String(f.get("option") || ""), rev: String(f.get("rev") || ""), name: String(f.get("name") || ""), ip });
+    if (r.ok) {
+      await putJob(env, job);
+      try {
+        await notify(env, shop, job, { id: randomToken(8), at: Date.now(), from: "client", name: String(f.get("name") || "").slice(0, 80) || clientName(job), text: `Made a choice: ${sr(job).selections?.find((x) => x.id === sel)?.title ?? ""}${r.awaitingChangeOrder ? " (changes the price: needs a change order)" : ""}`, about: "selection" }, new URL(request.url));
+      } catch {
+      }
+    }
+    return Response.redirect(new URL(`/p/${token}${r.ok ? "" : `?sel=${encodeURIComponent(sel)}&why=${encodeURIComponent(r.why ?? "")}`}#sel-${encodeURIComponent(sel)}`, request.url).href, 303);
+  }
   if (what === "sign" && request.method === "POST") {
     if (job.signature || job.cancelled || !hasProposal(job)) return Response.redirect(new URL(`/p/${token}`, request.url).href, 303);
     const f = await request.formData();
@@ -2455,6 +2714,8 @@ async function client(request, env, token, what, id) {
     if (!name || f.get("consent") !== "on" || f.get("agree") !== "on" || !/^data:image\/png;base64,/.test(image) || image.length > 4e5) {
       return html(projectPage(job, shop, token, "Please check both boxes, type your name and sign in the box."), 400);
     }
+    const notIn = choicesNotInProposal(job);
+    if (notIn.length) return html(projectPage(job, shop, token, `Your ${notIn.length === 1 ? `choice for ${notIn[0].title} isn\u2019t` : `choices for ${notIn.map((x) => x.title).join(", ")} aren\u2019t`} in this proposal yet. We\u2019ll send an updated proposal that includes ${notIn.length === 1 ? "it" : "them"}; please sign that one.`), 409);
     const pay = job.proposal.pay;
     const payBy = pay ? f.get("pay_by") === "check" ? "check" : f.get("pay_by") === "card" ? "card" : null : null;
     if (pay && !payBy) return html(projectPage(job, shop, token, "Please choose how you\u2019ll pay: by check or bank transfer, or by card."), 400);
@@ -2476,8 +2737,10 @@ async function client(request, env, token, what, id) {
       version: job.proposal.version,
       consent: true,
       ...job.proposal.options?.length || pay ? { options: picked.map((o) => o.id), total, deposit: picked.length ? depositFor(picked, total, share, job.proposal.pick ? 0 : base) : baseDep } : {},
-      ...payBy ? { payBy } : {}
+      ...payBy ? { payBy } : {},
+      ...sr(job).proposalDesign ? { design: sr(job).proposalDesign } : {}
     };
+    settleAtSigning(job, job.proposal.version);
     await putJob(env, job);
     await autoDeposit(env, job);
     await saveSignedCopy(env, job, shop);
@@ -2497,7 +2760,8 @@ async function client(request, env, token, what, id) {
   job.views = [...job.views ?? [], Date.now()].slice(-50);
   await freshInvoices(env, job, 5 * 6e4);
   await putJob(env, job);
-  return html(projectPage(job, shop, token, "", await visitsFor(env, job.jobId), new URL(request.url).searchParams.has("sent")));
+  const q = new URL(request.url).searchParams;
+  return html(projectPage(job, shop, token, "", await visitsFor(env, job.jobId), q.has("sent"), q.get("sel") && q.get("why") ? { id: q.get("sel"), why: q.get("why").slice(0, 300) } : void 0));
 }
 async function changeOrder(request, env, token, id, what) {
   const job = await jobByToken(env, token);
@@ -2515,7 +2779,10 @@ async function changeOrder(request, env, token, id, what) {
     if (!name || f.get("consent") !== "on" || f.get("agree") !== "on" || !/^data:image\/png;base64,/.test(image) || image.length > 4e5) {
       return html(changeOrderPage(job, c, shop, token, "Please check both boxes, type your name and sign in the box."), 400);
     }
+    const outdated = changeOrderOutdated(job, c.id);
+    if (outdated) return html(changeOrderPage(job, c, shop, token, `Your choice for ${outdated.title} has changed since this change order was made. We\u2019ll send an updated one for the choice you made.`), 409);
     c.signature = { name, image, at: Date.now(), ip, ua: (request.headers.get("user-agent") || "").slice(0, 200) };
+    settleChangeOrder(job, c.id);
     await putJob(env, job);
     await autoChangeInvoice(env, job, c);
     await saveSignedChange(env, job, c, shop, token);
@@ -2673,9 +2940,9 @@ async function qbPage(request, env, url, key, path) {
   if (path === "/qb/callback") {
     try {
       const name = await finishConnect(env, url);
-      return setupPage("QuickBooks connected", `<p>The portal is connected to <b>${esc(name)}</b>${String(env.QB_ENV).toLowerCase() === "sandbox" ? " (Intuit\u2019s test company)" : ""}. Go back to Cabinet Studio and pick the product/service for invoices under <b>Portal settings \u2192 QuickBooks</b>.</p>`);
+      return setupPage("QuickBooks connected", `<p>The portal is connected to <b>${esc2(name)}</b>${String(env.QB_ENV).toLowerCase() === "sandbox" ? " (Intuit\u2019s test company)" : ""}. Go back to Cabinet Studio and pick the product/service for invoices under <b>Portal settings \u2192 QuickBooks</b>.</p>`);
     } catch (e) {
-      return setupPage("QuickBooks didn\u2019t connect", `<p>${esc(e.message)}</p><p><a href="/qb">Try again</a></p>`);
+      return setupPage("QuickBooks didn\u2019t connect", `<p>${esc2(e.message)}</p><p><a href="/qb">Try again</a></p>`);
     }
   }
   if (request.method === "POST") {
@@ -2689,7 +2956,7 @@ async function qbPage(request, env, url, key, path) {
     return Response.redirect(await connectUrl(env, url.origin), 302);
   }
   const conn = await getConn(env);
-  return setupPage("QuickBooks", `<p>${conn ? `Connected to <b>${esc(conn.companyName || "your company")}</b> since ${esc(new Date(conn.connectedAt).toLocaleDateString("en-US"))}.` : "Not connected yet."}${String(env.QB_ENV).toLowerCase() === "sandbox" ? " <b>Test mode</b> (QB_ENV is sandbox)." : ""}</p><p>Paste your SHOP_KEY to ${conn ? "reconnect or disconnect" : "connect"}. QuickBooks then asks you to sign in and pick the company.</p>${qbForm(!!conn)}`);
+  return setupPage("QuickBooks", `<p>${conn ? `Connected to <b>${esc2(conn.companyName || "your company")}</b> since ${esc2(new Date(conn.connectedAt).toLocaleDateString("en-US"))}.` : "Not connected yet."}${String(env.QB_ENV).toLowerCase() === "sandbox" ? " <b>Test mode</b> (QB_ENV is sandbox)." : ""}</p><p>Paste your SHOP_KEY to ${conn ? "reconnect or disconnect" : "connect"}. QuickBooks then asks you to sign in and pick the company.</p>${qbForm(!!conn)}`);
 }
 var qbForm = (connected = false) => `<form method="post" action="/qb"><input name="key" type="password" placeholder="SHOP_KEY" autocomplete="off" required><p><button name="action" value="connect">${connected ? "Reconnect" : "Connect to QuickBooks"}</button>${connected ? ' <button name="action" value="disconnect" style="background:#8a2a1e">Disconnect</button>' : ""}</p></form>`;
 async function dbxPage(request, env, url, key, path) {
@@ -2699,9 +2966,9 @@ async function dbxPage(request, env, url, key, path) {
   if (path === "/dropbox/callback") {
     try {
       const c = await dbxFinish(env, url);
-      return setupPage("Dropbox connected", `<p>The portal can now save photos into <b>${esc(c.name || "your")}</b>${c.name ? "\u2019s" : ""} Dropbox${c.email ? ` (${esc(c.email)})` : ""}. Go back to Cabinet Studio and take a photo from a client's page.</p>`);
+      return setupPage("Dropbox connected", `<p>The portal can now save photos into <b>${esc2(c.name || "your")}</b>${c.name ? "\u2019s" : ""} Dropbox${c.email ? ` (${esc2(c.email)})` : ""}. Go back to Cabinet Studio and take a photo from a client's page.</p>`);
     } catch (e) {
-      return setupPage("Dropbox didn\u2019t connect", `<p>${esc(e.message)}</p><p><a href="/dropbox">Try again</a></p>`);
+      return setupPage("Dropbox didn\u2019t connect", `<p>${esc2(e.message)}</p><p><a href="/dropbox">Try again</a></p>`);
     }
   }
   if (request.method === "POST") {
@@ -2715,7 +2982,7 @@ async function dbxPage(request, env, url, key, path) {
     return Response.redirect(await dbxConnectUrl(env, url.origin), 302);
   }
   const conn = await getDbx(env);
-  return setupPage("Dropbox", `<p>${conn ? `Connected to <b>${esc(conn.name || "your Dropbox")}</b>${conn.email ? ` (${esc(conn.email)})` : ""} since ${esc(new Date(conn.connectedAt).toLocaleDateString("en-US"))}.` : "Not connected yet."}</p><p>The portal uses it only to save photos you take in Cabinet Studio into the client's folder. Paste your SHOP_KEY to ${conn ? "reconnect or disconnect" : "connect"}; Dropbox then asks you to sign in and allow it.</p>${dbxForm(!!conn)}`);
+  return setupPage("Dropbox", `<p>${conn ? `Connected to <b>${esc2(conn.name || "your Dropbox")}</b>${conn.email ? ` (${esc2(conn.email)})` : ""} since ${esc2(new Date(conn.connectedAt).toLocaleDateString("en-US"))}.` : "Not connected yet."}</p><p>The portal uses it only to save photos you take in Cabinet Studio into the client's folder. Paste your SHOP_KEY to ${conn ? "reconnect or disconnect" : "connect"}; Dropbox then asks you to sign in and allow it.</p>${dbxForm(!!conn)}`);
 }
 var dbxKeysForm = (t, url) => `<ol>
 <li>Open <a href="https://www.dropbox.com/developers/apps/create" target="_blank" rel="noopener">dropbox.com/developers/apps/create</a> and sign in.</li>
@@ -2779,7 +3046,7 @@ var TOOLS = [
   { name: "delete_shop_doc", description: "Remove a shop document.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
   {
     name: "publish_proposal",
-    description: "Create or update a client\u2019s project page with the proposal: the scope and purchase agreement (HTML), price, and renderings. Returns the private link. A signed proposal is not replaced unless replace_signed is true.",
+    description: "Create or update a client\u2019s project page with the proposal: the scope and purchase agreement (HTML), price, and renderings. Returns the private link. A signed proposal is not replaced unless replace_signed is true. selections_included lists the client\u2019s choices the price includes (selection id to option id); a choice made but not included holds up signing.",
     inputSchema: {
       type: "object",
       properties: {
@@ -2793,8 +3060,10 @@ var TOOLS = [
         summary: { type: "object", description: "The plain-language page: areas (title, items) and materials (label, value)." },
         sections: { type: "array", description: "The base price in sections (label, price).", items: { type: "object" } },
         options: { type: "array", description: "Options the client can tick when signing (id, label, price, items).", items: { type: "object" } },
-        renderings: { type: "array", items: { type: "object", properties: { name: { type: "string" }, mimeType: { type: "string" }, data: { type: "string" } }, required: ["data"] } },
+        renderings: { type: "array", items: { type: "object", properties: { name: { type: "string" }, mimeType: { type: "string" }, data: { type: "string" }, ai: { type: "boolean", description: "An AI-enhanced picture: labelled on the page as possibly differing from the engineered design." } }, required: ["data"] } },
         keep_renderings: { type: "boolean", description: "Leave the renderings already published as they are." },
+        design: { type: "object", description: "The design this proposal prices: its revision fingerprint and alternative (kept with the signature)", properties: { fingerprint: { type: "string" }, alt_id: { type: "string" }, alt_name: { type: "string" } } },
+        selections_included: { type: "object", description: "The client\u2019s choices this proposal\u2019s price includes: selection id to option id", additionalProperties: { type: "string" } },
         replace_signed: { type: "boolean" }
       },
       required: ["job_id", "project", "agreement_html", "total", "deposit"]
@@ -2814,12 +3083,12 @@ var TOOLS = [
   {
     name: "publish_drawings",
     description: "Share the drawing set (one HTML document) on a signed job\u2019s page, for the client to review and comment on. Refused before the agreement is signed.",
-    inputSchema: { type: "object", properties: { job_id: { type: "string" }, html: { type: "string" }, title: { type: "string" }, css: { type: "string", description: "Styles for the sheets" }, sheets: { type: "array", description: "The sheets one by one (number, title, svg) so the client can mark changes on them", items: { type: "object", properties: { number: { type: "string" }, title: { type: "string" }, svg: { type: "string" } } } } }, required: ["job_id", "html"] }
+    inputSchema: { type: "object", properties: { job_id: { type: "string" }, html: { type: "string" }, title: { type: "string" }, css: { type: "string", description: "Styles for the sheets" }, fingerprint: { type: "string", description: "The design revision these drawings were made from" }, alt_id: { type: "string" }, alt_name: { type: "string", description: "The design alternative drawn" }, sheets: { type: "array", description: "The sheets one by one (number, title, svg) so the client can mark changes on them", items: { type: "object", properties: { number: { type: "string" }, title: { type: "string" }, svg: { type: "string" } } } } }, required: ["job_id", "html"] }
   },
   {
     name: "publish_change_order",
     description: "Put a change order on a signed job\u2019s page for the client to approve (sign) or decline: what changes, a price for each line (negative for a credit), the working days it adds (or hours of work, for a small change), and whether it\u2019s invoiced when approved or added to the final payment.",
-    inputSchema: { type: "object", properties: { job_id: { type: "string" }, title: { type: "string" }, lines: { type: "array", items: { type: "object", properties: { label: { type: "string" }, amount: { type: "number" } }, required: ["label", "amount"] } }, days: { type: "number" }, hours: { type: "number" }, note: { type: "string" }, billing: { type: "string", enum: ["now", "final"] } }, required: ["job_id", "title", "lines"] }
+    inputSchema: { type: "object", properties: { job_id: { type: "string" }, title: { type: "string" }, lines: { type: "array", items: { type: "object", properties: { label: { type: "string" }, amount: { type: "number" } }, required: ["label", "amount"] } }, days: { type: "number" }, hours: { type: "number" }, note: { type: "string" }, billing: { type: "string", enum: ["now", "final"] }, selections: { type: "array", description: "The client\u2019s choices this change order settles (each waiting for one): selection id and the option chosen.", items: { type: "object", properties: { id: { type: "string" }, option_id: { type: "string" } }, required: ["id", "option_id"] } } }, required: ["job_id", "title", "lines"] }
   },
   { name: "void_change_order", description: "Take back a change order the client hasn\u2019t answered yet.", inputSchema: { type: "object", properties: { job_id: { type: "string" }, id: { type: "string" } }, required: ["job_id", "id"] } },
   { name: "save_signed_agreement", description: "Save the signed agreement (and any approved change orders) into the client's Dropbox folder as files to print or keep. Uses the job's folder from publishing, or the folder given. Never replaces a file.", inputSchema: { type: "object", properties: { job_id: { type: "string" }, folder: { type: "string", description: "Dropbox folder path, when the job doesn't know its folder yet." } }, required: ["job_id"] } },
@@ -2835,6 +3104,8 @@ var TOOLS = [
   },
   { name: "delete_appointment", description: "Remove an appointment from the calendar.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
   { name: "calendar_feed", description: "The private calendar address for Cody\u2019s phone to subscribe to.", inputSchema: { type: "object", properties: {} } },
+  { name: "publish_selections", description: "Put choices for the client to make on their page (finishes, hardware, options): each with a title, options and what each does to the price, a deadline, and what it holds up. Choices already made stay. On a signed job, a choice that changes the price waits for a change order.", inputSchema: { type: "object", properties: { job_id: { type: "string" }, selections: { type: "array", items: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, required: { type: "boolean" }, deadline: { type: "string" }, affects: { type: "array", items: { type: "string" } }, options: { type: "array", items: { type: "object", properties: { id: { type: "string" }, label: { type: "string" }, price_delta: { type: "number" }, note: { type: "string" } }, required: ["id", "label"] } } }, required: ["id", "title", "options"] } } }, required: ["job_id", "selections"] } },
+  { name: "update_project_info", description: "The client page\u2019s timeline milestones (label, date YYYY-MM-DD, done), care instructions and warranty (shown once signed), and the design alternatives priced (name, total, highlights; current marks the one proposed).", inputSchema: { type: "object", properties: { job_id: { type: "string" }, milestones: { type: "array", items: { type: "object" } }, care: { type: "string" }, warranty: { type: "string" }, alternatives: { type: "array", items: { type: "object" } } }, required: ["job_id"] } },
   { name: "clock_state", description: "The Shop Clock now: the timer (project, activity, since when, running or paused), the last project and activity, active projects, activities, favorites, today\u2019s entries, the CNC, and alerts (a forgotten timer).", inputSchema: { type: "object", properties: {} } },
   { name: "clock_op", description: "Change the Shop Clock: start (job_id, activity), switchActivity (activity; the project carries on), switchJob (job_id), pause, break, resume, resumeLast, stop. op_id makes it happen once; at (ms) is when it happened, for a change made offline.", inputSchema: { type: "object", properties: { op: { type: "string", enum: ["start", "switchActivity", "switchJob", "pause", "break", "resume", "resumeLast", "stop"] }, op_id: { type: "string" }, job_id: { type: "string" }, activity: { type: "string" }, at: { type: "number" }, device: { type: "string" } }, required: ["op", "op_id"] } },
   { name: "clock_entries", description: "Labor entries, CNC runs and arrival/departure events between two times (ms).", inputSchema: { type: "object", properties: { from: { type: "number" }, to: { type: "number" } } } },
@@ -2939,7 +3210,13 @@ var status = (j, url) => ({
   change_orders: (j.changeOrders ?? []).map((c) => ({ id: c.id, number: c.number, title: c.title, lines: c.lines, amount: c.amount, days: c.days ?? null, hours: c.hours ?? null, note: c.note ?? null, billing: c.billing, publishedAt: c.publishedAt, url: `${url.origin}/p/${j.token}/change/${c.id}`, approved: c.signature ? { name: c.signature.name, at: c.signature.at } : null, declined: c.declined ?? null, voided: c.voided ?? null, invoiceId: c.invoiceId ?? null })),
   adjusted_total: j.signature ? adjustedTotal(j) : null,
   replaced_signed: !j.signature && j.replacedSigned ? j.replacedSigned : null,
-  design_shared: j.designShared ? { at: j.designShared.at } : null
+  design_shared: j.designShared ? { at: j.designShared.at } : null,
+  drawing_approvals: (sr(j).approvals ?? []).filter((a) => a.kind === "drawings").map((a) => ({ version: a.version, fingerprint: a.design?.fingerprint, altId: a.design?.altId, altName: a.design?.altName, name: a.name, at: a.at })),
+  decisions_made: (sr(j).selections ?? []).filter((x) => x.chosen && x.chosen.by !== "The proposal").map((x) => ({ id: x.id, optionId: x.chosen.optionId, label: x.chosen.label, priceDelta: x.chosen.priceDelta, name: x.chosen.by, at: x.chosen.at, state: x.chosen.state, awaitingChangeOrder: x.chosen.state === "awaiting-change-order", ...x.chosen.changeOrderId ? { changeOrder: { id: x.chosen.changeOrderId, number: x.chosen.changeOrderNumber } } : {}, ...x.settled ? { inForce: { optionId: x.settled.optionId, label: x.settled.label, priceDelta: x.settled.priceDelta, state: x.settled.state } } : {} })),
+  selections_reconciliation: reconcile(j),
+  proposal_needs_update: j.signature ? [] : choicesNotInProposal(j).map((x) => ({ id: x.id, title: x.title, optionId: x.chosen.optionId, label: x.chosen.label, priceDelta: x.chosen.priceDelta })),
+  outstanding: outstanding(j).map((o) => o.text),
+  signed_design: j.signature?.design ?? null
 });
 async function fetchDropbox(src) {
   const u = new URL(src);
@@ -3004,7 +3281,7 @@ ${shop.terms}`);
         for (const r of a.renderings.slice(0, 12)) {
           const rid = randomToken(9);
           await env.PORTAL.put(`img:${jobId}:${rid}`, b64ToBytes(r.data), { metadata: { mimeType: r.mimeType || "image/jpeg" } });
-          renderings.push({ id: rid, name: r.name || "Rendering", mimeType: r.mimeType || "image/jpeg" });
+          renderings.push({ id: rid, name: r.name || "Rendering", mimeType: r.mimeType || "image/jpeg", ...r.ai ? { ai: true } : {} });
         }
       }
       const token = old?.token ?? randomToken(18);
@@ -3031,6 +3308,15 @@ ${shop.terms}`);
       if (old?.signature && !old.cancelled) {
         await env.PORTAL.put(`prev:${jobId}`, JSON.stringify({ proposal: old.proposal, signature: old.signature }));
         job.replacedSigned = { version: old.signature.version, name: old.signature.name, at: Date.now() };
+      }
+      if (old) {
+        for (const k of ["approvals", "selections", "info", "drawingsDesign", "retiredSelections", "coChoices"]) if (sr(old)[k] !== void 0) sr(job)[k] = sr(old)[k];
+      }
+      const dz = a.design;
+      if (dz && typeof dz === "object") sr(job).proposalDesign = { ...dz.fingerprint ? { fingerprint: String(dz.fingerprint).slice(0, 80) } : {}, ...dz.alt_id ? { altId: String(dz.alt_id).slice(0, 60) } : {}, ...dz.alt_name ? { altName: String(dz.alt_name).slice(0, 80) } : {} };
+      if (a.selections_included && typeof a.selections_included === "object") sr(job).proposalChoices = Object.fromEntries(Object.entries(a.selections_included).slice(0, 40).map(([k, v]) => [k.slice(0, 60), String(v).slice(0, 60)]));
+      if (old?.signature && !old.cancelled) {
+        for (const x of sr(job).selections ?? []) if (x.chosen?.state === "awaiting-change-order") x.chosen = { ...x.chosen, state: "pending-proposal" };
       }
       await putJob(env, job);
       await env.PORTAL.put(`tok:${token}`, JSON.stringify(jobId));
@@ -3100,6 +3386,36 @@ ${shop.terms}`);
       const t = randomToken(24);
       await env.PORTAL.put(`${which}link:${t}`, JSON.stringify(Date.now() + 15 * 6e4));
       return { url: `${url.origin}/${which === "qb" ? "qb" : "dropbox"}/start?t=${t}`, expiresInMinutes: 15 };
+    }
+    case "publish_selections": {
+      const job = await getJob(env, String(a.job_id));
+      if (!job) throw new Error("No such job.");
+      const s1 = (v, n) => String(v ?? "").slice(0, n);
+      putSelections(job, (a.selections ?? []).slice(0, 40).map((x) => ({
+        id: s1(x.id, 60),
+        title: s1(x.title, 160),
+        required: x.required !== false,
+        options: (x.options ?? []).slice(0, 20).map((o) => ({ id: s1(o.id, 60), label: s1(o.label, 160), priceDelta: Math.round((Number(o.price_delta ?? o.priceDelta) || 0) * 100) / 100, ...o.note ? { note: s1(o.note, 300) } : {} })),
+        .../^\d{4}-\d{2}-\d{2}$/.test(String(x.deadline ?? "")) ? { deadline: String(x.deadline) } : {},
+        ...Array.isArray(x.affects) ? { affects: x.affects.map((v) => s1(v, 40)) } : {}
+      })));
+      await putJob(env, job);
+      return status(job, url);
+    }
+    case "update_project_info": {
+      const job = await getJob(env, String(a.job_id));
+      if (!job) throw new Error("No such job.");
+      const cur = sr(job).info ?? {};
+      const s1 = (v, n) => String(v ?? "").slice(0, n);
+      sr(job).info = {
+        ...cur,
+        ...Array.isArray(a.milestones) ? { milestones: a.milestones.slice(0, 30).map((m) => ({ label: s1(m.label, 160), .../^\d{4}-\d{2}-\d{2}$/.test(String(m.date ?? "")) ? { date: String(m.date) } : {}, ...m.done ? { done: true } : {} })) } : {},
+        ...a.care !== void 0 ? { care: s1(a.care, 8e3) } : {},
+        ...a.warranty !== void 0 ? { warranty: s1(a.warranty, 8e3) } : {},
+        ...Array.isArray(a.alternatives) ? { alternatives: a.alternatives.slice(0, 6).map((x) => ({ id: s1(x.id, 60), name: s1(x.name, 80), total: Number(x.total) || 0, highlights: (x.highlights ?? []).slice(0, 8).map((h) => s1(h, 160)), ...x.current ? { current: true } : {} })) } : {}
+      };
+      await putJob(env, job);
+      return status(job, url);
     }
     case "clock_state":
       return clockCall(env, "state", {}, { source: "desktop" });
@@ -3300,6 +3616,7 @@ ${shop.terms}`);
       if (sheets.length) await env.PORTAL.put(`dwgs:${j.jobId}`, JSON.stringify({ css: String(d.css || ""), sheets }));
       else await env.PORTAL.delete(`dwgs:${j.jobId}`);
       j.drawings = { publishedAt: Date.now(), version: (j.drawings?.version ?? 0) + 1, title: String(d.title || "Drawings").slice(0, 120) };
+      sr(j).drawingsDesign = { ...d.fingerprint ? { fingerprint: String(d.fingerprint).slice(0, 80) } : {}, ...d.alt_id ? { altId: String(d.alt_id).slice(0, 60) } : {}, ...d.alt_name ? { altName: String(d.alt_name).slice(0, 80) } : {} };
       await putJob(env, j);
       return status(j, url);
     }
@@ -3346,7 +3663,13 @@ ${shop.terms}`);
       const note = String(a.note || "").trim().slice(0, 2e3) || void 0;
       const billing = a.billing === "now" && amount > 0 ? "now" : "final";
       const number = (j.changeOrders ?? []).reduce((n, c2) => Math.max(n, c2.number), 0) + 1;
-      const c = { id: randomToken(9), number, title, lines, amount, ...days != null ? { days } : {}, ...hours != null ? { hours } : {}, ...note ? { note } : {}, billing, publishedAt: Date.now(), hash: await sha256(JSON.stringify({ title, lines, days, hours, note, billing })) };
+      const refs = (Array.isArray(a.selections) ? a.selections : []).slice(0, 20).map((r) => ({ id: String(r.id ?? ""), optionId: String(r.option_id ?? r.optionId ?? "") }));
+      const coId = randomToken(9);
+      if (refs.length) {
+        const why = linkChangeOrder(j, coId, number, refs);
+        if (why) throw new Error(why);
+      }
+      const c = { id: coId, number, title, lines, amount, ...days != null ? { days } : {}, ...hours != null ? { hours } : {}, ...note ? { note } : {}, billing, publishedAt: Date.now(), hash: await sha256(JSON.stringify({ title, lines, days, hours, note, billing })) };
       j.changeOrders = [...j.changeOrders ?? [], c];
       await putJob(env, j);
       return { ...status(j, url), change_order_url: `${url.origin}/p/${j.token}/change/${c.id}` };
