@@ -105,8 +105,8 @@ function designChecksUncached(p: Project): Check[] {
     const room = rooms.length > 1 ? r.name : undefined;
     for (const c of rp.cabinets) out.push(...(rp === p ? cabinetChecksCached(p, c) : cabinetChecks(rp, c)).map((x) => ({ ...x, room })));
     const old = [...findIssues(rp.room, rp.cabinets, rp.settings), ...openingIssues(rp), ...ladderIssues(rp), ...doorSwingIssues(rp)];
-    // The layout checks that were already there: shown as warnings, as before
-    for (const i of old) if (!i.echo) out.push({ level: 'warn', area: 'design', message: i.message, cabinetId: i.cabinetId, room });
+    // Shown as warnings, as before, except cases that collide: they can't be built, so they block
+    for (const i of old) if (!i.echo) out.push({ level: (i as { level?: 'block' }).level ?? 'warn', area: 'design', message: i.message, cabinetId: i.cabinetId, room });
     // A placed assembly edited one cabinet at a time so its rules no longer hold
     for (const a of assemblyIssues(rp)) out.push({ level: 'warn', area: 'design', message: `Assembly ${a.name}: ${a.problems.join('; ')}. Set its overall width to put its rules back, or detach the cabinets that should go their own way.`, room });
   }

@@ -103,7 +103,11 @@ const overlaps = (a: Footprint, b: Footprint) =>
   a.x0 < b.x1 - EPS && b.x0 < a.x1 - EPS && a.z0 < b.z1 - EPS && b.z0 < a.z1 - EPS && a.y0 < b.y1 - EPS && b.y0 < a.y1 - EPS;
 
 /** echo marks the second half of a pair (B2 overlaps B1) so the summary lists each problem once. */
-export interface Issue { cabinetId: string; message: string; echo?: boolean }
+/**
+ * echo marks the second half of a pair. level 'block' marks a layout that can't be built: two cases
+ * occupying the same space. It blocks ordering and the release to production; the design has to change.
+ */
+export interface Issue { cabinetId: string; message: string; echo?: boolean; level?: 'block' }
 
 /** Layout problems worth flagging before anything gets built. */
 /** The countertop or wood top just under a raised cabinet on the same wall, and how high its surface is. */
@@ -153,7 +157,11 @@ export function findIssues(room: Room, cabinets: Cabinet[], s: ShopSettings): Is
       else if (gap < -1 / 32 && c.elevation > below.cab.elevation + below.cab.height - 0.01) issues.push({ cabinetId: c.id, message: `${c.name} runs ${fmt(-gap)} into the top of ${below.cab.name} (top surface at ${fmt(below.top)}).` });
     }
     for (let j = i + 1; j < cabinets.length; j++) {
-      if (overlaps(fps[i], fps[j])) issues.push({ cabinetId: c.id, message: `${c.name} overlaps ${cabinets[j].name}` }, { cabinetId: cabinets[j].id, message: `${cabinets[j].name} overlaps ${c.name}`, echo: true });
+      if (!overlaps(fps[i], fps[j])) continue;
+      // The cases themselves in the same space: impossible to build, so it blocks. Only their end trim
+      // (a scribe, filler or end panel) reaching into a neighbor: maybe intended, so it's said for review.
+      if (overlaps(footprint(room, c), footprint(room, cabinets[j]))) issues.push({ cabinetId: c.id, message: `${c.name} collides with ${cabinets[j].name}: the two cases occupy the same space. Move or resize one; this can't be built as drawn.`, level: 'block' }, { cabinetId: cabinets[j].id, message: `${cabinets[j].name} collides with ${c.name}`, echo: true, level: 'block' });
+      else issues.push({ cabinetId: c.id, message: `${c.name}'s end trim (scribe, filler or end panel) runs into ${cabinets[j].name}: check it's intended` }, { cabinetId: cabinets[j].id, message: `${cabinets[j].name} meets ${c.name}'s end trim`, echo: true });
     }
   });
   return issues;

@@ -32,15 +32,24 @@ function place(list: [string, WallId, number, Partial<Cabinet>?][]): Cabinet[] {
   return cabs;
 }
 
-/** The representative job: kitchen, pantry, mudroom and living-room built-ins, three design alternatives (one internal), client decisions. */
-export function multiRoom(): Project {
+/** Benchmark 4's mudroom on its 102" wall: lockers at each end, two 33" benches between, 33" cubbies over the benches. Nothing overlaps. */
+export const mudroom102 = () => place([['locker', 'back', 0], ['bench', 'back', 18, { width: 33 }], ['bench-drawers', 'back', 51, { width: 33 }], ['locker', 'back', 84], ['cubby-upper', 'back', 18, { width: 33 }], ['cubby-upper', 'back', 51, { width: 33 }]]);
+/** Benchmark 4's mudroom as first published (CS-608): 48" benches and cubbies that overlap each other and the right locker. Kept as a negative fixture: it must block. */
+export const mudroom102Overlapping = () => place([['locker', 'back', 0], ['bench', 'back', 18], ['bench-drawers', 'back', 54], ['locker', 'back', 84], ['cubby-upper', 'back', 18], ['cubby-upper', 'back', 54]]);
+
+/** The sample job's mudroom as first published (CS-608): 48" benches and cubbies that overlap each other and the right locker on a 96" wall. Kept as a negative fixture: it must block. */
+export const mudroom96Overlapping = () => place([['locker', 'back', 0], ['bench', 'back', 18], ['bench-drawers', 'back', 54], ['locker', 'back', 78], ['cubby-upper', 'back', 18], ['cubby-upper', 'back', 54]]);
+
+/** The representative job: kitchen, pantry, mudroom and living-room built-ins, three design alternatives (one internal), client decisions. overlapping: the negative fixture, its mudroom as first published. */
+export function multiRoom(overlapping = false): Project {
   let p = normalize(sampleProject());
   p = { ...p, name: 'Ellery residence: kitchen, pantry, mudroom and living room', projectId: 'review-ellery', roomName: 'Kitchen', client: client('Morgan', 'Ellery', 'Exampleton', { scope: 'Kitchen with a walk-in pantry, mudroom lockers and bench, bookcases either side of the living-room fireplace.' }) as never };
   const kitchen = activeRoomId(p);
   p = addRoom(p, 'Pantry', { width: 72, depth: 60, height: 96 });
   p = { ...p, cabinets: place([['tall-pantry', 'back', 0], ['tall-pantry', 'back', 24], ['tall-open', 'back', 48], ['base-door', 'left', 0], ['wall-2', 'left', 0]]) };
   p = addRoom(p, 'Mudroom', { width: 96, depth: 72, height: 96 });
-  p = { ...p, cabinets: place([['locker', 'back', 0], ['bench', 'back', 18], ['bench-drawers', 'back', 54], ['locker', 'back', 78], ['cubby-upper', 'back', 18], ['cubby-upper', 'back', 54]]) };
+  // The 96" wall: 18" lockers at each end, two 30" benches between, 30" cubbies over them (18 + 30 + 30 + 18)
+  p = { ...p, cabinets: overlapping ? mudroom96Overlapping() : place([['locker', 'back', 0], ['bench', 'back', 18, { width: 30 }], ['bench-drawers', 'back', 48, { width: 30 }], ['locker', 'back', 78], ['cubby-upper', 'back', 18, { width: 30 }], ['cubby-upper', 'back', 48, { width: 30 }]]) };
   p = addRoom(p, 'Living room', { width: 168, depth: 180, height: 108 });
   p = { ...p, cabinets: place([['library-base', 'back', 0], ['library-upper', 'back', 0], ['mantel-electric', 'back', 48], ['library-base', 'back', 120], ['library-upper', 'back', 120]]) };
   p = switchRoom(p, kitchen);
