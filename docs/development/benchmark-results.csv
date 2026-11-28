@@ -1,0 +1,11 @@
+Benchmark,Selling price,Recomputed taxed materials,Reported taxed materials,Recomputed shop hours,Recomputed install hours,Arithmetic pass,Recomputed rough BF (lumber only),Bottom checks,Bottom mismatches,Sheet area checks,Sheet area failures,Reported design checks,Reported hardware problems,Same-wall rectangle collisions
+01-frameless-base,2820,576.62,576.62,7.65,2.45,True,,1,0,2,0,1,1,
+02-inset-face-frame,5660,1198.86,1198.86,17.688,4.4,True,,2,0,2,0,0,0,
+03-bookcase-assembly,9740,1760.19,1760.19,29.82,8.4,True,,3,0,2,0,1,0,
+04-mudroom,9450,1757.78,1757.78,29.97,9.15,True,,6,0,2,0,4,0,Room: B1/B2 12in horizontal x 17.25in vertical; Room: B2/T2 18in horizontal x 17.25in vertical; Room: T2/W2 18in horizontal x 16in vertical; Room: W1/W2 12in horizontal x 16in vertical
+05-fireplace-surround,12750,1517.84,1517.84,48.88,17.6,True,,2,0,2,0,1,0,
+06-stain-grade-buffet,7720,1466.07,1466.07,39.147,2.485,True,42.6412,0,0,0,0,0,0,
+07-table-and-bench,15420,3221.36,3221.36,74.675,4,True,76.2977,0,0,0,0,0,0,
+08-bed,11980,4165.48,4165.48,32.576,3,True,91.4931,0,0,0,0,0,0,
+09-solid-dresser,8870,2703.49,2703.49,29.795,2.417,True,88.7213,0,0,0,0,0,0,
+10-multi-room,48600,8761.21,8761.21,154.3,63.15,True,,24,0,8,0,14,0,Mudroom: B1/B2 12in horizontal x 17.25in vertical; Mudroom: B2/T2 18in horizontal x 17.25in vertical; Mudroom: T2/W2 18in horizontal x 16in vertical; Mudroom: W1/W2 12in horizontal x 16in vertical

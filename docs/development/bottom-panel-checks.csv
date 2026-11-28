@@ -1,0 +1,39 @@
+Benchmark,Room,Cabinet,Expected length,Expected depth,Export length,Export depth,Result
+01-frameless-base,Room,B1,29.0,23.375,29,23.375,PASS
+02-inset-face-frame,Room,B1,29.0,22.625,29,22.625,PASS
+02-inset-face-frame,Room,B2,17.0,22.625,17,22.625,PASS
+03-bookcase-assembly,Room,B1,29.0,14.625,29,14.625,PASS
+03-bookcase-assembly,Room,B2,29.0,14.625,29,14.625,PASS
+03-bookcase-assembly,Room,B3,29.0,14.625,29,14.625,PASS
+04-mudroom,Room,T1,17.0,16.625,17,16.625,PASS
+04-mudroom,Room,B1,47.0,14.625,47,14.625,PASS
+04-mudroom,Room,B2,47.0,14.625,47,14.625,PASS
+04-mudroom,Room,T2,17.0,16.625,17,16.625,PASS
+04-mudroom,Room,W1,47.0,12.625,47,12.625,PASS
+04-mudroom,Room,W2,47.0,12.625,47,12.625,PASS
+05-fireplace-surround,Room,B1,29.0,14.625,29,14.625,PASS
+05-fireplace-surround,Room,B2,29.0,14.625,29,14.625,PASS
+10-multi-room,Kitchen,B1,17.0,22.625,17,22.625,PASS
+10-multi-room,Kitchen,B2,29.0,22.625,29,22.625,PASS
+10-multi-room,Kitchen,B3,35.0,22.625,35,22.625,PASS
+10-multi-room,Kitchen,B4,23.0,22.625,23,22.625,PASS
+10-multi-room,Kitchen,B5,17.0,22.625,17,22.625,PASS
+10-multi-room,Kitchen,W1,17.0,10.625,17,10.625,PASS
+10-multi-room,Kitchen,W2,29.0,10.625,29,10.625,PASS
+10-multi-room,Kitchen,W3,23.0,10.625,23,10.625,PASS
+10-multi-room,Kitchen,W4,29.0,10.625,29,10.625,PASS
+10-multi-room,Kitchen,W5,17.0,10.625,17,10.625,PASS
+10-multi-room,Kitchen,T1,23.0,22.625,23,22.625,PASS
+10-multi-room,Pantry,T1,23.0,22.625,23,22.625,PASS
+10-multi-room,Pantry,T2,23.0,22.625,23,22.625,PASS
+10-multi-room,Pantry,T3,17.0,10.625,17,10.625,PASS
+10-multi-room,Pantry,B1,23.0,22.625,23,22.625,PASS
+10-multi-room,Pantry,W1,29.0,10.625,29,10.625,PASS
+10-multi-room,Mudroom,T1,17.0,16.625,17,16.625,PASS
+10-multi-room,Mudroom,B1,47.0,14.625,47,14.625,PASS
+10-multi-room,Mudroom,B2,47.0,14.625,47,14.625,PASS
+10-multi-room,Mudroom,T2,17.0,16.625,17,16.625,PASS
+10-multi-room,Mudroom,W1,47.0,12.625,47,12.625,PASS
+10-multi-room,Mudroom,W2,47.0,12.625,47,12.625,PASS
+10-multi-room,Living room,B1,29.0,14.625,29,14.625,PASS
+10-multi-room,Living room,B2,29.0,14.625,29,14.625,PASS

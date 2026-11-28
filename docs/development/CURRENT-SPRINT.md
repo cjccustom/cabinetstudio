@@ -1,0 +1,13 @@
+# Proposed next work package — 6.1a: Release integrity
+
+Status: not started, pending owner approval. Base: actual Phase 6 repository commit 132cd4a (verify before work; sanitized export is review-only). Do not merge, deploy or publish. No new features. No changes to pricing standards.
+
+## Scope
+1. CS-606: reproduce benchmark 01 using incompatible Compact hinges in a frameless cabinet. With deposit, measurements, drawing approval and other prerequisites satisfied in simulation, ensure incompatible hardware blocks order copy and production release. Use authoritative hardware problems, not duplicated compatibility rules. Keep legitimate missing-price acknowledgement distinct; deliberate exclusions/allowances must be explicit and auditable. Fix compatible configuration to Clip Top as appropriate for positive fixture; verify valid case can release. Test alternate rooms and alternatives.
+2. CS-608: preserve the original overlapping mudroom as negative fixture; correct positive benchmark 04 and sample 10 mudroom with non-overlapping positions that fit measured walls. Review true physical collisions vs intentional trim intersections. Implement appropriate blocking or documented resolution policy for impossible geometry; don't blanket-block decorative intersections. Confirm valid assemblies continue to pass. Recalculate outputs only for changed fixtures.
+3. CS-609: reproduce a newly published drawing set with same design fingerprint and meaningful document-only revision after earlier approval. Confirm old approval does not authorize new set when a new approval is required. Tie release to current required drawing version and design identity; preserve valid manual approval path with explicit revision/document identity and existing history. If intended policy differs, report options instead of silently broadening.
+
+## Acceptance
+- Independent expected outcomes for positive and negative fixtures. Test stale approvals, valid current approval, hardware incompatibility, actual missing price, and intentional trim overlap separately. Run focused model/audit/design/portal/release tests as relevant; report exact counts and failures. Full regression reserved for integrated candidate.
+- Preserve previously signed terms, data compatibility, release history and customer isolation. No live records, no secrets. No production publishing.
+- Commit in logical groups. Update issue and verification registers with evidence, not claims. Provide affected fixture inputs/outputs and concise change report. If GitHub inaccessible, provide local patch or sanitized source and checkpoint; no retry loops. Stop when scope complete.
