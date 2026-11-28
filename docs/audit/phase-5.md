@@ -1,0 +1,126 @@
+# Phase 5: design, presentation and furniture engineering
+
+Branch `phase-5`, from `496e02f` (main with the clock move's backup and check, published at version 315).
+Only synthetic data and fictional customers were used. Nothing was deployed, published, sent to a client or written to QuickBooks. The iPhone work stays on the `ios` branch, and nothing here touches `ios/`.
+
+## Commits
+
+| Commit | Group | What |
+|---|---|---|
+| 1c7252f | — | Instructions for connecting the read-only financial connector to Claude and ChatGPT (`docs/finance-connector.md`) |
+| 2d9a36a | 1 | Rendering: physically based photo materials, presets sized to the device, golden hour, every alternative from the same views, composed shots, and AI pictures labelled |
+| 3a9a892 | 2, 7 | Customer presentation: pick what to show, compare alternatives side by side, prices and upgrades, a downloadable package. Presentations go into the sales record |
+| 30bd579 | 4, 5, 6 | Furniture: shaped and custom legs, arched rails, joinery engineering, engineering drawing sets, CNC outlines |
+| 5aa4e4c | 3 | The client's page as a showroom: formal drawing approvals, selections, outstanding actions, a timeline, care and warranty, and the designs priced. **The portal part is not deployed.** |
+
+## Tests (all passing)
+
+| Suite | Result |
+|---|---|
+| `npm test` (model) | passed |
+| `check:audit` | 100 |
+| `check:failures` | 22 |
+| `check:design` | 72 |
+| `check:drawings` | 43 |
+| `check:phase4` | 93 |
+| `check:business` | 97 |
+| `check:clock` | 92 |
+| `check:phase5` (render looks, presets, composition, AI provenance, presentation data and privacy, package, sales effect, legs, arches, joinery, components, outlines, estimating from joinery) | 61 (new) |
+| `check:portal5` (showroom on the worker, plus a 390 px phone check in Chromium) | 26 (new) |
+| `check:browser` | 16 |
+| `check:browser-design` | 15 |
+| `check:kiosk` | 18 |
+| `check:browser-clock` | 13 |
+| `check:browser-present` (presentation panel, Present mode, package download in the real app) | 10 (new) |
+| `rehearsal` | passed |
+| `tsc -p .`, `check:portal` | clean |
+
+## Group 1: rendering
+
+- **Materials.** The photo and clean renders now use physically based materials, swapped in by part role (`src/three/photoMaterials.ts`) and restored after every render, so the live view is unchanged.
+  - Paint follows its sheen, from flat to high gloss.
+  - Stain uses the new topcoat setting (matte, satin or gloss).
+  - Wood grain varies door to door.
+  - Metals are modelled by finish: nickel, polished nickel, chrome, stainless, black, brass, satin, polished or unlacquered brass, bronze and copper.
+  - Glass is transmissive.
+- **Lighting.** Day, evening and golden hour each set a color temperature and sky.
+- **Presets.** Preview, presentation and print. The render size is limited by the device's memory. Stopping a batch keeps the pictures finished so far and stops before the next one (a picture already in progress completes).
+- **Cameras.** The camera presets (whole room, elevation, island, detail and corner) frame the cabinetry the camera can actually see, from its heading.
+- **Alternatives.** "Every alternative" renders each alternative from the same saved views, then switches back, so the pictures pair one-to-one.
+- **AI imagery.** Each picture records its source: the model, or AI.
+  - AI pictures are tagged in the app and labelled "AI-enhanced visualization" wherever they're shown: in the app, in the package, and with a caption on the portal.
+  - Every label carries the disclaimer that the picture may differ from the engineered design.
+  - An AI picture is only offered to a client alongside a model render. It never replaces the model's geometry, drawings or the approved construction; nothing reads geometry back from an image.
+
+## Groups 2 and 7: presentation and the sales record
+
+- **The presentation plan** (Rendering → Present to the client) sets what the client sees: which alternatives, pictures, options and sections, plus notes.
+  - **Present** shows it full screen: pictures, side by side, and prices.
+  - **Download** writes one self-contained HTML package, with elevations drawn from the model.
+- **Comparisons** cover finish, doors, hardware, tops and lighting. Pictures pair by saved view, so the same camera is shown for each alternative.
+- **Pricing.** Each alternative is priced from its own quote; options and upgrades are shown as additions.
+- **Privacy.** Only the customer-facing selling price leaves the app. A guard in `presentationData` fails if a cost, margin, labor hour or manufacturing field appears, and the tests check the package for these.
+- **The sales record.** Each presentation (in person, by package or on the portal) is logged with the alternatives, options, pictures, AI pictures and 3D shown. The Business tab gains "What presenting does": close rate and value by whether alternatives, options or 3D were shown, and by whether the client viewed the page.
+
+## Group 3: the client's page as a showroom
+
+The portal gains two client actions, `/p/<token>/approve` and `/p/<token>/select`, and two shop tools, `publish_selections` and `update_project_info`.
+
+- **Formal approval of a drawing set.** The client ticks an explicit agreement and gives their name. The approval records:
+  - the drawing-set version;
+  - the design alternative (id and name) and its revision fingerprint, sent by Cabinet Studio with the drawings;
+  - the name, time, IP address and browser.
+
+  An approval is recorded only for the version on the page; a stale page is refused, saying why. Each version is recorded once. A new drawing version needs its own approval, and earlier approvals stay on record.
+- **The signature** now keeps the design (alternative and fingerprint) that the proposal priced.
+- **Selections.** Each choice shows its options, what each does to the price, a deadline (marked when late) and what it holds up.
+  - Before signing, a choice is recorded and the proposal is what gets signed.
+  - On a signed job, a choice that changes the price is marked **waiting for a change order**: the shop is notified, and the Portal panel says to publish a change order. The signed contract never changes on its own.
+  - Choices come back into the job's decisions in Cabinet Studio.
+  - Sending the choices again keeps what was already chosen, as long as that option still exists.
+- **Outstanding actions** list what the client still has to do: sign, pay, approve drawings, make choices, with deadlines.
+- **The timeline** combines what happened (sent, signed, paid, approved, chosen) with the shop's planned milestones.
+- **Care and warranty** appear once the client has signed. The starting text defers to the signed terms; the owner edits it before sending.
+- **The designs priced** are shown with their totals and highlights, with the proposed one marked.
+- **Galleries, 3D, drawing review and communication history** were already on the page from Phase 4 and stay as they were.
+- **Records survive a new proposal version:** approvals, choices, the project info and the drawing design reference carry over.
+- **Isolation.** These checks are in `check:portal5`:
+  - one client's link can't approve or choose on another job;
+  - another job's page shows none of this job's details;
+  - an unknown link returns 404;
+  - care and warranty don't show before signing.
+- **Mobile.** At 390 px the page doesn't scroll sideways and the choice controls are large enough to tap.
+
+## Groups 4–6: furniture
+
+- **Legs:** straight, tapered on two or four faces, turned, sabre, and custom (any profile drawn in the Part Builder).
+- **Rails:** arched aprons and stretchers. The model, drawings and estimate all follow the shape.
+- **Joinery:** mortise and tenon, dowels, or pocket screws for the base. Buttons, figure-8 fasteners or slotted cleats attach the top, with the expected seasonal movement for the top's width and species.
+- **Engineering** (`src/model/joinery.ts`) lists each component with its rough, finished and nominal sizes and board feet, plus the joints, fasteners, movement allowances, checks and estimated minutes.
+  - The checks are proportion rules of thumb, such as a tenon a third of the stock, a minimum shoulder and enough glue area.
+  - It carries the note: **"These are proportion and fit checks, not an engineering rating."** Structural adequacy is never claimed from geometry.
+- **The engineering drawing set** contains an exploded view, component drawings with dimensions, joinery details and a cut list. CNC outlines download as a DXF.
+- **Estimating.** The price uses the existing per-piece standards unless the owner sets a piece to price from its joinery breakdown. **Selling-price standards are unchanged.** A faster method doesn't lower the price on its own, and the engineering panel and drawing set show both figures so the owner decides.
+
+## Decisions
+
+- **AI pictures** stay images: labelled, held back unless a model render is shown too, and never fed back into the design. The model renders remain the authority.
+- **Formal approvals** are separate from comments. They are tied to a version and fingerprint so a later revision can't inherit an earlier approval.
+- **Selections** never change a signed price directly; the change-order process already in the portal does that.
+- **Presentation privacy** is enforced in code, not only by what the template shows.
+- **Branches.** The phase-5 branch never touches `ios/`. iPhone work continues on `ios` under `ios/HANDOFF.md`.
+
+## Limitations
+
+- In the exploded view, shaped legs (sabre, custom) are drawn as their bounding boxes; the component drawings show the true profile.
+- Joinery engineering covers table-type pieces (legs, aprons, stretchers, top). Beds and case pieces use the existing estimating.
+- The rendering upgrade was checked in software rendering (SwiftShader, about 220 s for a golden-hour render). Real-GPU speed on the owner's machines is untested.
+- The presentation-effect report needs real presentations to mean anything; it starts empty.
+- Website and analytics sources are not connected, so sales tracking covers what Cabinet Studio and the portal record.
+- The iPhone app has not been compiled yet; that happens on the Mac (see `ios/HANDOFF.md`). Push notifications are untested.
+
+## Needs the owner's go-ahead
+
+1. **Deploy the portal**, for the approval and selection routes and the two new tools. Then publish Cabinet Studio, with `publish_selections` and `update_project_info` added to the CJC Portal connector list.
+2. **Merge `phase-5` into main.**
+3. **SHOP_KEY to a Cloudflare Secret**, once the owner confirms the current value is saved in their password manager. The value stays the same and is never shown.
