@@ -29,8 +29,17 @@ export interface ReleaseState {
   /** Released to production: when, and the design's fingerprint then. A later change to the design shows. */
   released?: { at: number; fingerprint: string; folder?: string; altId?: string; altName?: string; /** The client's approval it was released on. */ approval?: string };
   /** The client's approval of the design taken off the portal (on paper, in person), tied to the revision approved. */
-  clientApproval?: { at: number; by: string; how: 'on paper' | 'in person'; fingerprint: string; altName?: string };
+  clientApproval?: ManualApproval;
+  /** Every approval recorded here, oldest first: a newer one never erases an older one. */
+  clientApprovalHistory?: ManualApproval[];
 }
+
+/**
+ * An approval taken off the portal. It names the revision (the design's fingerprint) and the document
+ * approved: the drawing set version on the client's page when it was recorded (none if no set had been
+ * published), and what they signed or looked at, in the owner's words.
+ */
+export interface ManualApproval { at: number; by: string; how: 'on paper' | 'in person'; fingerprint: string; altName?: string; drawingVersion?: number; document?: string }
 
 export const emptyRelease: ReleaseState = { depositDate: '', depositAmount: 0, measured: {}, accepted: {} };
 export const releaseOf = (p: Project): ReleaseState => ({ ...emptyRelease, ...p.release });
@@ -171,19 +180,36 @@ export function depositState(p: Project): DepositState {
 
 /**
  * The client's approval of the design being released. Once drawings have gone to the client's page, the
- * design can't be released until they've approved drawings made from this exact revision (on the page,
- * or on paper or in person as recorded here): an approval of an earlier revision doesn't count.
+ * design can't be released until they've approved the drawing set that's on the page now, made from this
+ * exact revision (on the page, or on paper or in person as recorded here). An approval of an earlier
+ * revision doesn't count, and nor does one of an earlier drawing set: publishing a new set needs a new
+ * approval, even when the design is unchanged, because the client hasn't seen what's now on their page.
+ * An approval recorded here before any set was published stands until one is.
  */
 export function drawingApproval(p: Project): { needed: boolean; ok: boolean; by?: string; problem: string } {
   const st = p.portal?.status;
   const fp = designFingerprint(p);
   const manual = releaseOf(p).clientApproval;
-  const onPage = (st?.drawing_approvals ?? []).filter((a) => a.fingerprint === fp).sort((a, b) => b.at - a.at)[0];
+  const current = st?.drawings?.version;
+  const onPage = (st?.drawing_approvals ?? []).filter((a) => a.fingerprint === fp && (current === undefined || a.version === current)).sort((a, b) => b.at - a.at)[0];
   if (onPage) return { needed: true, ok: true, by: `drawing set version ${onPage.version}, approved by ${onPage.name} on the client’s page`, problem: '' };
-  if (manual?.fingerprint === fp) return { needed: true, ok: true, by: `approved ${manual.how} by ${manual.by}`, problem: '' };
+  const doc = (m: ManualApproval) => `${m.drawingVersion !== undefined ? `drawing set version ${m.drawingVersion}` : 'no drawing set on the client’s page'}${m.document ? `, ${m.document}` : ''}`;
+  if (manual?.fingerprint === fp && manual.drawingVersion === current) return { needed: true, ok: true, by: `approved ${manual.how} by ${manual.by} (${doc(manual)})`, problem: '' };
   if (!st?.drawings) return { needed: false, ok: true, problem: '' };
   const earlier = [...(st.drawing_approvals ?? [])].sort((a, b) => b.at - a.at)[0];
-  return { needed: true, ok: false, problem: earlier ? `the client’s approval of this revision (they approved drawing set version ${earlier.version}, made from an earlier one)` : `the client’s approval of the drawings (version ${st.drawings.version} is on their page)` };
+  if (earlier?.fingerprint === fp || manual?.fingerprint === fp) return { needed: true, ok: false, problem: `the client’s approval of drawing set version ${current} (they approved ${earlier?.fingerprint === fp ? `version ${earlier.version}` : `${manual!.how}, ${doc(manual!)}`}; a newer set has been published since)` };
+  return { needed: true, ok: false, problem: earlier ? `the client’s approval of this revision (they approved drawing set version ${earlier.version}, made from an earlier one)` : `the client’s approval of the drawings (version ${current} is on their page)` };
+}
+
+/**
+ * Record an approval taken off the portal: tied to this revision and to the drawing set on the client's
+ * page now (if any), and added to the history, so a later one never erases it.
+ */
+export function recordClientApproval(p: Project, a: { at: number; by: string; how: ManualApproval['how']; document?: string }): Project {
+  const v = p.portal?.status?.drawings?.version;
+  const m: ManualApproval = { at: a.at, by: a.by.trim(), how: a.how, fingerprint: designFingerprint(p), ...(p.alts?.length ? { altName: p.altName } : {}), ...(v !== undefined ? { drawingVersion: v } : {}), ...(a.document?.trim() ? { document: a.document.trim() } : {}) };
+  const r = releaseOf(p);
+  return { ...p, release: { ...r, clientApproval: m, clientApprovalHistory: [...(r.clientApprovalHistory ?? (r.clientApproval ? [r.clientApproval] : [])), m] } };
 }
 
 /** Released, then the design changed: what was released no longer matches what's drawn. */

@@ -159,7 +159,9 @@ const form = (o: Record<string, string>) => ({ method: 'POST', body: new URLSear
     eq('release: drawings on the client’s page and no approval: held', drawingApproval(withSt({ drawing_approvals: [] })).ok, false);
     eq('…an approval of an earlier revision doesn’t count', drawingApproval(withSt({ drawing_approvals: [{ version: 1, fingerprint: 'older', name: 'A', at: 1 }] })).problem.includes('earlier one'), true);
     eq('…an approval of this revision does', drawingApproval(withSt({ drawing_approvals: [{ version: 2, fingerprint: fp, name: 'A', at: 1 }] })).ok, true);
-    eq('…as does one recorded on paper for this revision, but not for another', `${drawingApproval(withSt({}, { clientApproval: { at: 1, by: 'A', how: 'on paper', fingerprint: fp } })).ok}|${drawingApproval(withSt({}, { clientApproval: { at: 1, by: 'A', how: 'on paper', fingerprint: 'older' } })).ok}`, 'true|false');
+    eq('…as does one recorded on paper for this revision and the set on the page, but not for another revision', `${drawingApproval(withSt({}, { clientApproval: { at: 1, by: 'A', how: 'on paper', fingerprint: fp, drawingVersion: 2 } })).ok}|${drawingApproval(withSt({}, { clientApproval: { at: 1, by: 'A', how: 'on paper', fingerprint: 'older', drawingVersion: 2 } })).ok}`, 'true|false');
+    // CS-609: an approval doesn't carry over to a newer drawing set, on the page or on paper
+    eq('…an approval of an earlier set of this revision doesn’t count, on the page or on paper', `${drawingApproval(withSt({ drawing_approvals: [{ version: 1, fingerprint: fp, name: 'A', at: 1 }] })).ok}|${drawingApproval(withSt({}, { clientApproval: { at: 1, by: 'A', how: 'on paper', fingerprint: fp, drawingVersion: 1 } })).ok}`, 'false|false');
   }
 
   // Timeline, care and warranty, the designs priced

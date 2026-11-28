@@ -5,7 +5,7 @@ import { ordersDoc } from '../model/client';
 import { designFingerprint } from '../model/revisions';
 import { altRef } from '../model/alternatives';
 import { logActivity } from '../model/dashboard';
-import { checkKindName, drawingApproval, releasedChanged, releaseOf, releaseStatus, toleranceFor, TOLERANCE, type CheckKind, type ReleaseState } from '../model/release';
+import { checkKindName, drawingApproval, recordClientApproval, releasedChanged, releaseOf, releaseStatus, toleranceFor, TOLERANCE, type CheckKind, type ReleaseState } from '../model/release';
 import { fmt } from '../units';
 import { Field, LengthInput } from './fields';
 import { HeldBack, useBlocks } from './Checks';
@@ -126,14 +126,17 @@ function ClientApproval() {
   const a = drawingApproval(project);
   const [by, setBy] = useState('');
   const [how, setHow] = useState<'on paper' | 'in person'>('on paper');
+  const [doc, setDoc] = useState('');
   if (a.ok && !a.needed) return null;
   if (a.ok) return <p className="hint">Client approval: {a.by}.</p>;
-  const record = () => commit((p) => logActivity({ ...p, release: { ...releaseOf(p), clientApproval: { at: Date.now(), by: by.trim(), how, fingerprint: designFingerprint(p), ...(p.alts?.length ? { altName: p.altName } : {}) } } }, 'release', `Client approval recorded (${how}, ${by.trim()})`));
+  // Tied to the revision and to the drawing set on the client's page now; kept in the history as well
+  const record = () => commit((p) => { const n = recordClientApproval(p, { at: Date.now(), by, how, document: doc }); const m = n.release!.clientApproval!; return logActivity(n, 'release', `Client approval recorded (${how}, ${m.by}, ${m.drawingVersion !== undefined ? `drawing set version ${m.drawingVersion}` : 'no drawing set published'}, revision ${m.fingerprint.slice(0, 8)})`); });
   return (
     <div className="warn">
       <p style={{ margin: 0 }}>Waiting on {a.problem}. Building starts from what the client approved.</p>
       <div className="order-actions">
         <input aria-label="Approved by" placeholder="Approved by (name)" value={by} onChange={(e) => setBy(e.target.value)} />
+        <input aria-label="Document approved" placeholder="What they approved (e.g. signed drawing set)" value={doc} onChange={(e) => setDoc(e.target.value)} />
         <select aria-label="How" value={how} onChange={(e) => setHow(e.target.value as 'on paper' | 'in person')}><option>on paper</option><option>in person</option></select>
         <button disabled={!by.trim()} onClick={record}>They approved this revision {how}</button>
       </div>
