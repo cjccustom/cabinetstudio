@@ -8,8 +8,17 @@ import { wweParts, type WWEPart } from './woodworkerExpress';
 import { fmt } from '../units';
 
 export interface HardwareLine { part: WWEPart; qty: number; each: number; total: number; use: string; group: 'hinges' | 'slides' }
-export interface HardwareProblem { group: HardwareLine['group']; text: string }
-export interface HardwareOrder { lines: HardwareLine[]; problems: HardwareProblem[]; /** Things to check before ordering that aren't missing anything: the lines are priced. */ notes: HardwareProblem[]; hinges: number; drawers: number; cost: number; /** Lift-up doors, each on a Blum Aventos HK top bought separately. */ lifts: number }
+/**
+ * A hardware problem, by kind:
+ * - incompatible: the hardware can't work on this cabinet as drawn (Compact hinges on a frameless case or
+ *   an inset door, a lift-up door too tall for its lift): the design has to change, so it blocks ordering
+ *   and the release to production;
+ * - unpriced: the part is right but isn't in the price list (or is bought separately): a price to enter or
+ *   acknowledge, not a design fault.
+ */
+export type HardwareProblemKind = 'incompatible' | 'unpriced';
+export interface HardwareProblem { group: HardwareLine['group']; text: string; kind: HardwareProblemKind }
+export interface HardwareOrder { lines: HardwareLine[]; problems: HardwareProblem[]; /** Things to check before ordering that aren't missing anything: the lines are priced. */ notes: { group: HardwareLine['group']; text: string }[]; hinges: number; drawers: number; cost: number; /** Lift-up doors, each on a Blum Aventos HK top bought separately. */ lifts: number }
 
 const byPart = (n: string) => wweParts.find((p) => p.part === n);
 
@@ -22,8 +31,8 @@ export function tierPrice(p: WWEPart, qty: number): number {
 
 export function hardwareOrder(p: Project): HardwareOrder {
   const need = new Map<string, { part: WWEPart; qty: number; uses: Set<string>; group: HardwareLine['group'] }>();
-  const problems = new Map<string, HardwareLine['group']>();
-  const flag = (text: string, group: HardwareLine['group']) => problems.set(text, group);
+  const problems = new Map<string, { group: HardwareLine['group']; kind: HardwareProblemKind }>();
+  const flag = (text: string, group: HardwareLine['group'], kind: HardwareProblemKind = 'unpriced') => problems.set(text, { group, kind });
   const notes = new Map<string, HardwareLine['group']>();
   const note = (text: string, group: HardwareLine['group']) => notes.set(text, group);
   const add = (part: WWEPart | undefined, qty: number, use: string, group: HardwareLine['group'], missing: string) => {
@@ -48,19 +57,19 @@ export function hardwareOrder(p: Project): HardwareOrder {
           lifts += 1;
           flag(`Lift-up door in ${c.name}: Blum Aventos HK top, sized to the door's height and weight; not in the Woodworker Express list, order it separately`, 'hinges');
           // An HK top suits doors up to about 24" high; taller ones want a bi-fold (HF) or vertical lift (HL)
-          if (o.h > 24) flag(`${c.name}: a ${fmt(o.h)} high lift-up door is taller than an Aventos HK top takes (about 24"); use an HF bi-fold or HL lift, or split the opening`, 'hinges');
+          if (o.h > 24) flag(`${c.name}: a ${fmt(o.h)} high lift-up door is taller than an Aventos HK top takes (about 24"); use an HF bi-fold or HL lift, or split the opening`, 'hinges', 'incompatible');
           continue;
         }
         if (o.spec.includes('bifold')) { flag(`Bifold corner doors in ${c.name} need their own hinges (not in the price list)`, 'hinges'); continue; }
         hinges += n;
         if (frameless) {
           // Frameless: Clip Top on a 0 mm wing plate screwed to the case side (full crank for inset)
-          if (s.hingeType === 'compact') { flag(`${c.name}: Blum Compact hinges are face frame hinges; frameless doors need Clip Top`, 'hinges'); continue; }
+          if (s.hingeType === 'compact') { flag(`${c.name}: Blum Compact hinges are face frame hinges; frameless doors need Clip Top`, 'hinges', 'incompatible'); continue; }
           add(byPart(inset ? '71B3750' : '71B3550'), n, c.name, 'hinges', `Clip Top ${inset ? 'inset' : 'full overlay'} hinge missing from the price list`);
           add(byPart('173H7100'), n, c.name, 'hinges', '0 mm wing plate missing from the price list');
           if (!inset) note('Frameless overlay: the 0 mm plate gives full overlay on a 3/4" side; check it against your overlay before ordering', 'hinges');
         } else if (s.hingeType === 'compact') {
-          if (inset) { flag(`${c.name}: Blum Compact hinges are overlay only; inset doors need Clip Top`, 'hinges'); continue; }
+          if (inset) { flag(`${c.name}: Blum Compact hinges are overlay only; inset doors need Clip Top`, 'hinges', 'incompatible'); continue; }
           const h = wweParts.find((x) => x.category === 'hinge' && x.series.startsWith('COMPACT') && Math.abs((x.overlay ?? 0) - s.doorOverlay) < 1e-3);
           add(h, n, c.name, 'hinges', `No Blum Compact hinge for a ${fmt(s.doorOverlay)} overlay in the price list`);
         } else if (inset) {
@@ -90,7 +99,7 @@ export function hardwareOrder(p: Project): HardwareOrder {
     const each = tierPrice(r.part, r.qty);
     return { part: r.part, qty: r.qty, each, total: each * r.qty, use: [...r.uses].join(', '), group: r.group };
   }).sort((a, b) => (a.group === b.group ? 0 : a.group === 'hinges' ? -1 : 1) || a.part.part.localeCompare(b.part.part));
-  return { lines, problems: [...problems].map(([text, group]) => ({ text, group })), notes: [...notes].map(([text, group]) => ({ text, group })), hinges, drawers, lifts, cost: lines.reduce((t, l) => t + l.total, 0) };
+  return { lines, problems: [...problems].map(([text, v]) => ({ text, group: v.group, kind: v.kind })), notes: [...notes].map(([text, group]) => ({ text, group })), hinges, drawers, lifts, cost: lines.reduce((t, l) => t + l.total, 0) };
 }
 
 /** Lines to paste into an order or keep with the job: SKU, quantity, part number. */

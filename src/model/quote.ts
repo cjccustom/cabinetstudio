@@ -1135,7 +1135,8 @@ function materialsOneRoom(p: Project, q: QuoteSettings): MaterialLine[] {
   }
   const hw = hardwareOrder(p);
   const hwCost = (g: 'hinges' | 'slides') => hw.lines.filter((l) => l.group === g).reduce((t, l) => t + l.total, 0);
-  const hwMissing = (g: 'hinges' | 'slides') => hw.problems.filter((x) => x.group === g).map((x) => x.text).join('; ') || undefined;
+  // An incompatibility is said as one (fix the design), never as a price to acknowledge; a part that isn't in the price list is the missing price
+  const hwMissing = (g: 'hinges' | 'slides') => hw.problems.filter((x) => x.group === g).map((x) => (x.kind === 'incompatible' ? `Incompatible hardware (change the design, not a price to enter): ${x.text}` : x.text)).join('; ') || undefined;
   if (hw.hinges) out.push({ group: 'cabinets', label: `Hinges (${[...hingeKinds].join(' & ')})`, cost: hwCost('hinges'), detail: `${hw.hinges} hinges on ${doors} doors`, missing: hwMissing('hinges'), status: 'verified' });
   if (hw.lifts) out.push({ group: 'cabinets', label: 'Blum Aventos HK top lift systems', cost: hw.lifts * (q.liftKit ?? 0), detail: `${hw.lifts} lift-up door${hw.lifts > 1 ? 's' : ''}`, missing: q.liftKit ? undefined : 'Enter the Aventos HK top price per door under Quote → Prices to fill in' });
   // Pulls and knobs are installed but not bought here: said so, so they're never just forgotten

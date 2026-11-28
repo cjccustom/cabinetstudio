@@ -4,6 +4,7 @@
 //   warn:  probably wrong or incomplete; shown, and the work can go ahead.
 //   info:  worth knowing; nothing to fix.
 // The layout checks that already existed (findIssues and friends) are folded in as warnings, unchanged.
+import { hardwareOrder } from './hardware';
 import type { Cabinet, Project } from './types';
 import { buildParts, eff, layoutRows, rowOpenings } from './parts';
 import { findIssues, resolveEnds } from './layout';
@@ -97,12 +98,14 @@ function designChecksUncached(p: Project): Check[] {
   const out: Check[] = [];
   const rooms = jobRooms(p);
   out.push(...finishMaterialChecks(p, rooms.map((r) => r.project)));
+  // Hardware that can't work as drawn blocks ordering and the release (the hardware order is the one authority on it)
+  out.push(...hardwareChecks(p));
   for (const r of rooms) {
     const rp = r.project;
     const room = rooms.length > 1 ? r.name : undefined;
     for (const c of rp.cabinets) out.push(...(rp === p ? cabinetChecksCached(p, c) : cabinetChecks(rp, c)).map((x) => ({ ...x, room })));
-    // The layout checks that were already there: shown as warnings, as before
     const old = [...findIssues(rp.room, rp.cabinets, rp.settings), ...openingIssues(rp), ...ladderIssues(rp), ...doorSwingIssues(rp)];
+    // The layout checks that were already there: shown as warnings, as before
     for (const i of old) if (!i.echo) out.push({ level: 'warn', area: 'design', message: i.message, cabinetId: i.cabinetId, room });
     // A placed assembly edited one cabinet at a time so its rules no longer hold
     for (const a of assemblyIssues(rp)) out.push({ level: 'warn', area: 'design', message: `Assembly ${a.name}: ${a.problems.join('; ')}. Set its overall width to put its rules back, or detach the cabinets that should go their own way.`, room });
@@ -135,4 +138,9 @@ export function finishMaterialChecks(p: Project, rooms: Project[] = [p]): Check[
     if (sp && dm && !dm.includes(sp.split(' ')[0])) return [{ level: 'warn', area: 'design', message: `Stained ${sp}, but the doors and drawer fronts are ${dm}. If that’s intended (a different species for the fronts), leave it; otherwise set the door material to ${sp}.` }];
   }
   return [];
+}
+
+/** Hardware that can't work on the cabinet as drawn, from the hardware order (every room): blocks ordering and release. Unpriced parts aren't here: they're prices, not design faults. */
+export function hardwareChecks(p: Project): Check[] {
+  return hardwareOrder(p).problems.filter((x) => x.kind === 'incompatible').map((x) => ({ level: 'block' as const, area: 'hardware' as const, message: x.text }));
 }
