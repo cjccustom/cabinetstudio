@@ -11,7 +11,10 @@ Only synthetic data and fictional customers were used. Nothing was deployed, pub
 | 2d9a36a | 1 | Rendering: physically based photo materials, presets sized to the device, golden hour, every alternative from the same views, composed shots, and AI pictures labelled |
 | 3a9a892 | 2, 7 | Customer presentation: pick what to show, compare alternatives side by side, prices and upgrades, a downloadable package. Presentations go into the sales record |
 | 30bd579 | 4, 5, 6 | Furniture: shaped and custom legs, arched rails, joinery engineering, engineering drawing sets, CNC outlines |
-| 5aa4e4c | 3 | The client's page as a showroom: formal drawing approvals, selections, outstanding actions, a timeline, care and warranty, and the designs priced. **The portal part is not deployed.** |
+| 5aa4e4c | 3 | The client's page as a showroom: formal drawing approvals, selections, outstanding actions, a timeline, care and warranty, and the designs priced |
+| b23eb80 | — | Steadier browser checks (below) |
+| c9bd8bf | review | Selections tied to the options shown; changes to a signed job only by signed change order; choices in the proposal signed; release needs the client's approval of this revision |
+| d4753ee | review | Presentation privacy: alternatives cleared for the client, the words checked, pictures embedded without metadata, AI beside its model rendering, no terms of its own |
 
 ## Tests (all passing)
 
@@ -25,13 +28,13 @@ Only synthetic data and fictional customers were used. Nothing was deployed, pub
 | `check:phase4` | 93 |
 | `check:business` | 97 |
 | `check:clock` | 92 |
-| `check:phase5` (render looks, presets, composition, AI provenance, presentation data and privacy, package, sales effect, legs, arches, joinery, components, outlines, estimating from joinery) | 61 (new) |
-| `check:portal5` (showroom on the worker, plus a 390 px phone check in Chromium) | 26 (new) |
+| `check:phase5` (render looks, presets, composition, AI provenance, presentation data and privacy, the text check over generated documents, proposal pictures, package, sales effect, choices priced into the proposal and back from the page, legs, arches, joinery, components, outlines, estimating from joinery) | 76 (new) |
+| `check:portal5` (showroom on the worker: approvals, versioned selections, stale and cross-job refusals, change orders for choices and their reconciliation, choices before signing, history, release safeguard, a 390 px phone check in Chromium) | 45 (new) |
 | `check:browser` | 16 |
 | `check:browser-design` | 15 |
 | `check:kiosk` | 18 |
 | `check:browser-clock` | 13 |
-| `check:browser-present` (presentation panel, Present mode, package download in the real app) | 10 (new) |
+| `check:browser-present` (cleared and internal alternatives, internal wording caught, the package read back: embedded pictures, no metadata, no online dependencies, AI pairing, sections; opened offline, at 390 px and printed to PDF; Present mode) | 24 (new) |
 | `rehearsal` | passed |
 
 **Two existing browser checks were flaky** on this machine and have been fixed. Both failed on main too.
@@ -41,8 +44,7 @@ Only synthetic data and fictional customers were used. Nothing was deployed, pub
   - Cabinet Studio read "the clock has moved" from this browser only after connecting. It now reads it first, so the move card can't flash after a reload. This is the one change to the app.
 - `check:browser-design` wrote a long note into the saved project, but the app's autosave could overwrite it first. The test now writes until it holds.
 
-Both passed in repeated runs afterwards (5 of 5 and 10 of 11; the one miss came before the last fix).
-| `tsc -p .`, `check:portal` | clean |
+Both passed in repeated runs afterwards (5 of 5 and 10 of 11; the one miss came before the last fix). `tsc -p .` and `check:portal` are clean.
 
 ## Group 1: rendering
 
@@ -111,6 +113,38 @@ The portal gains two client actions, `/p/<token>/approve` and `/p/<token>/select
 - **The engineering drawing set** contains an exploded view, component drawings with dimensions, joinery details and a cut list. CNC outlines download as a DXF.
 - **Estimating.** The price uses the existing per-piece standards unless the owner sets a piece to price from its joinery breakdown. **Selling-price standards are unchanged.** A faster method doesn't lower the price on its own, and the engineering panel and drawing set show both figures so the owner decides.
 
+## Pre-deployment review: findings and what was done
+
+### Customer selections and approvals
+
+| Finding | Resolution |
+|---|---|
+| Selections tied to the exact options, descriptions and prices shown | Each selection carries a version stamp of its title and options (labels, prices, notes), and the client's form sends it back. Each choice keeps the option exactly as shown: label, price, version. |
+| Stale submissions rejected | A choice made against another version is refused, and the page says why next to that choice. A submission with no version is refused too. |
+| Historical selections and approved values kept | Every earlier choice and every earlier value in force goes into the selection's history and is never removed. If the shop later changes an option's price, the approved value keeps its price. Selections taken off the page keep their choices in a retired list. |
+| A changed selection after a change order can't silently change the signed scope or price | On a signed job, changing what's in force (in the agreement, approved by a change order, or confirmed) waits for a change order, even at no change in price. The signed value stays in force, and the page says so. |
+| Pre-contract selections in the right proposal revision | Cabinet Studio prices the choices made by then into the proposal: a line each, the total, and the deposit's share. It lists them in the agreement and sends which options the price includes. If a choice was made since, or isn't in the proposal, signing is refused and the owner is told to republish. At signing, the included choices become part of the agreement. |
+| Approved selections reconciled with signed change orders | Change orders name the choices they settle. A change order for a choice the client didn't make is refused. One for a choice the client has changed since can't be signed. Signing puts its choices in force. The reconciliation flags waiting choices with no change order (or one declined or taken back), and change orders whose amount isn't the price change of their choices. The owner's panel shows this and can make the change order. A choice already in a signed change order isn't priced again if the agreement is ever replaced. |
+| Drawing approvals feed the production release | Once drawings are on the client's page, release to production waits for an approval of drawings made from this exact revision. That's on the page, or on paper or in person as the owner records it, tied to the revision. An approval of an earlier revision doesn't count. The release record notes which approval it was released on. The portal accepts an approval only for the version on the page. |
+
+### Presentation and portal privacy
+
+| Finding | Resolution |
+|---|---|
+| Only alternatives authorized for the client | Alternatives are internal until cleared ("Design alternatives cleared for the client"). The presentation, the package, Present mode (its 3D design switcher too), and the portal's "designs we priced" use cleared ones only. A plan naming an internal one still doesn't show it. Publishing a proposal clears the alternative it prices. The proposal's pictures are only of that design. |
+| Customer exports free of internal information, inspected as text | `customerSafe.ts` reads the document as it'll be read: words, attributes, HTML comments, embedded SVG, and escaped HTML inside the page. It looks for costs and margins, labor rates, standards and hours, manufacturing detail, suppliers, and admin details (connector addresses, keys, account ids, storage paths). The package, the proposal, the drawings for review and the showroom content are checked before they go, and the owner sees what was found. The tests run it over the generated agreement, the customer drawing set, the client's page and the package. |
+| Image metadata | Every picture in the package is re-drawn before embedding, so no EXIF, XMP or PNG text survives. The test plants a comment in a picture and checks it's gone. |
+| AI pictures labelled and beside their model rendering | An AI picture goes out only next to the model rendering it was made from, which is added if it wasn't picked; one with no model rendering stays out. It's labelled in the caption and watermarked on the picture. Comparisons use model renderings only. |
+
+### Presentation packages
+
+| Finding | Resolution |
+|---|---|
+| Works offline; comparison and lighting pictures embedded | Only embedded pictures are written; one that couldn't be embedded is left out. A package with any online reference is refused. The test opens it with the network cut and checks every picture shows. |
+| Selections of alternatives, options and sections followed | Tested by downloading with prices off and one design: no prices and no side-by-side. |
+| Desktop, mobile and print | Print styles (page margins, no breaks inside pictures or tables) and phone styles were added. The test checks 390 px (no sideways scroll) and prints to PDF. |
+| No conflicting pricing or validity terms | The package's "good for 30 days" is gone. It now says the proposal and its terms govern, and the test checks that no validity wording appears. |
+
 ## Decisions
 
 - **AI pictures** stay images: labelled, held back unless a model render is shown too, and never fed back into the design. The model renders remain the authority.
@@ -127,9 +161,17 @@ The portal gains two client actions, `/p/<token>/approve` and `/p/<token>/select
 - The presentation-effect report needs real presentations to mean anything; it starts empty.
 - Website and analytics sources are not connected, so sales tracking covers what Cabinet Studio and the portal record.
 - The iPhone app has not been compiled yet; that happens on the Mac (see `ios/HANDOFF.md`). Push notifications are untested.
+- The text check is pattern-based. It can miss internal wording it has no pattern for, and it can flag ordinary wording, so the owner confirms. The tests cover the documents Cabinet Studio generates.
+- **A change in behavior:** on a job with several alternatives, none is shown to a client until the owner clears it, or until a proposal for it is published. Jobs that already have alternatives need them cleared once.
+- A change order with no price still has to be published for a no-cost change to a signed choice; the portal takes lines at $0.
 
-## Needs the owner's go-ahead
+### Kept for later (from the original audit, not started)
 
-1. **Deploy the portal**, for the approval and selection routes and the two new tools. Then publish Cabinet Studio, with `publish_selections` and `update_project_info` added to the CJC Portal connector list.
-2. **Merge `phase-5` into main.**
-3. **SHOP_KEY to a Cloudflare Secret**, once the owner confirms the current value is saved in their password manager. The value stays the same and is never shown.
+- Furniture engineering for beds and case pieces
+- Custom drawing templates
+- Production tracking
+- Performance testing on the owner's own hardware
+
+## Deployment and review build
+
+See the end of this document for what was deployed, how it was checked, and the review build.
