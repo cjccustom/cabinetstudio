@@ -165,6 +165,19 @@ const bundle = async (entry: string) => (await build({ entryPoints: [entry], bun
   const appJs = await bundle('scripts/review/app.ts');
   // Function replacements: the scripts contain $-patterns a replacement string would expand
   const reviewHtml = appHtml.replace(/<head>/i, () => `<head><script>window.__REVIEW__=${safeJson(review)}</script><script>${appJs}</script>`).replace(/<title>[^<]*<\/title>/i, () => '<title>Cabinet Studio (review build)</title>');
+  // Past jobs and real addresses that live in the app's own text are replaced for an outside reviewer, and checked gone
+  const scrub = (html: string) => {
+    const out = html
+      // The painter's fitted rates name the past jobs they came from: kept, without the names
+      .replace(/Her rates are fitted to her quotes on [^<"]*?within about 5% of each\./g, () => 'Her rates are fitted to the shop’s past painting quotes, within about 5% of each.')
+      // Any real address shown as a form's example becomes a made-up one
+      .replace(/placeholder:"[^"@\s]+@[^"\s]+"/g, () => 'placeholder:"you@example.com"');
+    if (/Her rates are fitted to her quotes on/.test(out) || /workers\.dev\/[a-f0-9]{40}/.test(out)) throw new Error('Past jobs or a connector address are still in the review build.');
+    const emails = new Set((out.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/g) ?? []).filter((e) => !/@([a-z0-9-]+\.)?example(\.(com|test|org))?$/i.test(e) && !/\.(png|jpe?g|svg|js|css|webp)$/i.test(e)));
+    if (emails.size) console.log(`note: ${emails.size} email-like strings left in the build: check they aren't real`);
+    return out;
+  };
+  const scrubbed = scrub(reviewHtml);
   const demoJs = await bundle('scripts/review/demo.ts');
   const demo = { commit, build: review.build, portal, jobs: seeded.jobs };
   const demoHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Customer portal demo (review build)</title>
@@ -180,12 +193,12 @@ ${viewerCss}
   for (const j of seeded.jobs) { const f = customerFindings(await (await call(`/p/${j.token}/agreement`)).text()); if (f.length) console.log(`note: ${j.name} agreement:`, f.map((x) => x.text).join(' | ')); }
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
-  writeFileSync(resolve(OUT, 'Cabinet Studio review.html'), reviewHtml);
-  writeFileSync(resolve(OUT, 'Customer portal demo.html'), demoHtml);
+  writeFileSync(resolve(OUT, 'Cabinet Studio review.html'), scrubbed);
+  writeFileSync(resolve(OUT, 'Customer portal demo.html'), scrub(demoHtml));
   writeFileSync(resolve(OUT, 'README.md'), readme({ commit, dirty, version, built, jobs: seeded.jobs, projects: seeded.projects }));
   const zip = `cabinet-studio-review-${commit.slice(0, 7)}.zip`;
   execSync(`cd "${OUT}" && zip -q -9 "${zip}" "Cabinet Studio review.html" "Customer portal demo.html" README.md`);
-  console.log(`Review build written to review-build/ (${(reviewHtml.length / 1e6).toFixed(1)} MB app, ${(demoHtml.length / 1e6).toFixed(1)} MB portal demo) and ${zip}`);
+  console.log(`Review build written to review-build/ (${(scrubbed.length / 1e6).toFixed(1)} MB app, ${(demoHtml.length / 1e6).toFixed(1)} MB portal demo) and ${zip}`);
 })();
 
 function readme(o: { commit: string; dirty: boolean; version: string; built: string; jobs: { name: string; state: string; try: string }[]; projects: Project[] }) {
@@ -197,6 +210,7 @@ function readme(o: { commit: string; dirty: boolean; version: string; built: str
 | Application version | ${o.version} (package), the same code as the published Cabinet Studio artifact version 316, through Phase 5 and its pre-deployment review fixes |
 | Built | ${o.built} |
 | Data | Fictional only. No real customer, job, price, account, credential, connector address or API key is included. |
+| Built into the app | The shop's own letterhead (name, logo, business address), its standard terms and conditions, and the app's working pricing defaults are part of the application and appear as they do for the owner. |
 
 ## What's in the package
 
