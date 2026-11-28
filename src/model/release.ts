@@ -27,7 +27,9 @@ export interface ReleaseState {
   /** An appliance opening that comes in smaller than drawn: flagged past this (unset: the opening tolerance). */
   openingUnder?: number;
   /** Released to production: when, and the design's fingerprint then. A later change to the design shows. */
-  released?: { at: number; fingerprint: string; folder?: string; altId?: string; altName?: string };
+  released?: { at: number; fingerprint: string; folder?: string; altId?: string; altName?: string; /** The client's approval it was released on. */ approval?: string };
+  /** The client's approval of the design taken off the portal (on paper, in person), tied to the revision approved. */
+  clientApproval?: { at: number; by: string; how: 'on paper' | 'in person'; fingerprint: string; altName?: string };
 }
 
 export const emptyRelease: ReleaseState = { depositDate: '', depositAmount: 0, measured: {}, accepted: {} };
@@ -167,6 +169,23 @@ export function depositState(p: Project): DepositState {
   return { ok: !problem, expected, received, problem };
 }
 
+/**
+ * The client's approval of the design being released. Once drawings have gone to the client's page, the
+ * design can't be released until they've approved drawings made from this exact revision (on the page,
+ * or on paper or in person as recorded here): an approval of an earlier revision doesn't count.
+ */
+export function drawingApproval(p: Project): { needed: boolean; ok: boolean; by?: string; problem: string } {
+  const st = p.portal?.status;
+  const fp = designFingerprint(p);
+  const manual = releaseOf(p).clientApproval;
+  const onPage = (st?.drawing_approvals ?? []).filter((a) => a.fingerprint === fp).sort((a, b) => b.at - a.at)[0];
+  if (onPage) return { needed: true, ok: true, by: `drawing set version ${onPage.version}, approved by ${onPage.name} on the client’s page`, problem: '' };
+  if (manual?.fingerprint === fp) return { needed: true, ok: true, by: `approved ${manual.how} by ${manual.by}`, problem: '' };
+  if (!st?.drawings) return { needed: false, ok: true, problem: '' };
+  const earlier = [...(st.drawing_approvals ?? [])].sort((a, b) => b.at - a.at)[0];
+  return { needed: true, ok: false, problem: earlier ? `the client’s approval of this revision (they approved drawing set version ${earlier.version}, made from an earlier one)` : `the client’s approval of the drawings (version ${st.drawings.version} is on their page)` };
+}
+
 /** Released, then the design changed: what was released no longer matches what's drawn. */
 export const releasedChanged = (p: Project) => { const rel = releaseOf(p).released; return !!rel && rel.fingerprint !== designFingerprint(p); };
 
@@ -186,6 +205,7 @@ export function releaseStatus(p: Project, blocks = 0): ReleaseResult {
     ...(open ? [`${open} measurement${open > 1 ? 's' : ''} to take`] : []),
     ...(off ? [`${off} measurement${off > 1 ? 's' : ''} that don’t match the design`] : []),
     ...(blocks ? [`${blocks} design problem${blocks > 1 ? 's' : ''} that block ordering`] : []),
+    ...(drawingApproval(p).ok ? [] : [drawingApproval(p).problem]),
     ...(releasedChanged(p) ? [p.alts?.length && r.released?.altId && r.released.altId !== (p.altId ?? 'alt-1') ? `the released alternative (${r.released.altName ?? 'another'}), which isn’t the one on screen` : 'releasing again (the design changed after it was released)'] : []),
   ];
   return { ready: !waiting.length, deposit, depositInfo, checks, waiting };

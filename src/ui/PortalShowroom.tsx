@@ -4,7 +4,7 @@
 // the client approves or chooses comes back with the page's status.
 import { useState } from 'react';
 import { useStore } from '../store';
-import { publishSelections, updateProjectInfo, type JobStatus } from '../portal';
+import { publishChangeOrder, publishSelections, updateProjectInfo, type JobStatus } from '../portal';
 import { altTabs } from '../model/alternatives';
 import { presentationData, newPlan } from '../model/presentation';
 import { DEFAULT_CARE, DEFAULT_WARRANTY } from '../model/showroomText';
@@ -25,12 +25,28 @@ export function PortalShowroom({ st, busy, run, keep }: { st: JobStatus; busy: b
     keep(await updateProjectInfo(st.job_id, { milestones: info.milestones ?? [], care: info.care ?? DEFAULT_CARE, warranty: info.warranty ?? DEFAULT_WARRANTY, alternatives: alts }));
   });
   const ms = info.milestones ?? [];
+  // Choices waiting for a change order that hasn't been sent (or was declined or taken back)
+  const rec = st.selections_reconciliation;
+  const waiting = (st.decisions_made ?? []).filter((d) => d.state === 'awaiting-change-order' && (!d.changeOrder || rec?.selections.find((x) => x.id === d.id)?.problem));
+  const problems = [...(rec?.selections ?? []).filter((x) => x.problem && !waiting.some((w) => w.id === x.id)).map((x) => `${x.title}: ${x.problem}`), ...(rec?.changeOrders ?? []).filter((c) => c.problem).map((c) => `change order ${c.number}: ${c.problem}`)];
+  const money = (v: number) => `${v < 0 ? '−' : ''}$${Math.abs(Math.round(v)).toLocaleString('en-US')}`;
+  const makeChange = () => run('Making the change order…', async () => {
+    const lines = waiting.map((d) => ({ label: `${decisions.find((x) => x.id === d.id)?.title ?? 'Choice'}: ${d.label ?? ''}${d.inForce ? ` (instead of ${d.inForce.label})` : ''}`, amount: (d.priceDelta ?? 0) - (d.inForce?.priceDelta ?? 0) }));
+    keep(await publishChangeOrder(st.job_id, { title: waiting.length === 1 ? `Your choice: ${lines[0].label}` : 'Your choices', lines, billing: 'final', selections: waiting.map((d) => ({ id: d.id, option_id: d.optionId })) }));
+  });
   return (
     <section className="sheet-sec">
       <h3>The client’s page: choices, timeline, care</h3>
       {approvals.length > 0 && <p className="ok">{approvals.map((a) => `Drawings version ${a.version}${a.altName ? ` (${a.altName})` : ''} approved by ${a.name}, ${new Date(a.at).toLocaleDateString()}`).join('; ')}.</p>}
       {(st.outstanding ?? []).length > 0 && <p className="hint">Waiting on the client: {(st.outstanding ?? []).join('; ')}.</p>}
-      {(st.decisions_made ?? []).some((d) => d.awaitingChangeOrder) && <p className="warn">A choice the client made changes the signed price: publish a change order for it (below).</p>}
+      {(st.proposal_needs_update ?? []).length > 0 && <p className="warn">Since this proposal was published the client chose {(st.proposal_needs_update ?? []).map((x) => `${x.label} for ${x.title}`).join('; ')}. They can’t sign until you publish a proposal that includes {(st.proposal_needs_update ?? []).length === 1 ? 'it' : 'them'} (publish again: the choices are priced in).</p>}
+      {waiting.length > 0 && (
+        <div className="warn">
+          <p style={{ margin: 0 }}>Waiting for a change order: {waiting.map((d) => `${decisions.find((x) => x.id === d.id)?.title ?? d.id}: ${d.label ?? ''}${d.inForce ? ` (signed: ${d.inForce.label})` : ''}`).join('; ')}. The signed agreement stands until the client approves one.</p>
+          <button disabled={busy} onClick={makeChange}>Make the change order for {waiting.length === 1 ? 'it' : `these ${waiting.length}`} ({money(waiting.reduce((t, d) => t + (d.priceDelta ?? 0) - (d.inForce?.priceDelta ?? 0), 0))})</button>
+        </div>
+      )}
+      {problems.length > 0 && <p className="warn">Choices and change orders that don’t add up: {problems.join('; ')}.</p>}
       <div className="order-actions">
         <button disabled={busy || !decisions.length} onClick={sendChoices} title={decisions.length ? '' : 'Add decisions on the Clients page first'}>Send {decisions.length} choice{decisions.length === 1 ? '' : 's'} to the page</button>
         <button disabled={busy} onClick={sendInfo}>Send the timeline, care and warranty{altTabs(project).length > 1 ? ', and the designs priced' : ''}</button>

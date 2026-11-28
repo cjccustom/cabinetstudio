@@ -2,7 +2,7 @@
 // client's private page, send them the link, see whether they've looked and signed, and keep
 // the shop profile (about, terms, licenses, insurance) every client page shows.
 import { PortalShowroom } from './PortalShowroom';
-import { choose as chooseDecision } from '../model/decisions';
+import { choicesForProposal, choose as chooseDecision } from '../model/decisions';
 import { optionNames } from '../model/proposal';
 import { logPresentation } from '../model/presentation';
 import { AI_LABEL, presentablePictures, sourceOf } from '../model/renderLook';
@@ -51,10 +51,14 @@ const clean = <T,>(x: T): T => JSON.parse(forCustomer(JSON.stringify(x))) as T;
  */
 function cardSide(project: Project, summary: ReturnType<typeof proposalSummary>) {
   const d = checkDiscountOf(project);
-  const { total, deposit } = quoteTotals(project);
+  const q = quoteTotals(project);
+  // The client's choices made by now are in this proposal: their price, a line each, and the deposit's share of them
+  const ch = choicesForProposal(project.decisions ?? []);
+  if (ch.total && pickOnly(project)) throw new PortalError('The client’s choices change the price, and every item in this proposal is optional: price the choices into the items (or make one required) before publishing.');
+  const total = q.total + ch.total, deposit = q.deposit + (q.total ? Math.round((ch.total * q.deposit) / q.total) : 0);
   return {
     total: cardOf(total, d), deposit: cardOf(deposit, d),
-    sections: cardLines(clean(proposalLines(project)), d),
+    sections: cardLines(clean([...proposalLines(project), ...ch.lines]), d),
     options: summary.options.map((o) => ({ ...o, price: cardOf(o.price, d) })),
     pay: d ? { discount: d, checkTotal: total, checkDeposit: deposit, optionCheck: Object.fromEntries(summary.options.map((o) => [o.id, o.price])) } : undefined,
     ways: payWaysText(project) || undefined,
@@ -252,9 +256,10 @@ export function ClientPortal() {
     const status = await publishProposal({
       job_id: jobId, project: proposalTitle(project),
       client: { first: c.first, last: c.last, email: c.email, phone: c.phone, address: c.address },
-      agreement_html: withCarried(quoteDoc(project, { online: true }), { summary: { areas: summary.areas, materials: summary.materials }, sections: card.sections, options: card.options, pay: card.pay, ways: card.ways, pick: card.pick, dropbox_folder: folder }), total: card.total, deposit: card.deposit,
+      agreement_html: withCarried(withChoicesDoc(quoteDoc(project, { online: true }), project), { summary: { areas: summary.areas, materials: summary.materials }, sections: card.sections, options: card.options, pay: card.pay, ways: card.ways, pick: card.pick, dropbox_folder: folder }), total: card.total, deposit: card.deposit,
       renderings: await renderingsFor(project), replace_signed: replaceSigned, dropbox_folder: folder,
       design: { fingerprint: designFingerprint(project), ...(project.alts?.length ? { alt_id: altRef(project).altId, alt_name: altRef(project).altName } : {}) },
+      selections_included: choicesForProposal(project.decisions ?? []).included,
     });
     keep(status, jobId);
     // What went out with this version: the design's fingerprint (so a later change shows) and any missing prices you okayed
@@ -277,7 +282,7 @@ export function ClientPortal() {
       jobId: 'preview', token: 'preview', project: proposalTitle(project), stage: 'proposal',
       client: { first: c.first, last: c.last, email: c.email, phone: c.phone, address: c.address },
       proposal: {
-        agreementHtml: quoteDoc(project, { online: true }), total: card.total, deposit: card.deposit, publishedAt: Date.now(), version: (st?.version ?? 0) + 1, hash: '', terms: shop.terms,
+        agreementHtml: withChoicesDoc(quoteDoc(project, { online: true }), project), total: card.total, deposit: card.deposit, publishedAt: Date.now(), version: (st?.version ?? 0) + 1, hash: '', terms: shop.terms,
         summary: { areas: summary.areas, materials: summary.materials }, sections: card.sections.map(({ label, price }) => ({ label, price })), options: card.options, pay: card.pay, ways: card.ways, pick: card.pick,
       },
       renderings: rend.map((r, i) => ({ id: `r${i}`, name: r.name, mimeType: r.mimeType })), views: [],
@@ -890,17 +895,38 @@ function ProposalPreview({ html, offline, onClose, onPublish, published }: { htm
   );
 }
 
-/** The client's choices from their page, recorded on the job's decisions (once each). */
+/** The client's choices, as the proposal includes them, written into the agreement. */
+export function withChoicesDoc(doc: string, p: Project): string {
+  const ch = choicesForProposal(p.decisions ?? []);
+  if (!ch.rows.length) return doc;
+  const m = (v: number) => (v ? `${v > 0 ? '+' : '−'}$${Math.abs(Math.round(v)).toLocaleString('en-US')}` : 'no change');
+  const e = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const block = `<section class="choices-included"><h2>Your choices included in this price</h2><table>${ch.rows.map((r) => `<tr><td>${e(r.title)}</td><td>${e(r.label)}</td><td class="num">${m(r.price)}</td></tr>`).join('')}</table></section>`;
+  return doc.includes('</body>') ? doc.replace('</body>', `${block}</body>`) : doc + block;
+}
+
+/**
+ * The client's choices from their page, recorded on the job's decisions: who chose what and when, and
+ * where it stands (a change to a signed job waits for its change order; approved, it counts).
+ */
 export function withClientChoices(p: Project, status: JobStatus): Project {
   const made = status.decisions_made ?? [];
   if (!made.length || !p.decisions?.length) return p;
   const signed = !!(status.signed && !status.cancelled);
+  const coOf = (id?: string) => (status.change_orders ?? []).find((c) => c.id === id);
   let changed = false;
   const decisions = p.decisions.map((d) => {
     const m = made.find((x) => x.id === d.id);
-    if (!m || (d.chosen?.optionId === m.optionId && d.chosen.from === 'client')) return d;
+    if (!m) return d;
+    const co = coOf(m.changeOrder?.id);
+    const want = m.state === 'awaiting-change-order' ? { ...(m.changeOrder?.id ? { id: m.changeOrder.id, number: m.changeOrder.number } : {}), approved: false } : m.state === 'in-change-order' ? { ...(co ? { id: co.id, number: co.number } : {}), approved: true } : undefined;
+    const same = d.chosen?.optionId === m.optionId && d.chosen.from === 'client' && JSON.stringify(d.changeOrder ?? null) === JSON.stringify(want ?? null);
+    if (same) return d;
     changed = true;
-    return chooseDecision(d, m.optionId, m.name, designFingerprint(p), signed, 'client', p.alts?.length ? p.altName : undefined, m.at).decision;
+    const next = d.chosen?.optionId === m.optionId && d.chosen.from === 'client' ? d : chooseDecision(d, m.optionId, m.name, designFingerprint(p), signed, 'client', p.alts?.length ? p.altName : undefined, m.at).decision;
+    const { changeOrder: _drop, ...rest } = next;
+    void _drop;
+    return want ? { ...rest, changeOrder: want } : rest;
   });
   return changed ? { ...p, decisions } : p;
 }

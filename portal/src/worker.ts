@@ -19,7 +19,7 @@ import { canCancel, cancelDeadline, easternYmd } from './cancel';
 import { calendar, deleteAppt, feedCode, listAppts, saveAppt, apptLabel, type Appointment } from './calendar';
 import { dbxChunk, dbxConnectUrl, dbxDisconnect, dbxFinish, dbxFindFolders, dbxReadRevision, dbxReady, dbxRedirect, dbxRevisions, dbxSaveText, dbxUpload, dbxWhere, getDbx } from './dbx';
 import { finAdmin, finConnector } from './fin';
-import { approveDrawings, choose, outstanding, sr } from './showroom';
+import { approveDrawings, changeOrderOutdated, choicesNotInProposal, choose, linkChangeOrder, outstanding, putSelections, reconcile, settleAtSigning, settleChangeOrder, sr } from './showroom';
 import { ShopClock, clockApi, clockCall, listDevices, pairCode, revokeDevice } from './clockDO';
 import { kioskIcon, kioskManifest, kioskPage, kioskSw } from './kiosk';
 import { apnsReady } from './apns';
@@ -208,9 +208,9 @@ async function client(request: Request, env: Env, token: string, what: string, i
   if (what === 'select' && request.method === 'POST') {
     const f = await request.formData();
     const sel = String(f.get('selection') || '');
-    const r = choose(job, { selectionId: sel, optionId: String(f.get('option') || ''), name: String(f.get('name') || ''), ip });
+    const r = choose(job, { selectionId: sel, optionId: String(f.get('option') || ''), rev: String(f.get('rev') || ''), name: String(f.get('name') || ''), ip });
     if (r.ok) { await putJob(env, job); try { await notify(env, shop, job, { id: randomToken(8), at: Date.now(), from: 'client', name: String(f.get('name') || '').slice(0, 80) || clientName(job), text: `Made a choice: ${sr(job).selections?.find((x) => x.id === sel)?.title ?? ''}${r.awaitingChangeOrder ? ' (changes the price: needs a change order)' : ''}`, about: 'selection' }, new URL(request.url)); } catch { /* saved; email is a nicety */ } }
-    return Response.redirect(new URL(`/p/${token}#sel-${encodeURIComponent(sel)}`, request.url).href, 303);
+    return Response.redirect(new URL(`/p/${token}${r.ok ? '' : `?sel=${encodeURIComponent(sel)}&why=${encodeURIComponent(r.why ?? '')}`}#sel-${encodeURIComponent(sel)}`, request.url).href, 303);
   }
   if (what === 'sign' && request.method === 'POST') {
     if (job.signature || job.cancelled || !hasProposal(job)) return Response.redirect(new URL(`/p/${token}`, request.url).href, 303);
@@ -220,6 +220,9 @@ async function client(request: Request, env: Env, token: string, what: string, i
     if (!name || f.get('consent') !== 'on' || f.get('agree') !== 'on' || !/^data:image\/png;base64,/.test(image) || image.length > 400_000) {
       return html(projectPage(job, shop, token, 'Please check both boxes, type your name and sign in the box.'), 400);
     }
+    // Every choice made has to be in the proposal being signed
+    const notIn = choicesNotInProposal(job);
+    if (notIn.length) return html(projectPage(job, shop, token, `Your ${notIn.length === 1 ? `choice for ${notIn[0].title} isn’t` : `choices for ${notIn.map((x) => x.title).join(', ')} aren’t`} in this proposal yet. We’ll send an updated proposal that includes ${notIn.length === 1 ? 'it' : 'them'}; please sign that one.`), 409);
     // How they'll pay, when paying by check or bank transfer takes a discount off the listed (card) price
     const pay = job.proposal.pay;
     const payBy = pay ? (f.get('pay_by') === 'check' ? 'check' : f.get('pay_by') === 'card' ? 'card' : null) : null;
@@ -241,6 +244,7 @@ async function client(request: Request, env: Env, token: string, what: string, i
       ...(payBy ? { payBy } : {}),
       ...(sr(job).proposalDesign ? { design: sr(job).proposalDesign } : {}),
     };
+    settleAtSigning(job, job.proposal.version);
     await putJob(env, job);
     await autoDeposit(env, job);
     await saveSignedCopy(env, job, shop);
@@ -258,7 +262,8 @@ async function client(request: Request, env: Env, token: string, what: string, i
   job.views = [...(job.views ?? []), Date.now()].slice(-50);
   await freshInvoices(env, job, 5 * 60e3);
   await putJob(env, job);
-  return html(projectPage(job, shop, token, '', await visitsFor(env, job.jobId), new URL(request.url).searchParams.has('sent')));
+  const q = new URL(request.url).searchParams;
+  return html(projectPage(job, shop, token, '', await visitsFor(env, job.jobId), q.has('sent'), q.get('sel') && q.get('why') ? { id: q.get('sel')!, why: q.get('why')!.slice(0, 300) } : undefined));
 }
 
 /** A change order's page: read it, then approve (sign) or decline. */
@@ -278,7 +283,11 @@ async function changeOrder(request: Request, env: Env, token: string, id: string
     if (!name || f.get('consent') !== 'on' || f.get('agree') !== 'on' || !/^data:image\/png;base64,/.test(image) || image.length > 400_000) {
       return html(changeOrderPage(job, c, shop, token, 'Please check both boxes, type your name and sign in the box.'), 400);
     }
+    // A change order for a choice the client has changed since: not this one
+    const outdated = changeOrderOutdated(job, c.id);
+    if (outdated) return html(changeOrderPage(job, c, shop, token, `Your choice for ${outdated.title} has changed since this change order was made. We’ll send an updated one for the choice you made.`), 409);
     c.signature = { name, image, at: Date.now(), ip, ua: (request.headers.get('user-agent') || '').slice(0, 200) };
+    settleChangeOrder(job, c.id);
     await putJob(env, job);
     await autoChangeInvoice(env, job, c);
     await saveSignedChange(env, job, c, shop, token);
@@ -546,7 +555,7 @@ const TOOLS = [
   },
   { name: 'delete_shop_doc', description: 'Remove a shop document.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   {
-    name: 'publish_proposal', description: 'Create or update a client’s project page with the proposal: the scope and purchase agreement (HTML), price, and renderings. Returns the private link. A signed proposal is not replaced unless replace_signed is true.',
+    name: 'publish_proposal', description: 'Create or update a client’s project page with the proposal: the scope and purchase agreement (HTML), price, and renderings. Returns the private link. A signed proposal is not replaced unless replace_signed is true. selections_included lists the client’s choices the price includes (selection id to option id); a choice made but not included holds up signing.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -560,6 +569,7 @@ const TOOLS = [
         renderings: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, mimeType: { type: 'string' }, data: { type: 'string' }, ai: { type: 'boolean', description: 'An AI-enhanced picture: labelled on the page as possibly differing from the engineered design.' } }, required: ['data'] } },
         keep_renderings: { type: 'boolean', description: 'Leave the renderings already published as they are.' },
         design: { type: 'object', description: 'The design this proposal prices: its revision fingerprint and alternative (kept with the signature)', properties: { fingerprint: { type: 'string' }, alt_id: { type: 'string' }, alt_name: { type: 'string' } } },
+        selections_included: { type: 'object', description: 'The client’s choices this proposal’s price includes: selection id to option id', additionalProperties: { type: 'string' } },
         replace_signed: { type: 'boolean' },
       },
       required: ['job_id', 'project', 'agreement_html', 'total', 'deposit'],
@@ -580,7 +590,7 @@ const TOOLS = [
   },
   {
     name: 'publish_change_order', description: 'Put a change order on a signed job’s page for the client to approve (sign) or decline: what changes, a price for each line (negative for a credit), the working days it adds (or hours of work, for a small change), and whether it’s invoiced when approved or added to the final payment.',
-    inputSchema: { type: 'object', properties: { job_id: { type: 'string' }, title: { type: 'string' }, lines: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, amount: { type: 'number' } }, required: ['label', 'amount'] } }, days: { type: 'number' }, hours: { type: 'number' }, note: { type: 'string' }, billing: { type: 'string', enum: ['now', 'final'] } }, required: ['job_id', 'title', 'lines'] },
+    inputSchema: { type: 'object', properties: { job_id: { type: 'string' }, title: { type: 'string' }, lines: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, amount: { type: 'number' } }, required: ['label', 'amount'] } }, days: { type: 'number' }, hours: { type: 'number' }, note: { type: 'string' }, billing: { type: 'string', enum: ['now', 'final'] }, selections: { type: 'array', description: 'The client’s choices this change order settles (each waiting for one): selection id and the option chosen.', items: { type: 'object', properties: { id: { type: 'string' }, option_id: { type: 'string' } }, required: ['id', 'option_id'] } } }, required: ['job_id', 'title', 'lines'] },
   },
   { name: 'void_change_order', description: 'Take back a change order the client hasn’t answered yet.', inputSchema: { type: 'object', properties: { job_id: { type: 'string' }, id: { type: 'string' } }, required: ['job_id', 'id'] } },
   { name: 'save_signed_agreement', description: 'Save the signed agreement (and any approved change orders) into the client\'s Dropbox folder as files to print or keep. Uses the job\'s folder from publishing, or the folder given. Never replaces a file.', inputSchema: { type: 'object', properties: { job_id: { type: 'string' }, folder: { type: 'string', description: 'Dropbox folder path, when the job doesn\'t know its folder yet.' } }, required: ['job_id'] } },
@@ -690,7 +700,9 @@ const status = (j: Job, url: URL) => ({
   replaced_signed: !j.signature && j.replacedSigned ? j.replacedSigned : null,
   design_shared: j.designShared ? { at: j.designShared.at } : null,
   drawing_approvals: (sr(j).approvals ?? []).filter((a) => a.kind === 'drawings').map((a) => ({ version: a.version, fingerprint: a.design?.fingerprint, altId: a.design?.altId, altName: a.design?.altName, name: a.name, at: a.at })),
-  decisions_made: (sr(j).selections ?? []).filter((x) => x.chosen).map((x) => ({ id: x.id, optionId: x.chosen!.optionId, name: x.chosen!.by, at: x.chosen!.at, awaitingChangeOrder: !!x.chosen!.awaitingChangeOrder })),
+  decisions_made: (sr(j).selections ?? []).filter((x) => x.chosen && x.chosen.by !== 'The proposal').map((x) => ({ id: x.id, optionId: x.chosen!.optionId, label: x.chosen!.label, priceDelta: x.chosen!.priceDelta, name: x.chosen!.by, at: x.chosen!.at, state: x.chosen!.state, awaitingChangeOrder: x.chosen!.state === 'awaiting-change-order', ...(x.chosen!.changeOrderId ? { changeOrder: { id: x.chosen!.changeOrderId, number: x.chosen!.changeOrderNumber } } : {}), ...(x.settled ? { inForce: { optionId: x.settled.optionId, label: x.settled.label, priceDelta: x.settled.priceDelta, state: x.settled.state } } : {}) })),
+  selections_reconciliation: reconcile(j),
+  proposal_needs_update: j.signature ? [] : choicesNotInProposal(j).map((x) => ({ id: x.id, title: x.title, optionId: x.chosen!.optionId, label: x.chosen!.label, priceDelta: x.chosen!.priceDelta })),
   outstanding: outstanding(j).map((o) => o.text),
   signed_design: j.signature?.design ?? null,
 });
@@ -783,9 +795,13 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
         job.replacedSigned = { version: old.signature.version, name: old.signature.name, at: Date.now() };
       }
       // The showroom's records carry over to the new version (approvals, choices, the timeline and care notes)
-      if (old) for (const k of ['approvals', 'selections', 'info', 'drawingsDesign'] as const) if (sr(old)[k] !== undefined) (sr(job) as unknown as Record<string, unknown>)[k] = sr(old)[k];
+      if (old) for (const k of ['approvals', 'selections', 'info', 'drawingsDesign', 'retiredSelections', 'coChoices'] as const) if (sr(old)[k] !== undefined) (sr(job) as unknown as Record<string, unknown>)[k] = sr(old)[k];
       const dz = a.design as { fingerprint?: unknown; alt_id?: unknown; alt_name?: unknown } | undefined;
       if (dz && typeof dz === 'object') sr(job).proposalDesign = { ...(dz.fingerprint ? { fingerprint: String(dz.fingerprint).slice(0, 80) } : {}), ...(dz.alt_id ? { altId: String(dz.alt_id).slice(0, 60) } : {}), ...(dz.alt_name ? { altName: String(dz.alt_name).slice(0, 80) } : {}) };
+      // The choices this proposal's price includes (selection id to option id): a choice made but not in it holds up signing
+      if (a.selections_included && typeof a.selections_included === 'object') sr(job).proposalChoices = Object.fromEntries(Object.entries(a.selections_included as Record<string, unknown>).slice(0, 40).map(([k, v]) => [k.slice(0, 60), String(v).slice(0, 60)]));
+      // A signed agreement replaced: choices that were waiting for a change order now wait for this proposal instead
+      if (old?.signature && !old.cancelled) for (const x of sr(job).selections ?? []) if (x.chosen?.state === 'awaiting-change-order') x.chosen = { ...x.chosen, state: 'pending-proposal' };
       await putJob(env, job);
       await env.PORTAL.put(`tok:${token}`, JSON.stringify(jobId));
       return status(job, url);
@@ -853,13 +869,13 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
     case 'publish_selections': {
       const job = await getJob(env, String(a.job_id));
       if (!job) throw new Error('No such job.');
-      const old = new Map((sr(job).selections ?? []).map((x) => [x.id, x]));
       const s1 = (v: unknown, n: number) => String(v ?? '').slice(0, n);
-      sr(job).selections = ((a.selections ?? []) as Record<string, unknown>[]).slice(0, 40).map((x) => {
-        const id = s1(x.id, 60), prev = old.get(id);
-        const options = ((x.options ?? []) as Record<string, unknown>[]).slice(0, 20).map((o) => ({ id: s1(o.id, 60), label: s1(o.label, 160), priceDelta: Number(o.price_delta ?? o.priceDelta) || 0, ...(o.note ? { note: s1(o.note, 300) } : {}) }));
-        return { id, title: s1(x.title, 160), options, required: x.required !== false, ...(/^\d{4}-\d{2}-\d{2}$/.test(String(x.deadline ?? '')) ? { deadline: String(x.deadline) } : {}), ...(Array.isArray(x.affects) ? { affects: (x.affects as unknown[]).map((v) => s1(v, 40)) } : {}), ...(prev?.chosen && options.some((o) => o.id === prev.chosen!.optionId) ? { chosen: prev.chosen } : {}) };
-      });
+      putSelections(job, ((a.selections ?? []) as Record<string, unknown>[]).slice(0, 40).map((x) => ({
+        id: s1(x.id, 60), title: s1(x.title, 160), required: x.required !== false,
+        options: ((x.options ?? []) as Record<string, unknown>[]).slice(0, 20).map((o) => ({ id: s1(o.id, 60), label: s1(o.label, 160), priceDelta: Math.round((Number(o.price_delta ?? o.priceDelta) || 0) * 100) / 100, ...(o.note ? { note: s1(o.note, 300) } : {}) })),
+        ...(/^\d{4}-\d{2}-\d{2}$/.test(String(x.deadline ?? '')) ? { deadline: String(x.deadline) } : {}),
+        ...(Array.isArray(x.affects) ? { affects: (x.affects as unknown[]).map((v) => s1(v, 40)) } : {}),
+      })));
       await putJob(env, job);
       return status(job, url);
     }
@@ -1100,7 +1116,10 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
       const note = String(a.note || '').trim().slice(0, 2000) || undefined;
       const billing = a.billing === 'now' && amount > 0 ? 'now' as const : 'final' as const;
       const number = (j.changeOrders ?? []).reduce((n, c) => Math.max(n, c.number), 0) + 1;
-      const c: ChangeOrder = { id: randomToken(9), number, title, lines, amount, ...(days != null ? { days } : {}), ...(hours != null ? { hours } : {}), ...(note ? { note } : {}), billing, publishedAt: Date.now(), hash: await sha256(JSON.stringify({ title, lines, days, hours, note, billing })) };
+      const refs = (Array.isArray(a.selections) ? (a.selections as Record<string, unknown>[]) : []).slice(0, 20).map((r) => ({ id: String(r.id ?? ''), optionId: String(r.option_id ?? r.optionId ?? '') }));
+      const coId = randomToken(9);
+      if (refs.length) { const why = linkChangeOrder(j, coId, number, refs); if (why) throw new Error(why); }
+      const c: ChangeOrder = { id: coId, number, title, lines, amount, ...(days != null ? { days } : {}), ...(hours != null ? { hours } : {}), ...(note ? { note } : {}), billing, publishedAt: Date.now(), hash: await sha256(JSON.stringify({ title, lines, days, hours, note, billing })) };
       j.changeOrders = [...(j.changeOrders ?? []), c];
       await putJob(env, j);
       return { ...status(j, url), change_order_url: `${url.origin}/p/${j.token}/change/${c.id}` };

@@ -158,6 +158,28 @@ export const later = (f: () => void | Promise<void>) => extra.push(f);
   eq('the side elevation draws the sabre profile', (sv.match(/<polygon/g) ?? []).length >= 2, true);
 }
 
+
+/* ---------- Choices in the proposal, and coming back from the client's page ---------- */
+later(async () => {
+  const { choicesForProposal, newDecision, choose, decisionState } = await import('../src/model/decisions');
+  const { withClientChoices, withChoicesDoc } = await import('../src/ui/Portal');
+  const hw = { ...newDecision('Hardware', ['Knobs', 'Brass pulls']), id: 'hw' };
+  hw.options[1].priceDelta = 450;
+  const paint = { ...newDecision('Paint', ['White']), id: 'paint' };
+  const made = [choose(hw, hw.options[1].id, 'Ann', 'fp', false).decision, choose(paint, paint.options[0].id, 'Ann', 'fp', false).decision];
+  const ch = choicesForProposal(made);
+  eq('a proposal includes the choices made: a priced line for each that changes the price, and which option of each', `${ch.total}|${ch.lines.length}|${ch.included.hw === hw.options[1].id}|${ch.included.paint === paint.options[0].id}`, '450|1|true|true');
+  const approved = [{ ...made[0], changeOrder: { id: 'c', number: 2, approved: true } }];
+  eq('…a choice already approved by a change order isn’t priced again', `${choicesForProposal(approved).total}|${/change order 2/.test(choicesForProposal(approved).rows[0].label)}`, '0|true');
+  eq('the agreement lists the choices included in its price', /Your choices included in this price[\s\S]*Brass pulls[\s\S]*\+\$450/.test(withChoicesDoc('<html><body><p>Agreement</p></body></html>', { ...sampleProject(), decisions: made })), true);
+  const p: Project = { ...sampleProject(), decisions: [hw, paint] };
+  const st = (state: string, extra: object = {}) => ({ job_id: 'j', url: '', version: 1, signed: { name: 'Ann', at: 1, version: 1 }, decisions_made: [{ id: 'hw', optionId: hw.options[1].id, name: 'Ann', at: 5, state, ...extra }], change_orders: [{ id: 'co1', number: 3 }] }) as never;
+  const a = withClientChoices(p, st('awaiting-change-order')).decisions![0];
+  eq('back from the page: a choice waiting for a change order isn’t made yet', `${a.chosen?.optionId === hw.options[1].id}|${decisionState(a, '2026-01-01')}`, 'true|awaiting change order');
+  const b = withClientChoices(p, st('in-change-order', { changeOrder: { id: 'co1', number: 3 } })).decisions![0];
+  eq('…once its change order is signed, it is, tied to that change order', `${decisionState(b, '2026-01-01')}|${b.changeOrder?.number}|${b.changeOrder?.approved}`, 'made|3|true');
+});
+
 (async () => {
   for (const f of extra) await f();
   console.log(failed ? `${failed} of ${failed + passed} phase 5 checks FAILED` : `All ${passed} phase 5 checks passed`);

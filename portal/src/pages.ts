@@ -182,7 +182,7 @@ export function receiptPage(j: Job, inv: NonNullable<Job['invoices']>[number], s
 }
 
 /** The client's project page. */
-export function projectPage(j: Job, shop: Shop, token: string, flash = '', visits: Appointment[] = [], sent = false): string {
+export function projectPage(j: Job, shop: Shop, token: string, flash = '', visits: Appointment[] = [], sent = false, selWhy?: { id: string; why: string }): string {
   const base = `/p/${token}`;
   const s = j.signature;
   // The design leads: the first rendering large, the rest below it
@@ -273,7 +273,7 @@ f.addEventListener('submit',()=>{document.getElementById('image').value=c.toData
   const body = `${flash ? `<p class="ok">${esc(flash)}</p>` : ''}
 <h1>${esc(j.project)}</h1><p class="muted">Prepared for ${esc(clientName(j))}${j.client.address ? ` · ${esc(j.client.address)}` : ''}</p>
 ${visits.length ? `<section class="card"><h2>Coming up</h2>${visits.map((v) => `<p><b>${esc(apptLabel[v.kind])}</b> · ${esc(whenEastern(v.start))}${v.location ? `<br><span class="muted">${esc(v.location)}</span>` : ''}${v.clientNote ? `<br>${esc(v.clientNote)}` : ''}</p><p><a class="btn ghost" href="${base}/visit/${esc(v.id)}.ics">Add to my calendar</a></p>`).join('')}</section>` : ''}
-${showroomHtml(j, base)}
+${showroomHtml(j, base, undefined, selWhy)}
 ${shots}${draftCard}
 ${build}${mats}${price}
 <section class="card"><h2>Terms and conditions</h2>${termsOf(j, shop) ? `<details><summary>Read the terms</summary>${termsHtml(termsOf(j, shop), j.signature?.at)}</details>` : '<p class="muted">Terms are attached to the agreement.</p>'}${termsDoc ? `<p><a href="${base}/doc/${esc(termsDoc.id)}" target="_blank" rel="noopener">${esc(termsDoc.title)} (PDF)</a></p>` : ''}</section>

@@ -73,25 +73,94 @@ const form = (o: Record<string, string>) => ({ method: 'POST', body: new URLSear
   st = await mcp('job_status', { job_id: 'show-a' });
   eq('a new version needs its own approval; the first stays on record', `${st.drawing_approvals.length}|${st.outstanding.some((o: string) => /Approve the drawings \(version 2\)/.test(o))}`, '1|true');
 
-  // Selections
-  await mcp('publish_selections', { job_id: 'show-a', selections: [
+  // Selections: each choice against the exact options shown
+  const revOf = async (tok: string, id: string) => (await (await call(`/p/${tok}`)).text()).match(new RegExp(`id="sel-${id}"[^>]*>[\\s\\S]*?name="rev" value="([^"]+)"`))?.[1] ?? '';
+  const pick = async (tok: string, sel: string, option: string, name: string, rev?: string) => call(`/p/${tok}/select`, form({ selection: sel, option, name, rev: rev ?? await revOf(tok, sel) }));
+  const made = async (job: string, id: string) => ((await mcp('job_status', { job_id: job })).decisions_made as St[]).find((d) => d.id === id);
+  const signCo = (tok: string, id: string) => call(`/p/${tok}/change/${id}/sign`, form({ consent: 'on', agree: 'on', name: 'Ann Example', image: `data:image/png;base64,${png}` }));
+  const selsA = (brass: number) => [
     { id: 'paint', title: 'Paint color', required: true, deadline: '2020-01-15', options: [{ id: 'white', label: 'White Dove', price_delta: 0 }, { id: 'gray', label: 'Revere Pewter', price_delta: 0 }] },
-    { id: 'hw', title: 'Hardware', required: true, deadline: '2099-01-01', options: [{ id: 'std', label: 'Satin nickel knobs', price_delta: 0 }, { id: 'brass', label: 'Unlacquered brass pulls', price_delta: 450 }] },
-  ] });
+    { id: 'hw', title: 'Hardware', required: true, deadline: '2099-01-01', options: [{ id: 'std', label: 'Satin nickel knobs', price_delta: 0 }, { id: 'brass', label: 'Unlacquered brass pulls', price_delta: brass }] },
+  ];
+  await mcp('publish_selections', { job_id: 'show-a', selections: selsA(450) });
   page = await (await call(`/p/${ta}`)).text();
   eq('choices on the page with deadlines and price changes; a past one marked late', [/Choices to make/.test(page), /adds \$450/.test(page), /Choose: Paint color[\s\S]*past due/.test(page)].join(), 'true,true,true');
-  await call(`/p/${ta}/select`, form({ selection: 'hw', option: 'brass', name: 'Ann Example' }));
+  const oldRev = await revOf(ta, 'hw');
+  await mcp('publish_selections', { job_id: 'show-a', selections: selsA(500) });
+  const stale = await pick(ta, 'hw', 'brass', 'Ann Example', oldRev);
+  eq('a choice from a page opened before the shop changed the price: refused, and said where it was made', `${!!(await made('show-a', 'hw'))}|${/sel=hw&why=/.test(stale.headers.get('location') ?? '')}|${/changed since this page was opened/.test(await (await call(`/p/${ta}?sel=hw&why=${encodeURIComponent('The options for “Hardware” changed since this page was opened.')}`)).text())}`, 'false|true|true');
+  eq('…and one with no version at all is refused too', (await call(`/p/${ta}/select`, form({ selection: 'hw', option: 'brass', name: 'Ann Example' }))).headers.get('location')?.includes('why='), true);
+  await pick(ta, 'hw', 'brass', 'Ann Example');
+  let d = await made('show-a', 'hw');
+  eq('on a signed job, a choice that changes the price waits for a change order, at the price shown', `${d?.state}|${d?.label}|${d?.priceDelta}`, 'awaiting-change-order|Unlacquered brass pulls|500');
+  await pick(ta, 'paint', 'gray', 'Ann Example');
+  d = await made('show-a', 'paint');
+  eq('…a first choice that doesn’t change the price is confirmed', `${d?.state}|${d?.inForce?.label}`, 'confirmed|Revere Pewter');
+  await pick(ta, 'paint', 'white', 'Ann Example');
+  d = await made('show-a', 'paint');
+  eq('…changing a settled choice, even at no change in price, waits for a change order; what was settled stays in force', `${d?.state}|${d?.inForce?.label}`, 'awaiting-change-order|Revere Pewter');
+  await pick(tb, 'paint', 'white', 'Bo Sample');
+  eq('another client’s link can’t make this job’s choices', (await made('show-a', 'paint'))?.optionId, 'white');
   st = await mcp('job_status', { job_id: 'show-a' });
-  eq('on a signed job, a choice that changes the price waits for a change order', JSON.stringify(st.decisions_made.map((d: St) => [d.id, d.optionId, d.awaitingChangeOrder])), JSON.stringify([['hw', 'brass', true]]));
-  await call(`/p/${ta}/select`, form({ selection: 'paint', option: 'gray', name: 'Ann Example' }));
-  eq('…one that doesn’t change the price is simply recorded', (await mcp('job_status', { job_id: 'show-a' })).decisions_made.find((d: St) => d.id === 'paint').awaitingChangeOrder, false);
-  await call(`/p/${tb}/select`, form({ selection: 'paint', option: 'white', name: 'Bo Sample' }));
-  eq('another client’s link can’t make this job’s choices', (await mcp('job_status', { job_id: 'show-a' })).decisions_made.find((d: St) => d.id === 'paint').optionId, 'gray');
-  await mcp('publish_selections', { job_id: 'show-b', selections: [{ id: 'island', title: 'Island top', options: [{ id: 'wood', label: 'Walnut', price_delta: 1200 }] }] });
-  await call(`/p/${tb}/select`, form({ selection: 'island', option: 'wood', name: 'Bo Sample' }));
-  eq('before signing, a priced choice is just the choice (the proposal is what they sign)', (await mcp('job_status', { job_id: 'show-b' })).decisions_made[0].awaitingChangeOrder, false);
-  await mcp('publish_selections', { job_id: 'show-a', selections: [{ id: 'hw', title: 'Hardware', options: [{ id: 'std', label: 'Satin nickel knobs', price_delta: 0 }, { id: 'brass', label: 'Unlacquered brass pulls', price_delta: 450 }] }] });
-  eq('sending the choices again keeps what’s been chosen', (await mcp('job_status', { job_id: 'show-a' })).decisions_made[0]?.optionId, 'brass');
+  eq('reconciliation: both choices are waiting with no change order sent', st.selections_reconciliation.selections.filter((x: St) => /none sent/.test(x.problem ?? '')).length, 2);
+
+  // Change orders for choices
+  let threw = '';
+  try { await mcp('publish_change_order', { job_id: 'show-a', title: 'Hardware', lines: [{ label: 'Knobs', amount: 0 }], selections: [{ id: 'hw', option_id: 'std' }] }); } catch (e) { threw = (e as Error).message; }
+  eq('a change order for a choice the client didn’t make is refused', /now “Unlacquered brass pulls”/.test(threw), true);
+  const co1 = (await mcp('publish_change_order', { job_id: 'show-a', title: 'Brass pulls', lines: [{ label: 'Unlacquered brass pulls', amount: 500 }], selections: [{ id: 'hw', option_id: 'brass' }] })).change_orders.at(-1);
+  await pick(ta, 'hw', 'std', 'Ann Example');
+  const refused = await signCo(ta, co1.id);
+  st = await mcp('job_status', { job_id: 'show-a' });
+  eq('the client changed the choice after the change order went out: it can’t be signed', `${refused.status}|${!!st.change_orders.find((c: St) => c.id === co1.id).approved}|${/has changed since this change order was made/.test(await refused.text())}`, '409|false|true');
+  await mcp('void_change_order', { job_id: 'show-a', id: co1.id });
+  await pick(ta, 'hw', 'brass', 'Ann Example');
+  const co2 = (await mcp('publish_change_order', { job_id: 'show-a', title: 'Brass pulls', lines: [{ label: 'Unlacquered brass pulls', amount: 500 }], selections: [{ id: 'hw', option_id: 'brass' }] })).change_orders.at(-1);
+  eq('…while the change order waits, the signed agreement stands', (await made('show-a', 'hw'))?.state, 'awaiting-change-order');
+  await signCo(ta, co2.id);
+  d = await made('show-a', 'hw');
+  eq('signing the change order puts the choice in force, at the price in it', `${d?.state}|${d?.inForce?.label}|${d?.inForce?.priceDelta}|${d?.changeOrder?.number}`, `in-change-order|Unlacquered brass pulls|500|${co2.number}`);
+  const co3 = (await mcp('publish_change_order', { job_id: 'show-a', title: 'Paint', lines: [{ label: 'White Dove instead of Revere Pewter', amount: 100 }], selections: [{ id: 'paint', option_id: 'white' }] })).change_orders.at(-1);
+  st = await mcp('job_status', { job_id: 'show-a' });
+  eq('reconciliation: a change order whose amount isn’t the price change of its choices is flagged; one that is, isn’t', JSON.stringify(st.selections_reconciliation.changeOrders.map((c: St) => [c.number, !!c.problem])), JSON.stringify([[co2.number, false], [co3.number, true]]));
+  await pick(ta, 'hw', 'std', 'Ann Example');
+  d = await made('show-a', 'hw');
+  eq('changing a choice approved by a change order needs another one (a credit here); the approved one stays in force', `${d?.state}|${d?.inForce?.label}|${st.selections_reconciliation ? 'ok' : ''}`, 'awaiting-change-order|Unlacquered brass pulls|ok');
+  page = await (await call(`/p/${ta}`)).text();
+  eq('…and the page says the agreement stands until then', /takes effect only once you approve the change order[\s\S]*Until then your agreement stands as signed/.test(page), true);
+  await mcp('publish_selections', { job_id: 'show-a', selections: [selsA(650)[1]] });
+  const rawA = JSON.parse(m.get('job:show-a')!.value as string) as { selections: { id: string; settled?: { priceDelta: number; label: string }; history?: { label: string; priceDelta: number }[] }[]; retiredSelections?: { id: string; settled?: { label: string } }[] };
+  const hwRaw = rawA.selections.find((x) => x.id === 'hw')!;
+  eq('the shop raises the price later: what was approved keeps its price; every earlier choice is kept', `${hwRaw.settled?.priceDelta}|${hwRaw.history?.filter((h) => h.label === 'Unlacquered brass pulls').length! >= 2}`, '500|true');
+  eq('a selection taken off the page keeps its choices on record', rawA.retiredSelections?.find((x) => x.id === 'paint')?.settled?.label, 'Revere Pewter');
+
+  // Before signing: the choices have to be in the proposal signed
+  await mcp('publish_selections', { job_id: 'show-b', selections: [{ id: 'island', title: 'Island top', options: [{ id: 'maple', label: 'Maple', price_delta: 0 }, { id: 'wood', label: 'Walnut', price_delta: 1200 }] }, { id: 'knob', title: 'Knobs', options: [{ id: 'k1', label: 'Round', price_delta: 0 }] }] });
+  await pick(tb, 'island', 'wood', 'Bo Sample');
+  await pick(tb, 'knob', 'k1', 'Bo Sample');
+  st = await mcp('job_status', { job_id: 'show-b' });
+  eq('before signing, a priced choice waits for a proposal that includes it', `${st.decisions_made.find((x: St) => x.id === 'island').state}|${st.proposal_needs_update.map((x: St) => x.id).join()}`, 'pending-proposal|island');
+  const early = await call(`/p/${tb}/sign`, form({ consent: 'on', agree: 'on', name: 'Bo Sample', image: `data:image/png;base64,${png}` }));
+  eq('…signing the proposal without it is refused, saying why', `${early.status}|${!!(await mcp('job_status', { job_id: 'show-b' })).signed}|${/isn’t in this proposal yet/.test(await early.text())}`, '409|false|true');
+  await mcp('publish_proposal', { job_id: 'show-b', project: 'Another fictional job', client: { first: 'Bo', last: 'Sample' }, agreement_html: '<p>Agreement B with the walnut top</p>', total: 21200, deposit: 6360, selections_included: { island: 'wood' } });
+  eq('…once a proposal includes it, nothing is waiting', (await mcp('job_status', { job_id: 'show-b' })).proposal_needs_update.length, 0);
+  await call(`/p/${tb}/sign`, form({ consent: 'on', agree: 'on', name: 'Bo Sample', image: `data:image/png;base64,${png}` }));
+  st = await mcp('job_status', { job_id: 'show-b' });
+  eq('signed: the choices it includes (and a no-cost one) are part of the agreement', `${!!st.signed}|${st.decisions_made.map((x: St) => `${x.id}:${x.state}`).join()}`, 'true|island:in-agreement,knob:in-agreement');
+
+  // Drawing approvals feed the release to production
+  {
+    const { drawingApproval } = await import('../src/model/release');
+    const { designFingerprint } = await import('../src/model/revisions');
+    const { sampleProject } = await import('../src/model/defaults');
+    const p0 = sampleProject();
+    const fp = designFingerprint(p0);
+    const withSt = (s: object, rel?: object) => ({ ...p0, portal: { jobId: 'x', status: { drawings: { version: 2, publishedAt: 1, title: 'x' }, ...s } }, ...(rel ? { release: { depositDate: '', depositAmount: 0, measured: {}, accepted: {}, ...rel } } : {}) }) as unknown as typeof p0;
+    eq('release: drawings on the client’s page and no approval: held', drawingApproval(withSt({ drawing_approvals: [] })).ok, false);
+    eq('…an approval of an earlier revision doesn’t count', drawingApproval(withSt({ drawing_approvals: [{ version: 1, fingerprint: 'older', name: 'A', at: 1 }] })).problem.includes('earlier one'), true);
+    eq('…an approval of this revision does', drawingApproval(withSt({ drawing_approvals: [{ version: 2, fingerprint: fp, name: 'A', at: 1 }] })).ok, true);
+    eq('…as does one recorded on paper for this revision, but not for another', `${drawingApproval(withSt({}, { clientApproval: { at: 1, by: 'A', how: 'on paper', fingerprint: fp } })).ok}|${drawingApproval(withSt({}, { clientApproval: { at: 1, by: 'A', how: 'on paper', fingerprint: 'older' } })).ok}`, 'true|false');
+  }
 
   // Timeline, care and warranty, the designs priced
   await mcp('update_project_info', { job_id: 'show-a', milestones: [{ label: 'Installation', date: '2027-03-01' }, { label: 'Walk-through' }], care: 'Wipe with a damp cloth.', warranty: 'Workmanship as in your terms.', alternatives: [{ id: 'alt-1', name: 'Painted', total: 46000, highlights: ['Painted maple'] }, { id: 'alt-2', name: 'Stained walnut', total: 50000, highlights: ['Walnut'], current: true }] });
