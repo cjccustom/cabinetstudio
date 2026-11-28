@@ -5,7 +5,8 @@ import { PortalShowroom } from './PortalShowroom';
 import { choicesForProposal, choose as chooseDecision } from '../model/decisions';
 import { optionNames } from '../model/proposal';
 import { logPresentation } from '../model/presentation';
-import { AI_LABEL, presentablePictures, sourceOf } from '../model/renderLook';
+import { AI_LABEL, presentablePictures, sourceOf, withModelCompanions } from '../model/renderLook';
+import { customerFindings, findingsText } from '../model/customerSafe';
 import { exportModel } from '../three/exportModel';
 import { Scene } from '../three/Scene';
 const noIssues = new Set<string>();
@@ -36,7 +37,7 @@ import { forCustomer } from '../model/moldings';
 import { cardLines, cardOf, checkDiscountOf, payWaysText } from '../model/payDiscount';
 import { priceQuote, finishingGap } from '../model/quote';
 import { designFingerprint } from '../model/revisions';
-import { altRef } from '../model/alternatives';
+import { activeAltId, altRef } from '../model/alternatives';
 import { paymentSchedule } from '../model/schedule';
 import { freezeEstimate } from '../model/ledger';
 import { logActivity, portalEvents } from '../model/dashboard';
@@ -94,7 +95,10 @@ export const newJobId = (p: Project) => {
 export function proposalPictures(p: Project): { name: string; url: string; svg?: string; ai?: boolean }[] {
   const r = renderOf(p);
   // An AI-enhanced picture goes only with a rendering of the model, and always labelled (renderLook.ts)
-  const chosen = presentablePictures(r.images.filter((i) => i.kind === 'rendering')).pictures.sort((a, b) => Number(b.id === r.quoteId) - Number(a.id === r.quoteId) || Number(sourceOf(a) === 'ai') - Number(sourceOf(b) === 'ai'));
+  // Only pictures of the design this proposal prices (one rendered for another alternative stays out), and an AI one only next to its model rendering
+  const mine = r.images.filter((i) => i.kind === 'rendering' && (!i.altId || !p.alts?.length || i.altId === activeAltId(p)));
+  const pres = presentablePictures(mine).pictures;
+  const chosen = withModelCompanions(pres, pres).sort((a, b) => Number(b.id === r.quoteId) - Number(a.id === r.quoteId) || Number(sourceOf(a) === 'ai') - Number(sourceOf(b) === 'ai'));
   const fallback = [...r.images.filter((i) => i.kind === 'photo' && /design view/i.test(`${i.note ?? ''} ${i.name ?? ''}`)), ...(drawingsOf(p).cover ? [{ name: '3D view of the design', url: drawingsOf(p).cover! }] : [])];
   // Each bed or case piece's drawing goes along too, since the client doesn't have the drawings yet
   // Unless turned off, or there's already a picture of that piece (a rendering named for it)
@@ -154,7 +158,7 @@ function withCarried(html: string, data: unknown): string {
 }
 
 /** A quiet line in the corner saying whose design it is, so a rendering passed to another builder says so. */
-async function watermark(blob: Blob, text: string): Promise<Blob> {
+export async function watermark(blob: Blob, text: string): Promise<Blob> {
   try {
     const bmp = await createImageBitmap(blob);
     const c = document.createElement('canvas');
@@ -252,6 +256,9 @@ export function ClientPortal() {
     const jobId = portal?.jobId ?? newJobId(project);
     const summary = clean(proposalSummary(project));
     const card = cardSide(project, summary);
+    // Read as the client will read it: anything that looks internal is shown first
+    const found = customerFindings(`${withChoicesDoc(quoteDoc(project, { online: true }), project)} ${JSON.stringify({ sections: card.sections, options: card.options, summary })} ${proposalPictures(project).map((x) => x.name).join(' ')}`);
+    if (found.length && !(await askConfirm(`The proposal reads like it has something internal in it:\n${findingsText(found)}\n\nFix it, or publish anyway if it’s meant for the client.`, 'Publish anyway'))) return;
     const folder = project.dropbox ? { id: project.dropbox.id, path: project.dropbox.path } : undefined;
     const status = await publishProposal({
       job_id: jobId, project: proposalTitle(project),
@@ -264,7 +271,7 @@ export function ClientPortal() {
     keep(status, jobId);
     // What went out with this version: the design's fingerprint (so a later change shows) and any missing prices you okayed
     const sent = { at: Date.now(), fingerprint: designFingerprint(project), ...altRef(project), ...(missingAck ? { missingAck } : {}), schedule: paymentSchedule(project, total).map((l) => ({ label: l.label, pct: l.pct })) };
-    commit((p) => (p.portal ? logPresentation(logActivity({ ...p, portal: { ...p.portal, published: { ...p.portal.published, [String(status.version)]: sent } } }, 'proposal', `Proposal version ${status.version} published${missingAck ? ` (with ${missingAck.labels.length} price${missingAck.labels.length > 1 ? 's' : ''} missing)` : ''}`), { how: 'portal', altIds: [altRef(p).altId ?? 'alt-1'], optionNames: optionNames(p), pictures: proposalPictures(p).length, ai: proposalPictures(p).filter((x) => x.ai).length, threeD: !!p.portal?.status?.model }) : p));
+    commit((p) => (p.portal ? logPresentation(logActivity({ ...p, ...(p.alts?.length ? { clientAlts: [...new Set([...(p.clientAlts ?? []), activeAltId(p)])] } : {}), portal: { ...p.portal, published: { ...p.portal.published, [String(status.version)]: sent } } }, 'proposal', `Proposal version ${status.version} published${missingAck ? ` (with ${missingAck.labels.length} price${missingAck.labels.length > 1 ? 's' : ''} missing)` : ''}`), { how: 'portal', altIds: [altRef(p).altId ?? 'alt-1'], optionNames: optionNames(p), pictures: proposalPictures(p).length, ai: proposalPictures(p).filter((x) => x.ai).length, threeD: !!p.portal?.status?.model }) : p));
     const printed = await savePrintCopy(project, status.version);
     setNote(`Published version ${status.version}. Send ${c.first || 'the client'} the link below.${printed}${lastDropped.length ? ` Too many pictures to send at once: left off ${lastDropped.join(', ')}.` : ''}`);
   });
@@ -319,6 +326,7 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
     const d = drawingsOf(project);
     const title = `Drawings for review: ${project.name || 'your project'}`;
     const sheets = jobCustomerSet(await withPictures(project));
+    { const found = customerFindings(sheets.map((x) => `${x.title} ${x.svg}`).join(' ')); if (found.length && !(await askConfirm(`The drawings read like they have something internal on them:\n${findingsText(found)}\n\nFix it, or send anyway if it’s meant for the client.`, 'Send anyway'))) return; }
     const s2 = await publishDrawings(portal!.jobId, setDocument(title, sheets, d.paper), 'Drawings for your review', sheetCss, sheets.map((x) => ({ number: x.number, title: x.title, svg: x.svg })), (i, of) => setNote(`Sending the drawings… ${Math.round((i / of) * 100)}%`), { fingerprint: designFingerprint(project), ...(project.alts?.length ? { alt_id: altRef(project).altId, alt_name: altRef(project).altName } : {}) });
     keep(s2, portal!.jobId);
     if (s2.drawings) { const v = String(s2.drawings.version), fp = designFingerprint(project); commit((p) => (p.portal ? logActivity({ ...p, portal: { ...p.portal, drawingsSent: { ...p.portal.drawingsSent, [v]: { at: Date.now(), fingerprint: fp, ...altRef(project) } } } }, 'drawings', `Drawing set ${v} sent for review`) : p)); }
@@ -344,6 +352,7 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
     const d = drawingsOf(project);
     const title = `Design draft: ${proposalTitle(project)}`;
     const sheets = jobCustomerSet(await withPictures(project));
+    { const found = customerFindings(sheets.map((x) => `${x.title} ${x.svg}`).join(' ')); if (found.length && !(await askConfirm(`The drawings read like they have something internal on them:\n${findingsText(found)}\n\nFix it, or send anyway if it’s meant for the client.`, 'Send anyway'))) return; }
     // The request rides inside the document, so a connector that hasn't picked up new fields still carries it
     const ask = { project: proposalTitle(project), client: { first: c.first, last: c.last, email: c.email, phone: c.phone, address: c.address } };
     const carried = `<!--CJC-DESIGN ${btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(ask))))} -->`;

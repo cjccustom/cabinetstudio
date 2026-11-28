@@ -10,7 +10,7 @@ import { useNav, zoomStep } from '../three/navigation';
 import { wallNames, wallOrder } from '../model/layout';
 import { tvsOf } from '../model/tv';
 import { clientName } from '../model/client';
-import { activeAltId, altTabs, switchAlt } from '../model/alternatives';
+import { activeAltId, altTabs, clientAltIds, switchAlt } from '../model/alternatives';
 import { presentationData } from '../model/presentation';
 import { planOf } from './PresentationPlan';
 
@@ -31,7 +31,13 @@ export function Present() {
   const commit = useStore((s) => s.commit);
   const plan = planOf(project);
   const data = useMemo(() => presentationData(project, plan), [project, plan]);
-  const tabs = altTabs(project).filter((t) => !plan.altIds.length || plan.altIds.includes(t.id));
+  // Only designs shown in this presentation (cleared for the client); an internal one is never on screen
+  const tabs = altTabs(project).filter((t) => data.alternatives.some((a) => a.id === t.id));
+  const onScreen = activeAltId(project);
+  useEffect(() => {
+    const first = data.alternatives[0]?.id;
+    if (altTabs(project).length > 1 && first && !clientAltIds(project).includes(onScreen)) commit((p) => switchAlt(p, first));
+  }, [onScreen]); // eslint-disable-line react-hooks/exhaustive-deps
   const pics = data.alternatives.flatMap((a) => a.pictures.map((x) => ({ ...x, alt: data.alternatives.length > 1 ? a.name : '' })));
   const pieces = furnitureOf(project);
   const piece = pieces.find((t) => t.id === solo) ?? null;

@@ -184,3 +184,22 @@ export function presentablePictures<T extends { id: string; kind: 'photo' | 'ren
   });
   return { pictures, held };
 }
+
+/**
+ * An AI-enhanced picture goes out only next to the model rendering it was made from (or, when that isn't
+ * known, a model rendering of the same design): that rendering is added just before it if it wasn't
+ * chosen, and an AI picture with no model rendering to go with it is left out.
+ */
+export function withModelCompanions<T extends { id: string; kind: 'photo' | 'rendering'; source?: PictureSource; design?: string; altId?: string; fromId?: string; name: string }>(chosen: T[], all: T[]): T[] {
+  const out: T[] = [];
+  const has = (x: T) => out.some((y) => y.id === x.id);
+  for (const x of chosen) {
+    if (sourceOf(x) !== 'ai') { if (!has(x)) out.push(x); continue; }
+    const model = (c: T) => sourceOf(c) === 'model' && (x.fromId ? c.id === x.fromId : (c.altId ?? '') === (x.altId ?? ''));
+    const mate = chosen.find(model) ?? all.find(model);
+    if (!mate) continue;
+    if (!has(mate)) out.push(mate);
+    out.push(x);
+  }
+  return out;
+}

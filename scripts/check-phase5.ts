@@ -75,6 +75,8 @@ export const later = (f: () => void | Promise<void>) => extra.push(f);
   const img = (id: string, extra: Record<string, unknown>) => ({ id, kind: 'rendering' as const, name: id, note: id, url: `https://example.test/${id}.jpg`, at: 1, ...extra });
   p = { ...p, render: { ...(p.render ?? {}), images: [img('a-front', { source: 'model', shotId: 's1', altId: A, altName: 'Design A', design: 'x' }), img('b-front', { source: 'model', shotId: 's1', altId: B, altName: 'Stained walnut', design: 'y' }), img('day', { source: 'model', shotId: 's2', mood: 'day', design: 'z' }), img('eve', { source: 'model', shotId: 's2', mood: 'evening', design: 'z' }), img('gem', { source: 'ai' })], shots: [{ id: 's1', name: 'From the doorway', pos: [0, 0, 0], quat: [0, 0, 0, 1], fov: 45, aspect: 1.5 }, { id: 's2', name: 'The island', pos: [0, 0, 0], quat: [0, 0, 0, 1], fov: 45, aspect: 1.5 }] } as never };
   const plan = newPlan(p);
+  eq('with alternatives, none is shown until the owner clears it for the client', presentationData(p, plan).alternatives.length, 0);
+  p = { ...p, clientAlts: [A, B] };
   const d = presentationData(p, plan);
   eq('two design alternatives, each priced as its own proposal would be', `${d.alternatives.length}|${d.alternatives.find((a) => a.id === B)!.price === quoteTotals(p).total}|${d.alternatives.find((a) => a.id === A)!.price === quoteTotals(switchAlt(p, A)).total}`, '2|true|true');
   eq('…compared side by side: finish and hardware differ', `${d.alternatives[0].compare.Finish !== d.alternatives[1].compare.Finish}|${d.alternatives.find((a) => a.id === B)!.compare.Hardware.startsWith('Unlacquered')}`, 'true|true');
@@ -85,8 +87,11 @@ export const later = (f: () => void | Promise<void>) => extra.push(f);
   const onlyB = presentationData(p, { ...plan, altIds: [B], pictureIds: ['b-front'], optionNames: [] });
   eq('the owner picks what’s shown: one design, one picture, no upgrades', `${onlyB.alternatives.length}|${onlyB.alternatives[0].pictures.map((x) => x.id).join()}|${onlyB.options.length}`, '1|b-front|0');
   const html = packageHtml(d, { images: { 'a-front': 'data:image/jpeg;base64,AAAA' }, elevations: [{ name: 'Back wall', svg: '<svg id="elev"></svg>' }], show: plan.show, shop: ['CJC Custom Carpentry LLC'] });
-  eq('the package: title, both designs and prices, the comparison, elevations, the pictures embedded, the fine print', [html.includes(plan.title), html.includes('Stained walnut'), html.includes(`$${Math.round(d.alternatives[0].price).toLocaleString('en-US')}`), html.includes('Side by side'), html.includes('<svg id="elev">'), html.includes('data:image/jpeg;base64,AAAA'), html.includes('good for 30 days')].join(), 'true,true,true,true,true,true,true');
+  eq('the package: title, both designs and prices, the comparison, elevations, the pictures embedded, the fine print', [html.includes(plan.title), html.includes('Stained walnut'), html.includes(`$${Math.round(d.alternatives[0].price).toLocaleString('en-US')}`), html.includes('Side by side'), html.includes('<svg id="elev">'), html.includes('data:image/jpeg;base64,AAAA'), html.includes('Your proposal and its terms govern'), /30 days|valid for/.test(html)].join(), 'true,true,true,true,true,true,true,false');
   eq('…and no internal words in it', /\b(margin|markup|labor rate|overhead|our cost|hours)\b/i.test(html.replace(/<style>[\s\S]*?<\/style>/, '')), false);
+  eq('…a picture not given as embedded data is left out (it would need a connection)', html.includes('https://example.test'), false);
+  const internalOnly = presentationData({ ...p, clientAlts: [B] }, { ...plan, altIds: [A, B] });
+  eq('a plan naming an internal design still doesn’t show it, or its pictures', `${internalOnly.alternatives.map((a) => a.id).join()}|${internalOnly.alternatives.flatMap((a) => a.pictures).some((x) => x.id === 'a-front')}|${internalOnly.pairs.length}`, `${B}|false|0`);
   const noPrices = packageHtml(d, { images: {}, show: { ...plan.show, pricing: false }, shop: [] });
   eq('prices left out when the owner says so', noPrices.includes(`$${Math.round(d.alternatives[0].price).toLocaleString('en-US')}`), false);
 
@@ -178,6 +183,41 @@ later(async () => {
   eq('back from the page: a choice waiting for a change order isn’t made yet', `${a.chosen?.optionId === hw.options[1].id}|${decisionState(a, '2026-01-01')}`, 'true|awaiting change order');
   const b = withClientChoices(p, st('in-change-order', { changeOrder: { id: 'co1', number: 3 } })).decisions![0];
   eq('…once its change order is signed, it is, tied to that change order', `${decisionState(b, '2026-01-01')}|${b.changeOrder?.number}|${b.changeOrder?.approved}`, 'made|3|true');
+});
+
+
+/* ---------- What goes to the customer, read as text ---------- */
+later(async () => {
+  const { customerFindings, externalRefs } = await import('../src/model/customerSafe');
+  const { quoteDoc } = await import('../src/model/client');
+  const { jobCustomerSet } = await import('../src/drawings/sheets');
+  const { proposalPictures } = await import('../src/ui/Portal');
+  const { withModelCompanions } = await import('../src/model/renderLook');
+  const { projectPage } = await import('../portal/src/pages');
+  const caught = [
+    'Our margin on this is 32%', 'markup 1.4', 'Labor rate $85/hr', 'Shop hours: 46', 'CNC nesting on 14 sheets', 'cut list attached', '12 board feet',
+    'From Eagle, door order', 'https://cjc-portal.example.workers.dev/0123456789abcdef0123456789abcdef01234567', 'shop_key=abc', 'realm id 9130', 'dropbox.com/home/Apps/x', '<!-- internal only: discount if pushed -->', '<img alt="owner note: slow payer">',
+  ].filter((t) => !customerFindings(`<p>${t}</p>`).length);
+  eq('the text check catches costs, margins, labor rates and hours, manufacturing, suppliers and admin details, in words, comments and attributes', caught.join(' | '), '');
+  eq('…and passes ordinary customer wording (installation, care, a deposit, styles)', customerFindings('<p style="margin:0">Installation included. Wipe with a damp cloth within 24 hours of a spill. Deposit of $15,000 due at signing.</p>').length, 0);
+  const p = { ...normalize(sampleProject()), client: { first: 'Fictional', last: 'Customer' } as never };
+  eq('the sample proposal’s agreement reads clean', customerFindings(quoteDoc(p, { online: true })).map((f) => f.text).join(' | '), '');
+  for (const set of ['customer'] as const) eq(`the ${set} drawing set reads clean (titles, notes and SVG text)`, customerFindings(jobCustomerSet(p).map((s) => `${s.title} ${s.svg}`).join(' ')).map((f) => f.text).join(' | '), '');
+  // The client's page as the portal draws it, with everything on it
+  const job = { jobId: 'j', token: 't', project: 'Fictional kitchen', stage: 'proposal', client: { first: 'Fictional', last: 'Customer' }, renderings: [{ id: 'r0', name: 'From the model' }], views: [], invoices: [], comments: [],
+    proposal: { agreementHtml: quoteDoc(p, { online: true }), total: 40000, deposit: 12000, publishedAt: 1, version: 1, hash: 'h', terms: 'Terms.', sections: [{ label: 'Cabinets', price: 40000 }] },
+    selections: [{ id: 's', title: 'Hardware', required: true, rev: 'r', options: [{ id: 'o', label: 'Brass pulls', priceDelta: 450 }] }], info: { milestones: [{ label: 'Installation', date: '2027-03-01' }], alternatives: [{ id: 'a', name: 'Painted', total: 40000, highlights: ['Painted maple'] }, { id: 'b', name: 'Walnut', total: 46000, highlights: ['Walnut'] }] } } as never;
+  const page = projectPage(job, { company: ['CJC Custom Carpentry'], about: '', terms: 'Terms.', docs: [] } as never, 't');
+  eq('the client’s page reads clean, and needs nothing from elsewhere but its own pictures', `${customerFindings(page).map((f) => f.text).join(' | ')}|${externalRefs(page).filter((u) => !u.startsWith('/p/t')).join(' ')}`, '|');
+  // Proposal pictures: only the design priced, and an AI picture only beside its model rendering
+  const A = 'alt-1';
+  let q = addAlt({ ...p, altId: A }, 'Walnut');
+  const W = q.altId!;
+  const pic = (id: string, extra: object) => ({ id, kind: 'rendering' as const, name: id, note: id, url: `data:image/png;base64,AA${id}`, at: 1, ...extra });
+  q = { ...q, render: { ...(q.render ?? {}), images: [pic('mA', { source: 'model', altId: A }), pic('mW', { source: 'model', altId: W }), pic('aiW', { source: 'ai', altId: W, fromId: 'mW' }), pic('aiX', { source: 'ai', altId: W, fromId: 'missing' })] } } as never;
+  eq('the proposal’s pictures: only the design it prices; the AI one beside its model rendering, labelled; one without, left out', proposalPictures(q).map((x) => x.name).join(), 'mW,AI-enhanced visualization: aiW');
+  const comp = withModelCompanions([pic('ai', { source: 'ai', fromId: 'm' })], [pic('m', { source: 'model' }), pic('ai', { source: 'ai', fromId: 'm' })]);
+  eq('an AI picture picked alone brings its model rendering with it', comp.map((x) => x.id).join(), 'm,ai');
 });
 
 (async () => {

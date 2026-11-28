@@ -6,19 +6,19 @@
 // costs, margins, labor standards, hours or manufacturing detail; checked before anything leaves.
 // Each presentation is logged on the job (what was shown, and how), for the sales record.
 import type { Project } from './types';
-import { activeAltId, altTabs, switchAlt } from './alternatives';
+import { activeAltId, altTabs, clientAltIds, switchAlt } from './alternatives';
 import { quoteTotals, proposalTitle, clientOf, clientName } from './client';
 import { materialsOf, optionPrices, proposalSummary, type ProposalArea, type ProposalOption } from './proposal';
 import { pullFinishes, pullStyles } from './pulls';
 import { renderOf, type RenderImage } from './rendering';
-import { AI_DISCLAIMER, AI_LABEL, presentablePictures, sourceOf } from './renderLook';
+import { AI_DISCLAIMER, AI_LABEL, presentablePictures, sourceOf, withModelCompanions } from './renderLook';
 import { uid } from './defaults';
 import { lightingParts } from './cabinetLighting';
 
 export interface PresentationPlan {
   id: string;
   title: string;
-  /** Alternatives to show, in order (all when empty). */
+  /** Alternatives to show, in order (every one cleared for the client when empty; one not cleared is never shown). */
   altIds: string[];
   /** Optional upgrades offered, by name (all when unset). */
   optionNames?: string[];
@@ -45,9 +45,9 @@ export interface CustomerPresentation {
   title: string; client: string; date: string;
   alternatives: AltView[];
   /** Pictures of the same view in each alternative, side by side. */
-  pairs: { shot: string; byAlt: { altId: string; url: string; name: string }[] }[];
+  pairs: { shot: string; byAlt: { id: string; altId: string; url: string; name: string }[] }[];
   /** The same view by day, in the evening and at golden hour. */
-  lighting: { shot: string; byMood: { mood: string; url: string }[] }[];
+  lighting: { shot: string; byMood: { id: string; mood: string; url: string }[] }[];
   options: ProposalOption[];
   notes: string;
   disclaimers: string[];
@@ -71,28 +71,40 @@ function compareOf(p: Project): AltView['compare'] {
 /** What the customer sees, from the plan. */
 export function presentationData(p: Project, plan: PresentationPlan, today = new Date()): CustomerPresentation {
   const tabs = altTabs(p);
-  const ids = (plan.altIds.length ? plan.altIds : tabs.map((t) => t.id)).filter((id) => tabs.some((t) => t.id === id));
+  // Only alternatives cleared for the client: an internal one never goes out, even if a plan names it
+  const cleared = clientAltIds(p);
+  const ids = (plan.altIds.length ? plan.altIds : cleared).filter((id) => cleared.includes(id));
   const r = renderOf(p);
-  const { pictures } = presentablePictures(r.images.filter((i) => i.kind === 'rendering'));
-  const chosen = plan.pictureIds.length ? plan.pictureIds.map((id) => pictures.find((x) => x.id === id)).filter((x): x is NonNullable<typeof x> => !!x) : pictures;
+  const { pictures: all } = presentablePictures(r.images.filter((i) => i.kind === 'rendering'));
+  // A picture of an alternative not shown stays out; one made before alternatives were kept apart belongs to the design on screen
+  const ofShown = (i: (typeof all)[number]) => (i.altId ? ids.includes(i.altId) : tabs.length < 2 || ids.includes(activeAltId(p)));
+  const pictures = all.filter(ofShown);
+  const picked = plan.pictureIds.length ? plan.pictureIds.map((id) => pictures.find((x) => x.id === id)).filter((x): x is NonNullable<typeof x> => !!x) : pictures;
+  // An AI-enhanced picture only next to its model rendering
+  const chosen = withModelCompanions(picked, pictures);
   const alternatives: AltView[] = ids.map((id) => {
     const q = withAlt(p, id);
     const t = tabs.find((x) => x.id === id)!;
     const { total, deposit } = quoteTotals(q);
     const sum = proposalSummary(q);
     // An alternative's pictures: those rendered for it; with one design, every chosen picture
-    const own = chosen.filter((i) => (i.altId ? i.altId === id : ids.length === 1 || id === activeAltId(p)));
+    const own = chosen.filter((i) => (i.altId ? i.altId === id : tabs.length < 2 || id === activeAltId(p)));
     return { id, name: t.name, price: total, deposit, areas: sum.areas, materials: materialsOf(q), compare: compareOf(q), pictures: own.map(pictureOf) };
   });
-  const byShot = new Map<string, { altId: string; url: string; name: string }[]>();
-  for (const i of chosen) if (i.shotId && i.altId && ids.includes(i.altId)) byShot.set(i.shotId, [...(byShot.get(i.shotId) ?? []), { altId: i.altId, url: i.url, name: i.altName ?? '' }]);
+  // Comparisons are of model renderings only: the engineered design, view for view
+  const model = chosen.filter((i) => sourceOf(i) === 'model');
+  const byShot = new Map<string, { id: string; altId: string; url: string; name: string }[]>();
+  for (const i of model) if (i.shotId && i.altId && ids.includes(i.altId)) byShot.set(i.shotId, [...(byShot.get(i.shotId) ?? []), { id: i.id, altId: i.altId, url: i.url, name: i.altName ?? '' }]);
   const pairs = [...byShot.entries()].filter(([, v]) => new Set(v.map((x) => x.altId)).size > 1).map(([shot, v]) => ({ shot: r.shots?.find((s) => s.id === shot)?.name ?? 'View', byAlt: v }));
-  const byMood = new Map<string, { mood: string; url: string }[]>();
-  for (const i of chosen) if (i.shotId && i.mood && !i.altId) byMood.set(i.shotId, [...(byMood.get(i.shotId) ?? []), { mood: i.mood, url: i.url }]);
-  const lighting = [...byMood.entries()].filter(([, v]) => new Set(v.map((x) => x.mood)).size > 1).map(([shot, v]) => ({ shot: r.shots?.find((s) => s.id === shot)?.name ?? 'View', byMood: v }));
+  const byMood = new Map<string, { id: string; mood: string; url: string }[]>();
+  // The same view of one design in different light (model renderings of an alternative shown, or the one design)
+  for (const i of model) if (i.shotId && i.mood) byMood.set(`${i.altId ?? ''}|${i.shotId}`, [...(byMood.get(`${i.altId ?? ''}|${i.shotId}`) ?? []), { id: i.id, mood: i.mood, url: i.url }]);
+  const altName = (id: string) => tabs.find((t) => t.id === id)?.name ?? '';
+  const lighting = [...byMood.entries()].filter(([, v]) => new Set(v.map((x) => x.mood)).size > 1).map(([key, v]) => { const [alt, shot] = key.split('|'); const name = r.shots?.find((s) => s.id === shot)?.name ?? 'View'; return { shot: alt && ids.length > 1 ? `${altName(alt)}: ${name}` : name, byMood: v }; });
   const options = optionPrices(p).filter((o) => !plan.optionNames || plan.optionNames.includes(o.label));
   const disclaimers = [
-    'Prices are for the design shown and are good for 30 days. Final sizes come from the shop drawings you approve.',
+    // No terms of our own here (validity, payment): the proposal and its terms govern
+    'Prices are for the design shown. Your proposal and its terms govern; final sizes come from the shop drawings you approve.',
     ...(chosen.some((i) => sourceOf(i) === 'ai') ? [`${AI_LABEL}: ${AI_DISCLAIMER}`] : []),
   ];
   return { title: plan.title, client: clientName(clientOf(p)), date: today.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), alternatives, pairs, lighting, options, notes: plan.notes, disclaimers };
@@ -118,14 +130,16 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
  * notes and the fine print. Pictures are embedded (data URLs given in `images` by id), so it stands alone.
  */
 export function packageHtml(d: CustomerPresentation, opts: { images: Record<string, string>; elevations?: { name: string; svg: string }[]; show: PresentationPlan['show']; shop: string[]; /** The drawings' own styles, for the elevations. */ drawingCss?: string }): string {
-  const img = (id: string, alt: string, label?: string) => (opts.images[id] ? `<figure><img src="${opts.images[id]}" alt="${esc(alt)}">${label ? `<figcaption class="ai">${esc(label)}: may differ from the engineered design.</figcaption>` : `<figcaption>${esc(alt)}</figcaption>`}</figure>` : '');
+  // Embedded pictures only (data URLs): the package works with no connection, and a picture that couldn't be embedded is left out
+  const data = (id: string) => (opts.images[id]?.startsWith('data:image/') ? opts.images[id] : '');
+  const img = (id: string, alt: string, label?: string) => (data(id) ? `<figure><img src="${data(id)}" alt="${esc(alt)}">${label ? `<figcaption class="ai">${esc(label)}: may differ from the engineered design.</figcaption>` : `<figcaption>${esc(alt)}</figcaption>`}</figure>` : '');
   const rows = (list: { label: string; value: string }[]) => `<table>${list.map((m) => `<tr><th>${esc(m.label)}</th><td>${esc(m.value)}</td></tr>`).join('')}</table>`;
   const keys = ['Finish', 'Doors', 'Hardware', 'Tops', 'Lighting'] as const;
   const body = [
     `<section class="cover"><p class="shop">${opts.shop.map(esc).join('<br>')}</p><h1>${esc(d.title)}</h1><p>Prepared for ${esc(d.client || 'you')} · ${esc(d.date)}</p>${d.notes.trim() ? `<div class="notes">${d.notes.trim().split(/\n{2,}/).map((x) => `<p>${esc(x)}</p>`).join('')}</div>` : ''}</section>`,
     opts.show.pictures && d.alternatives.some((a) => a.pictures.length) ? `<section><h2>The design</h2><div class="pics">${d.alternatives.flatMap((a) => a.pictures.map((x) => img(x.id, d.alternatives.length > 1 ? `${a.name}: ${x.name}` : x.name, x.label))).join('')}</div></section>` : '',
-    opts.show.compare && d.alternatives.length > 1 ? `<section><h2>Side by side</h2><table class="cmp"><tr><th></th>${d.alternatives.map((a) => `<th>${esc(a.name)}</th>`).join('')}</tr>${keys.map((k) => `<tr><th>${k}</th>${d.alternatives.map((a) => `<td>${esc(a.compare[k] || '—')}</td>`).join('')}</tr>`).join('')}${opts.show.pricing ? `<tr><th>Price</th>${d.alternatives.map((a) => `<td><b>${money(a.price)}</b></td>`).join('')}</tr>` : ''}</table>${d.pairs.map((pr) => `<h3>${esc(pr.shot)}</h3><div class="pair">${pr.byAlt.map((x) => `<figure><img src="${esc(x.url)}" alt=""><figcaption>${esc(x.name)}</figcaption></figure>`).join('')}</div>`).join('')}</section>` : '',
-    opts.show.compare && d.lighting.length ? `<section><h2>Day and evening</h2>${d.lighting.map((l) => `<h3>${esc(l.shot)}</h3><div class="pair">${l.byMood.map((x) => `<figure><img src="${esc(x.url)}" alt=""><figcaption>${esc(x.mood === 'day' ? 'Daylight' : x.mood === 'golden' ? 'Late afternoon' : 'Evening, lights on')}</figcaption></figure>`).join('')}</div>`).join('')}</section>` : '',
+    opts.show.compare && d.alternatives.length > 1 ? `<section><h2>Side by side</h2><table class="cmp"><tr><th></th>${d.alternatives.map((a) => `<th>${esc(a.name)}</th>`).join('')}</tr>${keys.map((k) => `<tr><th>${k}</th>${d.alternatives.map((a) => `<td>${esc(a.compare[k] || '—')}</td>`).join('')}</tr>`).join('')}${opts.show.pricing ? `<tr><th>Price</th>${d.alternatives.map((a) => `<td><b>${money(a.price)}</b></td>`).join('')}</tr>` : ''}</table>${d.pairs.filter((pr) => pr.byAlt.every((x) => data(x.id))).map((pr) => `<h3>${esc(pr.shot)}</h3><div class="pair">${pr.byAlt.map((x) => `<figure><img src="${data(x.id)}" alt="${esc(`${x.name}: ${pr.shot}`)}"><figcaption>${esc(x.name)}</figcaption></figure>`).join('')}</div>`).join('')}</section>` : '',
+    opts.show.compare && d.lighting.some((l) => l.byMood.every((x) => data(x.id))) ? `<section><h2>Day and evening</h2>${d.lighting.filter((l) => l.byMood.every((x) => data(x.id))).map((l) => `<h3>${esc(l.shot)}</h3><div class="pair">${l.byMood.map((x) => `<figure><img src="${data(x.id)}" alt="${esc(l.shot)}"><figcaption>${esc(x.mood === 'day' ? 'Daylight' : x.mood === 'golden' ? 'Late afternoon' : 'Evening, lights on')}</figcaption></figure>`).join('')}</div>`).join('')}</section>` : '',
     ...d.alternatives.map((a) => `<section><h2>${esc(d.alternatives.length > 1 ? a.name : 'What’s included')}</h2>${opts.show.scope ? a.areas.map((ar) => `<h3>${esc(ar.title)}</h3><ul>${ar.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`).join('') : ''}${opts.show.materials ? `<h3>Materials and finishes</h3>${rows(a.materials)}` : ''}${opts.show.pricing ? `<p class="price">Price: <b>${money(a.price)}</b> · deposit ${money(a.deposit)}</p>` : ''}</section>`),
     opts.show.options && d.options.length ? `<section><h2>Optional upgrades</h2><table>${d.options.map((o) => `<tr><th>${esc(o.label)}${o.items.length ? `<br><span class="muted">${esc(o.items.join('; '))}</span>` : ''}</th><td>${opts.show.pricing ? `add ${money(o.price)}` : ''}</td></tr>`).join('')}</table></section>` : '',
     opts.show.elevations && opts.elevations?.length ? `<section><h2>Elevations</h2>${opts.elevations.map((e) => `<figure class="elev">${e.svg}<figcaption>${esc(e.name)}</figcaption></figure>`).join('')}<p class="muted">For the look and layout; exact sizes come with the shop drawings you approve after signing.</p></section>` : '',
@@ -141,7 +155,8 @@ table{width:100%;border-collapse:collapse;font:14px/1.45 -apple-system,system-ui
 .cmp th{width:auto}.price{font-size:18px;margin-top:14px}.muted{color:#6b6457;font-weight:400;font-size:12.5px}.fine{font-size:12.5px;color:#6b6457;margin-top:40px}
 .elev svg{width:100%;height:auto;background:#fff}
 ${opts.drawingCss ?? ''}
-@media print{section{break-inside:avoid-page}h2{break-after:avoid}body{padding:0}}
+@media print{@page{margin:.6in}section{break-inside:avoid-page}figure,table,tr{break-inside:avoid}h2,h3{break-after:avoid}body{padding:0;max-width:none}.pair{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:520px){h1{font-size:26px}h2{font-size:20px}.cmp{display:block;overflow-x:auto}th{width:40%}}
 </style></head><body>${body}</body></html>`;
 }
 

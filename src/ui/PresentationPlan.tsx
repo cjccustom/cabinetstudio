@@ -3,10 +3,13 @@
 // download it as a document to print or send. Customer-facing only: checked before it leaves.
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
-import { altTabs } from '../model/alternatives';
+import { altTabs, clientAltIds } from '../model/alternatives';
 import { optionPrices } from '../model/proposal';
 import { renderOf } from '../model/rendering';
-import { presentablePictures, sourceOf } from '../model/renderLook';
+import { AI_LABEL, presentablePictures, sourceOf } from '../model/renderLook';
+import { customerFindings, externalRefs, findingsText, imageMetadata } from '../model/customerSafe';
+import { askConfirm } from './Confirm';
+import { watermark } from './Portal';
 import { logPresentation, newPlan, packageHtml, presentationData, privateFields, withAlt, type PresentationPlan } from '../model/presentation';
 import { COMPANY } from '../model/client';
 import { wallElevation } from '../drawings/views';
@@ -28,8 +31,10 @@ export function PresentationPlanPanel() {
   const { pictures, held } = presentablePictures(renderOf(project).images.filter((i) => i.kind === 'rendering'));
   const [msg, setMsg] = useState('');
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const cleared = clientAltIds(project);
   const present = () => {
-    commit((p) => logPresentation(p, { how: 'in person', altIds: plan.altIds.length ? plan.altIds : tabs.map((t) => t.id), optionNames: plan.optionNames ?? opts.map((o) => o.label), pictures: (plan.pictureIds.length || pictures.length), ai: pictures.filter((x) => sourceOf(x) === 'ai').length, threeD: true }));
+    if (!presentationData(project, plan).alternatives.length) { setMsg('Clear at least one design alternative for the client first.'); return; }
+    commit((p) => logPresentation(p, { how: 'in person', altIds: presentationData(p, plan).alternatives.map((a) => a.id), optionNames: plan.optionNames ?? opts.map((o) => o.label), pictures: (plan.pictureIds.length || pictures.length), ai: pictures.filter((x) => sourceOf(x) === 'ai').length, threeD: true }));
     useStore.getState().setPresent(true);
   };
   const download = async () => {
@@ -38,17 +43,28 @@ export function PresentationPlanPanel() {
       const d = presentationData(project, plan);
       const bad = privateFields(d);
       if (bad.length) { setMsg(`Held back: it would have shown ${bad.join(', ')}.`); return; }
+      if (!d.alternatives.length) { setMsg('Clear at least one design alternative for the client first.'); return; }
+      // Every picture embedded, re-drawn so it carries no metadata (camera, software, location); AI ones marked on the picture itself
       const images: Record<string, string> = {};
-      for (const a of d.alternatives) for (const x of a.pictures) if (!images[x.id]) { try { images[x.id] = await blobToDataUrl(await shrinkImage(await urlBlob(x.url), 1800, 0.85)); } catch { /* left out */ } }
-      // Pairs and lighting pictures: embedded too
-      const embed = async (url: string) => { try { return await blobToDataUrl(await shrinkImage(await urlBlob(url), 1200, 0.82)); } catch { return url; } };
-      for (const pr of d.pairs) for (const x of pr.byAlt) x.url = await embed(x.url);
-      for (const l of d.lighting) for (const x of l.byMood) x.url = await embed(x.url);
+      const embed = async (id: string, url: string, edge: number, ai = false) => {
+        if (images[id]) return;
+        try { const b = await shrinkImage(await urlBlob(url), edge, 0.85); images[id] = await blobToDataUrl(ai ? await watermark(b, `${AI_LABEL}: may differ from the engineered design`) : b); } catch { /* left out: the package says nothing it can't show */ }
+      };
+      for (const a of d.alternatives) for (const x of a.pictures) await embed(x.id, x.url, 1800, !!x.label);
+      for (const pr of d.pairs) for (const x of pr.byAlt) await embed(x.id, x.url, 1200);
+      for (const l of d.lighting) for (const x of l.byMood) await embed(x.id, x.url, 1200);
       const elevations = plan.show.elevations ? d.alternatives.flatMap((a) => {
         const q = withAlt(project, a.id);
         return wallOrder.filter((w) => q.cabinets.some((c) => c.wall === w)).map((w) => ({ name: `${d.alternatives.length > 1 ? `${a.name}: ` : ''}${wallNames[w]}`, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 6" width="100%" class="dwg" font-family="Helvetica, Arial, sans-serif">${wallElevation(q, w, { x: 0.2, y: 0.2, w: 9.6, h: 5.6 }, 'customer').svg}</svg>` }));
       }) : [];
       const html = packageHtml(d, { images, elevations, show: plan.show, shop: COMPANY, drawingCss });
+      // Checked as it will be read: no links out (it has to work offline), no picture metadata, nothing internal in the words
+      const ext = externalRefs(html);
+      if (ext.length) { setMsg(`Held back: it would depend on ${ext.length} thing${ext.length === 1 ? '' : 's'} online (${ext[0].slice(0, 60)}).`); return; }
+      const meta = Object.values(images).flatMap(imageMetadata);
+      if (meta.length) { setMsg(`Held back: a picture still carries ${meta[0]} metadata.`); return; }
+      const found = customerFindings(html);
+      if (found.length && !(await askConfirm(`This reads like something internal:\n${findingsText(found)}\n\nFix the notes or names it comes from, or download anyway if it’s meant for the client.`, 'Download anyway'))) { setMsg('Not downloaded: fix what it found, then download again.'); return; }
       const ok = await downloadText(`${plan.title}.html`, html, 'text/html');
       if (ok) commit((p) => logPresentation(p, { how: 'package', altIds: d.alternatives.map((a) => a.id), optionNames: d.options.map((o) => o.label), pictures: Object.keys(images).length, ai: d.alternatives.flatMap((a) => a.pictures).filter((x) => x.label).length, threeD: false }));
       setMsg(ok ? 'Saved: open it in a browser to look it over, print it to PDF, or send it.' : 'It wasn’t saved.');
@@ -59,8 +75,8 @@ export function PresentationPlanPanel() {
     <Section title="Presentation">
       <label>Title <input value={plan.title} onChange={(e) => put({ title: e.target.value })} /></label>
       {tabs.length > 1 && (
-        <fieldset className="checks"><legend className="hint">Design alternatives</legend>
-          {tabs.map((t) => <label key={t.id}><input type="checkbox" checked={!plan.altIds.length || plan.altIds.includes(t.id)} onChange={() => put({ altIds: toggle(plan.altIds.length ? plan.altIds : tabs.map((x) => x.id), t.id) })} /> {t.name}</label>)}
+        <fieldset className="checks"><legend className="hint">Design alternatives cleared for the client (the rest stay internal: never presented, downloaded or put on their page)</legend>
+          {tabs.map((t) => <label key={t.id}><input type="checkbox" checked={cleared.includes(t.id)} onChange={() => commit((p) => ({ ...p, clientAlts: toggle(clientAltIds(p), t.id) }))} /> {t.name}{cleared.includes(t.id) ? '' : <span className="muted"> · internal</span>}</label>)}
         </fieldset>
       )}
       {opts.length > 0 && (

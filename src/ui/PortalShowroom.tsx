@@ -5,7 +5,9 @@
 import { useState } from 'react';
 import { useStore } from '../store';
 import { publishChangeOrder, publishSelections, updateProjectInfo, type JobStatus } from '../portal';
-import { altTabs } from '../model/alternatives';
+import { activeAltId, clientAltIds } from '../model/alternatives';
+import { customerFindings, findingsText } from '../model/customerSafe';
+import { askConfirm } from './Confirm';
 import { presentationData, newPlan } from '../model/presentation';
 import { DEFAULT_CARE, DEFAULT_WARRANTY } from '../model/showroomText';
 
@@ -17,12 +19,19 @@ export function PortalShowroom({ st, busy, run, keep }: { st: JobStatus; busy: b
   const decisions = project.decisions ?? [];
   const [open, setOpen] = useState(false);
   const approvals = st.drawing_approvals ?? [];
+  const checked = async (what: unknown) => { const f = customerFindings(JSON.stringify(what)); return !f.length || askConfirm(`This reads like something internal:\n${findingsText(f)}\n\nFix it, or send anyway if it’s meant for the client.`, 'Send anyway'); };
+  // The designs priced: only alternatives cleared for the client (and the one this proposal prices)
+  const shownAlts = [...new Set([...clientAltIds(project), activeAltId(project)])];
   const sendChoices = () => run('Sending the choices…', async () => {
+    const list = decisions.map((d) => ({ id: d.id, title: d.title, required: d.required, ...(d.deadline ? { deadline: d.deadline } : {}), ...(d.affects?.length ? { affects: d.affects } : {}), options: d.options.map((o) => ({ id: o.id, label: o.label, price_delta: o.priceDelta, ...(o.note ? { note: o.note } : {}) })) }));
+    if (!(await checked(list))) return;
     keep(await publishSelections(st.job_id, decisions.map((d) => ({ id: d.id, title: d.title, required: d.required, ...(d.deadline ? { deadline: d.deadline } : {}), ...(d.affects?.length ? { affects: d.affects } : {}), options: d.options.map((o) => ({ id: o.id, label: o.label, price_delta: o.priceDelta, ...(o.note ? { note: o.note } : {}) })) }))));
   });
   const sendInfo = () => run('Updating the client’s page…', async () => {
-    const alts = altTabs(project).length > 1 ? presentationData(project, newPlan(project)).alternatives.map((a) => ({ id: a.id, name: a.name, total: a.price, highlights: [a.compare.Finish, a.compare.Doors, a.compare.Hardware].filter(Boolean).map((x) => x.split(' (')[0]), current: a.id === (project.altId ?? 'alt-1') })) : [];
-    keep(await updateProjectInfo(st.job_id, { milestones: info.milestones ?? [], care: info.care ?? DEFAULT_CARE, warranty: info.warranty ?? DEFAULT_WARRANTY, alternatives: alts }));
+    const alts = shownAlts.length > 1 ? presentationData({ ...project, clientAlts: shownAlts }, newPlan(project)).alternatives.map((a) => ({ id: a.id, name: a.name, total: a.price, highlights: [a.compare.Finish, a.compare.Doors, a.compare.Hardware].filter(Boolean).map((x) => x.split(' (')[0]), current: a.id === (project.altId ?? 'alt-1') })) : [];
+    const payload = { milestones: info.milestones ?? [], care: info.care ?? DEFAULT_CARE, warranty: info.warranty ?? DEFAULT_WARRANTY, alternatives: alts };
+    if (!(await checked(payload))) return;
+    keep(await updateProjectInfo(st.job_id, payload));
   });
   const ms = info.milestones ?? [];
   // Choices waiting for a change order that hasn't been sent (or was declined or taken back)
@@ -49,7 +58,7 @@ export function PortalShowroom({ st, busy, run, keep }: { st: JobStatus; busy: b
       {problems.length > 0 && <p className="warn">Choices and change orders that don’t add up: {problems.join('; ')}.</p>}
       <div className="order-actions">
         <button disabled={busy || !decisions.length} onClick={sendChoices} title={decisions.length ? '' : 'Add decisions on the Clients page first'}>Send {decisions.length} choice{decisions.length === 1 ? '' : 's'} to the page</button>
-        <button disabled={busy} onClick={sendInfo}>Send the timeline, care and warranty{altTabs(project).length > 1 ? ', and the designs priced' : ''}</button>
+        <button disabled={busy} onClick={sendInfo}>Send the timeline, care and warranty{shownAlts.length > 1 ? `, and the ${shownAlts.length} designs cleared for the client` : ''}</button>
         <button className="mini" onClick={() => setOpen(!open)}>{open ? 'Done' : 'Edit them'}</button>
       </div>
       {open && (

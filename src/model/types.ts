@@ -583,6 +583,8 @@ export interface Project {
   render?: Partial<import('./rendering').RenderState>;
   /** Presenting to the customer: the plan (what to show), and what was presented, when and how (for the sales record). */
   presentation?: import('./presentation').PresentationPlan;
+  /** Design alternatives the owner has cleared for the client to see (the rest stay internal). With one design, it's cleared. */
+  clientAlts?: string[];
   presentations?: import('./presentation').PresentationLog[];
   /** The client page's timeline milestones, care and warranty notes (sent with update_project_info). */
   showroom?: { milestones?: { label: string; date?: string; done?: boolean }[]; care?: string; warranty?: string };
