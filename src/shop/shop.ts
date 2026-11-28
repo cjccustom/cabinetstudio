@@ -144,6 +144,8 @@ const lostConnection = () => useShop.setState({ error: 'Lost the connection to t
 export async function startShop() {
   if (started) return;
   started = true;
+  // This browser already moved the clock: say so before anything else renders, so the move is never offered again
+  try { if (localStorage.getItem('cabinet-studio.clock.authority') === 'portal') { useShop.setState((x) => ({ clock: { ...x.clock, authority: 'portal' } })); void import('./clockSync').then((c) => c.startPortalClock()); } } catch { /* storage blocked */ }
   const claude = (window as unknown as { claude?: { use(n: string): Promise<unknown> } }).claude;
   try {
     if (claude?.use) {
@@ -155,7 +157,6 @@ export async function startShop() {
   if (!db) {
     loadLocal();
     useShop.setState({ mode: 'local' });
-    try { if (localStorage.getItem('cabinet-studio.clock.authority') === 'portal') { useShop.setState((x) => ({ clock: { ...x.clock, authority: 'portal' } })); void import('./clockSync').then((c) => c.startPortalClock()); } } catch { /* storage blocked */ }
     return;
   }
   const toMap = <T,>(docs: { id: string; data(): Record<string, unknown> | undefined }[]) =>

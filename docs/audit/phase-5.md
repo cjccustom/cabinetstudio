@@ -33,6 +33,15 @@ Only synthetic data and fictional customers were used. Nothing was deployed, pub
 | `check:browser-clock` | 13 |
 | `check:browser-present` (presentation panel, Present mode, package download in the real app) | 10 (new) |
 | `rehearsal` | passed |
+
+**Two existing browser checks were flaky** on this machine and have been fixed. Both failed on main too.
+- `check:browser-clock` had three problems:
+  - After 19:00 the clock card also offers "Clock out at that time", and the test's button match picked it up. The test now matches the exact text.
+  - The test chose an activity before the portal's state had arrived. It now waits for the portal's card.
+  - Cabinet Studio read "the clock has moved" from this browser only after connecting. It now reads it first, so the move card can't flash after a reload. This is the one change to the app.
+- `check:browser-design` wrote a long note into the saved project, but the app's autosave could overwrite it first. The test now writes until it holds.
+
+Both passed in repeated runs afterwards (5 of 5 and 10 of 11; the one miss came before the last fix).
 | `tsc -p .`, `check:portal` | clean |
 
 ## Group 1: rendering
