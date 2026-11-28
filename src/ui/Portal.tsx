@@ -1,6 +1,8 @@
 // The client portal from Cabinet Studio's side: publish the proposal and renderings to the
 // client's private page, send them the link, see whether they've looked and signed, and keep
 // the shop profile (about, terms, licenses, insurance) every client page shows.
+import { PortalShowroom } from './PortalShowroom';
+import { choose as chooseDecision } from '../model/decisions';
 import { optionNames } from '../model/proposal';
 import { logPresentation } from '../model/presentation';
 import { AI_LABEL, presentablePictures, sourceOf } from '../model/renderLook';
@@ -218,6 +220,8 @@ export function ClientPortal() {
       let next: Project = { ...p, portal: { ...(p.portal?.jobId === jobId ? p.portal : {}), jobId, url: status.url, status, checkedAt: Date.now() } };
       // What the portal reports that's new (signed, change orders, invoices, payments, approvals) goes in the job's history
       for (const e of portalEvents(prev, status)) next = logActivity(next, e.kind, e.text, e.at);
+      // The client's choices on their page come back as the job's decisions (a price change on a signed job waits for its change order)
+      next = withClientChoices(next, status);
       // Signed: the estimate as it stands is kept for comparing at the end (once; later changes don't touch it)
       return status.signed && !status.cancelled ? freezeEstimate(next, 'signed', status.signed.at) : next;
     });
@@ -250,6 +254,7 @@ export function ClientPortal() {
       client: { first: c.first, last: c.last, email: c.email, phone: c.phone, address: c.address },
       agreement_html: withCarried(quoteDoc(project, { online: true }), { summary: { areas: summary.areas, materials: summary.materials }, sections: card.sections, options: card.options, pay: card.pay, ways: card.ways, pick: card.pick, dropbox_folder: folder }), total: card.total, deposit: card.deposit,
       renderings: await renderingsFor(project), replace_signed: replaceSigned, dropbox_folder: folder,
+      design: { fingerprint: designFingerprint(project), ...(project.alts?.length ? { alt_id: altRef(project).altId, alt_name: altRef(project).altName } : {}) },
     });
     keep(status, jobId);
     // What went out with this version: the design's fingerprint (so a later change shows) and any missing prices you okayed
@@ -309,7 +314,7 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
     const d = drawingsOf(project);
     const title = `Drawings for review: ${project.name || 'your project'}`;
     const sheets = jobCustomerSet(await withPictures(project));
-    const s2 = await publishDrawings(portal!.jobId, setDocument(title, sheets, d.paper), 'Drawings for your review', sheetCss, sheets.map((x) => ({ number: x.number, title: x.title, svg: x.svg })), (i, of) => setNote(`Sending the drawings… ${Math.round((i / of) * 100)}%`));
+    const s2 = await publishDrawings(portal!.jobId, setDocument(title, sheets, d.paper), 'Drawings for your review', sheetCss, sheets.map((x) => ({ number: x.number, title: x.title, svg: x.svg })), (i, of) => setNote(`Sending the drawings… ${Math.round((i / of) * 100)}%`), { fingerprint: designFingerprint(project), ...(project.alts?.length ? { alt_id: altRef(project).altId, alt_name: altRef(project).altName } : {}) });
     keep(s2, portal!.jobId);
     if (s2.drawings) { const v = String(s2.drawings.version), fp = designFingerprint(project); commit((p) => (p.portal ? logActivity({ ...p, portal: { ...p.portal, drawingsSent: { ...p.portal.drawingsSent, [v]: { at: Date.now(), fingerprint: fp, ...altRef(project) } } } }, 'drawings', `Drawing set ${v} sent for review`) : p)); }
     markIssued();
@@ -454,6 +459,7 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
           })}>{st.signed_saved?.path ? 'Save it again' : 'Save the signed copy to Dropbox'}</button>
         </p>
       )}
+      {st && portal?.jobId && <PortalShowroom st={st} busy={!!busy} run={(label, fn) => void run(label, fn)} keep={(s2) => keep(s2, portal.jobId)} />}
       {st?.signed && !st.cancelled && <ChangeOrders st={st} project={project} busy={!!busy} run={run} keep={(s2) => keep(s2, portal!.jobId)} copy={copy} />}
       {st?.signed && !st.cancelled && <Invoices st={st} total={st ? total : 0} busy={!!busy} run={run} keep={(s2) => keep(s2, portal!.jobId)} />}
       <div className="order-actions">
@@ -882,4 +888,19 @@ function ProposalPreview({ html, offline, onClose, onPublish, published }: { htm
       </div>
     </div>
   );
+}
+
+/** The client's choices from their page, recorded on the job's decisions (once each). */
+export function withClientChoices(p: Project, status: JobStatus): Project {
+  const made = status.decisions_made ?? [];
+  if (!made.length || !p.decisions?.length) return p;
+  const signed = !!(status.signed && !status.cancelled);
+  let changed = false;
+  const decisions = p.decisions.map((d) => {
+    const m = made.find((x) => x.id === d.id);
+    if (!m || (d.chosen?.optionId === m.optionId && d.chosen.from === 'client')) return d;
+    changed = true;
+    return chooseDecision(d, m.optionId, m.name, designFingerprint(p), signed, 'client', p.alts?.length ? p.altName : undefined, m.at).decision;
+  });
+  return changed ? { ...p, decisions } : p;
 }

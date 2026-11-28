@@ -584,6 +584,8 @@ export interface Project {
   /** Presenting to the customer: the plan (what to show), and what was presented, when and how (for the sales record). */
   presentation?: import('./presentation').PresentationPlan;
   presentations?: import('./presentation').PresentationLog[];
+  /** The client page's timeline milestones, care and warranty notes (sent with update_project_info). */
+  showroom?: { milestones?: { label: string; date?: string; done?: boolean }[]; care?: string; warranty?: string };
   /** The customer, and their folder in Dropbox. */
   client?: Partial<import('./client').ClientInfo>;
   dropbox?: import('./client').DropboxLink;

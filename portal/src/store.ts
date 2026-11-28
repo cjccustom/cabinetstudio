@@ -42,6 +42,8 @@ export interface Signature {
   options?: string[]; total?: number; deposit?: number;
   /** How the client said they'd pay: by card at the listed price, or by check or bank transfer with the discount. */
   payBy?: 'card' | 'check';
+  /** The design alternative and revision fingerprint the signed version was made from. */
+  design?: import('./showroom').DesignRef;
 }
 /** A discount for paying by check or bank transfer: the listed prices are the card prices. */
 export interface PayDiscount { discount: number; checkTotal: number; checkDeposit: number; optionCheck?: Record<string, number> }

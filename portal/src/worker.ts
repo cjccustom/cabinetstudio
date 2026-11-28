@@ -19,6 +19,7 @@ import { canCancel, cancelDeadline, easternYmd } from './cancel';
 import { calendar, deleteAppt, feedCode, listAppts, saveAppt, apptLabel, type Appointment } from './calendar';
 import { dbxChunk, dbxConnectUrl, dbxDisconnect, dbxFinish, dbxFindFolders, dbxReadRevision, dbxReady, dbxRedirect, dbxRevisions, dbxSaveText, dbxUpload, dbxWhere, getDbx } from './dbx';
 import { finAdmin, finConnector } from './fin';
+import { approveDrawings, choose, outstanding, sr } from './showroom';
 import { ShopClock, clockApi, clockCall, listDevices, pairCode, revokeDevice } from './clockDO';
 import { kioskIcon, kioskManifest, kioskPage, kioskSw } from './kiosk';
 import { apnsReady } from './apns';
@@ -40,7 +41,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
     if (!env.PORTAL) return setupPage('Almost there', '<p>The portal is running, but its storage isn’t connected. In Cloudflare open this worker’s <b>Settings → Bindings</b>, add a <b>KV namespace</b> binding named <code>PORTAL</code> (create a namespace called <b>cjc-portal</b> if you don’t have one), then reload this page.</p>');
-    const m = path.match(/^\/p\/([A-Za-z0-9_-]+)(?:\/(img|doc|visit)\/([A-Za-z0-9_-]+)(?:\.ics)?|\/(agreement|sign|cancel|drawings|comment|model|model\.glb))?$/);
+    const m = path.match(/^\/p\/([A-Za-z0-9_-]+)(?:\/(img|doc|visit)\/([A-Za-z0-9_-]+)(?:\.ics)?|\/(agreement|sign|cancel|drawings|comment|model|model\.glb|approve|select))?$/);
     if (m) return client(request, env, m[1], m[2] ?? m[4] ?? '', m[3] ?? '');
     const rc = path.match(/^\/p\/([A-Za-z0-9_-]+)\/receipt\/([A-Za-z0-9_-]+)$/);
     if (rc) {
@@ -149,7 +150,7 @@ async function client(request: Request, env: Env, token: string, what: string, i
     // A draft says so on every printed page too
     if (new URL(request.url).searchParams.has('print')) return html(isDraft(job) ? doc.replace(/<body([^>]*)>/i, `<body$1><div style="position:fixed;top:0;left:0;right:0;z-index:9;text-align:center;font:600 13px system-ui,sans-serif;color:#9a3412;background:#fff7ed;border-bottom:1px solid #fdba74;padding:4px">DRAFT for discussion · not for construction · no price yet</div>`) : doc);
     const split = (await env.PORTAL.get(`dwgs:${job.jobId}`, 'json')) as DrawingSheets | null;
-    return html(drawingsPage(job, shop, token, doc, new URL(request.url).searchParams.has('sent'), split));
+    return html(drawingsPage(job, shop, token, doc, new URL(request.url).searchParams.has('sent'), split, new URL(request.url).searchParams.get('why') ?? ''));
   }
   if (what === 'model' || what === 'model.glb') {
     const ok = canSeeDesign(job) && job.model;
@@ -195,6 +196,22 @@ async function client(request: Request, env: Env, token: string, what: string, i
     return Response.redirect(new URL(back, request.url).href, 303);
   }
   const ip = request.headers.get('cf-connecting-ip') || '';
+  // A formal approval of the drawing set: its version, the design it was made from, who, when, from where
+  if (what === 'approve' && request.method === 'POST') {
+    const f = await request.formData();
+    if (!f.get('agree')) return Response.redirect(new URL(`/p/${token}/drawings#approve`, request.url).href, 303);
+    const r = approveDrawings(job, { version: Number(f.get('version')), name: String(f.get('name') || ''), ip, ua: request.headers.get('user-agent') || '' });
+    if (r.ok) await putJob(env, job);
+    return Response.redirect(new URL(`/p/${token}/drawings${r.ok ? '' : `?why=${encodeURIComponent(r.why ?? '')}`}#approve`, request.url).href, 303);
+  }
+  // A selection: on a signed job, a price change waits for a change order
+  if (what === 'select' && request.method === 'POST') {
+    const f = await request.formData();
+    const sel = String(f.get('selection') || '');
+    const r = choose(job, { selectionId: sel, optionId: String(f.get('option') || ''), name: String(f.get('name') || ''), ip });
+    if (r.ok) { await putJob(env, job); try { await notify(env, shop, job, { id: randomToken(8), at: Date.now(), from: 'client', name: String(f.get('name') || '').slice(0, 80) || clientName(job), text: `Made a choice: ${sr(job).selections?.find((x) => x.id === sel)?.title ?? ''}${r.awaitingChangeOrder ? ' (changes the price: needs a change order)' : ''}`, about: 'selection' }, new URL(request.url)); } catch { /* saved; email is a nicety */ } }
+    return Response.redirect(new URL(`/p/${token}#sel-${encodeURIComponent(sel)}`, request.url).href, 303);
+  }
   if (what === 'sign' && request.method === 'POST') {
     if (job.signature || job.cancelled || !hasProposal(job)) return Response.redirect(new URL(`/p/${token}`, request.url).href, 303);
     const f = await request.formData();
@@ -222,6 +239,7 @@ async function client(request: Request, env: Env, token: string, what: string, i
       name, image, at: Date.now(), ip, ua: (request.headers.get('user-agent') || '').slice(0, 200), hash: job.proposal.hash, version: job.proposal.version, consent: true,
       ...(job.proposal.options?.length || pay ? { options: picked.map((o) => o.id), total, deposit: picked.length ? depositFor(picked, total, share, job.proposal.pick ? 0 : base) : baseDep } : {}),
       ...(payBy ? { payBy } : {}),
+      ...(sr(job).proposalDesign ? { design: sr(job).proposalDesign } : {}),
     };
     await putJob(env, job);
     await autoDeposit(env, job);
@@ -541,6 +559,7 @@ const TOOLS = [
         options: { type: 'array', description: 'Options the client can tick when signing (id, label, price, items).', items: { type: 'object' } },
         renderings: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, mimeType: { type: 'string' }, data: { type: 'string' }, ai: { type: 'boolean', description: 'An AI-enhanced picture: labelled on the page as possibly differing from the engineered design.' } }, required: ['data'] } },
         keep_renderings: { type: 'boolean', description: 'Leave the renderings already published as they are.' },
+        design: { type: 'object', description: 'The design this proposal prices: its revision fingerprint and alternative (kept with the signature)', properties: { fingerprint: { type: 'string' }, alt_id: { type: 'string' }, alt_name: { type: 'string' } } },
         replace_signed: { type: 'boolean' },
       },
       required: ['job_id', 'project', 'agreement_html', 'total', 'deposit'],
@@ -557,7 +576,7 @@ const TOOLS = [
   },
   {
     name: 'publish_drawings', description: 'Share the drawing set (one HTML document) on a signed job’s page, for the client to review and comment on. Refused before the agreement is signed.',
-    inputSchema: { type: 'object', properties: { job_id: { type: 'string' }, html: { type: 'string' }, title: { type: 'string' }, css: { type: 'string', description: 'Styles for the sheets' }, sheets: { type: 'array', description: 'The sheets one by one (number, title, svg) so the client can mark changes on them', items: { type: 'object', properties: { number: { type: 'string' }, title: { type: 'string' }, svg: { type: 'string' } } } } }, required: ['job_id', 'html'] },
+    inputSchema: { type: 'object', properties: { job_id: { type: 'string' }, html: { type: 'string' }, title: { type: 'string' }, css: { type: 'string', description: 'Styles for the sheets' }, fingerprint: { type: 'string', description: 'The design revision these drawings were made from' }, alt_id: { type: 'string' }, alt_name: { type: 'string', description: 'The design alternative drawn' }, sheets: { type: 'array', description: 'The sheets one by one (number, title, svg) so the client can mark changes on them', items: { type: 'object', properties: { number: { type: 'string' }, title: { type: 'string' }, svg: { type: 'string' } } } } }, required: ['job_id', 'html'] },
   },
   {
     name: 'publish_change_order', description: 'Put a change order on a signed job’s page for the client to approve (sign) or decline: what changes, a price for each line (negative for a credit), the working days it adds (or hours of work, for a small change), and whether it’s invoiced when approved or added to the final payment.',
@@ -576,6 +595,8 @@ const TOOLS = [
   },
   { name: 'delete_appointment', description: 'Remove an appointment from the calendar.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'calendar_feed', description: 'The private calendar address for Cody’s phone to subscribe to.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'publish_selections', description: 'Put choices for the client to make on their page (finishes, hardware, options): each with a title, options and what each does to the price, a deadline, and what it holds up. Choices already made stay. On a signed job, a choice that changes the price waits for a change order.', inputSchema: { type: 'object', properties: { job_id: { type: 'string' }, selections: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, title: { type: 'string' }, required: { type: 'boolean' }, deadline: { type: 'string' }, affects: { type: 'array', items: { type: 'string' } }, options: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, price_delta: { type: 'number' }, note: { type: 'string' } }, required: ['id', 'label'] } } }, required: ['id', 'title', 'options'] } } }, required: ['job_id', 'selections'] } },
+  { name: 'update_project_info', description: 'The client page’s timeline milestones (label, date YYYY-MM-DD, done), care instructions and warranty (shown once signed), and the design alternatives priced (name, total, highlights; current marks the one proposed).', inputSchema: { type: 'object', properties: { job_id: { type: 'string' }, milestones: { type: 'array', items: { type: 'object' } }, care: { type: 'string' }, warranty: { type: 'string' }, alternatives: { type: 'array', items: { type: 'object' } } }, required: ['job_id'] } },
   { name: 'clock_state', description: 'The Shop Clock now: the timer (project, activity, since when, running or paused), the last project and activity, active projects, activities, favorites, today’s entries, the CNC, and alerts (a forgotten timer).', inputSchema: { type: 'object', properties: {} } },
   { name: 'clock_op', description: 'Change the Shop Clock: start (job_id, activity), switchActivity (activity; the project carries on), switchJob (job_id), pause, break, resume, resumeLast, stop. op_id makes it happen once; at (ms) is when it happened, for a change made offline.', inputSchema: { type: 'object', properties: { op: { type: 'string', enum: ['start', 'switchActivity', 'switchJob', 'pause', 'break', 'resume', 'resumeLast', 'stop'] }, op_id: { type: 'string' }, job_id: { type: 'string' }, activity: { type: 'string' }, at: { type: 'number' }, device: { type: 'string' } }, required: ['op', 'op_id'] } },
   { name: 'clock_entries', description: 'Labor entries, CNC runs and arrival/departure events between two times (ms).', inputSchema: { type: 'object', properties: { from: { type: 'number' }, to: { type: 'number' } } } },
@@ -668,6 +689,10 @@ const status = (j: Job, url: URL) => ({
   adjusted_total: j.signature ? adjustedTotal(j) : null,
   replaced_signed: !j.signature && j.replacedSigned ? j.replacedSigned : null,
   design_shared: j.designShared ? { at: j.designShared.at } : null,
+  drawing_approvals: (sr(j).approvals ?? []).filter((a) => a.kind === 'drawings').map((a) => ({ version: a.version, fingerprint: a.design?.fingerprint, altId: a.design?.altId, altName: a.design?.altName, name: a.name, at: a.at })),
+  decisions_made: (sr(j).selections ?? []).filter((x) => x.chosen).map((x) => ({ id: x.id, optionId: x.chosen!.optionId, name: x.chosen!.by, at: x.chosen!.at, awaitingChangeOrder: !!x.chosen!.awaitingChangeOrder })),
+  outstanding: outstanding(j).map((o) => o.text),
+  signed_design: j.signature?.design ?? null,
 });
 
 /** A file from a Dropbox temporary link. Only Dropbox's own download hosts, so the portal can't be pointed elsewhere. */
@@ -757,6 +782,10 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
         await env.PORTAL.put(`prev:${jobId}`, JSON.stringify({ proposal: old.proposal, signature: old.signature }));
         job.replacedSigned = { version: old.signature.version, name: old.signature.name, at: Date.now() };
       }
+      // The showroom's records carry over to the new version (approvals, choices, the timeline and care notes)
+      if (old) for (const k of ['approvals', 'selections', 'info', 'drawingsDesign'] as const) if (sr(old)[k] !== undefined) (sr(job) as unknown as Record<string, unknown>)[k] = sr(old)[k];
+      const dz = a.design as { fingerprint?: unknown; alt_id?: unknown; alt_name?: unknown } | undefined;
+      if (dz && typeof dz === 'object') sr(job).proposalDesign = { ...(dz.fingerprint ? { fingerprint: String(dz.fingerprint).slice(0, 80) } : {}), ...(dz.alt_id ? { altId: String(dz.alt_id).slice(0, 60) } : {}), ...(dz.alt_name ? { altName: String(dz.alt_name).slice(0, 80) } : {}) };
       await putJob(env, job);
       await env.PORTAL.put(`tok:${token}`, JSON.stringify(jobId));
       return status(job, url);
@@ -820,6 +849,34 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
       const t = randomToken(24);
       await env.PORTAL.put(`${which}link:${t}`, JSON.stringify(Date.now() + 15 * 60e3));
       return { url: `${url.origin}/${which === 'qb' ? 'qb' : 'dropbox'}/start?t=${t}`, expiresInMinutes: 15 };
+    }
+    case 'publish_selections': {
+      const job = await getJob(env, String(a.job_id));
+      if (!job) throw new Error('No such job.');
+      const old = new Map((sr(job).selections ?? []).map((x) => [x.id, x]));
+      const s1 = (v: unknown, n: number) => String(v ?? '').slice(0, n);
+      sr(job).selections = ((a.selections ?? []) as Record<string, unknown>[]).slice(0, 40).map((x) => {
+        const id = s1(x.id, 60), prev = old.get(id);
+        const options = ((x.options ?? []) as Record<string, unknown>[]).slice(0, 20).map((o) => ({ id: s1(o.id, 60), label: s1(o.label, 160), priceDelta: Number(o.price_delta ?? o.priceDelta) || 0, ...(o.note ? { note: s1(o.note, 300) } : {}) }));
+        return { id, title: s1(x.title, 160), options, required: x.required !== false, ...(/^\d{4}-\d{2}-\d{2}$/.test(String(x.deadline ?? '')) ? { deadline: String(x.deadline) } : {}), ...(Array.isArray(x.affects) ? { affects: (x.affects as unknown[]).map((v) => s1(v, 40)) } : {}), ...(prev?.chosen && options.some((o) => o.id === prev.chosen!.optionId) ? { chosen: prev.chosen } : {}) };
+      });
+      await putJob(env, job);
+      return status(job, url);
+    }
+    case 'update_project_info': {
+      const job = await getJob(env, String(a.job_id));
+      if (!job) throw new Error('No such job.');
+      const cur = sr(job).info ?? {};
+      const s1 = (v: unknown, n: number) => String(v ?? '').slice(0, n);
+      sr(job).info = {
+        ...cur,
+        ...(Array.isArray(a.milestones) ? { milestones: (a.milestones as Record<string, unknown>[]).slice(0, 30).map((m) => ({ label: s1(m.label, 160), ...(/^\d{4}-\d{2}-\d{2}$/.test(String(m.date ?? '')) ? { date: String(m.date) } : {}), ...(m.done ? { done: true } : {}) })) } : {}),
+        ...(a.care !== undefined ? { care: s1(a.care, 8000) } : {}),
+        ...(a.warranty !== undefined ? { warranty: s1(a.warranty, 8000) } : {}),
+        ...(Array.isArray(a.alternatives) ? { alternatives: (a.alternatives as Record<string, unknown>[]).slice(0, 6).map((x) => ({ id: s1(x.id, 60), name: s1(x.name, 80), total: Number(x.total) || 0, highlights: ((x.highlights ?? []) as unknown[]).slice(0, 8).map((h) => s1(h, 160)), ...(x.current ? { current: true } : {}) })) } : {}),
+      };
+      await putJob(env, job);
+      return status(job, url);
     }
     case 'clock_state': return clockCall(env, 'state', {}, { source: 'desktop' });
     case 'clock_op': return clockCall(env, 'op', { opId: a.op_id, op: a.op, jobId: a.job_id, activity: a.activity, at: a.at, device: a.device ?? 'Cabinet Studio' }, { source: 'desktop', device: 'Cabinet Studio' });
@@ -996,6 +1053,8 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
       if (sheets.length) await env.PORTAL.put(`dwgs:${j.jobId}`, JSON.stringify({ css: String(d.css || ''), sheets } satisfies DrawingSheets));
       else await env.PORTAL.delete(`dwgs:${j.jobId}`);
       j.drawings = { publishedAt: Date.now(), version: (j.drawings?.version ?? 0) + 1, title: String(d.title || 'Drawings').slice(0, 120) };
+      // What this set was drawn from, for the client's approval of it
+      sr(j).drawingsDesign = { ...(d.fingerprint ? { fingerprint: String(d.fingerprint).slice(0, 80) } : {}), ...(d.alt_id ? { altId: String(d.alt_id).slice(0, 60) } : {}), ...(d.alt_name ? { altName: String(d.alt_name).slice(0, 80) } : {}) };
       await putJob(env, j);
       return status(j, url);
     }
