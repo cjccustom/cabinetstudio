@@ -89,3 +89,10 @@ export function removeAlt(p: Project, id: string): Project {
 
 /** The alternative on screen, as a short record kept with an approval or a release. */
 export const altRef = (p: Project) => (p.alts?.length ? { altId: activeAltId(p), altName: activeAltName(p) } : {});
+
+/** The alternatives the client may see: the one design when there's only one; otherwise only those the owner cleared. */
+export function clientAltIds(p: Project): string[] {
+  const tabs = altTabs(p);
+  if (tabs.length < 2) return tabs.map((t) => t.id);
+  return tabs.filter((t) => (p.clientAlts ?? []).includes(t.id)).map((t) => t.id);
+}

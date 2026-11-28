@@ -20,7 +20,15 @@ export interface JobStatus {
   /** Drawing sets the client approved: the set's version, the design fingerprint sent with it, the alternative, who and when. */
   drawing_approvals?: { version: number; fingerprint?: string; altName?: string; name: string; at: number }[];
   /** Decisions the client has made on their page (picked an option), for the shop to bring in. */
-  decisions_made?: { id: string; optionId: string; name: string; at: number }[];
+  decisions_made?: { id: string; optionId: string; label?: string; priceDelta?: number; name: string; at: number; state?: ChoiceState; awaitingChangeOrder?: boolean; changeOrder?: { id: string; number?: number }; inForce?: { optionId: string; label: string; priceDelta: number; state: ChoiceState } }[];
+  /** Choices and change orders side by side, with anything that doesn't add up. */
+  selections_reconciliation?: { selections: { id: string; title: string; delta: number; changeOrder?: { number: number; state: string }; problem?: string }[]; changeOrders: { number: number; amount: number; choices: number; problem?: string }[] };
+  /** Choices the client made that the proposal on their page doesn't include: they can't sign until it does. */
+  proposal_needs_update?: { id: string; title: string; optionId: string; label: string; priceDelta: number }[];
+  /** What the client still has to do, as their page lists it. */
+  outstanding?: string[];
+  /** The design the signed version was made from. */
+  signed_design?: { fingerprint?: string; altId?: string; altName?: string } | null;
   invoiceError?: string | null;
   drawings?: { publishedAt: number; version: number; title: string } | null;
   model?: { publishedAt: number; version: number } | null;
@@ -39,7 +47,9 @@ export interface ChangeOrderStatus {
   days: number | null; hours?: number | null; note: string | null; billing: 'now' | 'final'; publishedAt: number; url: string;
   approved: { name: string; at: number } | null; declined: { at: number; reason?: string } | null; voided: number | null; invoiceId: string | null;
 }
-export interface NewChangeOrder { title: string; lines: { label: string; amount: number }[]; days?: number; hours?: number; note?: string; billing: 'now' | 'final' }
+export interface NewChangeOrder { title: string; lines: { label: string; amount: number }[]; days?: number; hours?: number; note?: string; billing: 'now' | 'final'; /** The client's choices it settles. */ selections?: { id: string; option_id: string }[] }
+/** Where a client's choice stands on the portal (portal/src/showroom.ts). */
+export type ChoiceState = 'pending-proposal' | 'in-agreement' | 'confirmed' | 'awaiting-change-order' | 'in-change-order';
 export interface PortalComment { id: string; at: number; from: 'client' | 'shop'; name: string; text: string; about: string; read?: boolean; mark?: { sheet: number; x: number; y: number; w: number; h: number }; picks?: import('./model/clientChoices').ClientPicks }
 export interface Invoice {
   id: string; kind: 'deposit' | 'final' | 'change'; number: string | null; amount: number; balance: number; paid: boolean;
@@ -62,6 +72,10 @@ export interface Proposal {
   keep_renderings?: boolean; replace_signed?: boolean;
   /** The client's Dropbox folder: the portal saves the signed agreement there when they sign. */
   dropbox_folder?: { id: string; path: string };
+  /** The design this proposal prices (kept with the signature). */
+  design?: { fingerprint?: string; alt_id?: string; alt_name?: string };
+  /** The client's choices this proposal's price includes (decision id to option id). */
+  selections_included?: Record<string, string>;
 }
 
 type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -104,9 +118,9 @@ export const listJobs = async () => (await call<{ jobs: JobStatus[] }>('list_job
  * The drawing set on the client's page. Each call to the portal is limited in size, so a big set (the
  * printable document plus each sheet for marking up) goes as its JSON in pieces, the last putting it together.
  */
-export async function publishDrawings(jobId: string, html: string, title: string, css: string, sheets: { number: string; title: string; svg: string }[], onProgress?: (done: number, of: number) => void): Promise<JobStatus> {
-  const whole = { job_id: jobId, html, title, css, sheets };
-  const text = JSON.stringify({ html, title, css, sheets });
+export async function publishDrawings(jobId: string, html: string, title: string, css: string, sheets: { number: string; title: string; svg: string }[], onProgress?: (done: number, of: number) => void, design?: { fingerprint?: string; alt_id?: string; alt_name?: string }): Promise<JobStatus> {
+  const whole = { job_id: jobId, html, title, css, sheets, ...(design ?? {}) };
+  const text = JSON.stringify({ html, title, css, sheets, ...(design ?? {}) });
   if (text.length <= PIECE_B64) return call<JobStatus>('publish_drawings', whole as unknown as Raw);
   const id = Math.random().toString(36).slice(2, 12);
   const n = Math.ceil(text.length / PIECE_B64);
@@ -238,3 +252,10 @@ export const clockImport = (entries: unknown[], runs: unknown[] = []) => call<{ 
 export const clockExport = () => call<{ entries: ClockEntry[]; runs: ClockRun[]; presence: Presence[]; settings: ClockSettings }>('clock_export');
 export const clockDevices = (a: { pair?: boolean; label?: string; revoke?: string } = {}) =>
   call<{ devices: { id: string; label: string; kind: string; createdAt: number; lastSeen?: number }[]; kiosk: string; live_activity_push: boolean; pairing?: { code: string; expires: number }; revoked?: number }>('clock_devices', a);
+
+/* ---------- The client's page as a showroom: choices to make, the timeline, care and warranty, the designs priced ---------- */
+
+export interface PortalSelection { id: string; title: string; required: boolean; deadline?: string; affects?: string[]; options: { id: string; label: string; price_delta: number; note?: string }[] }
+export const publishSelections = (jobId: string, selections: PortalSelection[]) => call<JobStatus>('publish_selections', { job_id: jobId, selections });
+export const updateProjectInfo = (jobId: string, info: { milestones?: { label: string; date?: string; done?: boolean }[]; care?: string; warranty?: string; alternatives?: { id: string; name: string; total: number; highlights: string[]; current?: boolean }[] }) =>
+  call<JobStatus>('update_project_info', { job_id: jobId, ...info });

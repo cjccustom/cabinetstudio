@@ -1,6 +1,12 @@
 // The client portal from Cabinet Studio's side: publish the proposal and renderings to the
 // client's private page, send them the link, see whether they've looked and signed, and keep
 // the shop profile (about, terms, licenses, insurance) every client page shows.
+import { PortalShowroom } from './PortalShowroom';
+import { choicesForProposal, choose as chooseDecision } from '../model/decisions';
+import { optionNames } from '../model/proposal';
+import { logPresentation } from '../model/presentation';
+import { AI_LABEL, presentablePictures, sourceOf, withModelCompanions } from '../model/renderLook';
+import { customerFindings, findingsText } from '../model/customerSafe';
 import { exportModel } from '../three/exportModel';
 import { Scene } from '../three/Scene';
 const noIssues = new Set<string>();
@@ -31,7 +37,7 @@ import { forCustomer } from '../model/moldings';
 import { cardLines, cardOf, checkDiscountOf, payWaysText } from '../model/payDiscount';
 import { priceQuote, finishingGap } from '../model/quote';
 import { designFingerprint } from '../model/revisions';
-import { altRef } from '../model/alternatives';
+import { activeAltId, altRef } from '../model/alternatives';
 import { paymentSchedule } from '../model/schedule';
 import { freezeEstimate } from '../model/ledger';
 import { logActivity, portalEvents } from '../model/dashboard';
@@ -46,10 +52,14 @@ const clean = <T,>(x: T): T => JSON.parse(forCustomer(JSON.stringify(x))) as T;
  */
 function cardSide(project: Project, summary: ReturnType<typeof proposalSummary>) {
   const d = checkDiscountOf(project);
-  const { total, deposit } = quoteTotals(project);
+  const q = quoteTotals(project);
+  // The client's choices made by now are in this proposal: their price, a line each, and the deposit's share of them
+  const ch = choicesForProposal(project.decisions ?? []);
+  if (ch.total && pickOnly(project)) throw new PortalError('The client’s choices change the price, and every item in this proposal is optional: price the choices into the items (or make one required) before publishing.');
+  const total = q.total + ch.total, deposit = q.deposit + (q.total ? Math.round((ch.total * q.deposit) / q.total) : 0);
   return {
     total: cardOf(total, d), deposit: cardOf(deposit, d),
-    sections: cardLines(clean(proposalLines(project)), d),
+    sections: cardLines(clean([...proposalLines(project), ...ch.lines]), d),
     options: summary.options.map((o) => ({ ...o, price: cardOf(o.price, d) })),
     pay: d ? { discount: d, checkTotal: total, checkDeposit: deposit, optionCheck: Object.fromEntries(summary.options.map((o) => [o.id, o.price])) } : undefined,
     ways: payWaysText(project) || undefined,
@@ -82,15 +92,23 @@ export const newJobId = (p: Project) => {
  * for the quote first). With none saved, the 3D views kept beside Gemini renderings and the
  * drawings' cover picture stand in, so the proposal never goes out without the design.
  */
-export function proposalPictures(p: Project): { name: string; url: string; svg?: string }[] {
+export function proposalPictures(p: Project): { name: string; url: string; svg?: string; ai?: boolean }[] {
   const r = renderOf(p);
-  const chosen = r.images.filter((i) => i.kind === 'rendering').sort((a, b) => Number(b.id === r.quoteId) - Number(a.id === r.quoteId));
+  // An AI-enhanced picture goes only with a rendering of the model, and always labelled (renderLook.ts)
+  // Only pictures of the design this proposal prices (one rendered for another alternative stays out), and an AI one only next to its model rendering
+  const mine = r.images.filter((i) => i.kind === 'rendering' && (!i.altId || !p.alts?.length || i.altId === activeAltId(p)));
+  const pres = presentablePictures(mine).pictures;
+  const chosen = withModelCompanions(pres, pres).sort((a, b) => Number(b.id === r.quoteId) - Number(a.id === r.quoteId) || Number(sourceOf(a) === 'ai') - Number(sourceOf(b) === 'ai'));
   const fallback = [...r.images.filter((i) => i.kind === 'photo' && /design view/i.test(`${i.note ?? ''} ${i.name ?? ''}`)), ...(drawingsOf(p).cover ? [{ name: '3D view of the design', url: drawingsOf(p).cover! }] : [])];
   // Each bed or case piece's drawing goes along too, since the client doesn't have the drawings yet
   // Unless turned off, or there's already a picture of that piece (a rendering named for it)
   const pictured = (name: string) => r.images.some((i) => i.kind === 'rendering' && (i.note || i.name || '').trim().toLowerCase() === name.trim().toLowerCase());
   const drawn = r.pieceDrawings === false ? [] : proposalPieces(p).filter((pc) => !pictured(pc.name)).slice(0, 3).map((pc) => ({ name: `${pc.name}: drawing`, url: '', svg: pieceDrawingSvg(pc) }));
-  return [...(chosen.length ? chosen : fallback).slice(0, 6 - drawn.length).map((i) => ({ name: ('kind' in i && i.kind === 'rendering' && i.note?.trim()) || i.name || 'Rendering', url: i.url })), ...drawn];
+  return [...(chosen.length ? chosen : fallback).slice(0, 6 - drawn.length).map((i) => {
+    const ai = 'kind' in i && i.kind === 'rendering' && sourceOf(i) === 'ai';
+    const name = ('kind' in i && i.kind === 'rendering' && i.note?.trim()) || i.name || 'Rendering';
+    return { name: ai ? `${AI_LABEL}: ${name}` : name, url: i.url, ...(ai ? { ai: true } : {}) };
+  }), ...drawn];
 }
 
 /**
@@ -112,8 +130,9 @@ async function renderingsFor(p: Project) {
       const img = pics[i];
       try {
         if (!img.svg && !sources[i]) continue;
-        const blob = await watermark(img.svg ? await svgToJpeg(img.svg, edge) : await shrinkImage(sources[i]!, edge, q), mark);
-        out.push({ name: img.name, mimeType: 'image/jpeg', data: await blobToBase64(blob) });
+        // An AI-enhanced picture says so on the picture itself, wherever it ends up
+        const blob = await watermark(img.svg ? await svgToJpeg(img.svg, edge) : await shrinkImage(sources[i]!, edge, q), img.ai ? `${AI_LABEL}: may differ from the engineered design · ${mark}` : mark);
+        out.push({ name: img.name, mimeType: 'image/jpeg', data: await blobToBase64(blob), ...(img.ai ? { ai: true } : {}) });
       } catch { /* a picture that can't be read is left out rather than stopping the proposal */ }
     }
     if (out.reduce((t, x) => t + x.data.length, 0) <= PICTURE_BUDGET) break;
@@ -139,7 +158,7 @@ function withCarried(html: string, data: unknown): string {
 }
 
 /** A quiet line in the corner saying whose design it is, so a rendering passed to another builder says so. */
-async function watermark(blob: Blob, text: string): Promise<Blob> {
+export async function watermark(blob: Blob, text: string): Promise<Blob> {
   try {
     const bmp = await createImageBitmap(blob);
     const c = document.createElement('canvas');
@@ -209,6 +228,8 @@ export function ClientPortal() {
       let next: Project = { ...p, portal: { ...(p.portal?.jobId === jobId ? p.portal : {}), jobId, url: status.url, status, checkedAt: Date.now() } };
       // What the portal reports that's new (signed, change orders, invoices, payments, approvals) goes in the job's history
       for (const e of portalEvents(prev, status)) next = logActivity(next, e.kind, e.text, e.at);
+      // The client's choices on their page come back as the job's decisions (a price change on a signed job waits for its change order)
+      next = withClientChoices(next, status);
       // Signed: the estimate as it stands is kept for comparing at the end (once; later changes don't touch it)
       return status.signed && !status.cancelled ? freezeEstimate(next, 'signed', status.signed.at) : next;
     });
@@ -235,17 +256,22 @@ export function ClientPortal() {
     const jobId = portal?.jobId ?? newJobId(project);
     const summary = clean(proposalSummary(project));
     const card = cardSide(project, summary);
+    // Read as the client will read it: anything that looks internal is shown first
+    const found = customerFindings(`${withChoicesDoc(quoteDoc(project, { online: true }), project)} ${JSON.stringify({ sections: card.sections, options: card.options, summary })} ${proposalPictures(project).map((x) => x.name).join(' ')}`);
+    if (found.length && !(await askConfirm(`The proposal reads like it has something internal in it:\n${findingsText(found)}\n\nFix it, or publish anyway if it’s meant for the client.`, 'Publish anyway'))) return;
     const folder = project.dropbox ? { id: project.dropbox.id, path: project.dropbox.path } : undefined;
     const status = await publishProposal({
       job_id: jobId, project: proposalTitle(project),
       client: { first: c.first, last: c.last, email: c.email, phone: c.phone, address: c.address },
-      agreement_html: withCarried(quoteDoc(project, { online: true }), { summary: { areas: summary.areas, materials: summary.materials }, sections: card.sections, options: card.options, pay: card.pay, ways: card.ways, pick: card.pick, dropbox_folder: folder }), total: card.total, deposit: card.deposit,
+      agreement_html: withCarried(withChoicesDoc(quoteDoc(project, { online: true }), project), { summary: { areas: summary.areas, materials: summary.materials }, sections: card.sections, options: card.options, pay: card.pay, ways: card.ways, pick: card.pick, dropbox_folder: folder }), total: card.total, deposit: card.deposit,
       renderings: await renderingsFor(project), replace_signed: replaceSigned, dropbox_folder: folder,
+      design: { fingerprint: designFingerprint(project), ...(project.alts?.length ? { alt_id: altRef(project).altId, alt_name: altRef(project).altName } : {}) },
+      selections_included: choicesForProposal(project.decisions ?? []).included,
     });
     keep(status, jobId);
     // What went out with this version: the design's fingerprint (so a later change shows) and any missing prices you okayed
     const sent = { at: Date.now(), fingerprint: designFingerprint(project), ...altRef(project), ...(missingAck ? { missingAck } : {}), schedule: paymentSchedule(project, total).map((l) => ({ label: l.label, pct: l.pct })) };
-    commit((p) => (p.portal ? logActivity({ ...p, portal: { ...p.portal, published: { ...p.portal.published, [String(status.version)]: sent } } }, 'proposal', `Proposal version ${status.version} published${missingAck ? ` (with ${missingAck.labels.length} price${missingAck.labels.length > 1 ? 's' : ''} missing)` : ''}`) : p));
+    commit((p) => (p.portal ? logPresentation(logActivity({ ...p, ...(p.alts?.length ? { clientAlts: [...new Set([...(p.clientAlts ?? []), activeAltId(p)])] } : {}), portal: { ...p.portal, published: { ...p.portal.published, [String(status.version)]: sent } } }, 'proposal', `Proposal version ${status.version} published${missingAck ? ` (with ${missingAck.labels.length} price${missingAck.labels.length > 1 ? 's' : ''} missing)` : ''}`), { how: 'portal', altIds: [altRef(p).altId ?? 'alt-1'], optionNames: optionNames(p), pictures: proposalPictures(p).length, ai: proposalPictures(p).filter((x) => x.ai).length, threeD: !!p.portal?.status?.model }) : p));
     const printed = await savePrintCopy(project, status.version);
     setNote(`Published version ${status.version}. Send ${c.first || 'the client'} the link below.${printed}${lastDropped.length ? ` Too many pictures to send at once: left off ${lastDropped.join(', ')}.` : ''}`);
   });
@@ -263,7 +289,7 @@ export function ClientPortal() {
       jobId: 'preview', token: 'preview', project: proposalTitle(project), stage: 'proposal',
       client: { first: c.first, last: c.last, email: c.email, phone: c.phone, address: c.address },
       proposal: {
-        agreementHtml: quoteDoc(project, { online: true }), total: card.total, deposit: card.deposit, publishedAt: Date.now(), version: (st?.version ?? 0) + 1, hash: '', terms: shop.terms,
+        agreementHtml: withChoicesDoc(quoteDoc(project, { online: true }), project), total: card.total, deposit: card.deposit, publishedAt: Date.now(), version: (st?.version ?? 0) + 1, hash: '', terms: shop.terms,
         summary: { areas: summary.areas, materials: summary.materials }, sections: card.sections.map(({ label, price }) => ({ label, price })), options: card.options, pay: card.pay, ways: card.ways, pick: card.pick,
       },
       renderings: rend.map((r, i) => ({ id: `r${i}`, name: r.name, mimeType: r.mimeType })), views: [],
@@ -300,7 +326,8 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
     const d = drawingsOf(project);
     const title = `Drawings for review: ${project.name || 'your project'}`;
     const sheets = jobCustomerSet(await withPictures(project));
-    const s2 = await publishDrawings(portal!.jobId, setDocument(title, sheets, d.paper), 'Drawings for your review', sheetCss, sheets.map((x) => ({ number: x.number, title: x.title, svg: x.svg })), (i, of) => setNote(`Sending the drawings… ${Math.round((i / of) * 100)}%`));
+    { const found = customerFindings(sheets.map((x) => `${x.title} ${x.svg}`).join(' ')); if (found.length && !(await askConfirm(`The drawings read like they have something internal on them:\n${findingsText(found)}\n\nFix it, or send anyway if it’s meant for the client.`, 'Send anyway'))) return; }
+    const s2 = await publishDrawings(portal!.jobId, setDocument(title, sheets, d.paper), 'Drawings for your review', sheetCss, sheets.map((x) => ({ number: x.number, title: x.title, svg: x.svg })), (i, of) => setNote(`Sending the drawings… ${Math.round((i / of) * 100)}%`), { fingerprint: designFingerprint(project), ...(project.alts?.length ? { alt_id: altRef(project).altId, alt_name: altRef(project).altName } : {}) });
     keep(s2, portal!.jobId);
     if (s2.drawings) { const v = String(s2.drawings.version), fp = designFingerprint(project); commit((p) => (p.portal ? logActivity({ ...p, portal: { ...p.portal, drawingsSent: { ...p.portal.drawingsSent, [v]: { at: Date.now(), fingerprint: fp, ...altRef(project) } } } }, 'drawings', `Drawing set ${v} sent for review`) : p)); }
     markIssued();
@@ -325,6 +352,7 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
     const d = drawingsOf(project);
     const title = `Design draft: ${proposalTitle(project)}`;
     const sheets = jobCustomerSet(await withPictures(project));
+    { const found = customerFindings(sheets.map((x) => `${x.title} ${x.svg}`).join(' ')); if (found.length && !(await askConfirm(`The drawings read like they have something internal on them:\n${findingsText(found)}\n\nFix it, or send anyway if it’s meant for the client.`, 'Send anyway'))) return; }
     // The request rides inside the document, so a connector that hasn't picked up new fields still carries it
     const ask = { project: proposalTitle(project), client: { first: c.first, last: c.last, email: c.email, phone: c.phone, address: c.address } };
     const carried = `<!--CJC-DESIGN ${btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(ask))))} -->`;
@@ -445,6 +473,7 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
           })}>{st.signed_saved?.path ? 'Save it again' : 'Save the signed copy to Dropbox'}</button>
         </p>
       )}
+      {st && portal?.jobId && <PortalShowroom st={st} busy={!!busy} run={(label, fn) => void run(label, fn)} keep={(s2) => keep(s2, portal.jobId)} />}
       {st?.signed && !st.cancelled && <ChangeOrders st={st} project={project} busy={!!busy} run={run} keep={(s2) => keep(s2, portal!.jobId)} copy={copy} />}
       {st?.signed && !st.cancelled && <Invoices st={st} total={st ? total : 0} busy={!!busy} run={run} keep={(s2) => keep(s2, portal!.jobId)} />}
       <div className="order-actions">
@@ -873,4 +902,40 @@ function ProposalPreview({ html, offline, onClose, onPublish, published }: { htm
       </div>
     </div>
   );
+}
+
+/** The client's choices, as the proposal includes them, written into the agreement. */
+export function withChoicesDoc(doc: string, p: Project): string {
+  const ch = choicesForProposal(p.decisions ?? []);
+  if (!ch.rows.length) return doc;
+  const m = (v: number) => (v ? `${v > 0 ? '+' : '−'}$${Math.abs(Math.round(v)).toLocaleString('en-US')}` : 'no change');
+  const e = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const block = `<section class="choices-included"><h2>Your choices included in this price</h2><table>${ch.rows.map((r) => `<tr><td>${e(r.title)}</td><td>${e(r.label)}</td><td class="num">${m(r.price)}</td></tr>`).join('')}</table></section>`;
+  return doc.includes('</body>') ? doc.replace('</body>', `${block}</body>`) : doc + block;
+}
+
+/**
+ * The client's choices from their page, recorded on the job's decisions: who chose what and when, and
+ * where it stands (a change to a signed job waits for its change order; approved, it counts).
+ */
+export function withClientChoices(p: Project, status: JobStatus): Project {
+  const made = status.decisions_made ?? [];
+  if (!made.length || !p.decisions?.length) return p;
+  const signed = !!(status.signed && !status.cancelled);
+  const coOf = (id?: string) => (status.change_orders ?? []).find((c) => c.id === id);
+  let changed = false;
+  const decisions = p.decisions.map((d) => {
+    const m = made.find((x) => x.id === d.id);
+    if (!m) return d;
+    const co = coOf(m.changeOrder?.id);
+    const want = m.state === 'awaiting-change-order' ? { ...(m.changeOrder?.id ? { id: m.changeOrder.id, number: m.changeOrder.number } : {}), approved: false } : m.state === 'in-change-order' ? { ...(co ? { id: co.id, number: co.number } : {}), approved: true } : undefined;
+    const same = d.chosen?.optionId === m.optionId && d.chosen.from === 'client' && JSON.stringify(d.changeOrder ?? null) === JSON.stringify(want ?? null);
+    if (same) return d;
+    changed = true;
+    const next = d.chosen?.optionId === m.optionId && d.chosen.from === 'client' ? d : chooseDecision(d, m.optionId, m.name, designFingerprint(p), signed, 'client', p.alts?.length ? p.altName : undefined, m.at).decision;
+    const { changeOrder: _drop, ...rest } = next;
+    void _drop;
+    return want ? { ...rest, changeOrder: want } : rest;
+  });
+  return changed ? { ...p, decisions } : p;
 }

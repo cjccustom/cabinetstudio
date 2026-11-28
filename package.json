@@ -22,6 +22,9 @@
     "check:phase4": "esbuild scripts/check-phase4.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/check-phase4.mjs && node node_modules/.cache/check-phase4.mjs",
     "check:business": "esbuild scripts/check-business.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/check-business.mjs && node node_modules/.cache/check-business.mjs",
     "check:clock": "esbuild scripts/check-clock.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/check-clock.mjs && node node_modules/.cache/check-clock.mjs",
+    "check:phase5": "esbuild scripts/check-phase5.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/check-phase5.mjs && node node_modules/.cache/check-phase5.mjs",
+    "check:portal5": "esbuild scripts/check-portal5.ts --bundle --platform=node --format=esm --external:playwright --log-level=warning --outfile=node_modules/.cache/check-portal5.mjs && NODE_PATH=/usr/local/lib/node_modules_global node node_modules/.cache/check-portal5.mjs",
+    "check:browser-present": "esbuild scripts/browser-present.ts --bundle --platform=node --format=esm --external:playwright --log-level=warning --outfile=node_modules/.cache/browser-present.mjs && NODE_PATH=/usr/local/lib/node_modules_global node node_modules/.cache/browser-present.mjs",
     "check:kiosk": "esbuild scripts/browser-kiosk.ts --bundle --platform=node --format=esm --external:playwright --log-level=warning --outfile=node_modules/.cache/browser-kiosk.mjs && NODE_PATH=/usr/local/lib/node_modules_global node node_modules/.cache/browser-kiosk.mjs",
     "check:browser-clock": "esbuild scripts/browser-clock.ts --bundle --platform=node --format=esm --external:playwright --log-level=warning --outfile=node_modules/.cache/browser-clock.mjs && NODE_PATH=/usr/local/lib/node_modules_global node node_modules/.cache/browser-clock.mjs"
   },

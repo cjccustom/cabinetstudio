@@ -20,8 +20,15 @@ export interface RenderImage {
   design?: string;
   /** The saved view it was rendered from, and the light, so it can be rendered again the same way. */
   shotId?: string;
-  mood?: 'day' | 'evening';
+  mood?: 'day' | 'evening' | 'golden';
   pose?: Omit<Shot, 'id' | 'name'>;
+  /** Where it came from: rendered from the model (authoritative), made by an AI image editor, or a photo. Unset on older pictures: worked out (renderLook.sourceOf). */
+  source?: import('./renderLook').PictureSource;
+  /** The design alternative it shows, when it was rendered for a comparison. */
+  altId?: string;
+  altName?: string;
+  /** An AI picture: the model rendering or photo it was made from. */
+  fromId?: string;
 }
 
 /** A view kept for the proposal pictures: where the camera stood, which way it looked, its lens. */

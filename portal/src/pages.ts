@@ -1,6 +1,7 @@
 // The pages a client sees from their private link: a phone-first project page (renderings,
 // proposal, terms, licenses and insurance, about the shop, and signing), and the signed agreement
 // as one printable document, the Notice of Cancellation inside the terms with its dates filled in.
+import { approveCard, showroomCss, showroomHtml } from './showroom';
 import { type ChangeOrder, type DrawingSheets, type Job, type PortalComment, type Shop, signedTotals, hasProposal, isDraft } from './store';
 import { apptLabel, whenEastern, type Appointment } from './calendar';
 import { cancelDeadline, easternYmd, longDate, noticeOfCancellation } from './cancel';
@@ -44,6 +45,7 @@ h1{font-size:26px;line-height:1.2;margin:28px 0 4px}h2{font-size:19px;margin:0 0
 .price{display:flex;gap:24px;flex-wrap:wrap;margin:6px 0 12px}.price div{min-width:140px}.price b{display:block;font-size:24px}
 iframe.doc{width:100%;height:70vh;border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:10px}
 .design{margin:16px 0}.design .hero{display:block;border-radius:12px;overflow:hidden;background:#ddd;box-shadow:0 2px 14px rgba(0,0,0,.12)}.design .hero img{width:100%;display:block}.design .gallery{margin-top:10px}.design p{font-size:14px;margin:8px 2px 0}
+.pic{margin:0}.ai-label{font-size:12.5px;line-height:1.35;color:#6b4a12;background:#fdf3df;border:1px solid #ecd3a0;border-radius:6px;padding:6px 8px;margin-top:6px}
 h3{font-size:16px;margin:16px 0 6px}ul.items{margin:0;padding-left:20px}ul.items li{margin:5px 0}
 dl.mat{margin:0;display:grid;gap:10px}dl.mat div{display:grid;grid-template-columns:170px 1fr;gap:12px;border-top:1px solid var(--line);padding-top:10px}dl.mat div:first-child{border-top:0;padding-top:0}dt{color:var(--muted)}dd{margin:0}
 @media (max-width:520px){dl.mat div{grid-template-columns:1fr;gap:2px}}
@@ -63,7 +65,7 @@ canvas.pad{width:100%;height:160px;border:1px dashed #a9a296;border-radius:8px;b
 
 function shell(title: string, body: string, shop: Shop, who = ''): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
-<title>${esc(title)}</title><style>${css}</style></head><body>
+<title>${esc(title)}</title><style>${css}${showroomCss}</style></head><body>
 <header class="top"><div class="in"><img src="${LOGO}" alt="CJC Custom Carpentry"><div class="who">${who}</div></div></header>
 <main>${body}<footer>${shop.company.map(esc).join(' · ')}</footer></main></body></html>`;
 }
@@ -180,12 +182,12 @@ export function receiptPage(j: Job, inv: NonNullable<Job['invoices']>[number], s
 }
 
 /** The client's project page. */
-export function projectPage(j: Job, shop: Shop, token: string, flash = '', visits: Appointment[] = [], sent = false): string {
+export function projectPage(j: Job, shop: Shop, token: string, flash = '', visits: Appointment[] = [], sent = false, selWhy?: { id: string; why: string }): string {
   const base = `/p/${token}`;
   const s = j.signature;
   // The design leads: the first rendering large, the rest below it
   const [hero, ...more] = j.renderings;
-  const img = (r: { id: string; name: string }, cls = '') => `<a href="${base}/img/${esc(r.id)}" target="_blank" rel="noopener"${cls ? ` class="${cls}"` : ''}><img src="${base}/img/${esc(r.id)}" alt="${esc(r.name)}"${cls ? '' : ' loading="lazy"'}></a>`;
+  const img = (r: { id: string; name: string; ai?: boolean }, cls = '') => `<figure class="pic${r.ai ? ' ai' : ''}"><a href="${base}/img/${esc(r.id)}" target="_blank" rel="noopener"${cls ? ` class="${cls}"` : ''}><img src="${base}/img/${esc(r.id)}" alt="${esc(r.name)}"${cls ? '' : ' loading="lazy"'}></a>${r.ai ? '<figcaption class="ai-label"><b>AI-enhanced visualization.</b> It may differ from the engineered design; the drawings, the model renderings and the written scope are what will be built.</figcaption>' : ''}</figure>`;
   const shots = hero
     ? `<section class="design">${img(hero, 'hero')}${more.length ? `<div class="gallery">${more.map((r) => img(r)).join('')}</div>` : ''}<p class="muted">${isDraft(j) ? 'Renderings show the look of the work; the design draft below has the sizes.' : 'Renderings show the look of the work. Exact sizes come with the shop drawings you approve after signing.'}</p></section>`
     : '';
@@ -271,6 +273,7 @@ f.addEventListener('submit',()=>{document.getElementById('image').value=c.toData
   const body = `${flash ? `<p class="ok">${esc(flash)}</p>` : ''}
 <h1>${esc(j.project)}</h1><p class="muted">Prepared for ${esc(clientName(j))}${j.client.address ? ` · ${esc(j.client.address)}` : ''}</p>
 ${visits.length ? `<section class="card"><h2>Coming up</h2>${visits.map((v) => `<p><b>${esc(apptLabel[v.kind])}</b> · ${esc(whenEastern(v.start))}${v.location ? `<br><span class="muted">${esc(v.location)}</span>` : ''}${v.clientNote ? `<br>${esc(v.clientNote)}` : ''}</p><p><a class="btn ghost" href="${base}/visit/${esc(v.id)}.ics">Add to my calendar</a></p>`).join('')}</section>` : ''}
+${showroomHtml(j, base, undefined, selWhy)}
 ${shots}${draftCard}
 ${build}${mats}${price}
 <section class="card"><h2>Terms and conditions</h2>${termsOf(j, shop) ? `<details><summary>Read the terms</summary>${termsHtml(termsOf(j, shop), j.signature?.at)}</details>` : '<p class="muted">Terms are attached to the agreement.</p>'}${termsDoc ? `<p><a href="${base}/doc/${esc(termsDoc.id)}" target="_blank" rel="noopener">${esc(termsDoc.title)} (PDF)</a></p>` : ''}</section>
@@ -328,12 +331,12 @@ ${asked ? `<details class="more"><summary class="btn ghost">Ask another question
  * The drawings as a design proof: each sheet fits the screen (Enlarge for detail), and the client
  * can tap or circle a spot on a sheet and write the change right there.
  */
-export function drawingsPage(j: Job, shop: Shop, token: string, doc: string, sent = false, split: DrawingSheets | null = null): string {
+export function drawingsPage(j: Job, shop: Shop, token: string, doc: string, sent = false, split: DrawingSheets | null = null, why = ''): string {
   const base = `/p/${token}`;
   const d = j.drawings!;
   const top = `<p><a href="${base}">← Back to your project</a></p>
 <h1>${esc(d.title)}</h1><p class="muted">${esc(j.project)} · version ${d.version}, ${esc(longDate(easternYmd(d.publishedAt)))}</p>${isDraft(j) ? `<p class=\"warn\"><b>Draft for discussion.</b> This is a working design for us to talk through: nothing is final, and the price comes once the layout is settled. Mark anything you’d like changed.</p>` : ''}
-<p class="row"><a class="btn ghost" href="${base}/drawings?print" target="_blank" rel="noopener">Open full size to zoom, print or save</a></p>`;
+<p class="row"><a class="btn ghost" href="${base}/drawings?print" target="_blank" rel="noopener">Open full size to zoom, print or save</a></p>${approveCard(j, base, why)}`;
   if (!split?.sheets.length) {
     // An older set sent before sheets went separately
     return shell(`${d.title} · ${j.project}`, `${top}<section class="card"><iframe class="doc dwgs" title="Drawings" sandbox srcdoc="${esc(doc)}"></iframe></section>

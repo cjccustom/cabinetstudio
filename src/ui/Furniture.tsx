@@ -1,5 +1,6 @@
 // Dining tables on the Quote tab: size it, pick top and base, see seating, wood movement and
 // the price that goes on the proposal, with a plan and side view to show the client.
+import { tableLegLabel } from '../model/furniture';
 import { useMemo } from 'react';
 import { useStore } from '../store';
 import { edgeProfiles, type EdgeProfile } from '../model/edgeProfiles';
@@ -104,7 +105,7 @@ export function TableEditor({ t, put, remove }: { t: DiningTable; put: (p: Parti
         {t.base === 'legs' && (
           <>
             <Field label="Legs" htmlFor={id('leg')}>
-              <select id={id('leg')} value={t.leg} onChange={(e) => put({ leg: e.target.value as TableLeg })}><option value="square">Square</option><option value="tapered">Tapered</option><option value="turned">Turned</option></select>
+              <select id={id('leg')} value={t.leg} onChange={(e) => put({ leg: e.target.value as TableLeg })}>{(Object.keys(tableLegLabel) as TableLeg[]).filter((k) => k !== 'custom' || t.leg === 'custom').map((k) => <option key={k} value={k}>{tableLegLabel[k]}</option>)}</select>
             </Field>
             {len('legSize', 'Leg size')}
           </>

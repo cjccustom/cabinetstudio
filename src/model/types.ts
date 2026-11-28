@@ -404,7 +404,7 @@ export interface ShopSettings {
   /** Length of a finger pull grip; 0 = the full width of the front. Unset = 6". */
   fingerPullLength?: number;
   /** The hardware's color in the 3D view and renderings. Unset = satin nickel. */
-  pullFinish?: 'nickel' | 'black' | 'brass' | 'bronze';
+  pullFinish?: 'nickel' | 'black' | 'brass' | 'bronze' | 'polished-nickel' | 'chrome' | 'stainless' | 'satin-brass' | 'polished-brass' | 'unlacquered-brass' | 'copper';
   /** Species for Anderson & McQuaid mouldings, as they list it (Maple, Poplar…). */
   moldSpecies: string;
   /** Extra moulding for miters and defects. 0.15 = 15%. */
@@ -434,6 +434,8 @@ export interface Finishes {
   named?: Partial<Record<'paint' | 'wall' | 'trim', { brand: string; code: string; name: string }>>;
   /** Sheen proposed for painted cabinetry. */
   paintSheen?: string;
+  /** Stain grade's clear topcoat, as it shows in photographs (unset: satin). */
+  topcoat?: import('./renderLook').Topcoat;
   /** What the stone top is and how it's finished, for the 3D (its color is counter). */
   stone?: import('./surfaces').StoneLook;
 }
@@ -579,6 +581,13 @@ export interface Project {
   doorAdjust?: number;
   /** Photo-based renderings for selling the job. */
   render?: Partial<import('./rendering').RenderState>;
+  /** Presenting to the customer: the plan (what to show), and what was presented, when and how (for the sales record). */
+  presentation?: import('./presentation').PresentationPlan;
+  /** Design alternatives the owner has cleared for the client to see (the rest stay internal). With one design, it's cleared. */
+  clientAlts?: string[];
+  presentations?: import('./presentation').PresentationLog[];
+  /** The client page's timeline milestones, care and warranty notes (sent with update_project_info). */
+  showroom?: { milestones?: { label: string; date?: string; done?: boolean }[]; care?: string; warranty?: string };
   /** The customer, and their folder in Dropbox. */
   client?: Partial<import('./client').ClientInfo>;
   dropbox?: import('./client').DropboxLink;

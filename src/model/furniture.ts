@@ -1,6 +1,7 @@
 // Free-standing furniture, starting with dining tables: size and seating, top and base, leaves,
 // species, and the board feet, hours and materials that price it. The hours are starting
 // standards for a one-off table in a cabinet shop, meant to be adjusted as Cody builds them.
+import { engineer } from './joinery';
 import { finishWords } from './stains';
 import { editHours } from './pieceEdits';
 import type { Project } from './types';
@@ -10,7 +11,11 @@ import { tableStock } from './tableParts';
 import { edgeLabel } from './edgeProfiles';
 
 export type TableBase = 'legs' | 'trestle' | 'pedestal' | 'double-pedestal';
-export type TableLeg = 'square' | 'tapered' | 'turned';
+/** Square; tapered on the two inside faces; tapered on all four; turned; sabre (sweeping out below the apron); custom (a part builder profile). */
+export type TableLeg = 'square' | 'tapered' | 'turned' | 'tapered4' | 'sabre' | 'custom';
+/** A leg in the proposal's words (the earlier kinds as they always read). */
+export const legWord = (l: TableLeg) => ({ square: 'square', tapered: 'tapered', turned: 'turned', tapered4: 'four-sided tapered', sabre: 'sabre', custom: 'shaped' } as Record<TableLeg, string>)[l] ?? l;
+export const tableLegLabel: Record<TableLeg, string> = { square: 'Square', tapered: 'Tapered (two inside faces)', tapered4: 'Tapered (all four faces)', turned: 'Turned', sabre: 'Sabre (sweeping out)', custom: 'Custom profile (part builder)' };
 export type TableFinish = 'clear' | 'stain' | 'paint' | 'oil' | 'painter';
 
 export interface DiningTable {
@@ -46,6 +51,16 @@ export interface DiningTable {
   leg: TableLeg;
   /** Leg size (square, at the top) for a four-leg base. */
   legSize: number;
+  /** A custom leg: the part builder part whose outline is the leg's profile (a copy, so the leg stays as designed), scaled to the leg's size and height. */
+  legPart?: import('./customParts').CustomPart;
+  /** Arched aprons and stretchers: how far the bottom edge rises at the middle (0 = straight). */
+  apronArch?: number;
+  stretcherArch?: number;
+  /** How the base is joined, and how the top is held on so it can move (see joinery.ts). Unset: mortise and tenon, wood buttons. */
+  joinery?: import('./joinery').BaseJoinery;
+  topAttach?: import('./joinery').TopAttach;
+  /** Price this piece's labor from its joinery (joinery.ts) rather than the shop's standards. Unset = the standards. */
+  estimateFrom?: 'standards' | 'joinery';
   apron: number;
   breadboard: boolean;
   /** Extension leaves and their width; leaves need table slides. */
@@ -145,6 +160,8 @@ export const tableStandards = {
   edgeProfile: 1.5, liveEdge: 3,
   leafEach: 3, slides: 3,
   legSquare: 1, legTapered: 1.5, legTurned: 1, // turned: plus the turning cost
+  /** Sabre and custom-profile legs: template, bandsaw, flush trim, fair the curves. */
+  legShaped: 2.25,
   apronEach: 1.25, // with mortise-and-tenon joinery
   attach: 1.5, // buttons or figure-8s, corner blocks
   trestle: 19, pedestal: 14, doublePedestal: 24,
@@ -243,12 +260,14 @@ export function tableEstimate(t: DiningTable, p: Project): { hours: TableLine[];
   if (t.metal) {
     hours.push({ label: 'Metal base: drawings for the fabricator, check the samples', hours: 1 }, { label: 'Metal base: fit and attach (threaded inserts in the top)', hours: 1.5 });
   } else if (t.base === 'legs') {
-    const each = t.leg === 'square' ? s.legSquare : t.leg === 'tapered' ? s.legTapered : s.legTurned;
-    hours.push({ label: `Four ${t.leg} legs`, hours: 4 * each }, { label: 'Four aprons, mortise and tenon', hours: 4 * s.apronEach });
+    const each = t.leg === 'square' ? s.legSquare : t.leg === 'tapered' ? s.legTapered : t.leg === 'tapered4' ? s.legTapered * 1.25 : t.leg === 'sabre' || t.leg === 'custom' ? s.legShaped : s.legTurned;
+    hours.push({ label: `Four ${legWord(t.leg)} legs`, hours: 4 * each }, { label: 'Four aprons, mortise and tenon', hours: 4 * s.apronEach });
+    if (t.apronArch) hours.push({ label: 'Arched aprons: template and shaping', hours: 1 + 0.25 * 4 });
   } else {
     hours.push({ label: tableBaseLabel[t.base] + ' base', hours: t.base === 'trestle' ? s.trestle : t.base === 'pedestal' ? s.pedestal : s.doublePedestal });
   }
   const st = t.metal ? 'none' : stretchersOf(t);
+  if (st !== 'none' && t.stretcherArch) hours.push({ label: 'Arched stretchers: template and shaping', hours: 0.75 + 0.2 * (st === 'box' ? 4 : 3) });
   if (st !== 'none') hours.push({ label: st === 'h' ? 'H stretcher: two end stretchers and a center one, mortise and tenon' : 'Four stretchers around the legs, mortise and tenon', hours: 3 * s.stretcherEach + (st === 'box' ? s.stretcherEach : 0) });
   if (!t.metal && t.base === 'legs' && t.shelf && t.shelf !== 'none') hours.push({ label: `Lower shelf: rails and ${t.shelf === 'slats' ? 'slats' : 'a solid panel'}`, hours: s.shelfRails + (t.shelf === 'slats' ? s.shelfSlats : s.shelfSolid) });
   hours.push(
@@ -259,6 +278,14 @@ export function tableEstimate(t: DiningTable, p: Project): { hours: TableLine[];
   if (t.finish !== 'painter') hours.push({ label: tableFinishLabel[t.finish], hours: s.finishPerSqFt[t.finish] * (area + leafSqft(t)) * 2 + s.finishBase[t.finish] });
   hours.push(...editHours(t));
   hours.push({ label: 'Delivery and setup', hours: s.delivery });
+  // Priced from the piece's joinery, when the owner chose that: the base, joinery and top attachment lines become one
+  if (t.estimateFrom === 'joinery' && !t.metal) {
+    const joinery = engineer(t);
+    const replaced = /legs$|aprons|stretcher|^Breadboard|^Top attachment|base$|^Arched/i;
+    const kept = hours.filter((h) => !replaced.test(h.label));
+    hours.length = 0;
+    hours.push(...kept, { label: 'Base, joinery and top attachment (from the joinery)', hours: joinery.hours });
+  }
 
   // Board feet, rough, with waste for selection and defects
   const bf = (l: number, w: number, finished: number) => (l * w * (roughQuarters(finished) / 4)) / 144;
@@ -309,7 +336,7 @@ export function tableScope(t: DiningTable): string {
   if (isBench(t)) return [
     `${t.name}: solid ${/sapele/i.test(t.species) ? 'sapele mahogany' : t.species.toLowerCase()} ${t.use || 'bench'}, approx ${fmt(t.length)}L x ${fmt(t.width)}D x ${fmt(seatHeight(t))} seat height`,
     `${fmt(t.top)} thick seat${t.edge === 'profile' ? `, ${edgeLabel(t.edgeProfile ?? 'round14').toLowerCase()} edge` : ''}`,
-    t.metal ? metalWords(t.metal) : `${t.leg} legs with aprons${stretcherWords(t)}`,
+    t.metal ? metalWords(t.metal) : `${legWord(t.leg)} legs with ${t.apronArch ? 'arched ' : ''}aprons${stretcherWords(t)}`,
     ...(!t.metal && t.shelf && t.shelf !== 'none' ? [`${t.shelf === 'slats' ? 'slatted' : 'solid'} lower shelf for shoes`] : []),
     ...(t.cushion ? [`upholstered ${fmt(t.cushionThick ?? 2)} seat cushion (fabric to be selected)`] : []),
     t.finish === 'painter' ? 'finish by others' : finishWords(t, tableFinishLabel[t.finish].replace(' (shop)', '').toLowerCase() + ' finish'),
@@ -319,7 +346,7 @@ export function tableScope(t: DiningTable): string {
     `${t.name}: solid ${/sapele/i.test(t.species) ? "sapele mahogany" : t.species.toLowerCase()} ${shapeWord(t)}${t.use || 'dining table'}, approx ${t.shape === 'round' ? `${fmt(t.length)} diameter` : `${fmt(t.length)}L x ${fmt(t.width)}W`} x ${fmt(t.height)}H`,
     `${fmt(t.top)} thick top${t.breadboard ? ' with breadboard ends' : ''}${t.edge === 'profile' ? `, ${edgeLabel(t.edgeProfile ?? 'round14').toLowerCase()} edge` : t.edge === 'live' ? ', live edge' : ''}`,
     ...(t.lip ? [`raised ${fmt(t.lipHeight ?? 0.75)} lip around the perimeter${t.lipStyle === 'onTop' ? '' : ' (applied to the edge of the top)'}, mitered corners`] : []),
-    t.metal ? metalWords(t.metal) : t.base === 'legs' ? `${t.leg} legs with aprons${stretcherWords(t)}${t.shelf && t.shelf !== 'none' ? `, ${t.shelf === 'slats' ? 'slatted' : 'solid'} lower shelf` : ''}` : tableBaseLabel[t.base].toLowerCase() + ' base',
+    t.metal ? metalWords(t.metal) : t.base === 'legs' ? `${legWord(t.leg)} legs with ${t.apronArch ? 'arched ' : ''}aprons${stretcherWords(t)}${t.shelf && t.shelf !== 'none' ? `, ${t.shelf === 'slats' ? 'slatted' : 'solid'} lower shelf` : ''}` : tableBaseLabel[t.base].toLowerCase() + ' base',
     ...(/dining/i.test(t.use ?? 'dining table') ? [t.leaves ? `(${t.leaves}) ${fmt(t.leafWidth)} extension ${t.leaves > 1 ? 'leaves' : 'leaf'}; seats ${seats(t)}–${seats(t, true)}` : `seats ${seats(t)}`] : t.leaves ? [`(${t.leaves}) ${fmt(t.leafWidth)} extension ${t.leaves > 1 ? 'leaves' : 'leaf'}`] : []),
     t.finish === 'painter' ? 'finish by others' : finishWords(t, tableFinishLabel[t.finish].replace(' (shop)', '').toLowerCase() + ' finish'),
     'delivered and set in place',

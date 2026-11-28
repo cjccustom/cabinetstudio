@@ -1,4 +1,6 @@
 import { PhotoRoomButton } from './PhotoRoom';
+import { PresentationPlanPanel } from './PresentationPlan';
+import { AI_DISCLAIMER, sourceOf } from '../model/renderLook';
 import { FileButton } from './FileButton';
 import { askConfirm } from './Confirm';
 import { useEffect, useRef, useState } from 'react';
@@ -194,7 +196,7 @@ export function RenderInputs() {
       const img = res.content.find((c) => c.type === 'image' && c.data);
       if (!img) throw { code: 'tool_error', message: res.content.find((c) => c.text)?.text || 'No image came back.' };
       const blob = base64ToBlob(img.data!, img.mimeType || 'image/png');
-      const stored = await storeImage(blob, 'rendering', assets, which === 'render' ? 'Gemini rendering' : 'Gemini revision');
+      const stored = { ...(await storeImage(blob, 'rendering', assets, which === 'render' ? 'Gemini rendering' : 'Gemini revision')), source: 'ai' as const };
       const note = which === 'revise' ? r.revision.trim().slice(0, 60) : '';
       set((cur) => ({ images: [...cur.images, { ...stored, note }] }));
       select(stored.id);
@@ -400,6 +402,7 @@ export function RenderSide() {
   return (
     <aside className="panel">
       <div className="panel-body">
+        <PresentationPlanPanel />
         {groups.map(([kind, title]) => {
           const list = r.images.filter((i) => i.kind === kind);
           return (
@@ -412,6 +415,9 @@ export function RenderSide() {
                     <div className="meta">
                       <input aria-label="Note" placeholder={kind === 'rendering' ? 'Option A, white paint…' : 'Back wall…'} value={img.note} onChange={(e) => put(img.id, { note: e.target.value })} />
                       {img.design && img.design !== key && <span className="warn small">Design changed since</span>}
+                      {kind === 'rendering' && (sourceOf(img) === 'ai'
+                        ? <span className="tag-ai" title={AI_DISCLAIMER}>AI-enhanced: labelled for the client; goes out only with a model rendering</span>
+                        : <span className="tag-model">From the model{img.altName ? ` · ${img.altName}` : ''}</span>)}
                       <div className="order-actions">
                         {kind === 'rendering' && (
                           <label className="check-inline"><input type="radio" name="rd-quote" checked={r.quoteId === img.id} onChange={() => set({ quoteId: img.id })} /> With quote</label>

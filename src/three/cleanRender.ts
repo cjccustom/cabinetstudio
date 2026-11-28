@@ -4,6 +4,7 @@
 // way they are in a room, and all of it averaged. Every pass is clean, so the average is too; unlike a
 // path trace there's no noise to wait out. What it leaves out is light bouncing color from surface to
 // surface, which the room's fill light stands in for.
+import { upgradeForPhoto } from './photoMaterials';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -64,6 +65,8 @@ export async function cleanRender(scene: THREE.Scene, view: THREE.Camera, o: Pho
   const was = { envI: scene.environmentIntensity };
   // Evening: the room's light from the cans and cabinet lighting, little from outside
   if (o.mood === 'evening') scene.environmentIntensity = 0.25;
+  if (o.mood === 'golden') scene.environmentIntensity = 0.55;
+  const restore = o.looks ? upgradeForPhoto(scene, o.looks) : () => {};
   const cam = (view as THREE.PerspectiveCamera).clone();
   const persp = (cam as THREE.PerspectiveCamera).isPerspectiveCamera;
   if (persp) { cam.aspect = W / H; cam.updateProjectionMatrix(); }
@@ -117,6 +120,7 @@ export async function cleanRender(scene: THREE.Scene, view: THREE.Camera, o: Pho
       if (L.l.shadow.mapSize.x !== L.size) { L.l.shadow.mapSize.set(L.size, L.size); L.l.shadow.map?.dispose(); L.l.shadow.map = null; }
     }
     hidden.forEach((x) => { x.visible = true; });
+    restore();
     scene.environmentIntensity = was.envI;
     try { ao.dispose(); composer.dispose(); acc.forEach((t) => t.dispose()); quadAcc.dispose(); quadCopy.dispose(); renderer.dispose(); } catch { /* already gone */ }
   }

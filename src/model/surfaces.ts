@@ -1,6 +1,7 @@
 // How finishes look in 3D beyond their color: the paint's sheen, what the stone top is (quartz, marble,
 // granite, soapstone) and how it's finished, and the hardware's metal. These drive the 3D view and the
 // model on the client's page (glTF carries roughness, metalness and the textures).
+import { metalLook } from './renderLook';
 import type { Finishes, ShopSettings } from './types';
 
 /** Paint sheen to surface roughness: flat paint scatters, semi-gloss shows reflections. */
@@ -47,6 +48,8 @@ export function hardwareLook(s: ShopSettings): { color: string; metalness: numbe
 export const METAL_ENV = 2.5;
 
 export function finishLook(finish: string | undefined): { color: string; metalness: number; roughness: number } {
+  // The newer finishes: the same metal colors as the photographs, kept part metallic for the live view
+  if (finish && !['black', 'brass', 'bronze', 'nickel'].includes(finish)) return metalLook(finish, 'live');
   switch (finish) {
     case 'black': return { color: '#1d1e20', metalness: 0.35, roughness: 0.55 };
     case 'brass': return { color: '#cfac62', metalness: 0.5, roughness: 0.3 };

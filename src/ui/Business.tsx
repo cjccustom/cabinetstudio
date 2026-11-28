@@ -6,7 +6,7 @@ import { saveBaseline, saveOrder, saveOwner, saveRun, saveScenario, deleteOrder,
 import { accountClassLabel, accountsOf, baselineReport, monthsFrom, parsePlCsv, readBaselineJson, guessClass, type AccountClass, type Baseline, type PlByMonth } from '../model/finance';
 import { newScenario, runScenario, type Scenario } from '../model/expansion';
 import { activityKind, activityLabel, benchmarks, cncProjection, ownerHoursLeft, ownerOf, timeBreakdown, type OwnerActivity } from '../model/ownerTime';
-import { LOST_REASONS, PROJECT_TYPES, pipelineReport, type Lead, type LeadRow } from '../model/pipeline';
+import { LOST_REASONS, PROJECT_TYPES, pipelineReport, presentationEffect, type Lead, type LeadRow } from '../model/pipeline';
 import { advance, newItem, newOrder, orderKindLabel, orderLead, orderStatusLabel, priceOrder, repeatOrder, type OrderKind, type ProductionOrder } from '../model/production';
 import { defaultCosts } from '../model/ledger';
 import { uid } from '../model/defaults';
@@ -390,6 +390,7 @@ function PipelinePart() {
       </div>
       <p className="hint">Over the last <select value={months} onChange={(e) => setMonths(+e.target.value)}><option value={6}>6</option><option value={12}>12</option><option value={24}>24</option></select> months. {target ? `Needed: ${money(target.value)} a month (${target.from}); sold: ${money(r.soldPerMonth)} a month.` : 'Set the revenue needed a month (left), or import the financial baseline, to check sales against it.'}{r.needed ? ` That takes about ${r.needed.inquiries.toFixed(1)} inquiries, ${r.needed.quotes.toFixed(1)} quotes and ${r.needed.sales.toFixed(1)} sales a month; inquiries have been ${r.inquiriesPerMonth.toFixed(1)} a month.` : ''}</p>
       {r.warnings.length > 0 && <ul className="qa-list">{r.warnings.map((w, i) => <li key={i} className="qa-block">{w}</li>)}</ul>}
+      <PresentationEffect rows={rows} />
       <Section title="By lead source">
         <table className="doc-table">
           <thead><tr><th>Source</th><th className="num">Inquiries</th><th className="num">Quoted</th><th className="num">Sold</th><th className="num">Close rate</th><th className="num">Revenue</th><th className="num">Profit</th></tr></thead>
@@ -497,5 +498,19 @@ export function LeadSection({ lead, onChange }: { lead: Lead | undefined; onChan
       </div>
       <p className="hint">Blank dates and values come from the job: the first meeting, the first proposal published, the signature. The pipeline on the Business tab adds these up by lead source.</p>
     </section>
+  );
+}
+
+/** Does presenting help? Close rate and average contract, presented against not, several designs against one. */
+function PresentationEffect({ rows }: { rows: LeadRow[] }) {
+  const e = presentationEffect(rows);
+  return (
+    <Section title="Presentations and sales">
+      <table className="doc-table">
+        <thead><tr><th /><th className="num">Decided quotes</th><th className="num">Sold</th><th className="num">Close rate</th><th className="num">Average contract</th></tr></thead>
+        <tbody>{e.rows.map((r) => <tr key={r.group}><td>{r.group}</td><td className="num">{r.quoted}</td><td className="num">{r.sold}</td><td className="num">{pct(r.closeRate)}</td><td className="num">{money(r.avgValue)}</td></tr>)}</tbody>
+      </table>
+      <p className="hint">{e.note} A presentation is noted when you present it in person, download the package, or publish the proposal to the portal.</p>
+    </Section>
   );
 }

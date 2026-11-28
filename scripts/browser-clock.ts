@@ -83,9 +83,11 @@ const seed = {
   eq('moved after a half-finished try: no duplicates, the entries exactly as they were', `${ex.entries.length}|${ex.entries.find((e: { id: string }) => e.id === 'time-old2')?.note}|${ex.jobs[0]?.name}`, '2|from before|Synthetic Kitchen');
   eq('…and still kept in Cabinet Studio’s own store', Object.keys(JSON.parse((await page.evaluate(() => localStorage.getItem('cabinet-studio.shop.v1'))) ?? '{}').entries ?? {}).length, 2);
   await page.reload();
-  await page.waitForSelector('.shop-clock .chips', { timeout: 15000 });
+  await page.waitForSelector('.shop-clock .jobpick:has-text("Shop and business")', { timeout: 15000 }); // drawn only on the portal's clock
   eq('after reloading, it stays on the portal’s clock (the move isn’t offered again)', await page.locator('text=Share the clock with the shop tablet').count(), 0);
-  await page.click('.shop-clock .chips button:has-text("Face frames")');
+  // The portal's state arrives just after the page draws: choose the activity once it has (choosing earlier is redrawn away)
+  const ff = page.locator('.shop-clock .chips button:has-text("Face frames")');
+  for (let i = 0; i < 30; i++) { if ((await ff.getAttribute('aria-pressed')) !== 'true') await ff.click(); await page.waitForTimeout(600); if ((await ff.getAttribute('aria-pressed')) === 'true') break; }
   await page.click('.shop-clock button:has-text("Clock in")');
   await page.waitForSelector('.shop-clock .pill.live');
   const s1 = await tool('clock_state');
@@ -105,7 +107,7 @@ const seed = {
   await page.click('.shop-clock button:has-text("Resume")');
   await page.waitForSelector('.shop-clock .pill.live');
   await page.waitForTimeout(1200);
-  await page.click('.shop-clock button:has-text("Clock out")');
+  await page.click('.shop-clock button:text-is("Clock out")'); // exactly: in the evening the card also offers “Clock out at that time”
   await page.waitForSelector('.shop-clock button:has-text("Clock in")');
   const s2 = await tool('clock_state');
   eq('clocked out: no timer; today’s entries came back from the portal', `${s2.timer}|${s2.today.map((e: { phase: string }) => e.phase).join()}`, 'null|Face frames,Finishing,Finishing');

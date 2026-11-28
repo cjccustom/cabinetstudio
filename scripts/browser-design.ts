@@ -94,17 +94,23 @@ async function main() {
   await page.waitForTimeout(1500);
   const clean = await page.locator('section:has(h3:text("Check the drawings")) .qa-list').innerText().catch(() => '');
   check('measured QA: the sample’s customer set has nothing cut off', !/cut off on paper \(measured\)/.test(clean), clean.slice(0, 120));
-  await page.evaluate(() => {
-    const p = JSON.parse(localStorage.getItem('cabinet-studio.project.v1')!);
-    p.drawings = { ...(p.drawings ?? {}), notes: Array.from({ length: 120 }, (_, i) => `Note line ${i + 1}: verify this on site before fabrication.`).join('\n') };
-    localStorage.setItem('cabinet-studio.project.v1', JSON.stringify(p));
-  });
+  // Written straight into the saved project; the app's own autosave can land just after and overwrite it, so write until it holds
+  for (let i = 0; i < 10; i++) {
+    await page.evaluate(() => {
+      const p = JSON.parse(localStorage.getItem('cabinet-studio.project.v1')!);
+      p.drawings = { ...(p.drawings ?? {}), notes: Array.from({ length: 120 }, (_, i) => `Note line ${i + 1}: verify this on site before fabrication.`).join('\n') };
+      localStorage.setItem('cabinet-studio.project.v1', JSON.stringify(p));
+    });
+    await page.waitForTimeout(1500);
+    if (await page.evaluate(() => /Note line 120/.test(localStorage.getItem('cabinet-studio.project.v1') ?? ''))) break;
+  }
   await page.reload();
   await page.waitForTimeout(1500);
   await page.getByRole('tab', { name: 'Drawings', exact: true }).click();
   await page.getByRole('radio', { name: 'For the customer' }).click();
-  await page.waitForTimeout(2000);
-  const long = await page.locator('section:has(h3:text("Check the drawings"))').innerText().catch(() => '');
+  // The measurement runs after the sheets are laid out: give it time on a slow machine
+  let long = '';
+  for (let i = 0; i < 40 && !/cut off on paper \(measured\)/.test(long); i++) { await page.waitForTimeout(500); long = await page.locator('section:has(h3:text("Check the drawings"))').innerText().catch(() => ''); }
   check('measured QA: a cover note too long for its space is caught as cut off', /cut off on paper \(measured\)/.test(long), long.slice(0, 160));
   check('no crashes', errors.length === 0, errors.slice(0, 2).join(' | '));
   await browser.close();

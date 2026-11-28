@@ -5,7 +5,7 @@ import { ordersDoc } from '../model/client';
 import { designFingerprint } from '../model/revisions';
 import { altRef } from '../model/alternatives';
 import { logActivity } from '../model/dashboard';
-import { checkKindName, releasedChanged, releaseOf, releaseStatus, toleranceFor, TOLERANCE, type CheckKind, type ReleaseState } from '../model/release';
+import { checkKindName, drawingApproval, releasedChanged, releaseOf, releaseStatus, toleranceFor, TOLERANCE, type CheckKind, type ReleaseState } from '../model/release';
 import { fmt } from '../units';
 import { Field, LengthInput } from './fields';
 import { HeldBack, useBlocks } from './Checks';
@@ -119,6 +119,28 @@ export function ReleasePanel() {
   );
 }
 
+/** The client's approval of this revision: from their page, or recorded here when they approved on paper or in person. */
+function ClientApproval() {
+  const project = useStore((s) => s.project);
+  const commit = useStore((s) => s.commit);
+  const a = drawingApproval(project);
+  const [by, setBy] = useState('');
+  const [how, setHow] = useState<'on paper' | 'in person'>('on paper');
+  if (a.ok && !a.needed) return null;
+  if (a.ok) return <p className="hint">Client approval: {a.by}.</p>;
+  const record = () => commit((p) => logActivity({ ...p, release: { ...releaseOf(p), clientApproval: { at: Date.now(), by: by.trim(), how, fingerprint: designFingerprint(p), ...(p.alts?.length ? { altName: p.altName } : {}) } } }, 'release', `Client approval recorded (${how}, ${by.trim()})`));
+  return (
+    <div className="warn">
+      <p style={{ margin: 0 }}>Waiting on {a.problem}. Building starts from what the client approved.</p>
+      <div className="order-actions">
+        <input aria-label="Approved by" placeholder="Approved by (name)" value={by} onChange={(e) => setBy(e.target.value)} />
+        <select aria-label="How" value={how} onChange={(e) => setHow(e.target.value as 'on paper' | 'in person')}><option>on paper</option><option>in person</option></select>
+        <button disabled={!by.trim()} onClick={record}>They approved this revision {how}</button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Release to production: keeps the design's fingerprint, and saves a frozen copy of the design and the
  * orders into a dated Released folder in the client's Dropbox folder, so what was built from stays put
@@ -147,9 +169,10 @@ function ReleaseRecord() {
         folder = `${project.dropbox.path}/Released ${stamp}`;
         await writeFile(folder, 'Cabinet Studio design.json', JSON.stringify(project));
         await writeFile(folder, 'Orders.md', ordersDoc(project));
-        await writeFile(folder, 'Release.md', [`# Released to production ${d.toLocaleString('en-US')}`, '', `Design fingerprint: ${fingerprint}`, '', 'The design and orders as they were released. Later changes to the job don’t touch this folder.', ''].join('\n'));
+        await writeFile(folder, 'Release.md', [`# Released to production ${d.toLocaleString('en-US')}`, '', `Design fingerprint: ${fingerprint}`, '', ...(drawingApproval(project).by ? [`Client approval: ${drawingApproval(project).by}`, ''] : []), 'The design and orders as they were released. Later changes to the job don’t touch this folder.', ''].join('\n'));
       }
-      commit((p) => logActivity({ ...p, release: { ...releaseOf(p), released: { at, fingerprint, ...altRef(project), ...(folder ? { folder } : {}) } } }, 'release', `Released to production${project.alts?.length ? ` (${project.altName ?? 'Design A'})` : ''}`));
+      const appr = drawingApproval(project);
+      commit((p) => logActivity({ ...p, release: { ...releaseOf(p), released: { at, fingerprint, ...altRef(project), ...(folder ? { folder } : {}), ...(appr.by ? { approval: appr.by } : {}) } } }, 'release', `Released to production${project.alts?.length ? ` (${project.altName ?? 'Design A'})` : ''}`));
       setMsg(folder ? `Released. A frozen copy is in ${folder}.` : 'Released. Open the job from Clients to keep a frozen copy in its Dropbox folder next time.');
     } catch (e) {
       setMsg(`Not released: ${(e as Error).message}`);
@@ -157,11 +180,12 @@ function ReleaseRecord() {
   };
   return (
     <div className="release-record">
+      <ClientApproval />
       {rel && <p className={changed ? 'warn' : 'hint'}>Released {new Date(rel.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}{rel.altName ? ` (${rel.altName})` : ''}{rel.folder ? ` (copy in ${rel.folder})` : ''}.{changed ? ' The design has changed since: release it again before ordering from it.' : ''}</p>}
       {(!rel || changed) && (
         <div className="order-actions">
           <button disabled={!!busy || others.length > 0} onClick={release}>{rel ? 'Release again' : 'Release to production'}</button>
-          {others.length > 0 && <span className="locked-note">Once the deposit, measurements and design problems are cleared.</span>}
+          {others.length > 0 && <span className="locked-note">Once the deposit, measurements, design problems and the client’s approval are cleared.</span>}
           {busy && <span className="hint">{busy}</span>}
         </div>
       )}

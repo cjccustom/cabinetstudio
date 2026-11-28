@@ -50,3 +50,15 @@ export function choose(d: Decision, optionId: string, by: string, fingerprint: s
 
 /** What a decision holds up, while it's still open. */
 export const blocksWork = (d: Decision, what: 'purchasing' | 'production', today: string) => d.required && (d.affects ?? []).includes(what) && decisionState(d, today) !== 'made';
+
+/**
+ * The client's choices as a proposal includes them: a line for each that changes the price, the total
+ * they add, and which option of each decision it includes (so the portal knows a choice made since isn't
+ * in it). Every proposal published includes the choices made by then.
+ */
+export function choicesForProposal(list: Decision[]): { lines: { key: string; label: string; price: number }[]; total: number; included: Record<string, string>; rows: { title: string; label: string; price: number }[] } {
+  const made = list.flatMap((d) => { const o = d.chosen ? d.options.find((x) => x.id === d.chosen!.optionId) : undefined; return o ? [{ d, o }] : []; });
+  // A choice approved by a change order is priced by that change order (which stays with the job), not again here
+  const lines = made.filter(({ d, o }) => o.priceDelta !== 0 && !d.changeOrder?.approved).map(({ d, o }) => ({ key: `choice:${d.id}`, label: `Your choice — ${d.title}: ${o.label}`, price: o.priceDelta }));
+  return { lines, total: lines.reduce((t, l) => t + l.price, 0), included: Object.fromEntries(made.map(({ d, o }) => [d.id, o.id])), rows: made.map(({ d, o }) => ({ title: d.title, label: d.changeOrder?.approved ? `${o.label} (approved by change order${d.changeOrder.number ? ` ${d.changeOrder.number}` : ''})` : o.label, price: d.changeOrder?.approved ? 0 : o.priceDelta })) };
+}

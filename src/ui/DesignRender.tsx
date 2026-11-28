@@ -9,6 +9,10 @@ import { useStore } from '../store';
 import { designKey, designRenderPrompt, finishRenderPrompt, geminiModels, outOfDate, renderOf, type RenderImage, type Shot } from '../model/rendering';
 import { uid } from '../model/defaults';
 import { base64ToBlob, blobToDataUrl, shrinkImage, type Assets, type Mcp, urlBlob } from '../runtime';
+import { renderSize, shotKinds, type RenderPreset } from '../model/renderLook';
+import { composeView } from '../three/navigation';
+import type { PhotoLooks } from '../three/photoMaterials';
+import { activeAltId, altTabs, switchAlt } from '../model/alternatives';
 import { GEMINI, geminiError, storeImage, useCapability, useRender, useView } from './Rendering';
 import { Field } from './fields';
 
@@ -18,7 +22,7 @@ const toPart = async (b: Blob) => ({ data: (await blobToDataUrl(await shrinkImag
 export const usePhotoAsk = create<{ open: boolean; which: Which; ask: (w: Which) => void; close: () => void }>((set) => ({
   open: false, which: 'this', ask: (which) => set({ open: true, which }), close: () => set({ open: false }),
 }));
-type Which = 'this' | 'all' | 'stale';
+type Which = 'this' | 'all' | 'stale' | 'alts';
 
 /** Where the live camera is, as a view to keep. */
 function poseOf(cam: THREE.Camera, el: HTMLCanvasElement | null): Omit<Shot, 'id' | 'name'> {
@@ -87,7 +91,7 @@ export function DesignRenderDialog({ shot, onClose }: { shot: { blob: Blob; url:
       const res = await mcp.callTool(GEMINI, 'render_image', { prompt, images, model: r.geminiModel || geminiModels[0].id }, { cache: false });
       const img = res.content.find((c) => c.type === 'image' && c.data);
       if (!img) throw { code: 'tool_error', message: res.content.find((c) => c.text)?.text || 'No image came back.' };
-      const stored = await storeImage(base64ToBlob(img.data!, img.mimeType || 'image/png'), 'rendering', assets, 'Design rendering');
+      const stored = { ...(await storeImage(base64ToBlob(img.data!, img.mimeType || 'image/png'), 'rendering', assets, 'Design rendering')), source: 'ai' as const };
       const view = await storeImage(shot.blob, 'photo', assets, 'Design view');
       // Keep the model view as the "before" next to it, unless there's a real room photo
       set((cur) => ({ images: [...cur.images, ...(photos.length ? [] : [{ ...view, note: 'Design view' }]), { ...stored, note: notes.trim().slice(0, 60) }], quoteId: renderOf(project).quoteId ?? stored.id }));
@@ -154,13 +158,17 @@ export function DesignRenderDialog({ shot, onClose }: { shot: { blob: Blob; url:
 }
 
 const qualities = [
-  { id: 'quick', label: 'Quick: clean, in a few seconds', samples: 48, long: 1600, traced: false },
-  { id: 'best', label: 'Best, for the proposal: bigger and smoother', samples: 160, long: 2400, traced: false },
-  { id: 'traced', label: 'Path traced: real bounced light (slow; needs a strong graphics card)', samples: 420, long: 1600, traced: true },
+  { id: 'quick', label: 'Quick preview: clean, in a few seconds', samples: 48, long: 1600, traced: false, preset: 'preview' as RenderPreset },
+  { id: 'best', label: 'Best clean: bigger and smoother', samples: 160, long: 2400, traced: false, preset: 'preview' as RenderPreset },
+  { id: 'traced', label: 'Presentation: path traced, real bounced light (slow; needs a strong graphics card)', samples: 420, long: 3000, traced: true, preset: 'presentation' as RenderPreset },
+  { id: 'print', label: 'Print: path traced, large (several minutes; plenty of memory)', samples: 900, long: 5000, traced: true, preset: 'print' as RenderPreset },
 ] as const;
 
+/** The finishes as a photograph shows them: paint sheen, stain topcoat, the hardware's metal. */
+const looksOf = (p: ReturnType<typeof useStore.getState>['project']): PhotoLooks => ({ paintSheen: p.finishes.paintSheen, stainGrade: p.settings.finish === 'stain', topcoat: p.finishes.topcoat, hardware: p.settings.pullFinish });
+
 /** One picture to make: from a kept view (or the one on screen), in a light, replacing an older one or not. */
-interface Job { label: string; pose: Omit<Shot, 'id' | 'name'>; shotId?: string; mood: Mood; replace?: RenderImage; note: string; /** An elevation's flat camera, used as it is (it can't be kept as a view). */ direct?: THREE.Camera }
+interface Job { label: string; pose: Omit<Shot, 'id' | 'name'>; shotId?: string; mood: Mood; replace?: RenderImage; note: string; /** Render with this design alternative on screen (then put back). */ altId?: string; altName?: string; /** An elevation's flat camera, used as it is (it can't be kept as a view). */ direct?: THREE.Camera }
 
 /**
  * A picture of the design exactly as drawn, from the view on screen, every kept view, or again for each
@@ -187,7 +195,13 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
       const flat = !(live.camera as THREE.PerspectiveCamera).isPerspectiveCamera;
       return [{ label: 'This view', pose: poseOf(live.camera, view), mood, note: '', ...(flat ? { direct: live.camera } : {}) }];
     }
-    if (which === 'all') return shots.map((s) => ({ label: s.name, pose: s, shotId: s.id, mood, note: s.name, replace: r.images.find((i) => i.shotId === s.id && i.mood === mood) }));
+    if (which === 'all') return shots.map((s) => ({ label: s.name, pose: s, shotId: s.id, mood, note: s.name, replace: r.images.find((i) => i.shotId === s.id && i.mood === mood && !i.altId) }));
+    if (which === 'alts') {
+      // The same kept views (or the view on screen) for every design alternative: identical cameras to compare
+      const poses = shots.length ? shots.map((s) => ({ label: s.name, pose: s as Job['pose'], shotId: s.id })) : live.camera && view && (live.camera as THREE.PerspectiveCamera).isPerspectiveCamera ? [{ label: 'This view', pose: poseOf(live.camera, view), shotId: undefined }] : [];
+      if (!poses.length) return 'Turn the 3D view the way you want it (or save views) first.';
+      return altTabs(project).flatMap((t) => poses.map((x) => ({ ...x, mood, note: `${t.name}: ${x.label}`, altId: t.id, altName: t.name, replace: r.images.find((i) => i.altId === t.id && i.mood === mood && (x.shotId ? i.shotId === x.shotId : false)) })));
+    }
     return stale.map((i) => ({ label: i.note || 'Picture', pose: i.pose!, shotId: i.shotId, mood: i.mood ?? 'day', note: i.note, replace: i }));
   };
 
@@ -195,24 +209,31 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
     const scene = live.scene;
     if (!scene) throw new Error('the 3D view isn’t open');
     const a = job.pose.aspect;
-    const width = a >= 1 ? Q.long : Math.round(Q.long * a), height = a >= 1 ? Math.round(Q.long / a) : Q.long;
+    // Sized to the device's memory (a phone or small laptop gets a smaller picture, not a crash)
+    const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
+    const { width, height } = renderSize(Q.preset, a, mem);
+    void Q.long;
+    // A comparison: put that alternative on screen for the picture
+    const altWas = activeAltId(useStore.getState().project);
+    if (job.altId && job.altId !== altWas) { useStore.getState().commit((p) => switchAlt(p, job.altId!)); await new Promise((ok) => setTimeout(ok, 700)); }
     // Evening: the cabinet lighting on
     const nav = useNav.getState(), lightsWere = nav.lights;
     if (job.mood === 'evening' && !lightsWere) { nav.setLights(true); await new Promise((ok) => setTimeout(ok, 400)); }
     try {
-      return await (Q.traced ? photoRender : cleanRender)(scene, job.direct ?? cameraOf(job.pose, live.camera), { width, height, samples: Q.samples, mood: job.mood, stop: stop.current, onProgress: (done, of, canvas) => {
+      return await (Q.traced ? photoRender : cleanRender)(live.scene ?? scene, job.direct ?? cameraOf(job.pose, live.camera), { width, height, samples: Q.samples, mood: job.mood, looks: looksOf(useStore.getState().project), stop: stop.current, onProgress: (done, of, canvas) => {
         if (box.current && canvas.parentElement !== box.current) { box.current.innerHTML = ''; canvas.style.width = '100%'; canvas.style.height = 'auto'; box.current.appendChild(canvas); }
         setState((st) => ({ ...st, done, of, step: n > 1 ? `${job.label} (${k + 1} of ${n})` : undefined }));
       } });
     } finally {
       if (job.mood === 'evening' && !lightsWere) useNav.getState().setLights(false);
+      if (job.altId && activeAltId(useStore.getState().project) !== altWas) useStore.getState().commit((p) => switchAlt(p, altWas));
     }
   };
 
   /** Keep a picture with the job: in place of the one it replaces (keeping its note and its place with the quote), or added. */
   const keep = async (blob: Blob, job: Job): Promise<RenderImage> => {
     const img = await storeImage(blob, 'rendering', assets, 'Photo render');
-    const made: RenderImage = { ...img, note: job.note || `Photo render, ${job.mood}`, design: designKey(useStore.getState().project), ...(job.direct ? {} : { pose: job.pose }), shotId: job.shotId, mood: job.mood };
+    const made: RenderImage = { ...img, source: 'model', note: job.note || `Photo render, ${job.mood}`, design: designKey(useStore.getState().project), ...(job.direct ? {} : { pose: job.pose }), shotId: job.shotId, mood: job.mood, ...(job.altId ? { altId: job.altId, altName: job.altName } : {}) };
     const old = job.replace;
     if (old) {
       if (old.assetId && assets) await assets.delete(old.assetId).catch(() => undefined);
@@ -273,6 +294,7 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
                 <option value="this">This view</option>
                 <option value="all" disabled={!counts.all}>Every kept view ({counts.all})</option>
                 <option value="stale" disabled={!counts.stale}>Out of date since the design changed ({counts.stale})</option>
+                <option value="alts" disabled={altTabs(project).length < 2}>Every alternative, same views ({altTabs(project).length} designs)</option>
               </select>
             </Field>
             {which !== 'stale' && (
@@ -280,8 +302,15 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
                 <select id="pr-mood" value={mood} onChange={(e) => setMood(e.target.value as Mood)}>
                   <option value="day">Day: soft daylight and the cans</option>
                   <option value="evening">Evening: the cans and cabinet lighting</option>
+                  <option value="golden">Golden hour: low warm sun and the lights</option>
                 </select>
               </Field>
+            )}
+            {which === 'this' && (
+              <div className="field">
+                <span className="label">Compose the view</span>
+                <div className="order-actions">{shotKinds.map((k) => <button key={k.v} className="mini" title={k.hint} onClick={() => { if (!composeView(k.v)) setState({ error: 'Open the 3D view first.' }); }}>{k.label}</button>)}</div>
+              </div>
             )}
             <Field label="Quality" htmlFor="pr-q">
               <select id="pr-q" value={q} onChange={(e) => setQ(e.target.value as typeof q)}>
