@@ -2,6 +2,7 @@
 // board), give it a thickness and its shop hours, and save it to the shop's parts library. From there
 // it prints as a full-size template, saves as a DXF for the CNC, and goes under any mantel or floating
 // shelf as its corbel.
+import { Viewport3D } from './Viewport';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { useShop, savePart, deletePart } from '../shop/shop';
@@ -121,7 +122,7 @@ export function PartBuilder() {
             </div>
             {view !== 'profile' ? (
               <div className="part-3d">
-                <PartScene part={draft} view={view} />
+                <Viewport3D what="Showing the part" fallback={<p className="hint">The Outline view shows and edits this part in 2D.</p>}><PartScene part={draft} view={view} /></Viewport3D>
                 <span className="part-3d-dims">{mould
                   ? (view === '3d' ? `A ${inches(SAMPLE_LENGTH)} sample length. Drag to turn it, scroll or pinch to zoom, right-drag to slide` : view === 'front' ? `Front: ${inches(SAMPLE_LENGTH)} sample × ${inches(size!.h)} tall` : view === 'side' ? `End (the profile): ${inches(size!.w)} projection × ${inches(size!.h)} tall` : `Top: ${inches(SAMPLE_LENGTH)} sample × ${inches(size!.w)} projection`)
                   : view === '3d' ? 'Drag to turn it, scroll or pinch to zoom, right-drag to slide' : view === 'front' ? `Front: ${inches(draft.thickness)} W × ${inches(size!.h)} H` : view === 'side' ? `Side: ${inches(size!.w)} D × ${inches(size!.h)} H` : `Top: ${inches(draft.thickness)} W × ${inches(size!.w)} D`}</span>

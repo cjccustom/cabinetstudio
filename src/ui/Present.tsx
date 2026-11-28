@@ -1,6 +1,8 @@
 // Showing the design to the customer in person: the 3D view and the wall elevations, full screen,
 // with only the view buttons. No cabinet names, issues, prices, orders or settings, and nothing
 // to click by mistake: a drag only turns or slides the view.
+import { Design2D, Parts2D, Viewport3D } from './Viewport';
+import { tableParts } from '../model/tableParts';
 import { useEffect, useMemo, useState } from 'react';
 import { furnitureOf } from '../model/furniture';
 import { PieceScene } from '../three/PieceScene';
@@ -104,12 +106,12 @@ export function Present() {
         ) : piece ? (
           <>
             <div className="view-caption">Drag to turn it · scroll or pinch to zoom in on the details</div>
-            <PieceScene key={`${piece.id}-${soloKey}`} t={piece} />
+            <Viewport3D what="Showing this piece" fallback={<Parts2D name={piece.name} parts={tableParts(piece)} />}><PieceScene key={`${piece.id}-${soloKey}`} t={piece} /></Viewport3D>
           </>
         ) : (
           <>
             {view === '3d' && <div className="view-caption">Drag to turn the room · tap a cabinet to open it</div>}
-            <Scene issueIds={none} />
+            <Viewport3D what="Showing the design" fallback={<Design2D view={view} />}><Scene issueIds={none} /></Viewport3D>
           </>
         )}
       </main>

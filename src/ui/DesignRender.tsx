@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { graphics, has3d } from '../graphics';
 import * as THREE from 'three';
 import { create } from 'zustand';
 import { live, useNav } from '../three/navigation';
@@ -213,6 +214,7 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
     const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
     const { width, height } = renderSize(Q.preset, a, mem);
     void Q.long;
+    if (!has3d()) throw new Error(`Renderings need 3D graphics, and ${graphics().forced ? 'this copy runs without them (review or test setting)' : 'this browser can’t provide them'}. The drawings and the presentation work without them.`);
     // A comparison: put that alternative on screen for the picture
     const altWas = activeAltId(useStore.getState().project);
     if (job.altId && job.altId !== altWas) { useStore.getState().commit((p) => switchAlt(p, job.altId!)); await new Promise((ok) => setTimeout(ok, 700)); }

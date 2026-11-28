@@ -1,6 +1,8 @@
 // The client portal from Cabinet Studio's side: publish the proposal and renderings to the
 // client's private page, send them the link, see whether they've looked and signed, and keep
 // the shop profile (about, terms, licenses, insurance) every client page shows.
+import { has3d } from '../graphics';
+import { Viewport3D } from './Viewport';
 import { PortalShowroom } from './PortalShowroom';
 import { choicesForProposal, choose as chooseDecision } from '../model/decisions';
 import { optionNames } from '../model/proposal';
@@ -335,6 +337,7 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
     let sent3d = '';
     try {
       setNote('Sending the 3D model…');
+      if (!has3d()) throw new Error('this browser has no 3D graphics, so the model can’t be made here');
       setStage(true);
       let glb: ArrayBuffer;
       try { glb = await exportModel(); } finally { setStage(false); }
@@ -362,6 +365,7 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
     let sent3d = '';
     try {
       setNote('Sending the 3D model…');
+      if (!has3d()) throw new Error('this browser has no 3D graphics, so the model can’t be made here');
       setStage(true);
       let glb: ArrayBuffer;
       try { glb = await exportModel(); } finally { setStage(false); }
@@ -387,7 +391,7 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
 
   return (
     <section className="sheet-sec">
-      {stage && <div className="export-stage" aria-hidden="true"><Scene issueIds={noIssues} /></div>}
+      {stage && <div className="export-stage" aria-hidden="true"><Viewport3D fallback={null}><Scene issueIds={noIssues} /></Viewport3D></div>}
       <div className="sec-head">
         <h3>Client portal</h3>
         <button className="link-btn" onClick={() => setSettings(true)}>Portal settings</button>

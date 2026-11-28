@@ -3,6 +3,8 @@
 // turns in 3D or shows straight on from the front, side and top; its estimate updates as you go.
 // Designs go in the shop's library; "Add to this job" puts a copy on the job, where the quote,
 // proposal, room and client page pick it up.
+import { boxKey } from '../model/pieceEdits';
+import { Parts2D, Viewport3D } from './Viewport';
 import { baseJoineryLabel, componentOutlines, engineer, outlinesDxf, topAttachLabel, type BaseJoinery, type TopAttach } from '../model/joinery';
 import { engineeringHtml } from '../drawings/furnitureEng';
 import { tableLegLabel } from '../model/furniture';
@@ -172,8 +174,8 @@ export function FurnitureBuilder() {
             <div className="seg part-views" role="tablist" aria-label="View">
               {([['3d', '3D'], ['front', 'Front'], ['side', 'Side'], ['top', 'Top']] as const).map(([v, label]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{label}</button>)}
             </div>
-            <div className="part-3d"><FurnitureScene key={`${live.id}-${view}`} look={look} parts={parts} view={view} onPick={setSel}
-                selected={(key, name) => !!sel && (key === sel || (sel.slice(0, sel.lastIndexOf('#')) === name && !parts.find((p) => p.name === name)?.added && pickAll))} /><span className="part-3d-dims">{pieceSize(live)}{view === '3d' ? ' · drag to turn, scroll or pinch to zoom' : ''}</span>
+            <div className="part-3d"><Viewport3D what="Showing the piece" fallback={<><Parts2D name={live.name} parts={parts} /><div className="design-2d-pick" aria-label="Parts">{parts.flatMap((p) => p.boxes.map((_, j) => boxKey(p, j))).filter((k, i, a) => a.indexOf(k) === i).map((k) => <button key={k} className={`chip${sel === k ? ' on' : ''}`} aria-pressed={sel === k} onClick={() => setSel(sel === k ? null : k)}>{k.replace(/#0$/, '').replace('#', ' ')}</button>)}</div></>}><FurnitureScene key={`${live.id}-${view}`} look={look} parts={parts} view={view} onPick={setSel}
+                selected={(key, name) => !!sel && (key === sel || (sel.slice(0, sel.lastIndexOf('#')) === name && !parts.find((p) => p.name === name)?.added && pickAll))} /></Viewport3D><span className="part-3d-dims">{pieceSize(live)}{view === '3d' ? ' · drag to turn, scroll or pinch to zoom' : ''}</span>
               {open?.where === 'job' && <SavePicture name={live.name} />}</div>
           </main>
           <aside className="panel">

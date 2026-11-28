@@ -15,6 +15,8 @@ import { shiftInRoom, wallAxes } from './model/layout';
 import type { WallId } from './model/types';
 import { GroupPanel } from './ui/GroupPanel';
 import { Scene } from './three/Scene';
+import { Design2D, Viewport3D } from './ui/Viewport';
+import { useGraphics } from './graphics';
 import { Sidebar } from './ui/Sidebar';
 import { Inspector } from './ui/Inspector';
 import { Editor } from './ui/Editor';
@@ -57,6 +59,7 @@ const views: { v: ViewMode; label: string }[] = [
 ];
 
 export default function App() {
+  const has3d = useGraphics().mode === '3d';
   // The shop's shared data (machine, work-at-height prices, saved cabinets...) from the start, whatever tab opens first
   useEffect(() => { void startShop(); startAutoTrack(); }, []);
   const project = useStore((s) => s.project);
@@ -211,10 +214,10 @@ export default function App() {
 
       <main className="stage">
         <div className="view-caption">
-          {view === 'plan' ? 'Plan view · back wall at top · ' : view === '3d' ? '' : `${wallNames[view.slice(5) as keyof typeof wallNames]} elevation · `}{navHint(view, nav.pointer, nav.mode, nav.walk)}
+          {view === 'plan' ? 'Plan view · back wall at top · ' : view === '3d' ? '' : `${wallNames[view.slice(5) as keyof typeof wallNames]} elevation · `}{has3d ? navHint(view, nav.pointer, nav.mode, nav.walk) : ''}
         </div>
-        <Scene issueIds={issueIds} />
-        <div className="render-view"><ViewTools />{view !== 'plan' && <CoverButton />}{view !== 'plan' && <ShotButton />}{view !== 'plan' && <DesignRenderButton />}</div>
+        <Viewport3D what="Showing the design" fallback={<Design2D view={view} />}><Scene issueIds={issueIds} /></Viewport3D>
+        <div className="render-view">{has3d && <ViewTools />}{view !== 'plan' && has3d && <CoverButton />}{view !== 'plan' && has3d && <ShotButton />}{view !== 'plan' && has3d && <DesignRenderButton />}</div>
         <AddToolbar />
         {issues.length > 0 && (
           <div className="issue-bar" role="status">

@@ -998,3 +998,20 @@ select.mixed, input.mixed { font-style: italic; color: var(--muted, #6b7280); }
 .present-pair figure { margin: 0; } .present-pair img { width: 100%; border-radius: 6px; }
 .present-price { display: inline-block; margin: 0 32px 16px 0; } .present-price .big { font-size: 34px; font-weight: 700; margin: 4px 0; }
 .present-notes { margin-top: 18px; font-size: 16px; max-width: 720px; }
+
+/* Without 3D: the 2D stand-in for a 3D view, and why (src/ui/Viewport.tsx) */
+.viewport-2d { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: auto; background: #fff; }
+.part-3d .viewport-2d, .export-stage .viewport-2d { position: relative; min-height: 320px; }
+.design-2d { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 4px 0 76px; min-height: 0; }
+.design-2d-dwg { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.design-2d-dwg svg { width: 100%; height: 100%; max-height: 72vh; }
+.design-2d-pick { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 8px; }
+.design-2d-pick .chip { font-size: 12.5px; }
+.design-2d-pick .chip.on { background: #2f62d6; color: #fff; border-color: #2f62d6; }
+.design-2d-pick .chip .muted { opacity: .75; }
+.graphics-note { margin: 34px 14px 4px; padding: 8px 10px; border: 1px solid #ecd3a0; background: #fdf6e6; border-radius: 6px; font-size: 12.5px; color: #4a3b18; }
+.graphics-note details { margin-top: 4px; }
+.graphics-note dl { margin: 4px 0 0; display: grid; gap: 2px; }
+.graphics-note dl div { display: grid; grid-template-columns: 110px 1fr; gap: 8px; }
+.graphics-note dt { font-weight: 600; } .graphics-note dd { margin: 0; overflow-wrap: anywhere; }
+.graphics-note .mini { margin-left: 8px; }
