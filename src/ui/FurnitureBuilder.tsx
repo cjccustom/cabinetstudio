@@ -3,6 +3,10 @@
 // turns in 3D or shows straight on from the front, side and top; its estimate updates as you go.
 // Designs go in the shop's library; "Add to this job" puts a copy on the job, where the quote,
 // proposal, room and client page pick it up.
+import { bedSize, type Bed } from '../model/bed';
+import type { CasePiece } from '../model/casePiece';
+import { engineerBed, engineerCase, bedRailJointLabel, caseJoineryLabel, drawerJoineryLabel, type BedRailJoint, type CaseJoinery, type DrawerJoinery } from '../model/pieceEngineering';
+import { pieceEngineeringHtml, partOutlines } from '../drawings/pieceEngineeringDoc';
 import { boxKey } from '../model/pieceEdits';
 import { Parts2D, Viewport3D } from './Viewport';
 import { baseJoineryLabel, componentOutlines, engineer, outlinesDxf, topAttachLabel, type BaseJoinery, type TopAttach } from '../model/joinery';
@@ -187,6 +191,8 @@ export function FurnitureBuilder() {
               {live.table && <TablePanel t={live.table} type={live.type} put={putTable} onFab={fabSheet} inJob={open!.where === 'job'} />}
               {live.bed && <BedEditor embedded b={live.bed} put={(patch) => change({ ...live, bed: { ...live.bed!, ...patch } })} remove={remove} />}
               {live.case && <CaseEditor c={live.case} put={(patch) => change({ ...live, case: { ...live.case!, ...patch } })} />}
+              {live.bed && <PieceEngineeringPanel kind="bed" piece={live.bed} put={(patch) => change({ ...live, bed: { ...live.bed!, ...patch } })} />}
+              {live.case && <PieceEngineeringPanel kind="case" piece={live.case} put={(patch) => change({ ...live, case: { ...live.case!, ...patch } })} />}
               {!sel && <AddPartFields pe={pe} setPe={setPe} height={live.table?.height ?? live.bed?.headH ?? live.case?.height ?? 30} onSelect={setSel} />}
               {price && (
                 <div className="fb-price"><span>{price.hours.toFixed(1)} h · {money(price.materials)} materials</span><b>{money(price.price)}</b></div>
@@ -474,6 +480,44 @@ function EngineeringPanel({ t, put }: { t: DiningTable; put: (p: Partial<DiningT
       <div className="order-actions">
         <button className="mini" onClick={() => void save(`${t.name} - engineering set.html`, engineeringHtml(t, { company: COMPANY, job: project.name, client: clientName(clientOf(project)) || undefined }), 'text/html')}>Engineering set (drawings, stock, hardware)</button>
         <button className="mini" onClick={() => void save(`${t.name} - outlines.dxf`, outlinesDxf(componentOutlines(t)), 'application/dxf')}>CNC outlines (DXF)</button>
+      </div>
+      {msg && <p className="hint">{msg}</p>}
+    </details>
+  );
+}
+
+/** A bed's or case piece's engineering: its joinery choices, stock, hardware and checks, and the engineering set and outlines to download. */
+function PieceEngineeringPanel({ kind, piece, put }: { kind: 'bed' | 'case'; piece: Bed | CasePiece; put: (p: Partial<Bed> & Partial<CasePiece>) => void }) {
+  const project = useStore((s) => s.project);
+  const e = useMemo(() => (kind === 'bed' ? engineerBed(piece as Bed, project) : engineerCase(piece as CasePiece, project)), [kind, piece, project]);
+  const parts = useMemo(() => (kind === 'bed' ? bedParts(piece as Bed) : caseParts(piece as CasePiece)), [kind, piece]);
+  const [msg, setMsg] = useState('');
+  const save = async (name: string, data: string, type: string) => {
+    try { await saveFile(name, new Blob([type === 'text/html' ? asciiHtml(data) : data], { type })); setMsg(`${name} saved.`); }
+    catch (x) { const code = (x as { code?: string }).code; if (code !== 'declined' && code !== 'cancelled') setMsg('Couldn’t save it.'); }
+  };
+  const size = kind === 'bed' ? `${fmt(bedSize(piece as Bed).W)} W × ${fmt(bedSize(piece as Bed).L)} L` : `${fmt((piece as CasePiece).width)} W × ${fmt((piece as CasePiece).depth)} D × ${fmt((piece as CasePiece).height)} H`;
+  return (
+    <details className="fb-eng">
+      <summary>Engineering: joinery, stock, hardware</summary>
+      <div className="grid3">
+        {kind === 'bed' && <Field label="Side rails to the posts" htmlFor="pe-rail"><select id="pe-rail" value={(piece as Bed).railJoint ?? 'hooks'} onChange={(x) => put({ railJoint: x.target.value as BedRailJoint })}>{(Object.keys(bedRailJointLabel) as BedRailJoint[]).map((k) => <option key={k} value={k}>{bedRailJointLabel[k]}</option>)}</select></Field>}
+        {kind === 'case' && <Field label="Case joinery" htmlFor="pe-case"><select id="pe-case" value={(piece as CasePiece).caseJoinery ?? ((piece as CasePiece).grade === 'solid' ? 'dovetail' : 'dado-rabbet')} onChange={(x) => put({ caseJoinery: x.target.value as CaseJoinery })}>{(Object.keys(caseJoineryLabel) as CaseJoinery[]).map((k) => <option key={k} value={k}>{caseJoineryLabel[k]}</option>)}</select></Field>}
+        {kind === 'case' && <Field label="Drawer boxes" htmlFor="pe-drw"><select id="pe-drw" value={(piece as CasePiece).drawerJoinery ?? 'dovetail'} onChange={(x) => put({ drawerJoinery: x.target.value as DrawerJoinery })}>{(Object.keys(drawerJoineryLabel) as DrawerJoinery[]).map((k) => <option key={k} value={k}>{drawerJoineryLabel[k]}</option>)}</select></Field>}
+      </div>
+      {e.movementNotes.length ? <ul className="hint">{e.movementNotes.map((m) => <li key={m}>{m}</li>)}</ul> : <p className="hint">{e.movement.note}</p>}
+      <table className="totals"><tbody>
+        <tr><td>Solid wood board feet: finished, rough, to buy (15% waste)</td><td className="num">{e.bf.finished} · {e.bf.rough} · <b>{e.bf.withWaste}</b></td></tr>
+        <tr><td>Joints</td><td className="num">{e.joints.reduce((s, j) => s + j.count, 0)}</td></tr>
+        <tr><td>Hardware</td><td className="num">{e.fasteners.map((f) => `${f.qty} ${f.name.toLowerCase()}`).join(', ')}</td></tr>
+        <tr><td>Joinery and fitting: from the engineering</td><td className="num">{e.hours.toFixed(1)} h</td></tr>
+        <tr><td>…the shop’s standards for the whole piece (what the price uses)</td><td className="num">{e.standardsHours.toFixed(1)} h</td></tr>
+      </tbody></table>
+      {e.checks.length > 0 && <ul className="table-checks">{e.checks.map((c) => <li key={c}>{c}</li>)}</ul>}
+      <p className="hint">{e.note}</p>
+      <div className="order-actions">
+        <button className="mini" onClick={() => void save(`${piece.name} - engineering set.html`, pieceEngineeringHtml({ kind, name: piece.name, size, species: piece.species, parts, e, company: COMPANY, job: project.name, client: clientName(clientOf(project)) || undefined }), 'text/html')}>Engineering set (drawings, stock, hardware)</button>
+        <button className="mini" onClick={() => void save(`${piece.name} - outlines.dxf`, outlinesDxf(partOutlines(parts)), 'application/dxf')}>Part outlines (DXF)</button>
       </div>
       {msg && <p className="hint">{msg}</p>}
     </details>

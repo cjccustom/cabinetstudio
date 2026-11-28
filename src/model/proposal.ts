@@ -246,7 +246,7 @@ export function furnitureMaterials(p: Project, withCabinetry = false): { label: 
     { label: `${pre}finish`.replace(/^./, (c) => c.toUpperCase()), value: each((x) => (x.finish === 'painter' ? 'finished by others' : `${tableFinishLabel[x.finish].replace(' (shop)', '').toLowerCase()}, applied in the shop`)) },
   ];
   const joined = tables.filter((t) => !t.metal && t.base === 'legs');
-  if (joined.length) out.push({ label: `${pre}construction`.replace(/^./, (c) => c.toUpperCase()), value: joined.map((t) => `${joined.length > 1 ? `${t.name}: ` : ''}${({ 'mortise-tenon': 'mortise-and-tenon', 'loose-tenon': 'loose-tenon (Domino-style)', dowel: 'doweled' } as const)[t.joinery ?? 'mortise-tenon']} base; top held with ${topAttachLabel[t.topAttach ?? 'buttons'].toLowerCase()} so it can move with the seasons`).join('; ') });
+  if (joined.length) out.push({ label: `${pre}construction`.replace(/^./, (c) => c.toUpperCase()), value: joined.map((t) => `${joined.length > 1 ? `${t.name}: ` : ''}${({ 'mortise-tenon': 'mortise-and-tenon', 'loose-tenon': 'loose-tenon (Domino-style)', dowel: 'doweled', 'pocket-screw': 'screwed and blocked' } as const)[t.joinery ?? 'mortise-tenon']} base; top held with ${topAttachLabel[t.topAttach ?? 'buttons'].toLowerCase()} so it can move with the seasons`).join('; ') });
   return out;
 }
 

@@ -91,6 +91,64 @@ const form = (o: Record<string, string>) => ({ method: 'POST', body: new URLSear
 const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 (async () => {
+
+/* ---------- Groups 3–5: furniture engineering beyond tables ---------- */
+  {
+  const { engineerBed, engineerCase } = await import('../src/model/pieceEngineering');
+  const { newBed, bedParts } = await import('../src/model/bed');
+  const { newCase, caseOpenings } = await import('../src/model/casePiece');
+  const { engineer, outlinesDxf, componentOutlines } = await import('../src/model/joinery');
+  const { addedBoxes, applyEdits, editHours } = await import('../src/model/pieceEdits');
+  const { furnitureIso } = await import('../src/drawings/furnitureIso');
+  const { tableParts } = await import('../src/model/tableParts');
+  const { partOutlines, pieceEngineeringHtml } = await import('../src/drawings/pieceEngineeringDoc');
+  const proj = normalize(sampleProject());
+  // Beds
+  const bed = { ...newBed(), style: 'frame' as const, grade: 'solid' as const, species: 'White oak', headboard: 'panel' as const, footboard: true };
+  const eb = engineerBed(bed, proj);
+  eq('beds: the side rails knock down at the posts (4 fittings), slats screwed at one end, cleats glued and screwed', `${eb.joints.some((j) => /Side rails to the posts/.test(j.label) && j.count === 4)}|${eb.fasteners.find((f) => /bed-rail/i.test(f.name))?.qty}|${eb.joints.some((j) => /Slats on the cleats/.test(j.label))}|${eb.joints.some((j) => /Deck cleats|Slat ledgers/.test(j.label))}`, 'true|4|true|true');
+  eq('beds: solid panels float, with the movement said; solid wood has board feet with milling allowances', `${eb.movementNotes.some((m) => /float/.test(m))}|${eb.bf.rough > eb.bf.finished && eb.bf.withWaste > eb.bf.rough}`, 'true|true');
+  eq('beds: how it comes apart, and the rail fitting is a choice (bolts)', `${/Comes apart into/.test(eb.disassembly[0])}|${engineerBed({ ...bed, railJoint: 'bolts' }, proj).fasteners.some((f) => /barrel nuts/.test(f.name))}`, 'true|true');
+  eq('beds: the labor estimate stands beside the shop’s standards (which the price uses)', eb.hours > 0 && eb.standardsHours > 0, true);
+  const queen = engineerBed({ ...newBed(), mattress: 'king' as never }, proj);
+  eq('beds: a wide bed gets (or is told it needs) a center support', queen.joints.some((j) => /Center support/.test(j.label)) || queen.checks.some((c) => /center support/i.test(c)), true);
+  // Case pieces
+  const dresser = { ...newCase('dresser'), grade: 'solid' as const, species: 'Cherry' };
+  const ec = engineerCase(dresser, proj);
+  const drawers = caseOpenings(dresser).filter((o) => o.type === 'drawer').length;
+  eq('cases: a solid dresser is dovetailed, its web frames glued only at the front, its top on figure-8s, its back shiplapped', [ec.joints.some((j) => /dovetail/i.test(j.label)), ec.joints.some((j) => /Web frames/.test(j.label) && /front 3" only/.test(j.detail)), ec.joints.some((j) => /figure-8/.test(j.label)), ec.joints.some((j) => /shiplap/i.test(j.label))].join(), 'true,true,true,true');
+  eq('cases: one pair of slides per drawer, and the drawer boxes joined as chosen', `${ec.fasteners.find((f) => /slides/.test(f.name))?.qty === drawers}|${engineerCase({ ...dresser, drawerJoinery: 'rabbet-pinned' }, proj).joints.some((j) => /rabbeted and pinned/.test(j.label))}`, 'true|true');
+  eq('cases: wood movement said for the sides and the top', `${ec.movementNotes.some((m) => /case sides/.test(m))}|${ec.movementNotes.some((m) => /The top/.test(m))}`, 'true|true');
+  eq('cases: pocket screws in a solid case are warned against (cross-grain)', engineerCase({ ...dresser, caseJoinery: 'pocket-screw' }, proj).checks.some((c) => /split as it moves/.test(c)), true);
+  const paintDresser = engineerCase(newCase('dresser'), proj);
+  eq('cases: a paint-grade case is plywood (sheet goods, no board feet for its sides) with no web frames', `${paintDresser.components.find((c) => c.name === 'Case side')?.bfEach}|${paintDresser.joints.some((j) => /Web frames/.test(j.label))}`, '0|false');
+  const board = { ...newCase('sideboard'), grade: 'solid' as const, frontStyle: 'shaker' as const, species: 'Walnut' };
+  const es = engineerCase(board, proj);
+  eq('cases: frame-and-panel doors with floating solid panels, and hinges for each door', `${es.joints.some((j) => /frame and panel/.test(j.label) && /floating/.test(j.detail))}|${(es.fasteners.find((f) => f.name === 'Hinges')?.qty ?? 0) >= 2}`, 'true|true');
+  eq('engineering never claims strength: the note says it isn’t an engineering rating', [eb, ec, es].every((e) => /not an engineering rating/.test(e.note)), true);
+  // Tables: pocket screws
+  const pt = engineer({ ...furnitureOf(furnitureJob())[0], joinery: 'pocket-screw' });
+  eq('tables: pocket screws as a base joint, with an honest check on a dining-size table', `${pt.fasteners.some((f) => f.name === 'Pocket screws')}|${pt.checks.some((c) => /least rigid/.test(c))}`, 'true|true');
+  // Reusable components: repeats and mirroring
+  const added = { id: 'a', name: 'Spindle', kind: 'round' as const, size: [1, 12, 1] as [number, number, number], at: [5, 10, -0.5] as [number, number, number], hoursEach: 0.25, repeat: { count: 3, step: [3, 0, 0] as [number, number, number] }, mirror: 'x' as const };
+  const boxes = addedBoxes(added);
+  eq('components: three in a row and their mirror images across the center: six, placed symmetrically', `${boxes.length}|${boxes[3].min[0]}|${boxes[5].min[0]}`, `6|${-(5 + 1)}|${-(11 + 1)}`);
+  const withAdded = applyEdits(tableParts(furnitureOf(furnitureJob())[0]), { added: [added] });
+  eq('components: counted as six in the parts (and so the cut list and estimate), and their hours six times', `${withAdded.find((p) => p.name === 'Spindle')?.qty}|${editHours({ added: [added] })[0].hours}`, '6|1.5');
+  // Exploded view: shaped legs drawn as their shapes
+  const sabre = furnitureOf(furnitureJob())[0];
+  const shaped = furnitureIso(tableParts(sabre), { x: 0, y: 0, w: 10, h: 7 }, '#c8a77e');
+  const square = furnitureIso(tableParts({ ...sabre, leg: 'square', apronArch: 0 }), { x: 0, y: 0, w: 10, h: 7 }, '#c8a77e');
+  const legPoly = (svg: string) => Math.max(...[...svg.matchAll(/<polygon points="([^"]+)"/g)].map((m) => m[1].split(' ').length));
+  eq('exploded view: a sabre leg is drawn as its profile (many-sided), not a box', `${legPoly(shaped) > 20}|${legPoly(square)}`, 'true|4');
+  // Outlines and the engineering set
+  const dxf = outlinesDxf(componentOutlines(sabre));
+  eq('DXF: each part identified (P1…), sized, its grain shown, and marked as not verified for any machine', [/P1 /.test(dxf), /grain along the length/.test(dxf), /_GRAIN/.test(dxf), /not verified for any CNC or controller/.test(dxf)].join(), 'true,true,true,true');
+  const po = partOutlines(bedParts(bed));
+  eq('bed outlines: numbered in order, one per distinct part', `${po[0].id}|${po.every((o, i) => o.id === `P${i + 1}`)}|${new Set(po.map((o) => `${o.name}|${o.pts.length}`)).size === po.length}`, 'P1|true|true');
+  const html = pieceEngineeringHtml({ kind: 'case', name: dresser.name, size: '60 × 20 × 34', species: 'Cherry', parts: (await import('../src/model/casePiece')).caseParts(dresser), e: ec, company: ['Fictional Shop'], job: 'Test job' });
+  eq('the case engineering set: overall, exploded, components with IDs, joinery, hardware, movement, assembly, checks, labor', ['Overall', 'Exploded', 'Components: finished and rough', 'Component drawings', 'Joinery', 'Hardware schedule', 'Wood movement', 'Assembly', 'Checks', 'Labor'].every((h) => html.includes(`<h2>${h}`)), true);
+}
   const setup = await (await call('/setup', { method: 'POST', body: new URLSearchParams({ key: 'p6-key' }) })).text();
   const addr = setup.match(/value="[^"]*\/([a-f0-9]{40})"/)![1];
   const mcp = async (name: string, args: unknown) => { const j = (await (await call(`/${addr}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })).json()) as { result: { isError?: boolean; content: { text: string }[]; structuredContent: Record<string, any> } }; if (j.result.isError) throw new Error(j.result.content[0].text); return j.result.structuredContent; }; // eslint-disable-line @typescript-eslint/no-explicit-any

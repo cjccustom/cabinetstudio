@@ -14,8 +14,8 @@ import { APRON_T, tableParts, type TablePart } from './tableParts';
 import { fmt } from '../units';
 const fmtIn = (v: number) => fmt(Math.round(v * 16) / 16);
 
-export type BaseJoinery = 'mortise-tenon' | 'loose-tenon' | 'dowel';
-export const baseJoineryLabel: Record<BaseJoinery, string> = { 'mortise-tenon': 'Mortise and tenon', 'loose-tenon': 'Loose tenons (Domino style)', dowel: 'Dowels' };
+export type BaseJoinery = 'mortise-tenon' | 'loose-tenon' | 'dowel' | 'pocket-screw';
+export const baseJoineryLabel: Record<BaseJoinery, string> = { 'mortise-tenon': 'Mortise and tenon', 'loose-tenon': 'Loose tenons (Domino style)', dowel: 'Dowels', 'pocket-screw': 'Pocket screws with corner blocks' };
 export type TopAttach = 'buttons' | 'figure8' | 'zclips';
 export const topAttachLabel: Record<TopAttach, string> = { buttons: 'Wood buttons in a groove', figure8: 'Figure-8 fasteners', zclips: 'Z-clips in a kerf' };
 export const ENGINEERING_NOTE = 'Joinery sizes and checks are geometry and rules of thumb for the shop, not an engineering rating: they don’t establish that a piece is strong enough for its use.';
@@ -84,6 +84,10 @@ export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance
     } else if (kind === 'loose-tenon') {
       const n = height >= 4.5 ? 2 : 1;
       add({ kind, label: `${r.name} into the legs`, from: r.name, into: legs!.name, count: ends * n, detail: `${n} loose tenon${n > 1 ? 's' : ''} per end, 10 × 50 mm (about 3/8" × 2"), mortises 1" deep each side`, clearance: 0.005, minutesEach: 6 });
+    } else if (kind === 'pocket-screw') {
+      const n = height >= 4 ? 2 : 1;
+      add({ kind, label: `${r.name} into the legs`, from: r.name, into: legs!.name, count: ends * n, detail: `${n} pocket screw${n > 1 ? 's' : ''} per end from the inside face, glued; a corner block screwed across each inside corner`, clearance: 0.01, minutesEach: 3 });
+      fasteners.push({ name: 'Pocket screws', qty: ends * n, spec: '1-1/4" coarse thread', for: r.name });
     } else {
       const n = Math.max(2, Math.floor((height - 1) / 1.5) + 1);
       add({ kind, label: `${r.name} into the legs`, from: r.name, into: legs!.name, count: ends * n, detail: `${n} dowels per end, 3/8" × 2", holes 1-1/16" deep each side`, clearance: 0.01, minutesEach: 5 });
@@ -98,6 +102,7 @@ export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance
     if (APRON_T - tt < 0.375) checks.push('Tenon shoulders under 3/16" a side: thin cheeks.');
     if (wall < 0.25) checks.push(`Mortise walls under 1/4" in a ${fmtIn(legs.width)} leg.`);
   }
+  if (kind === 'pocket-screw' && !isBench(t) && t.length > 48) checks.push('Pocket screws in a dining-size base: the least rigid of the choices when it’s leaned on and dragged. Corner blocks help; mortise and tenon or loose tenons hold up better (rule of thumb).');
   if (legs && kind === 'mortise-tenon' && tt < 0.3125 && (t.legSize ?? 0) >= 2) checks.push(`Tenons ${fmtIn(tt)} thick: at the thin end of the rule of thumb (a third of the rail).`);
   // Trestle and pedestal bases
   const post = parts.find((p) => p.role === 'post');
@@ -181,7 +186,7 @@ export function panelGap(width: number, species: string): { movement: number; ea
 
 /* ---------- Flat outlines for a CNC (prepared now, for when there is one) ---------- */
 
-export interface Outline { name: string; qty: number; thick: number; pts: [number, number][]; holes?: { x: number; y: number; w: number; h: number; depth: number; note: string }[] }
+export interface Outline { name: string; qty: number; thick: number; pts: [number, number][]; holes?: { x: number; y: number; w: number; h: number; depth: number; note: string }[]; /** P1, P2… as on the engineering set. */ id?: string; /** Which way the grain runs on the outline. */ grain?: string }
 /** A part's flat shape, in inches: aprons (with any arch) and stretchers with their tenons, shaped legs, the top. */
 export function componentOutlines(t: DiningTable): Outline[] {
   const out: Outline[] = [];
@@ -207,22 +212,33 @@ export function componentOutlines(t: DiningTable): Outline[] {
   return out;
 }
 
-/** The outlines as a DXF (inches), each part on its own layer, laid out side by side. */
+/**
+ * The outlines as a DXF (inches), each part on its own layer, laid out side by side, each labelled with
+ * its ID, name, quantity, finished size and thickness, with a line showing the grain. Prepared geometry
+ * only: no toolpaths, and not checked against any machine or controller (none is chosen yet).
+ */
 export function outlinesDxf(list: Outline[]): string {
   const lines: string[] = ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '1', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES'];
+  const text = (layer: string, x: number, y: number, h: number, t: string) => lines.push('0', 'TEXT', '8', layer, '10', x.toFixed(4), '20', y.toFixed(4), '40', String(h), '1', t);
+  text('NOTES', 0, 6, 0.6, 'Cabinet Studio part outlines, inches. Geometry only: no toolpaths; not verified for any CNC or controller.');
   let ox = 0;
-  for (const o of list) {
-    const layer = o.name.replace(/[^A-Za-z0-9]+/g, '_').slice(0, 30) || 'PART';
-    const w = Math.max(...o.pts.map((p) => p[0])) - Math.min(...o.pts.map((p) => p[0]));
+  list.forEach((o, i) => {
+    const id = o.id ?? `P${i + 1}`;
+    const layer = `${id}_${o.name.replace(/[^A-Za-z0-9]+/g, '_')}`.slice(0, 30) || 'PART';
+    const xs = o.pts.map((p) => p[0]), ys = o.pts.map((p) => p[1]);
+    const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
     lines.push('0', 'LWPOLYLINE', '8', layer, '90', String(o.pts.length), '70', '1');
     for (const [x, y] of o.pts) lines.push('10', (x + ox).toFixed(4), '20', y.toFixed(4));
-    for (const h of o.holes ?? []) {
-      lines.push('0', 'LWPOLYLINE', '8', `${layer}_POCKET_${String(h.depth).replace('.', 'p')}`, '90', '4', '70', '1');
-      for (const [x, y] of [[h.x, h.y], [h.x + h.w, h.y], [h.x + h.w, h.y + h.h], [h.x, h.y + h.h]]) lines.push('10', (x + ox).toFixed(4), '20', y.toFixed(4));
+    for (const hl of o.holes ?? []) {
+      lines.push('0', 'LWPOLYLINE', '8', `${layer}_POCKET_${String(hl.depth).replace('.', 'p')}`, '90', '4', '70', '1');
+      for (const [x, y] of [[hl.x, hl.y], [hl.x + hl.w, hl.y], [hl.x + hl.w, hl.y + hl.h], [hl.x, hl.y + hl.h]]) lines.push('10', (x + ox).toFixed(4), '20', y.toFixed(4));
     }
-    lines.push('0', 'TEXT', '8', `${layer}_LABEL`, '10', ox.toFixed(4), '20', '-1.5', '40', '0.5', '1', `${o.name} x${o.qty}, ${o.thick.toFixed(3)} thick`);
+    // The grain, as a line along the part (annotation only)
+    lines.push('0', 'LINE', '8', `${layer}_GRAIN`, '10', (ox + w * 0.15).toFixed(4), '20', (h / 2).toFixed(4), '11', (ox + w * 0.85).toFixed(4), '21', (h / 2).toFixed(4));
+    text(`${layer}_LABEL`, ox, -1.2, 0.45, `${id} ${o.name} x${o.qty}`);
+    text(`${layer}_LABEL`, ox, -2, 0.35, `${w.toFixed(3)} x ${h.toFixed(3)} x ${o.thick.toFixed(3)} in; grain ${o.grain ?? 'along the length'}`);
     ox += w + 4;
-  }
+  });
   lines.push('0', 'ENDSEC', '0', 'EOF');
   return lines.join('\n');
 }

@@ -61,6 +61,9 @@ export interface CasePiece {
   species: string;
   /** paint: birch plywood and poplar. stain: veneer plywood and the species. solid: the species for everything you see; plywood only for the back, bottom and web frames. */
   grade: 'paint' | 'stain' | 'solid';
+  /** How the case is joined, and the drawer boxes (pieceEngineering.ts). Unset: dados and rabbets (dovetails when solid); dovetailed drawers. */
+  caseJoinery?: import('./pieceEngineering').CaseJoinery;
+  drawerJoinery?: import('./pieceEngineering').DrawerJoinery;
   finish: TableFinish;
   /** Stained: which stain (stains.ts), or 'custom' with its color matched to a sample. Painted: the color. */
   stain?: string;

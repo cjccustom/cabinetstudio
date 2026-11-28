@@ -69,6 +69,8 @@ export interface Bed {
   species: string;
   /** Paint grade: plywood and poplar, painted. Stain grade: veneer plywood and the species. Solid: the species throughout, plywood only in the deck under the mattress. */
   grade: 'paint' | 'stain' | 'solid';
+  /** How the side rails meet the posts (pieceEngineering.ts). Unset: mortised bed-rail hooks. */
+  railJoint?: import('./pieceEngineering').BedRailJoint;
   finish: TableFinish;
   /** Stained: which stain (stains.ts), or 'custom' with its color matched to a sample. Painted: the color. */
   stain?: string;

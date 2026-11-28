@@ -34,6 +34,10 @@ export interface AddedPart {
   part?: import('./customParts').CustomPart;
   turned?: boolean;
   hoursEach: number;
+  /** Copies in a row: how many in all, and the step from one to the next (inches along x, y, z). */
+  repeat?: { count: number; step: [number, number, number] };
+  /** A mirrored copy across the piece's center: left–right (x) or front–back (z). Each copy is mirrored too. */
+  mirror?: 'x' | 'z';
   profile?: BoxProfile;
   note?: string;
 }
@@ -98,8 +102,9 @@ export function applyEdits(parts: TablePart[], pe: PieceEdits | undefined): Tabl
   for (const a of pe?.added ?? []) {
     const role: TableRole = a.kind === 'round' ? 'post' : 'cleat';
     const sorted = [...a.size].sort((x, y) => y - x);
-    out.push({ role, name: a.name, qty: 1, length: sorted[0], width: sorted[1], thick: sorted[2], note: a.note ?? (a.kind === 'part' ? 'from the part builder' : 'added by hand'),
-      boxes: [{ min: a.at, size: a.size, ...(a.profile ? { profile: a.profile } : {}) }], ...(a.kind === 'round' ? { turned: true } : {}), added: a });
+    const boxes = addedBoxes(a);
+    out.push({ role, name: a.name, qty: boxes.length, length: sorted[0], width: sorted[1], thick: sorted[2], note: a.note ?? (a.kind === 'part' ? 'from the part builder' : 'added by hand'),
+      boxes, ...(a.kind === 'round' ? { turned: true } : {}), added: a });
   }
   return out;
 }
@@ -107,8 +112,18 @@ export function applyEdits(parts: TablePart[], pe: PieceEdits | undefined): Tabl
 /** The hours the hand changes add: each added part, and each part given a routed profile. */
 export function editHours(pe: PieceEdits | undefined): { label: string; hours: number }[] {
   const out: { label: string; hours: number }[] = [];
-  for (const a of pe?.added ?? []) if (a.hoursEach) out.push({ label: `${a.name} (added)`, hours: a.hoursEach });
+  for (const a of pe?.added ?? []) { const n = addedBoxes(a).length; if (a.hoursEach) out.push({ label: `${a.name} (added${n > 1 ? `, ${n} made` : ''})`, hours: a.hoursEach * n }); }
   const profiled = Object.entries(pe?.edits ?? {}).filter(([, e]) => e.profile && (e.profile.top || e.profile.bottom || e.profile.corners)).length + (pe?.added ?? []).filter((a) => a.profile).length;
   if (profiled) out.push({ label: `Routed edge profiles (${profiled} part${profiled > 1 ? 's' : ''} or sets)`, hours: 0.35 * profiled });
   return out;
+}
+
+/** An added part's boxes: the part, its copies in a row, and their mirror images across the piece's center. */
+export function addedBoxes(a: AddedPart): TableBox[] {
+  const n = Math.max(1, Math.min(60, Math.round(a.repeat?.count ?? 1)));
+  const step = a.repeat?.step ?? [0, 0, 0];
+  const row: TableBox[] = Array.from({ length: n }, (_, i) => ({ min: [a.at[0] + step[0] * i, a.at[1] + step[1] * i, a.at[2] + step[2] * i] as [number, number, number], size: a.size, ...(a.profile ? { profile: a.profile } : {}) }));
+  if (!a.mirror) return row;
+  const k = a.mirror === 'x' ? 0 : 2;
+  return [...row, ...row.map((b) => { const min = [...b.min] as [number, number, number]; min[k] = -(b.min[k] + b.size[k]); return { ...b, min, mirror: true }; })];
 }

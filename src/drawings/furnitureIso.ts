@@ -23,7 +23,7 @@ export function furnitureIso(parts: TablePart[], f: Frame, wood: string, from: '
   const boxes = parts.flatMap((part) => part.boxes.map((b) => {
     // Mirrored for the left view: x flips, so the faces seen are the top, the front and the left end
     const x0 = m > 0 ? b.min[0] : -(b.min[0] + b.size[0]);
-    return { part, min: [x0, b.min[1], b.min[2]] as V3, max: [x0 + b.size[0], b.min[1] + b.size[1], b.min[2] + b.size[2]] as V3 };
+    return { part, raw: b, min: [x0, b.min[1], b.min[2]] as V3, max: [x0 + b.size[0], b.min[1] + b.size[1], b.min[2] + b.size[2]] as V3 };
   }));
   if (!boxes.length) return '';
   // Seen from the front right and above: x to the right goes up-right, z toward us goes down-right
@@ -58,9 +58,38 @@ export function furnitureIso(parts: TablePart[], f: Frame, wood: string, from: '
   for (const b of ordered) {
     const [x0, y0, z0] = b.min, [x1, y1, z1] = b.max;
     const col = b.part.role === 'cushion' ? '#9aa1a8' : wood;
+    // A shaped part (a sabre or custom leg, an arched rail): its profile extruded through its thickness, as the 3D draws it
+    if (b.part.sideProfile?.length) { out.push(...prism(b, col)); continue; }
     out.push(poly([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], shade(col, 0.18)));
     out.push(poly([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], col));
     out.push(poly([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], shade(col, -0.22)));
   }
   return out.join('');
+
+  function prism(b: B, col: string): string[] {
+    const raw = b.raw, prof = b.part.sideProfile!;
+    const [sx, , sz] = raw.size;
+    const along = sx >= sz ? 0 : 2, span = along === 0 ? sx : sz;
+    const [d0, d1] = along === 0 ? [raw.min[2], raw.min[2] + sz] : [raw.min[0], raw.min[0] + sx];
+    const at = (u: number, v: number, d: number): V3 => {
+      const a = (raw.mirror ? span - u : u) + (along === 0 ? raw.min[0] : raw.min[2]);
+      const q: V3 = along === 0 ? [a, raw.min[1] + v, d] : [d, raw.min[1] + v, a];
+      return m > 0 ? q : [-q[0], q[1], q[2]];
+    };
+    const near = (q: V3[]) => q.reduce((t, p) => t + p[0] + p[2] + p[1] * 0.4, 0) / q.length;
+    const faces: { q: V3[]; fill: string }[] = [];
+    const capA = prof.map(([u, v]) => at(u, v, d0)), capB = prof.map(([u, v]) => at(u, v, d1));
+    const [far, front] = near(capA) < near(capB) ? [capA, capB] : [capB, capA];
+    faces.push({ q: far, fill: shade(col, -0.22) });
+    for (let i = 0; i < prof.length; i++) {
+      const j = (i + 1) % prof.length;
+      const [ua, va] = prof[i], [ub, vb] = prof[j];
+      faces.push({ q: [at(ua, va, d0), at(ub, vb, d0), at(ub, vb, d1), at(ua, va, d1)], fill: Math.abs(vb - va) < Math.abs(ub - ua) * 0.5 ? shade(col, 0.18) : shade(col, -0.1) });
+    }
+    faces.push({ q: front, fill: col });
+    const sides = faces.slice(1, -1).sort((a, c) => near(a.q) - near(c.q));
+    // The curved sides without a seam at every segment (their own color as the edge), the two faces outlined
+    const seamless = (q: V3[], fill: string) => `<polygon points="${q.map(S).join(' ')}" fill="${fill}" stroke="${fill}" stroke-width="0.004" stroke-linejoin="round"/>`;
+    return [poly(faces[0].q, faces[0].fill), ...sides.map((f) => seamless(f.q, f.fill)), poly(faces[faces.length - 1].q, faces[faces.length - 1].fill)];
+  }
 }
