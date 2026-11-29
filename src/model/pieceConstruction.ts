@@ -10,7 +10,8 @@
 // the material takeoff, the hardware schedule and the internal manufacturing cost use. The sizes are shop
 // rules of thumb (stated with each), not an engineering rating; anything not detailed is listed in
 // notDetailed, and a piece with any is not manufacturing-ready.
-import { caseFronts, caseOpenings, caseSize, slideLength, CASE_DIMS, DOUBLE_PULL, type CasePiece } from './casePiece';
+import { caseDrawerSide, caseFronts, caseOpenings, caseSize, caseSlide, CASE_DIMS, DOUBLE_PULL, type CasePiece } from './casePiece';
+import { drawerBoxSize, slides } from './eagle';
 import { bedSize, feetOf, headThick, BED_DIMS, type Bed } from './bed';
 import { panelGap } from './joinery';
 import { fmt } from '../units';
@@ -41,7 +42,17 @@ export interface Construction {
   /** What isn't detailed here (hand changes, upholstery…): with any, the set isn't manufacturing-ready. */
   notDetailed: string[];
   checks: string[];
+  /** The drawer slides the boxes are sized for: the slide, its length, how many pairs. */
+  slides?: { name: string; length: number; pairs: number };
 }
+
+/**
+ * The rear clearance a slide needs behind the drawer box: Eagle's measuring instructions give "up to
+ * 1/2"" for Tandem; the shop's standard (drawerRearClearance) is 1/2" for both slides it uses.
+ */
+const REAR = 0.5;
+/** A drawer box sized for its slide from the clear opening (eagle.ts drawerBoxSize: the shop's verified deductions by slide and side thickness). */
+const boxFor = (openW: number, openH: number, depth: number, slideId: 'tandem' | 'sidemount', side: number) => drawerBoxSize({ openingW: openW, openingH: openH, depth, side, slideId, rearClearance: REAR });
 
 const fi = (v: number) => fmt(Math.round(v * 16) / 16);
 const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
@@ -59,7 +70,7 @@ function collect(prefix: string, pieces: Piece[]): MfgComponent[] {
   return [...out.values()].map((c, i) => ({ ...c, mark: `${prefix}${i + 1}` }));
 }
 
-const DADO = 0.25, SLIDING_DT = 0.375, TENON = 1, STUB = 0.375, GROOVE = 0.375, STILE = 2.25, RAIL = 2.5, BOX_T = 0.5, BOTTOM_T = 0.25;
+const DADO = 0.25, SLIDING_DT = 0.375, TENON = 1, STUB = 0.375, GROOVE = 0.375, STILE = 2.25, RAIL = 2.5, BOTTOM_T = 0.25;
 
 /* ---------- Case pieces ---------- */
 
@@ -80,6 +91,8 @@ export function caseConstruction(c: CasePiece): Construction {
   const assemblies = new Map<string, Construction['assemblies'][number]>();
   const asm = (name: string, n = 1, more: Omit<Construction['assemblies'][number], 'name' | 'qty'> = {}) => { const a = assemblies.get(name); if (a) a.qty += n; else assemblies.set(name, { name, qty: n, ...more }); };
   const ops = caseOpenings(c);
+  const slideId = caseSlide(c), side = caseDrawerSide(c), slideRec = slides.find((x) => x.id === slideId)!;
+  const slideUse = { name: slideRec.name, length: 0, pairs: 0 };
   const rowsY = [...new Set(ops.map((o) => o.y0))].filter((y) => y > y0 + 0.01);
   const shelved = c.rows.some((r) => r.type !== 'drawer' && r.shelves);
   const inDados = how === 'dado-rabbet' || how === 'dovetail';
@@ -157,16 +170,23 @@ export function caseConstruction(c: CasePiece): Construction {
   const frontMat = `${c.grade === 'paint' ? 'Poplar' : sp} (solid)`;
   const panelMat = solid ? `${sp} (solid), 1/2" rabbeted to a 1/4" tongue` : c.grade === 'stain' ? `1/4" ${sp.toLowerCase()} veneer plywood` : '1/4" MDF';
   const panelT = solid ? 0.5 : 0.25;
-  const fivePiece = (label: string, w: number, h: number, stileWork: [string[], string[]], hand?: 'left' | 'right') => {
+  const fivePiece = (label: string, w: number, h: number, stileWork: [string[], string[]], hand?: 'left' | 'right', holes: { x: number; y: number }[] = [], word = 'knob') => {
     const pw = w - 2 * STILE + 2 * GROOVE, ph = h - 2 * STILE + 2 * GROOVE;
     const gapW = solid ? 2 * panelGap(pw, sp).eachSide : 1 / 16;
+    // Knob or pull holes (CS-615): each on the part it passes through, placed from that part's own edges
+    const px0 = STILE - GROOVE + gapW / 2, py0 = STILE - GROOVE + 1 / 32;
+    const onStile = holes.filter((q) => q.x < STILE || q.x > w - STILE), onRail = holes.filter((q) => !onStile.includes(q) && (q.y < STILE || q.y > h - STILE)), onPanel = holes.filter((q) => !onStile.includes(q) && !onRail.includes(q));
+    const hole = (n: number, at: string) => `${n} ${word} hole${n > 1 ? 's' : ''} through, ${at}`;
+    const stileHoles = (left: boolean) => { const q = onStile.filter((x) => (x.x < STILE) === left); return q.length ? [hole(q.length, `${q.map((x) => fi(h - x.y)).join(', ')} down from the top, centered on the stile`)] : []; };
+    const railHoles = (top: boolean) => { const q = onRail.filter((x) => (x.y > h - STILE) === top); return q.length ? [hole(q.length, `${q.map((x) => fi(x.x - STILE + STUB)).join(', ')} from the rail’s left end, centered on the rail`)] : []; };
+    const panelHoles = onPanel.length ? [hole(onPanel.length, `${onPanel.map((x) => fi(x.x - px0)).join(' and ')} from the panel’s left edge, ${fi(onPanel[0].y - py0)} up from its bottom edge`)] : [];
     if (h - 2 * STILE < 1.5) checks.push(`A five-piece ${label.toLowerCase()} ${fi(h)} high leaves a panel only ${fi(Math.max(0, h - 2 * STILE))} tall between 2-1/4" rails: use narrower rails or a slab front there.`);
     const groove = '1/4" × 3/8" groove along the inside edge';
     // Door stiles differ (hinge cups on one, the knob hole on the other); a drawer front's two are alike
     const door = stileWork[0].length > 0 || stileWork[1].length > 0;
-    for (const [side, work] of [['hinge side', stileWork[0]], ['latch side', stileWork[1]]] as const) pieces.push({ name: door ? `${label} stile, ${side}` : `${label} stile`, assembly: `${label} ${fi(w)} × ${fi(h)}${hand ? `, hinged ${hand}` : ''}`, l: h, w: STILE, t: FRONT_T, material: frontMat, stock: 'solid', grain: 'along the length', machining: [groove, ...work], join: label });
-    pieces.push({ name: `${label} rail`, assembly: `${label} ${fi(w)} × ${fi(h)}${hand ? `, hinged ${hand}` : ''}`, qty: 2, l: w - 2 * STILE + 2 * STUB, w: STILE, t: FRONT_T, material: frontMat, stock: 'solid', grain: 'along the length', machining: [groove, '3/8" stub tenons both ends'], join: label });
-    pieces.push({ name: `${label} panel`, assembly: `${label} ${fi(w)} × ${fi(h)}${hand ? `, hinged ${hand}` : ''}`, l: ph - 1 / 16, w: pw - gapW, t: panelT, material: panelMat, stock: solid ? 'solid' : 'sheet', grain: 'vertical', machining: solid ? [`floats: ${fi(gapW / 2)} each side, pinned at the middle of the top and bottom only`] : ['glued in'], join: label });
+    for (const [side, work, left] of [['hinge side', stileWork[0], true], ['latch side', stileWork[1], false]] as const) pieces.push({ name: door ? `${label} stile, ${side}` : onStile.length ? `${label} stile, ${left ? 'left' : 'right'}` : `${label} stile`, assembly: `${label} ${fi(w)} × ${fi(h)}${hand ? `, hinged ${hand}` : ''}`, l: h, w: STILE, t: FRONT_T, material: frontMat, stock: 'solid', grain: 'along the length', machining: [groove, ...work, ...(door ? [] : stileHoles(left))], join: label });
+    for (const top of onRail.length ? [true, false] : [true]) pieces.push({ name: onRail.length ? `${label} rail, ${top ? 'top' : 'bottom'}` : `${label} rail`, assembly: `${label} ${fi(w)} × ${fi(h)}${hand ? `, hinged ${hand}` : ''}`, qty: onRail.length ? 1 : 2, l: w - 2 * STILE + 2 * STUB, w: STILE, t: FRONT_T, material: frontMat, stock: 'solid', grain: 'along the length', machining: [groove, '3/8" stub tenons both ends', ...railHoles(top)], join: label });
+    pieces.push({ name: `${label} panel`, assembly: `${label} ${fi(w)} × ${fi(h)}${hand ? `, hinged ${hand}` : ''}`, l: ph - 1 / 16, w: pw - gapW, t: panelT, material: panelMat, stock: solid ? 'solid' : 'sheet', grain: 'vertical', machining: [...(solid ? [onPanel.length ? `floats: ${fi(gapW / 2)} each side; the ${word} hole pins it on that line, so it moves from there` : `floats: ${fi(gapW / 2)} each side, pinned at the middle of the top and bottom only`] : ['glued in']), ...panelHoles], join: label });
   };
   for (const f of caseFronts(c)) {
     const pulls = c.hardware === 'none' ? 0 : f.kind === 'drawer' ? (f.w > DOUBLE_PULL ? 2 : 1) : 1;
@@ -174,18 +194,23 @@ export function caseConstruction(c: CasePiece): Construction {
     if (f.kind === 'drawer') {
       const holes = pulls ? [`${pulls} ${word} hole${pulls > 1 ? 's' : ''} through, ${pulls > 1 ? `${fi(f.w / 4)} in from each end` : 'centered'}, ${fi(f.h / 2)} down`] : [];
       asm(`Drawer ${fi(f.w)} × ${fi(f.h)}`, 1, { kind: 'drawer', w: r6(f.w), h: r6(f.h) });
-      if (shaker) fivePiece('Drawer front', f.w, f.h, [[], []]);
+      if (shaker) fivePiece('Drawer front', f.w, f.h, [[], []], undefined, pulls ? (pulls > 1 ? [f.w / 4, (3 * f.w) / 4] : [f.w / 2]).map((x) => ({ x, y: f.h / 2 })) : [], word);
       else pieces.push({ name: 'Drawer front', assembly: `Drawer ${fi(f.w)} × ${fi(f.h)}`, l: f.w, w: f.h, t: FRONT_T, material: frontMat, stock: 'solid', grain: 'along the length (across the front)', machining: [...holes, ...(inset ? ['fitted to its opening with 3/32" reveals'] : [])], join: 'Drawer front' });
       // The drawer box: clear opening less slide room; bought dovetailed boxes, or shop-made by the joinery chosen
       const o = f.o;
       const sideIn = (x: number) => (Math.abs(Math.abs(x) - hw) < 0.01 ? (inset ? FF : PLY) : PLY / 2);
       const clearW = o.x1 - o.x0 - sideIn(o.x0) - sideIn(o.x1);
       const clearH = o.y1 - o.y0 - (o.y1 >= y1 - 0.01 ? (inset ? FF : PLY) : PLY / 2) - (o.y0 <= y0 + 0.01 ? (inset ? FF : PLY) : PLY / 2);
-      const bw = clearW - (inset ? 0.375 : 1), bh = clearH - 1, depth = slideLength(c);
+      // Sized for the chosen slide and side thickness from the clear opening (CS-612), its length the longest that fits
+      const box = boxFor(clearW, clearH, depthIn, slideId, side);
+      const bw = box.w, bh = box.h, depth = box.d;
+      slideUse.length = depth; slideUse.pairs++;
+      if (!depth) checks.push(`The case is too shallow for any ${slideRec.name} length (${fi(depthIn)} clear inside).`);
       const boxAsm = `Drawer ${fi(f.w)} × ${fi(f.h)}`;
-      if (drawerHow === 'dovetail') pieces.push({ name: 'Drawer box (Eagle dovetail, purchased)', assembly: boxAsm, l: bw, w: bh, t: depth, material: 'Eagle dovetail drawer box, 1/2" sides', stock: 'purchased', grain: 'n/a', machining: [`order ${fi(bw)} W × ${fi(bh)} H × ${depth}" D`, ...(inset ? ['undermount: rear notches and locking-device holes'] : [])], join: 'Drawer box side' });
+      if (drawerHow === 'dovetail') pieces.push({ name: 'Drawer box (Eagle dovetail, purchased)', assembly: boxAsm, l: bw, w: bh, t: depth, material: `Eagle dovetail drawer box, ${fi(side)} sides`, stock: 'purchased', grain: 'n/a', machining: [`order ${fi(bw)} W × ${fi(bh)} H × ${depth}" D, for ${slideRec.name}`, box.notch], join: 'Drawer box side' });
       else {
-        const boxMat = c.grade === 'paint' ? '1/2" Baltic birch plywood' : 'Maple (solid), 1/2"';
+        const BOX_T = side;
+        const boxMat = c.grade === 'paint' ? `${fi(side)} Baltic birch plywood` : `Maple (solid), ${fi(side)}`;
         const stock = c.grade === 'paint' ? 'sheet' as const : 'solid' as const;
         const groove = `1/4" × 1/4" groove 1/2" up for the bottom`;
         pieces.push({ name: 'Drawer box side', assembly: boxAsm, qty: 2, l: depth, w: bh, t: BOX_T, material: boxMat, stock, grain: 'along the length', machining: [groove, ...(drawerHow === 'rabbet-pinned' ? ['1/4" × 1/2" rabbets both ends, inside face'] : ['2 × 3/8" dowel holes through each end'])], join: 'Drawer box side' });
@@ -227,7 +252,7 @@ export function caseConstruction(c: CasePiece): Construction {
   }
 
   const notDetailed = handChanges(c);
-  return { components: collect('C', pieces), assemblies: [...assemblies.values()], notDetailed, checks: [...new Set(checks)] };
+  return { components: collect('C', pieces), assemblies: [...assemblies.values()], notDetailed, checks: [...new Set(checks)], ...(slideUse.pairs ? { slides: slideUse } : {}) };
 }
 
 /** Hand changes in the 3D (pieceEdits.ts) aren't carried into the components: said, so the set isn't taken as complete. */
@@ -248,6 +273,7 @@ export function bedConstruction(b: Bed): Construction {
   const pieces: Piece[] = [];
   const checks: string[] = [];
   const notDetailed = handChanges(b);
+  let bedSlides: Construction['slides'];
   const assemblies = new Map<string, Construction['assemblies'][number]>();
   const asm = (name: string, n = 1, more: Omit<Construction['assemblies'][number], 'name' | 'qty'> = {}) => { const a = assemblies.get(name); if (a) a.qty += n; else assemblies.set(name, { name, qty: n, ...more }); };
   const onBed = b.headboard !== 'none' && b.headMount === 'bed';
@@ -333,7 +359,10 @@ export function bedConstruction(b: Bed): Construction {
     if (sides.length) {
       asm(`Under-bed drawer ${fi(fw)} × ${fi(fh)}`, b.drawers * sides.length, { kind: 'drawer', w: r6(fw), h: r6(fh) });
       pieces.push({ name: 'Drawer front', assembly: `Under-bed drawer ${fi(fw)} × ${fi(fh)}`, qty: b.drawers * sides.length, l: fw, w: fh, t: 0.75, material: `${show} (solid)`, stock: 'solid', grain: 'along the length', machining: ['finger pull or a pull to be selected'], join: 'Drawer front' });
-      pieces.push({ name: 'Drawer box (Eagle dovetail, purchased)', assembly: `Under-bed drawer ${fi(fw)} × ${fi(fh)}`, qty: b.drawers * sides.length, l: fw - 2, w: fh - 2, t: 21, material: 'Eagle dovetail drawer box, 1/2" sides', stock: 'purchased', grain: 'n/a', machining: [`order ${fi(fw - 2)} W × ${fi(fh - 2)} H × 21" D`], join: 'Drawer box' });
+      // Boxes for the side-mount slides the base takes (CS-612): from the cut-out, the pocket's depth
+      const bb = boxFor(fw - 1, fh - 1, half, 'sidemount', 0.5);
+      bedSlides = { name: slides.find((x) => x.id === 'sidemount')!.name, length: bb.d, pairs: b.drawers * sides.length };
+      pieces.push({ name: 'Drawer box (Eagle dovetail, purchased)', assembly: `Under-bed drawer ${fi(fw)} × ${fi(fh)}`, qty: b.drawers * sides.length, l: bb.w, w: bb.h, t: bb.d, material: 'Eagle dovetail drawer box, 1/2" sides', stock: 'purchased', grain: 'n/a', machining: [`order ${fi(bb.w)} W × ${fi(bb.h)} H × ${bb.d}" D, for side-mount slides`, bb.notch], join: 'Drawer box' });
     }
   }
 
@@ -355,7 +384,7 @@ export function bedConstruction(b: Bed): Construction {
     }
     if (b.headMount === 'wall') for (const side of ['on the wall', 'on the headboard']) pieces.push({ name: `French cleat, ${side}`, assembly: 'Headboard', l: span - 4, w: 3.5, t: 0.75, material: secondary, stock: 'solid', grain: 'along the length', machining: ['45° bevel along one edge', side === 'on the wall' ? 'screwed into the studs' : 'glued and screwed to the back'], join: 'Headboard' });
   }
-  return { components: collect('B', pieces), assemblies: [...assemblies.values()], notDetailed, checks };
+  return { components: collect('B', pieces), assemblies: [...assemblies.values()], notDetailed, checks, ...(bedSlides ? { slides: bedSlides } : {}) };
 
   /** A frame-and-panel board: top and bottom rails (tenoned into posts, or into its own stiles), muntins, and floating panels about 22" wide. */
   function framePanel(label: 'Headboard' | 'Footboard', span: number, height: number, topW: number, stileW: number, t: number, intoPosts: boolean, bottomW = 0) {

@@ -7,6 +7,7 @@ import { bedSize, type Bed } from '../model/bed';
 import type { CasePiece } from '../model/casePiece';
 import { engineerBed, engineerCase, bedRailJointLabel, caseJoineryLabel, drawerJoineryLabel, type BedRailJoint, type CaseJoinery, type DrawerJoinery } from '../model/pieceEngineering';
 import { constructionOutlines, pieceEngineeringHtml } from '../drawings/pieceEngineeringDoc';
+import { slides } from '../model/eagle';
 import { boxKey } from '../model/pieceEdits';
 import { Parts2D, Viewport3D } from './Viewport';
 import { baseJoineryLabel, componentOutlines, engineer, outlinesDxf, topAttachLabel, type BaseJoinery, type TopAttach } from '../model/joinery';
@@ -503,6 +504,8 @@ function PieceEngineeringPanel({ kind, piece, put }: { kind: 'bed' | 'case'; pie
       <div className="grid3">
         {kind === 'bed' && <Field label="Side rails to the posts" htmlFor="pe-rail"><select id="pe-rail" value={(piece as Bed).railJoint ?? 'hooks'} onChange={(x) => put({ railJoint: x.target.value as BedRailJoint })}>{(Object.keys(bedRailJointLabel) as BedRailJoint[]).map((k) => <option key={k} value={k}>{bedRailJointLabel[k]}</option>)}</select></Field>}
         {kind === 'case' && <Field label="Case joinery" htmlFor="pe-case"><select id="pe-case" value={(piece as CasePiece).caseJoinery ?? ((piece as CasePiece).grade === 'solid' ? 'dovetail' : 'dado-rabbet')} onChange={(x) => put({ caseJoinery: x.target.value as CaseJoinery })}>{(Object.keys(caseJoineryLabel) as CaseJoinery[]).map((k) => <option key={k} value={k}>{caseJoineryLabel[k]}</option>)}</select></Field>}
+        {kind === 'case' && <Field label="Drawer slides" htmlFor="pe-slide"><select id="pe-slide" value={(piece as CasePiece).slide ?? ((piece as CasePiece).fronts === 'inset' ? 'tandem' : 'sidemount')} onChange={(x) => put({ slide: x.target.value as CasePiece['slide'] })}>{slides.map((sl) => <option key={sl.id} value={sl.id}>{sl.name}</option>)}</select></Field>}
+        {kind === 'case' && <Field label="Drawer box sides" htmlFor="pe-dside"><select id="pe-dside" value={String((piece as CasePiece).drawerSide ?? 0.5)} onChange={(x) => put({ drawerSide: Number(x.target.value) as CasePiece['drawerSide'] })}><option value="0.5">1/2"</option><option value="0.625">5/8"</option></select></Field>}
         {kind === 'case' && <Field label="Drawer boxes" htmlFor="pe-drw"><select id="pe-drw" value={(piece as CasePiece).drawerJoinery ?? 'dovetail'} onChange={(x) => put({ drawerJoinery: x.target.value as DrawerJoinery })}>{(Object.keys(drawerJoineryLabel) as DrawerJoinery[]).map((k) => <option key={k} value={k}>{drawerJoineryLabel[k]}</option>)}</select></Field>}
       </div>
       {e.movementNotes.length ? <ul className="hint">{e.movementNotes.map((m) => <li key={m}>{m}</li>)}</ul> : <p className="hint">{e.movement.note}</p>}

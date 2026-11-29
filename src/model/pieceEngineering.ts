@@ -10,7 +10,7 @@
 // not an engineering rating: nothing here says a piece is strong enough for its use.
 import type { Project } from './types';
 import { bedEstimate, bedParts, bedSize, mattressOf, type Bed } from './bed';
-import { caseEstimate, caseOpenings, caseParts, caseSize, slideLength, type CasePiece } from './casePiece';
+import { caseEstimate, caseOpenings, caseParts, caseSize, caseSlide, slideLength, type CasePiece } from './casePiece';
 import { movementCoef } from './furniture';
 import { defaultAllowance, ENGINEERING_NOTE, panelGap, roughThickness, type Allowance, type Component, type Engineering, type Fastener, type Joint } from './joinery';
 import { qtyOf, type TablePart } from './tableParts';
@@ -194,6 +194,7 @@ export function engineerBed(b: Bed, p?: Project, allowance: Allowance = defaultA
   // The components are the construction's (pieceConstruction.ts): the slat ledgers, center support and its legs, every rail and panel
   const construction = bedConstruction(b);
   checks.push(...construction.checks);
+  if (construction.slides) { const f = fasteners.find((x) => x.name === 'Drawer slides (pairs)'); if (f) f.spec = `${construction.slides.name}, ${construction.slides.length}", full-extension, 100 lb`; }
   void sheetGoods; void componentsOf;
   const centerLegs = construction.components.filter((x) => /Center support (leg|foot)/.test(x.name)).reduce((t, x) => t + x.qty, 0);
   if (centerLegs) fasteners.push({ name: 'Hanger bolts for the center support', qty: centerLegs, spec: '5/16" × 3"', for: 'Center support' }, { name: 'Glides for the center support', qty: centerLegs, spec: 'nail-in', for: 'Center support' });
@@ -313,6 +314,8 @@ export function engineerCase(c: CasePiece, p?: Project, allowance: Allowance = d
   // The components are the construction's (pieceConstruction.ts): sized by the case and drawer joinery chosen
   const construction = caseConstruction(c);
   checks.push(...construction.checks);
+  // The slides the boxes are sized for (CS-612): their name and length in the schedule
+  if (construction.slides) { const f = fasteners.find((x) => x.name === 'Drawer slides (pairs)'); if (f) f.spec = `${construction.slides.name}, ${construction.slides.length}"${caseSlide(c) === 'tandem' ? '' : ', full-extension soft-close'}`; }
   void sheetGoods;
   const components = mfgComponents(construction, allowance, jointsOf);
   const minutes = [...joints.map((j) => ({ label: `${j.label} (${j.count} × ${j.minutesEach} min)`, minutes: j.count * j.minutesEach })), { label: 'Milling the solid parts from rough', minutes: Math.round(10 * components.filter((x) => x.bfEach > 0).reduce((s, x) => s + x.qty, 0)) }, { label: 'Fitting the drawers and doors', minutes: drawerOps.length * 20 + doors * 25 }];
