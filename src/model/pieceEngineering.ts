@@ -13,7 +13,7 @@ import { bedEstimate, bedParts, bedSize, mattressOf, type Bed } from './bed';
 import { caseEstimate, caseOpenings, caseParts, caseSize, slideLength, type CasePiece } from './casePiece';
 import { movementCoef } from './furniture';
 import { defaultAllowance, ENGINEERING_NOTE, panelGap, roughThickness, type Allowance, type Component, type Engineering, type Fastener, type Joint } from './joinery';
-import type { TablePart } from './tableParts';
+import { qtyOf, type TablePart } from './tableParts';
 import { fmt } from '../units';
 
 const fi = (v: number) => fmt(Math.round(v * 16) / 16);
@@ -114,7 +114,9 @@ export function engineerBed(b: Bed, p?: Project, allowance: Allowance = defaultA
   const center = parts.find((x) => /Center (support|rail|spine)/i.test(x.name));
   if (center) { add({ kind: 'screws', label: 'Center support to the end rails', from: center.name, into: endRail?.name ?? 'End rails', count: 2, detail: 'Hung on steel center-rail brackets (lifts out), with a foot or two to the floor', clearance: 0.03, minutesEach: 12 }); fasteners.push({ name: 'Center-rail hanger brackets', qty: 2, spec: 'steel', for: 'Center support' }); }
   else if (mattressOf(b).w >= 53) checks.push('A bed this wide wants a center support down its length with a foot to the floor.');
-  if (b.drawers) { fasteners.push({ name: 'Drawer slides (pairs)', qty: b.drawers, spec: 'full-extension, side-mount, 100 lb', for: 'Under-bed drawers' }); add({ kind: 'dowel', label: 'Drawer boxes', from: 'Drawer front', into: 'Drawer box', count: b.drawers * 4, detail: 'Box corners dovetailed or rabbeted and pinned; 1/2" plywood bottom in a groove', clearance: 0.03, minutesEach: 25 }); }
+  // Every drawer the base is built with (drawers is per side), the same count the estimate prices
+  const bedDrawers = qtyOf(parts, 'Drawer front');
+  if (bedDrawers) { fasteners.push({ name: 'Drawer slides (pairs)', qty: bedDrawers, spec: 'full-extension, side-mount, 100 lb', for: 'Under-bed drawers' }); add({ kind: 'dowel', label: 'Drawer boxes', from: 'Drawer front', into: 'Drawer box', count: bedDrawers * 4, detail: 'Box corners dovetailed or rabbeted and pinned; 1/2" plywood bottom in a groove', clearance: 0.03, minutesEach: 25 }); }
   fasteners.push({ name: 'Felt or nylon glides', qty: parts.filter((x) => x.role === 'leg').reduce((s, x) => s + (x.qty ?? 1), 0), spec: 'nail-in', for: 'Feet and posts' });
   // Mattress fit
   const { innerW, innerL } = bedSize(b);
@@ -201,23 +203,26 @@ export function engineerCase(c: CasePiece, p?: Project, allowance: Allowance = d
     add({ kind: drawerHow === 'dowel' ? 'dowel' : 'screws', label: `Drawer boxes (${drawerJoineryLabel[drawerHow].toLowerCase()})`, from: 'Drawer box side', into: 'Drawer front', count: drawerOps.length * 4, detail: `${drawerOps.length} boxes, ${slide}" deep, sides 1/2" ${solid || c.grade === 'stain' ? 'solid maple' : 'Baltic birch'}; heights ${[...new Set(drawerOps.map(boxH))].map(fi).join(', ')}; 1/4" plywood bottoms in a groove, slipped in from the back`, clearance: 0.03, minutesEach: drawerHow === 'dovetail' ? 18 : 8 });
     fasteners.push({ name: 'Drawer slides (pairs)', qty: drawerOps.length, spec: `${slide}" full-extension soft-close${c.fronts === 'inset' ? ', undermount' : ''}`, for: 'Drawers' });
   }
-  // Doors
-  if (doorOps.length) {
-    const doors = doorOps.reduce((s, o) => s + (o.x1 - o.x0 > 20 ? 2 : 1), 0);
+  // Doors: the leaves the piece is built with (an opening over 24" is a pair), at their own widths
+  const doorParts = parts.filter((x) => x.name === 'Door');
+  const doors = qtyOf(parts, 'Door');
+  if (doors) {
     if (c.frontStyle === 'shaker') {
-      const pw = Math.max(...doorOps.map((o) => (o.x1 - o.x0) / (o.x1 - o.x0 > 20 ? 2 : 1))) - 4.5;
+      const pw = Math.max(...doorParts.map((x) => x.width)) - 4.5;
       const g = panelGap(pw, c.species);
       add({ kind: 'mortise-tenon', label: 'Doors: frame and panel', from: 'Door', into: 'Door', count: doors * 4, detail: `Stiles and rails 2-1/4" wide, cope-and-stick or 1/4" × 1" tenons; ${solid ? `solid panel floating in its grooves, ${fi(g.eachSide)} each side, space balls or a pin at the middle only` : 'plywood panel, glued in'}`, clearance: solid ? g.eachSide : 0.005, minutesEach: 15 });
       if (solid) movementNotes.push(`Door panels (about ${fi(pw)} wide) move about ${fi(g.movement)}: they float, unglued.`);
     } else if (solid) {
-      const w = Math.max(...doorOps.map((o) => (o.x1 - o.x0) / (o.x1 - o.x0 > 20 ? 2 : 1)));
+      const w = Math.max(...doorParts.map((x) => x.width));
       if (w > 12) checks.push(`Solid slab doors ${fi(w)} wide can cup: add battens (screwed through slots), or make them frame and panel.`);
     }
     fasteners.push({ name: 'Hinges', qty: doors * 2, spec: c.fronts === 'inset' ? 'butt hinges, mortised (or inset cup hinges)' : 'concealed cup hinges, soft-close', for: 'Doors' }, { name: c.fronts === 'inset' ? 'Door catches' : 'Door bumpers', qty: doors, spec: c.fronts === 'inset' ? 'magnetic or ball catches' : 'clear', for: 'Doors' });
   }
-  if (c.hardware !== 'none') fasteners.push({ name: c.hardware === 'knobs' ? 'Knobs' : 'Pulls', qty: drawerOps.length + doorOps.reduce((s, o) => s + (o.x1 - o.x0 > 20 ? 2 : 1), 0), spec: 'to be selected', for: 'Fronts' });
-  const shelves = parts.find((x) => x.name === 'Adjustable shelf');
-  if (shelves) fasteners.push({ name: 'Shelf pins', qty: 4 * (shelves.qty ?? 1), spec: '5 mm, brass', for: 'Adjustable shelves' });
+  // Knobs or pulls: exactly the ones placed on the fronts (casePiece.ts, two on a drawer front over 24")
+  const pulls = parts.filter((x) => x.role === 'post' && (x.name === 'Knob' || x.name === 'Pull')).reduce((t, x) => t + x.qty, 0);
+  if (c.hardware !== 'none' && pulls) fasteners.push({ name: c.hardware === 'knobs' ? 'Knobs' : 'Pulls', qty: pulls, spec: 'to be selected', for: 'Fronts' });
+  const shelves = qtyOf(parts, 'Adjustable shelf');
+  if (shelves) fasteners.push({ name: 'Shelf pins', qty: 4 * shelves, spec: '5 mm, brass', for: 'Adjustable shelves' });
   // The base
   const legs = parts.filter((x) => x.role === 'leg');
   if (legs.length && c.base === 'legs') add({ kind: 'mortise-tenon', label: 'Legs to the case', from: legs[0].name, into: side?.name ?? 'Case', count: legs.reduce((s, l) => s + (l.qty ?? 1), 0), detail: `Legs tenoned into a base frame (aprons), the case screwed down through the frame with slotted holes across the grain`, clearance: 0.005, minutesEach: 25 });
@@ -227,7 +232,7 @@ export function engineerCase(c: CasePiece, p?: Project, allowance: Allowance = d
   if (solid && how === 'pocket-screw') checks.push('A solid case held with pocket screws across the grain will split as it moves: use dados, dovetails or loose tenons.');
   if (solid && stile && c.grade === 'solid' && cd > 16) checks.push(`A face frame glued across ${fi(cd)} solid sides restrains them only at the front edge: fine, but glue the frame to the front 2" of the sides only.`);
   const components = componentsOf(parts, allowance, sheetGoods, (x) => (x.role === 'top' ? 'Along the width; boards edge-glued' : x.name === 'Case side' ? (solid ? 'Vertical (up the side)' : 'Vertical face veneer') : 'Along the length'), jointsOf);
-  const minutes = [...joints.map((j) => ({ label: `${j.label} (${j.count} × ${j.minutesEach} min)`, minutes: j.count * j.minutesEach })), { label: 'Milling the solid parts from rough', minutes: Math.round(10 * components.filter((x) => x.bfEach > 0).reduce((s, x) => s + x.qty, 0)) }, { label: 'Fitting the drawers and doors', minutes: drawerOps.length * 20 + doorOps.length * 25 }];
+  const minutes = [...joints.map((j) => ({ label: `${j.label} (${j.count} × ${j.minutesEach} min)`, minutes: j.count * j.minutesEach })), { label: 'Milling the solid parts from rough', minutes: Math.round(10 * components.filter((x) => x.bfEach > 0).reduce((s, x) => s + x.qty, 0)) }, { label: 'Fitting the drawers and doors', minutes: drawerOps.length * 20 + doors * 25 }];
   const standardsHours = p ? Math.round(caseEstimate(c, p).hours.reduce((s, h) => s + h.hours, 0) * 10) / 10 : 0;
   return {
     joints, components, fasteners, checks, minutes, hours: hoursOf(minutes), standardsHours,
