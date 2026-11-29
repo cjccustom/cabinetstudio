@@ -1,0 +1,137 @@
+// Furniture components and hardware (sprint 6.1b: CS-601, CS-602). Expected values are worked out here
+// by hand from each fixture's inputs, not from the code under test:
+//   CS-601 pieces that differ in size are never listed under one size: one component per distinct
+//          geometry, identical ones counted together, the same in the parts, engineering components,
+//          drawings, estimate and the benchmark export
+//   CS-602 one knob/pull placement (one per door leaf; one per drawer front, two over 24" wide) used by
+//          the 3D, the engineering schedule and the allowance; hinges per leaf; bed slides per drawer
+// Fictional data only.   npm run check:furniture
+import { caseEstimate, caseParts, mergedByName, newCase, type CasePiece } from '../src/model/casePiece';
+import { engineerBed, engineerCase } from '../src/model/pieceEngineering';
+import { bedEstimate, bedParts, bedSize, newBed, type Bed } from '../src/model/bed';
+import { qtyOf, type TablePart } from '../src/model/tableParts';
+import { sampleProject } from '../src/model/defaults';
+import { normalize } from '../src/store';
+import { eaglePrice } from '../src/model/eagle';
+import { pieceEngineeringHtml } from '../src/drawings/pieceEngineeringDoc';
+import type { Project } from '../src/model/types';
+
+let failed = 0, passed = 0;
+const eq = (what: string, got: unknown, want: unknown) => { if (got !== want) { failed++; console.log(`FAIL ${what}: got ${String(got)}, want ${String(want)}`); } else passed++; };
+const r4 = (v: number) => Math.round(v * 10000) / 10000;
+/** The parts of a name as "qty×length×width" per size, in order. */
+const sizes = (parts: TablePart[], name: string) => parts.filter((x) => x.name === name).map((x) => `${x.qty}×${r4(x.length)}×${r4(x.width)}`).join(' + ');
+const fastener = (e: { fasteners: { name: string; qty: number }[] }, name: string) => e.fasteners.find((f) => f.name === name)?.qty ?? 0;
+const p0 = normalize(sampleProject());
+const fresh: Project = { ...p0, portal: undefined, contract: undefined, dropbox: undefined } as Project;
+
+// ---- Benchmark 09: the solid walnut dresser (60 × 20 × 34, plinth 3.5, top 7/8, overhang 3/4, a 7" row split in two over three equal rows) ----
+{
+  const d: CasePiece = { ...newCase('dresser'), id: 'case-bm9', name: 'Walnut dresser', grade: 'solid', species: 'Walnut', finish: 'oil' };
+  // Case 60 − 2 × 0.75 = 58.5 wide; face 3.5 to 34 − 0.875 = 33.125, so 29.625 tall; the three equal rows (29.625 − 7) / 3 = 7.541667
+  // Fronts are the opening less a 1/8" gap: top row 58.5 / 2 − 0.125 = 29.125 × 7 − 0.125 = 6.875; full rows 58.375 × 7.416667
+  const parts = caseParts(d);
+  eq('CS-601 dresser: two upper fronts and three full-width fronts, each at its own size', sizes(parts, 'Drawer front'), '2×29.125×6.875 + 3×58.375×7.4167');
+  eq('…five in all', qtyOf(parts, 'Drawer front'), 5);
+  eq('…each front’s placed box is its listed size', parts.filter((x) => x.name === 'Drawer front').every((x) => x.boxes.every((b) => Math.abs(b.size[0] - x.length) < 1e-6 && Math.abs(b.size[1] - x.width) < 1e-6)), true);
+  eq('…the one divider in the top row is that row’s height less a 3/4" web frame (7 − 0.75), as deep as the case less front and back (19.25 − 0.75 − 0.25)', sizes(parts, 'Divider between openings'), '1×6.25×18.25');
+  const e = engineerCase(d, fresh);
+  eq('CS-601 engineering components: the same two front sizes', e.components.filter((x) => x.name === 'Drawer front').map((x) => `${x.qty}×${r4(x.finished.l)}×${r4(x.finished.w)}`).join(' + '), '2×29.125×6.875 + 3×58.375×7.4167');
+  // Every front is over 24" wide, so two knobs each: 2 × 2 + 3 × 2 = 10; five drawers, five pairs of slides
+  eq('CS-602 dresser knobs: the 3D places 10', qtyOf(parts, 'Knob'), 10);
+  eq('…the engineering schedule lists 10', fastener(e, 'Knobs'), 10);
+  eq('…the allowance prices 10 at $8', caseEstimate(d, fresh).materials.find((m) => m.label.startsWith('Knobs'))?.cost, 80);
+  eq('…five pairs of slides, 15" (case depth 19.25 less front and back, in 3" steps)', `${fastener(e, 'Drawer slides (pairs)')} ${e.fasteners.find((f) => f.name === 'Drawer slides (pairs)')?.spec.slice(0, 3)}`, '5 15"');
+  eq('…no hinges (no doors)', fastener(e, 'Hinges'), 0);
+  // Drawer boxes priced at their own fronts: 2 at the 29.125 × 6.875 size and 3 at 58.375 × 7.4167, slide 15
+  const boxes = 2 * eaglePrice('drawerBox', 29.125 - 1.5, 6.875 - 1.5, 15) + 3 * eaglePrice('drawerBox', 58.375 - 1.5, 7.416667 - 1.5, 15) + 5 * 38;
+  eq('CS-601 estimate: each drawer box at its own front’s size', Math.round(caseEstimate(d, fresh).materials.find((m) => m.label.startsWith('Drawer boxes'))!.cost * 100) / 100, Math.round(boxes * 100) / 100);
+  const html = pieceEngineeringHtml({ kind: 'case', name: d.name, size: '60 × 20 × 34', species: 'Walnut', parts, e, company: ['Fictional shop'], job: 'Fixture' });
+  eq('CS-601 engineering drawing lists both front sizes', [/29 1\/8" × 6 7\/8"/.test(html), /58 3\/8" × 7 /.test(html)].join(), 'true,true');
+
+  // A job whose price went out before exact components keeps the estimate it was priced with (the five fronts at the largest size)
+  const signed = { ...fresh, portal: { jobId: 'x', status: { signed: { at: 1 } } } } as unknown as Project;
+  const legacy = 5 * (eaglePrice('drawerBox', 58.375 - 1.5, 7.416667 - 1.5, 15) + 38);
+  eq('pricing held: a signed job’s drawer boxes as priced (five at the largest front)', Math.round(caseEstimate(d, signed).materials.find((m) => m.label.startsWith('Drawer boxes'))!.cost * 100) / 100, Math.round(legacy * 100) / 100);
+  eq('…and opting it in uses the exact components', Math.round(caseEstimate(d, { ...signed, quote: { ...signed.quote, furnitureComponents2: true } } as Project).materials.find((m) => m.label.startsWith('Drawer boxes'))!.cost * 100) / 100, Math.round(boxes * 100) / 100);
+  eq('…the old grouping is the largest size of each, counted together', sizes(mergedByName(parts), 'Drawer front'), '5×58.375×7.4167');
+  eq('…a priced job’s cut list and engineering are exact all the same', sizes(engineerCase(d, signed).components.map((x) => ({ name: x.name, qty: x.qty, length: x.finished.l, width: x.finished.w } as TablePart)), 'Drawer front'), '2×29.125×6.875 + 3×58.375×7.4167');
+}
+
+// ---- Other configurations ----
+{
+  // Chest: 36 wide (case 34.5), face 50 − 0.875 − 3.5 = 45.625; rows 6.5 (split 2), 7.5, 8.5, 9.5 and the rest 13.625
+  const ch = newCase('chest');
+  eq('CS-601 chest: six fronts in five sizes', sizes(caseParts(ch), 'Drawer front'), '2×17.125×6.375 + 1×34.375×7.375 + 1×34.375×8.375 + 1×34.375×9.375 + 1×34.375×13.5');
+  // 17.125 is under 24: one knob each; the four 34.375 fronts two each: 2 + 8
+  eq('CS-602 chest: 10 knobs, the same in the 3D, schedule and allowance', `${qtyOf(caseParts(ch), 'Knob')} ${fastener(engineerCase(ch, fresh), 'Knobs')} ${caseEstimate(ch, fresh).materials.find((m) => m.label.startsWith('Knobs'))?.cost}`, '10 10 80');
+
+  // Sideboard: 66 wide (case 64.5, thirds 21.5), legs 8, a 5" drawer row and a door row, three across, a shelf in each door bay
+  const sb = newCase('sideboard');
+  const sp = caseParts(sb);
+  // The door row is 36 − 0.875 − 8 − 5 = 22.125, the door 22.125 − 0.125 = 22 tall, 21.5 − 0.125 = 21.375 wide
+  eq('CS-601 sideboard: three 22 × 21.375 doors, single (not over 24")', sizes(sp, 'Door'), '3×22×21.375');
+  // Shelves: an end bay loses a full 3/4" side and half a divider (21.5 − 0.75 − 0.375 = 20.375); the middle half a divider each side (20.75)
+  eq('CS-601 sideboard shelves: the end bays’ narrower than the middle one', sizes(sp, 'Adjustable shelf'), '2×20.375×16 + 1×20.75×16');
+  // Dividers: drawer row 5 − 0.75 = 4.25 (two), door row (36 − 0.875 − 8 − 5) − 0.75 = 21.375 (two)
+  eq('CS-601 sideboard dividers at each row’s height', sizes(sp, 'Divider between openings'), '2×4.25×16.25 + 2×21.375×16.25');
+  const se = engineerCase(sb, fresh);
+  // One knob per drawer (3, each 21.375) and per door (3): 6; two hinges per door: 6; one bumper per door: 3
+  eq('CS-602 sideboard: 6 knobs, the same in the 3D, schedule and allowance', `${qtyOf(sp, 'Knob')} ${fastener(se, 'Knobs')} ${caseEstimate(sb, fresh).materials.find((m) => m.label.startsWith('Knobs'))?.cost}`, '6 6 48');
+  eq('CS-602 sideboard: hinges and bumpers per door leaf (3 doors)', `${fastener(se, 'Hinges')} ${fastener(se, 'Door bumpers')} ${caseEstimate(sb, fresh).materials.find((m) => m.label === 'Concealed hinges')?.detail}`, '6 3 6 soft-close hinges');
+  eq('…shelf pins for three shelves', fastener(se, 'Shelf pins'), 12);
+
+  // A door opening over 24": a pair of leaves, a knob on each, two hinges on each
+  const wide = { ...sb, rows: [sb.rows[0], { ...sb.rows[1], split: 1 as const }] };
+  // 3 drawer knobs + one on each leaf = 5
+  eq('CS-602 one 64.5 door opening: a pair, 5 knobs (3 drawers + 2 leaves) in the 3D and schedule, 4 hinges', `${qtyOf(caseParts(wide), 'Door')} ${qtyOf(caseParts(wide), 'Knob')} ${fastener(engineerCase(wide, fresh), 'Knobs')} ${fastener(engineerCase(wide, fresh), 'Hinges')}`, '2 5 5 4');
+
+  // The 24" boundary for two knobs: a front exactly 24 takes one, 24.125 takes two. Case width = front + 1/8 + 2 × 3/4 overhang
+  const one = { ...newCase('nightstand'), width: 24 + 0.125 + 1.5, rows: [{ id: 'r', type: 'drawer' as const, h: null, split: 1 as const }] };
+  const two = { ...one, width: 24.125 + 0.125 + 1.5 };
+  eq('CS-602 boundary: a 24" front takes one knob, a 24-1/8" front two (3D and schedule)', `${sizes(caseParts(one), 'Drawer front').split('×')[1]} ${qtyOf(caseParts(one), 'Knob')} ${fastener(engineerCase(one, fresh), 'Knobs')} | ${qtyOf(caseParts(two), 'Knob')} ${fastener(engineerCase(two, fresh), 'Knobs')}`, '24 1 1 | 2 2');
+  eq('…and pulls the same', `${qtyOf(caseParts({ ...two, hardware: 'pulls' }), 'Pull')} ${fastener(engineerCase({ ...two, hardware: 'pulls' }, fresh), 'Pulls')}`, '2 2');
+  eq('…no hardware: none anywhere', `${qtyOf(caseParts({ ...two, hardware: 'none' }), 'Knob')} ${fastener(engineerCase({ ...two, hardware: 'none' }, fresh), 'Knobs')}`, '0 0');
+
+  // Inset dresser: fronts inside a 1-1/2" face frame with 3/32" reveals, three sizes (the top pair, the two middle rows, the bottom row)
+  const ins = { ...newCase('dresser'), fronts: 'inset' as const };
+  const ip = caseParts(ins);
+  eq('CS-601 inset dresser: no front listed at another’s size', ip.filter((x) => x.name === 'Drawer front').every((x) => x.boxes.every((b) => Math.abs(b.size[0] - x.length) < 1e-6 && Math.abs(b.size[1] - x.width) < 1e-6)), true);
+  eq('…five fronts in three sizes', `${qtyOf(ip, 'Drawer front')} ${ip.filter((x) => x.name === 'Drawer front').length}`, '5 3');
+}
+
+// ---- Hand edits stay on the piece they were made to ----
+{
+  const d = newCase('dresser');
+  // Box order: the two top fronts are 0 and 1, the full-width rows 2, 3, 4. Shorten front 3 (the second full-width row) to 6"
+  const before = caseParts(d).filter((x) => x.name === 'Drawer front').flatMap((x) => x.boxes.map((b, j) => ({ i: x.boxIndex![j], y: b.min[1] })));
+  const y3 = before.find((x) => x.i === 3)!.y;
+  const edited = caseParts({ ...d, edits: { 'Drawer front#3': { size: [null, 6, null] } } });
+  eq('edits: the resized front is listed at its new size, apart from the others', sizes(edited, 'Drawer front'), '2×29.125×6.875 + 2×58.375×7.4167 + 1×58.375×6');
+  const moved = edited.filter((x) => x.name === 'Drawer front').flatMap((x) => x.boxes.map((b, j) => ({ i: x.boxIndex![j], h: b.size[1], top: b.min[1] + b.size[1] })));
+  eq('…on the right box (index 3, its top where it was)', `${moved.find((x) => x.i === 3)!.h} ${r4(moved.find((x) => x.i === 3)!.top)}`, `6 ${r4(y3 + 7.416667)}`);
+  const hidden = caseParts({ ...d, edits: { 'Drawer front#0': { hidden: true } } });
+  eq('edits: hiding one top front leaves 1 + 3, the others keeping their indexes', `${sizes(hidden, 'Drawer front')} | ${hidden.filter((x) => x.name === 'Drawer front').flatMap((x) => x.boxIndex!).join(',')}`, '1×29.125×6.875 + 3×58.375×7.4167 | 1,2,3,4');
+  eq('…and its knobs aren’t the edit’s business: still 10 placed (edit those separately)', qtyOf(hidden, 'Knob'), 10);
+}
+
+// ---- Beds ----
+{
+  // Queen platform bed, two drawers each side: four identical fronts, one component; four pairs of slides
+  const b: Bed = { ...newBed(), drawers: 2, drawerSides: 'both' };
+  const bp = bedParts(b);
+  eq('CS-601 bed: four identical drawer fronts listed once, four of them', `${bp.filter((x) => x.name === 'Drawer front').length} ${qtyOf(bp, 'Drawer front')}`, '1 4');
+  const be = engineerBed(b, fresh);
+  eq('CS-602 bed: slides for every drawer (both sides), the same count the estimate prices', `${fastener(be, 'Drawer slides (pairs)')} ${/^4 × /.test(bedEstimate(b, fresh).materials.find((m) => m.label.startsWith('Drawer boxes'))!.detail)}`, '4 true');
+  eq('…one side only: two', fastener(engineerBed({ ...b, drawerSides: 'left' }, fresh), 'Drawer slides (pairs)'), 2);
+  // Mattress stops, 3/4 × 1-1/2 on the deck's outer edge: the foot piece the full width W, each side the length L less the foot piece
+  const { W, L } = bedSize(b);
+  eq('CS-601 bed mattress stops: foot at the full width, two sides butting it', sizes(bp, 'Mattress stop'), `1×${r4(W)}×1.5 + 2×${r4(L - 0.75)}×1.5`);
+  eq('…each stop’s box its listed size and section', bp.filter((x) => x.name === 'Mattress stop').every((x) => x.boxes.every((bx) => [...bx.size].sort((a, c) => a - c).map(r4).join() === [x.thick, x.width, x.length].map(r4).sort((a, c) => a - c).join())), true);
+  const signed = { ...fresh, portal: { jobId: 'x', status: { signed: { at: 1 } } } } as unknown as Project;
+  const solid = (p: Project) => bedEstimate(b, p).materials.find((m) => /lumber/.test(m.label))!.cost;
+  eq('pricing held: a signed bed’s lumber as priced (stops at the inside width), a new one at the exact stops', solid(signed) < solid(fresh), true);
+}
+
+console.log(`check:furniture ${passed} passed, ${failed} failed`);
+if (failed) process.exit(1);
