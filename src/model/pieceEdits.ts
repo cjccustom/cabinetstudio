@@ -48,7 +48,7 @@ const ALL: EdgeSides = { xn: true, xp: true, zn: true, zp: true };
 export const allSides = (): EdgeSides => ({ ...ALL });
 
 /** The key for one box of a part, and for the whole set. */
-export const boxKey = (part: { name: string }, j: number) => `${part.name}#${j}`;
+export const boxKey = (part: { name: string; boxIndex?: number[] }, j: number) => `${part.name}#${part.boxIndex?.[j] ?? j}`;
 
 /** Resize a box: x and z about its center; y from the floor if it stands on it, else from its top. */
 function resize(b: TableBox, size: [number | null, number | null, number | null]): TableBox {
@@ -80,7 +80,8 @@ export function applyEdits(parts: TablePart[], pe: PieceEdits | undefined): Tabl
     if (part.metal || !part.boxes.length) { out.push(part); continue; }
     const all = edits[part.name];
     const boxes: TableBox[] = [];
-    let first: { before: TableBox; after: TableBox } | null = null;
+    const kept: number[] = [];
+    const dims: Pick<TablePart, 'length' | 'width' | 'thick'>[] = [];
     part.boxes.forEach((b, j) => {
       const one = edits[boxKey(part, j)];
       if (all?.hidden || one?.hidden) return;
@@ -92,12 +93,23 @@ export function applyEdits(parts: TablePart[], pe: PieceEdits | undefined): Tabl
         if (e.profile) nb = { ...nb, profile: { ...nb.profile, ...e.profile } };
       }
       boxes.push(nb);
-      if (!first) first = { before: b, after: nb };
+      kept.push(part.boxIndex?.[j] ?? j);
+      // Each piece measured from its own box, so one resized by hand isn't counted at its old size
+      dims.push(remeasure(part, b, nb));
     });
     if (!boxes.length) continue;
-    const f = first as { before: TableBox; after: TableBox } | null;
     const note = [part.note, all?.note].filter(Boolean).join('; ');
-    out.push({ ...part, ...(f ? remeasure(part, f.before, f.after) : {}), qty: part.qty === part.boxes.length ? boxes.length : part.qty, boxes, ...(note ? { note } : {}) });
+    const indexed = part.boxIndex || kept.length < part.boxes.length;
+    if (part.qty !== part.boxes.length) { out.push({ ...part, ...dims[0], boxes, ...(indexed ? { boxIndex: kept } : {}), ...(note ? { note } : {}) }); continue; }
+    // Pieces that now differ in size are listed apart, each at its own size
+    const groups = new Map<string, TablePart>();
+    boxes.forEach((nb, k) => {
+      const d = dims[k], key = [d.length, d.width, d.thick].map((v) => Math.round(v * 64)).join('x');
+      const g = groups.get(key);
+      if (g) { g.qty++; g.boxes.push(nb); g.boxIndex!.push(kept[k]); }
+      else groups.set(key, { ...part, ...d, qty: 1, boxes: [nb], boxIndex: [kept[k]], ...(note ? { note } : {}) });
+    });
+    for (const g of groups.values()) out.push(groups.size === 1 && !indexed ? (({ boxIndex: _drop, ...rest }) => rest)(g) : g);
   }
   for (const a of pe?.added ?? []) {
     const role: TableRole = a.kind === 'round' ? 'post' : 'cleat';

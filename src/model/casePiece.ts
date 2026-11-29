@@ -6,13 +6,13 @@
 //
 // Piece-local coordinates: x across the width (0 at the middle), y up from the floor, z front to
 // back (0 at the middle, the front at +z).
-import { pricedBefore } from './quote';
+import { furnitureComponentsPriced, pricedBefore } from './quote';
 import { finishWords } from './stains';
 import type { Project } from './types';
 import { uid } from './defaults';
 import { amPerBF } from './faceframe';
 import { eaglePrice } from './eagle';
-import type { TableBox, TablePart } from './tableParts';
+import { bySize, qtyOf, type TableBox, type TablePart } from './tableParts';
 import type { TableFinish } from './furniture';
 import { tableFinishLabel } from './furniture';
 import { fmt } from '../units';
@@ -104,6 +104,8 @@ export const casesOf = (p: Project): CasePiece[] => (p.cases ?? []).map((c) => (
 
 /** Plywood, back, gaps and the face frame's stiles and rails. */
 const PLY = 0.75, BACK = 0.25, GAP = 0.125, FF = 1.5, FRONT_T = 0.75, SETBACK = 1;
+/** A drawer front wider than this takes two knobs or pulls; up to it, one. */
+export const DOUBLE_PULL = 24;
 
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): TableBox => ({ min: [Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)], size: [Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)] });
 
@@ -163,7 +165,8 @@ export function caseParts(c: CasePiece): TablePart[] {
   if (rowsY.length) out.push({ role: inset ? 'stretcher' : 'shelf', name: inset ? 'Face frame rail and web frame' : 'Divider between rows', qty: rowsY.length, length: cw - 2 * PLY, width: cd - FRONT_T - BACK, thick: PLY, note: inset ? 'web frame with a solid rail at the front, flush with the frame' : 'plywood web frame, dadoed into the sides; drawers run on slides', boxes: rowsY.map((y) => box(-hw + PLY, y - PLY / 2, back + BACK, hw - PLY, y + PLY / 2, inset ? faceZ : caseFront)) });
   if (inset) out.push({ role: 'stretcher', name: 'Face frame top and bottom rail', qty: 2, length: cw - 2 * FF, width: FF, thick: FRONT_T, boxes: [box(-hw + FF, y1 - FF, caseFront, hw - FF, y1, faceZ), box(-hw + FF, y0, caseFront, hw - FF, y0 + FF, faceZ)] });
   const vdiv = ops.filter((o) => o.col > 0);
-  if (vdiv.length) out.push({ role: inset ? 'stretcher' : 'shelf', name: inset ? 'Face frame mid stile and divider' : 'Divider between openings', qty: vdiv.length, length: Math.max(...vdiv.map((o) => o.y1 - o.y0 - PLY)), width: cd - FRONT_T - BACK, thick: PLY, note: 'plywood, between the web frames', boxes: vdiv.map((o) => box(o.x0 - PLY / 2, o.y0 + PLY / 2, back + BACK, o.x0 + PLY / 2, o.y1 - PLY / 2, inset ? faceZ : caseFront)) });
+  // Each divider at its own row's height (a short drawer row's dividers aren't the door row's)
+  if (vdiv.length) out.push(...bySize({ role: inset ? 'stretcher' : 'shelf', name: inset ? 'Face frame mid stile and divider' : 'Divider between openings', note: 'plywood, between the web frames' }, vdiv.map((o) => ({ length: o.y1 - o.y0 - PLY, width: cd - FRONT_T - BACK, thick: PLY, box: box(o.x0 - PLY / 2, o.y0 + PLY / 2, back + BACK, o.x0 + PLY / 2, o.y1 - PLY / 2, inset ? faceZ : caseFront) }))));
   // Fronts: overlay ones cover the opening with half a gap all round; inset ones sit inside the frame with a 3/32" reveal
   type Front = { o: CaseOpening; b: TableBox; w: number; h: number; knob: -1 | 1 };
   const fronts: Front[] = [];
@@ -184,8 +187,9 @@ export function caseParts(c: CasePiece): TablePart[] {
     });
   }
   const styleNote = c.frontStyle === 'shaker' ? 'five-piece, flat recessed panel' : `solid ${c.grade === 'paint' ? 'poplar or MDF' : c.species.toLowerCase()}, slab`;
-  if (fronts.length) out.push({ role: 'breadboard', name: 'Drawer front', qty: fronts.length, length: Math.max(...fronts.map((f) => f.w)), width: Math.max(...fronts.map((f) => f.h)), thick: FRONT_T, note: `${styleNote}; ${c.fronts}`, boxes: fronts.map((f) => f.b) });
-  if (doorsIn.length) out.push({ role: 'breadboard', name: 'Door', qty: doorsIn.length, length: Math.max(...doorsIn.map((f) => f.h)), width: Math.max(...doorsIn.map((f) => f.w)), thick: FRONT_T, note: `${styleNote}; ${c.fronts}, concealed hinges`, boxes: doorsIn.map((f) => f.b) });
+  // Each front at its own size: drawer fronts across the grain's length (width × height), doors with it up (height × width)
+  if (fronts.length) out.push(...bySize({ role: 'breadboard', name: 'Drawer front', note: `${styleNote}; ${c.fronts}` }, fronts.map((f) => ({ length: f.w, width: f.h, thick: FRONT_T, box: f.b }))));
+  if (doorsIn.length) out.push(...bySize({ role: 'breadboard', name: 'Door', note: `${styleNote}; ${c.fronts}, concealed hinges` }, doorsIn.map((f) => ({ length: f.h, width: f.w, thick: FRONT_T, box: f.b }))));
   // Shelves in open and door rows
   const shelfBoxes: TableBox[] = [];
   c.rows.forEach((r, i) => {
@@ -195,14 +199,16 @@ export function caseParts(c: CasePiece): TablePart[] {
       shelfBoxes.push(box(o.x0 + (o.col ? PLY / 2 : PLY), y - PLY / 2, back + BACK, o.x1 - (o.col < r.split - 1 ? PLY / 2 : PLY), y + PLY / 2, caseFront - 0.25));
     }
   });
-  if (shelfBoxes.length) out.push({ role: 'shelf', name: 'Adjustable shelf', qty: shelfBoxes.length, length: Math.max(...shelfBoxes.map((b) => b.size[0])), width: cd - FRONT_T - BACK - 0.25, thick: PLY, note: c.grade === 'solid' ? `${solidNote}, on shelf pins` : 'plywood, solid edge, on shelf pins', boxes: shelfBoxes });
-  // Hardware: a knob per front (two on a drawer over 20" wide), or a pull
+  // Each shelf at its own bay's width (an end bay's is narrower than a middle one's)
+  if (shelfBoxes.length) out.push(...bySize({ role: 'shelf', name: 'Adjustable shelf', note: c.grade === 'solid' ? `${solidNote}, on shelf pins` : 'plywood, solid edge, on shelf pins' }, shelfBoxes.map((b) => ({ length: b.size[0], width: cd - FRONT_T - BACK - 0.25, thick: PLY, box: b }))));
+  // Hardware: the one placement every count uses (the 3D, the engineering schedule, the allowance): a
+  // knob or pull on each door leaf, one on a drawer front, two on a drawer front over DOUBLE_PULL wide
   if (c.hardware !== 'none') {
     const hb: TableBox[] = [];
     const z = (inset ? faceZ : faceZ + FRONT_T);
     for (const f of fronts) {
       const cy = f.b.min[1] + f.h / 2, cx = f.b.min[0] + f.w / 2;
-      const xs = f.w > 24 ? [cx - f.w / 4, cx + f.w / 4] : [cx];
+      const xs = f.w > DOUBLE_PULL ? [cx - f.w / 4, cx + f.w / 4] : [cx];
       for (const x of xs) hb.push(c.hardware === 'knobs' ? box(x - 0.6, cy - 0.6, z, x + 0.6, cy + 0.6, z + 1.1) : box(x - 2.5, cy - 0.25, z + 0.6, x + 2.5, cy + 0.25, z + 1.1));
     }
     for (const d of doorsIn) {
@@ -267,17 +273,31 @@ export const caseStandards = {
  */
 const casePriced = (p: Project): boolean => !p.quote?.caseFinish2 && pricedBefore(p, Date.UTC(2026, 10, 22, 1, 15));
 
+/** The parts as they were listed before exact components: one per name, each size the largest of any piece of that name, the count of them all. */
+export function mergedByName(parts: TablePart[]): TablePart[] {
+  const out: TablePart[] = [];
+  const at = new Map<string, number>();
+  for (const x of parts) {
+    const i = at.get(x.name);
+    if (i == null || x.added) { at.set(x.name, out.length); out.push(x); continue; }
+    const m = out[i];
+    out[i] = { ...m, qty: m.qty + x.qty, length: Math.max(m.length, x.length), width: Math.max(m.width, x.width), thick: Math.max(m.thick, x.thick), boxes: [...m.boxes, ...x.boxes] };
+  }
+  return out;
+}
+
 /** Hours and materials for one case piece. */
 export function caseEstimate(c: CasePiece, p: Project): { hours: { label: string; hours: number }[]; materials: { label: string; cost: number; detail: string; missing?: string }[] } {
   const s = caseStandards;
   const { cw, cd, y0, y1 } = caseSize(c);
-  const parts = caseParts(c);
+  // A job priced before exact components keeps the grouping it was priced with
+  const parts = furnitureComponentsPriced(p) ? mergedByName(caseParts(c)) : caseParts(c);
   const caseSqFt = (2 * (cd * (y1 - y0)) + 2 * (cw * cd) + cw * (y1 - y0)) / 144;
   const topSqFt = (c.width * c.depth) / 144;
   const ops = caseOpenings(c);
-  const drawers = parts.find((x) => x.name === 'Drawer front')?.qty ?? 0;
-  const doors = parts.find((x) => x.name === 'Door')?.qty ?? 0;
-  const shelves = parts.find((x) => x.name === 'Adjustable shelf')?.qty ?? 0;
+  const drawers = qtyOf(parts, 'Drawer front');
+  const doors = qtyOf(parts, 'Door');
+  const shelves = qtyOf(parts, 'Adjustable shelf');
   const dividers = parts.filter((x) => x.name.includes('ivider') || x.name.includes('web frame') || x.name.includes('mid stile')).reduce((t, x) => t + x.qty, 0);
   const shaker = c.frontStyle === 'shaker';
   const hours: { label: string; hours: number }[] = [{ label: 'Layout, drawings and stock selection', hours: s.layout }];
@@ -327,14 +347,15 @@ export function caseEstimate(c: CasePiece, p: Project): { hours: { label: string
     { label: 'Glue, fasteners, abrasives', cost: 25 + 5 * (drawers + doors), detail: 'screws, glue, sandpaper, shelf pins, figure-8s' },
   ];
   if (drawers) {
-    const f = parts.find((x) => x.name === 'Drawer front')!;
+    // Each drawer box priced at its own front's size
     const slide = slideLength(c);
-    const boxEach = eaglePrice('drawerBox', Math.max(6, f.length - 1.5), Math.max(3, f.width - 1.5), slide);
-    materials.push({ label: 'Drawer boxes (Eagle dovetail) and full-extension soft-close slides', cost: drawers * (boxEach + 38), detail: `${drawers} × about $${Math.round(boxEach)} box + $38 slides (${slide}")` });
+    const sizes = parts.filter((x) => x.name === 'Drawer front').map((f) => ({ n: f.qty, each: eaglePrice('drawerBox', Math.max(6, f.length - 1.5), Math.max(3, f.width - 1.5), slide) }));
+    const boxes = sizes.reduce((t, x) => t + x.n * x.each, 0);
+    materials.push({ label: 'Drawer boxes (Eagle dovetail) and full-extension soft-close slides', cost: sizes.length === 1 ? drawers * (sizes[0].each + 38) : boxes + drawers * 38, detail: sizes.length === 1 ? `${drawers} × about $${Math.round(sizes[0].each)} box + $38 slides (${slide}")` : `${sizes.map((x) => `${x.n} × about $${Math.round(x.each)}`).join(' and ')} boxes, + $38 slides each (${slide}")` });
   }
   if (doors) materials.push({ label: 'Concealed hinges', cost: doors * 2 * 7, detail: `${doors * 2} soft-close hinges` });
   if (c.hardware !== 'none') {
-    const n = parts.find((x) => x.role === 'post' && (x.name === 'Knob' || x.name === 'Pull'))?.qty ?? 0;
+    const n = parts.filter((x) => x.role === 'post' && (x.name === 'Knob' || x.name === 'Pull')).reduce((t, x) => t + x.qty, 0);
     if (n) materials.push({ label: `${c.hardware === 'knobs' ? 'Knobs' : 'Pulls'} (allowance)`, cost: n * 8, detail: `${n} × $8; less if the homeowner supplies them` });
   }
   if (c.finish === 'painter') materials.push({ label: 'Finishing (by others)', cost: c.finishPrice, detail: 'Finisher’s price' });
@@ -348,7 +369,7 @@ export function caseEstimate(c: CasePiece, p: Project): { hours: { label: string
 export function faceWords(c: CasePiece): string {
   const n = (t: CaseRow['type']) => c.rows.filter((r) => r.type === t).reduce((s, r) => s + r.split, 0);
   const d = n('drawer'), o = n('open');
-  const doors = caseParts(c).find((x) => x.name === 'Door')?.qty ?? 0;
+  const doors = qtyOf(caseParts(c), 'Door');
   return [d ? `(${d}) drawer${d > 1 ? 's' : ''}` : '', doors ? `(${doors}) door${doors > 1 ? 's' : ''}` : '', o ? `${o > 1 ? `(${o}) ` : ''}open shel${o > 1 ? 'ves' : 'f'}` : ''].filter(Boolean).join(', ');
 }
 

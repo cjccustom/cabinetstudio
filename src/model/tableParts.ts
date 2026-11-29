@@ -28,6 +28,12 @@ export interface TablePart {
   /** Added by hand (a block, round post, or part builder part). */
   added?: import('./pieceEdits').AddedPart;
   /**
+   * Each box's place among all the boxes of parts with this name, in the order the piece lays them out
+   * (unset: 0, 1, 2 …). Pieces of one name but different sizes are listed as separate parts (bySize); the
+   * index keeps each box's hand edits (name#index) on the box they were made to.
+   */
+  boxIndex?: number[];
+  /**
    * A shaped leg or an arched rail: its profile in the part's own side view (u along the part's long
    * horizontal or its height, v up from its bottom), extruded through its thickness. Legs: u across the
    * leg (0 = the inner face), so a box marked mirror flips it to sweep the other way.
@@ -235,3 +241,26 @@ export function tableStock(t: DiningTable, waste = 0.15): { lines: TableStock[];
   }
   return { lines, missing };
 }
+
+/** Sizes equal to 1/64": the same component. */
+const sizeKey = (l: number, w: number, t: number) => [l, w, t].map((v) => Math.round(v * 64)).join('x');
+
+/**
+ * A component listed once per distinct size, never under the largest: pieces of one name that differ
+ * (a short drawer row over full-width ones, a narrower shelf in an end bay) become separate parts, each
+ * with its exact finished size and count, in the order first met. Each piece's box keeps its index among
+ * all of this name (boxIndex), so hand edits stay on the piece they were made to.
+ */
+export function bySize(base: Omit<TablePart, 'qty' | 'length' | 'width' | 'thick' | 'boxes' | 'boxIndex'>, pieces: { box: TableBox; length: number; width: number; thick: number }[]): TablePart[] {
+  const groups = new Map<string, TablePart>();
+  pieces.forEach((x, i) => {
+    const k = sizeKey(x.length, x.width, x.thick);
+    const g = groups.get(k);
+    if (g) { g.qty++; g.boxes.push(x.box); g.boxIndex!.push(i); }
+    else groups.set(k, { ...base, qty: 1, length: x.length, width: x.width, thick: x.thick, boxes: [x.box], boxIndex: [i] });
+  });
+  return [...groups.values()];
+}
+
+/** The parts of one name, however many sizes: their total count. */
+export const qtyOf = (parts: TablePart[], name: string) => parts.filter((x) => x.name === name).reduce((t, x) => t + x.qty, 0);

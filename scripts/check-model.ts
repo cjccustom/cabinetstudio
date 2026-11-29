@@ -43,7 +43,7 @@ import { newOpening } from "../src/model/room";
 import { cancelDeadline, holidays } from "../portal/src/cancel";
 import { expiring } from "../src/portal";
 import { benchChecks, newBench, newTable, seatHeight, seats, tableEstimate, tableScope } from "../src/model/furniture";
-import { tableParts, tableStock, tablesOf } from "../src/model/tableParts";
+import { qtyOf, tableParts, tableStock, tablesOf } from "../src/model/tableParts";
 import { contractTotal, parseWordQuote, splitNames } from "../src/model/contract";
 import { mantelOf, shelfFor } from "../src/model/mantel";
 import { defaultPilaster } from "../src/model/pilaster";
@@ -2493,14 +2493,14 @@ eq('portal: online agreement has no paper signature lines', [quoteDoc(p).include
 {
   const n = newCase('nightstand');
   const parts = caseParts(n);
-  eq('nightstand: 2 drawer fronts, 4 tapered legs, a top', `${parts.find((x) => x.name === 'Drawer front')?.qty} ${parts.find((x) => x.role === 'leg')?.qty} ${!!parts.find((x) => x.role === 'leg')?.taperTo} ${parts.filter((x) => x.role === 'top').length}`, '2 4 true 1');
+  eq('nightstand: 2 drawer fronts, 4 tapered legs, a top', `${qtyOf(parts, 'Drawer front')} ${parts.find((x) => x.role === 'leg')?.qty} ${!!parts.find((x) => x.role === 'leg')?.taperTo} ${parts.filter((x) => x.role === 'top').length}`, '2 4 true 1');
   eq('nightstand: rows fill the face (fixed row as set, the other gets the rest)', rowHeights(n).map((h) => +h.toFixed(3)).join(), `5.5,${+(26 - 0.875 - 8 - 5.5).toFixed(3)}`);
   const ops = caseOpenings(n);
   eq('nightstand: openings stack from the top of the case down to the base', `${ops[0].y1} ${ops[ops.length - 1].y0}`, `${26 - 0.875} 8`);
   const d = newCase('dresser');
-  eq('dresser: 2 over 3 is 5 drawer fronts, two knobs on each (all over 20" wide)', `${caseParts(d).find((x) => x.name === 'Drawer front')?.qty} ${caseParts(d).find((x) => x.name === 'Knob')?.qty}`, '5 10');
+  eq('dresser: 2 over 3 is 5 drawer fronts, two knobs on each (all over 24" wide)', `${qtyOf(caseParts(d), 'Drawer front')} ${qtyOf(caseParts(d), 'Knob')}`, '5 10');
   const sb = newCase('sideboard');
-  eq('sideboard: 3 doors 20" wide each stay single, with a shelf behind each', `${caseParts(sb).find((x) => x.name === 'Door')?.qty} ${caseParts(sb).find((x) => x.name === 'Adjustable shelf')?.qty}`, '3 3');
+  eq('sideboard: 3 doors 20" wide each stay single, with a shelf behind each', `${qtyOf(caseParts(sb), 'Door')} ${qtyOf(caseParts(sb), 'Adjustable shelf')}`, '3 3');
   const wide = { ...sb, rows: [sb.rows[0], { ...sb.rows[1], split: 1 as const }] };
   eq('a door opening over 24" wide becomes a pair', caseParts(wide).find((x) => x.name === 'Door')?.qty, 2);
   const inset = caseParts({ ...n, fronts: 'inset' });
@@ -2535,7 +2535,7 @@ eq('portal: online agreement has no paper signature lines', [quoteDoc(p).include
   const sz = bedSize(b);
   eq('bed: queen platform sized from the mattress, 1/2" clearance and a 1-1/2" border', `${sz.W} ${sz.innerW} ${sz.top}`, '64 61 26');
   const withDrawers = { ...b, drawers: 2, deckH: 16 };
-  eq('bed: two drawers each side', bedParts(withDrawers).filter((x) => x.name === 'Drawer front').length, 4);
+  eq('bed: two drawers each side', qtyOf(bedParts(withDrawers), 'Drawer front'), 4);
   eq('bed: a wide frame bed gets a center rail', bedParts({ ...b, style: 'frame', mattress: 'king' }).some((x) => x.name === 'Center rail on legs'), true);
   const job = { ...p, cabinets: [], beds: [withDrawers] };
   const r = priceQuote(job);

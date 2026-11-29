@@ -308,6 +308,8 @@ export interface QuoteSettings {
   paintRates2?: boolean;
   /** Case pieces' finish area without the old double count of the fronts, on a job that had already gone out. */
   caseFinish2?: boolean;
+  /** Furniture estimated from its exact components (CS-601), on a job whose price went out before (see FURNITURE_COMPONENTS_AT). */
+  furnitureComponents2?: boolean;
   /** Work high up (on the shop's own staging): extra install time, the staging and the floor protection under it. */
   height?: Partial<HeightSettings>;
   /** Estimate rates, as charged to the customer: each door, drawer front or end panel, and each sq ft of cabinet face. */
@@ -650,6 +652,16 @@ export function pricedBefore(p: Project, at: number): boolean {
   return !!st?.signed || !!p.contract || (!!p.dropbox?.stage && p.dropbox.stage !== 'quote')
     || (!!st && (st.publishedAt ?? 0) > 0 && (st.publishedAt ?? 0) < at);
 }
+
+/**
+ * Until CS-601, furniture components of one name were listed once at the largest one's size (a case
+ * piece's drawer fronts, doors, dividers and shelves) and a platform bed's mattress stops at the inside
+ * width, and estimated that way. A job whose price went out before exact components keeps the estimate it
+ * was priced with (pricedBefore); furnitureComponents2 opts it in. Every other job, and the cut list,
+ * drawings and engineering of every job, use the exact components.
+ */
+export const FURNITURE_COMPONENTS_AT = Date.UTC(2026, 10, 29, 12, 0);
+export const furnitureComponentsPriced = (p: Project): boolean => !p.quote?.furnitureComponents2 && pricedBefore(p, FURNITURE_COMPONENTS_AT);
 
 /** How painting is priced: as set, or the estimate on a job with no painter's number yet (a sent job keeps the painter's quote). */
 export const paintModeOf = (p: Project, q: QuoteSettings): 'quote' | 'estimate' | 'allowance' => q.paintMode ?? (legacyPaint(p) || q.painter > 0 ? 'quote' : 'estimate');

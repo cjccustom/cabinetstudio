@@ -6,12 +6,13 @@
 //
 // Bed-local coordinates: x across the width (0 at the middle), y up from the floor, z along the
 // length from the headboard face (0) toward the foot.
+import { furnitureComponentsPriced } from './quote';
 import { finishWords } from './stains';
 import type { Project } from './types';
 import { uid } from './defaults';
 import { amPerBF } from './faceframe';
 import { eaglePrice } from './eagle';
-import type { TableBox, TablePart } from './tableParts';
+import { bySize, qtyOf, type TableBox, type TablePart } from './tableParts';
 import type { TableFinish } from './furniture';
 import { tableFinishLabel } from './furniture';
 import { fmt } from '../units';
@@ -137,7 +138,13 @@ export function bedParts(b: Bed): TablePart[] {
     // Deck: 3/4" plywood with a solid border band all around, the mattress sitting on it
     const deckY = b.deckH - PLY;
     out.push({ role: 'top', name: 'Deck', qty: 1, length: L, width: W, thick: PLY, note: `3/4" ${b.grade === 'stain' ? b.species.toLowerCase() : 'birch'} plywood, edged with ${fmt(BORDER)} solid ${b.grade === 'paint' ? 'stock' : b.species.toLowerCase()}`, boxes: [box(-hw, deckY, z0, hw, b.deckH, footZ)] });
-    out.push({ role: 'lip', name: 'Mattress stop', qty: 3, length: innerW, width: 1.5, thick: 0.75, note: 'solid, around the foot and sides, keeps the mattress from sliding', boxes: [box(-hw, b.deckH, footZ - BORDER, hw, b.deckH + 1.5, footZ), box(-hw, b.deckH, z0, -hw + BORDER, b.deckH + 1.5, footZ), box(hw - BORDER, b.deckH, z0, hw, b.deckH + 1.5, footZ)] });
+    // Mattress stop: 3/4" × 1-1/2" solid on the deck's outer edge, across the foot (full width) and along each side (butting the foot piece)
+    const ST = 0.75, SH = 1.5;
+    out.push(...bySize({ role: 'lip', name: 'Mattress stop', note: 'solid, around the foot and sides, keeps the mattress from sliding' }, [
+      { length: 2 * hw, width: SH, thick: ST, box: box(-hw, b.deckH, footZ - ST, hw, b.deckH + SH, footZ) },
+      { length: footZ - ST - z0, width: SH, thick: ST, box: box(-hw, b.deckH, z0, -hw + ST, b.deckH + SH, footZ - ST) },
+      { length: footZ - ST - z0, width: SH, thick: ST, box: box(hw - ST, b.deckH, z0, hw, b.deckH + SH, footZ - ST) },
+    ]));
     // Base: a plywood box set back from the deck edge, with a center spine and cross supports
     const bx = hw - SETBACK, bz0 = z0 + (headZ ? 0 : 1), bz1 = footZ - SETBACK, bh = deckY;
     out.push({ role: 'apron', name: 'Base side', qty: 2, length: bz1 - bz0, width: bh, thick: PLY, note: `${b.grade === 'solid' ? `solid ${b.species.toLowerCase()}, glued up` : '3/4" plywood'}${b.drawers ? `, cut out for ${b.drawers} drawer${b.drawers > 1 ? 's' : ''}` : ''}`, boxes: [box(-bx, 0, bz0, -bx + PLY, bh, bz1), box(bx - PLY, 0, bz0, bx, bh, bz1)] });
@@ -147,10 +154,13 @@ export function bedParts(b: Bed): TablePart[] {
     if (b.drawers > 0) {
       const sides = b.drawerSides === 'both' ? [-1, 1] : b.drawerSides === 'left' ? [-1] : [1];
       const run = bz1 - bz0 - 2 * PLY - 2, fw = run / b.drawers - 0.125, fh = Math.max(3, bh - 2);
+      // The drawer fronts, alike ones listed together (one component per size)
+      const pieces: { length: number; width: number; thick: number; box: TableBox }[] = [];
       for (const sd of sides) for (let i = 0; i < b.drawers; i++) {
         const z = bz0 + PLY + 1 + i * (fw + 0.125);
-        out.push({ role: 'shelf', name: 'Drawer front', qty: 1, length: fw, width: fh, thick: 0.75, note: `drawer under the ${sd < 0 ? 'left' : 'right'} side`, boxes: [box(sd * bx, 1, z, sd * (bx + 0.75), 1 + fh, z + fw)] });
+        pieces.push({ length: fw, width: fh, thick: 0.75, box: box(sd * bx, 1, z, sd * (bx + 0.75), 1 + fh, z + fw) });
       }
+      out.push(...bySize({ role: 'shelf', name: 'Drawer front', note: `drawer${b.drawers > 1 ? 's' : ''} under the ${sides.length > 1 ? 'left and right sides' : sides[0] < 0 ? 'left side' : 'right side'}` }, pieces));
     }
   } else if (b.style === 'feet') {
     // A solid rail frame, the deck flush with its top, on square block feet set in from the corners
@@ -238,15 +248,20 @@ export const bedStandards = {
 export function bedEstimate(b: Bed, p: Project): { hours: { label: string; hours: number }[]; materials: { label: string; cost: number; detail: string; missing?: string }[] } {
   const s = bedStandards;
   const { W, L } = bedSize(b);
-  const parts = bedParts(b);
+  // A job priced before exact components keeps its mattress stops as they were estimated: three at the inside width
+  const { innerW } = bedSize(b);
+  const exact = bedParts(b);
+  const stops = exact.filter((x) => x.name === 'Mattress stop');
+  const parts = furnitureComponentsPriced(p) && stops.length ? [...exact.filter((x) => x.name !== 'Mattress stop'), { ...stops[0], qty: 3, length: innerW, width: 1.5, thick: 0.75, boxes: stops.flatMap((x) => x.boxes) }] : exact;
   const deckSqFt = (W * L) / 144;
   const hb = parts.find((x) => x.name.startsWith('Headboard') || x.name.startsWith('Upholstered'));
   const hbSqFt = hb ? (hb.length * hb.width) / 144 : 0;
   const fronts = parts.filter((x) => x.name === 'Drawer front');
+  const drawerCount = qtyOf(parts, 'Drawer front');
   const hours: { label: string; hours: number }[] = [{ label: 'Layout, drawings and stock selection', hours: s.layout }];
   if (b.style === 'platform') {
     hours.push({ label: `Platform base and deck (${deckSqFt.toFixed(1)} sq ft)`, hours: s.platformBase + s.deckPerSqFt * deckSqFt });
-    if (fronts.length) hours.push({ label: `${fronts.length} drawers: fronts, slides and fitting`, hours: fronts.length * s.drawerEach });
+    if (drawerCount) hours.push({ label: `${drawerCount} drawers: fronts, slides and fitting`, hours: drawerCount * s.drawerEach });
   } else if (b.style === 'feet') {
     hours.push({ label: 'Frame rails, joined at the corners', hours: s.feetRails }, { label: 'Corner feet', hours: s.feet },
       { label: `Cleats and plywood deck (${deckSqFt.toFixed(1)} sq ft)`, hours: s.deckCleats + s.deckPerSqFt * deckSqFt });
@@ -293,10 +308,11 @@ export function bedEstimate(b: Bed, p: Project): { hours: { label: string; hours
     { label: 'Glue, fasteners, abrasives', cost: 40, detail: b.style === 'frame' ? 'plus bed rail fasteners' : 'screws, glue, sandpaper' },
   ];
   if (b.style === 'frame') materials.push({ label: 'Bed rail fasteners', cost: 30, detail: '4 sets' });
-  if (fronts.length) {
-    const fw = fronts[0].length, fh = fronts[0].width;
-    const boxEach = eaglePrice('drawerBox', fw - 1, Math.max(3, fh - 1.5), 21);
-    materials.push({ label: 'Drawer boxes (Eagle dovetail) and full-extension slides', cost: fronts.length * (boxEach + 38), detail: `${fronts.length} × about $${Math.round(boxEach)} box + $38 slides` });
+  if (drawerCount) {
+    // Each drawer box at its own front's size
+    const sizes = fronts.map((f) => ({ n: f.qty, each: eaglePrice('drawerBox', f.length - 1, Math.max(3, f.width - 1.5), 21) }));
+    const boxes = sizes.reduce((t, x) => t + x.n * x.each, 0);
+    materials.push({ label: 'Drawer boxes (Eagle dovetail) and full-extension slides', cost: sizes.length === 1 ? drawerCount * (sizes[0].each + 38) : boxes + drawerCount * 38, detail: sizes.length === 1 ? `${drawerCount} × about $${Math.round(sizes[0].each)} box + $38 slides` : `${sizes.map((x) => `${x.n} × about $${Math.round(x.each)}`).join(' and ')} boxes, + $38 slides each` });
   }
   if (b.headboard === 'upholstered') materials.push({ label: 'Headboard upholstery (upholsterer)', cost: b.upholsteryPrice, detail: b.upholsteryPrice ? 'upholsterer’s price' : 'enter the upholsterer’s price', ...(b.upholsteryPrice ? {} : { missing: 'Get the upholsterer’s price for the headboard' }) });
   if (b.finish === 'painter') materials.push({ label: 'Finishing (by others)', cost: b.finishPrice, detail: 'Finisher’s price' });

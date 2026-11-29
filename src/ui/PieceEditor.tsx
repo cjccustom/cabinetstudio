@@ -67,10 +67,13 @@ function ProfileGroup({ id, profile, onChange }: { id: string; profile?: BoxProf
 export function PartEditor({ parts, sel, pe, setPe, onDone, onSelect, all, setAll }: { parts: TablePart[]; sel: string; pe: PieceEdits; setPe: (pe: PieceEdits) => void; onDone: () => void; onSelect: (key: string) => void; all: boolean; setAll: (v: boolean) => void }) {
   const at = sel.lastIndexOf('#');
   const name = sel.slice(0, at), j = Number(sel.slice(at + 1));
-  const part = parts.find((p) => p.name === name);
-  if (!part || !part.boxes[j]) return null;
-  const box = part.boxes[j];
-  const count = part.boxes.length;
+  // Pieces of one name can be listed in several sizes: the box is found by its index among them all
+  const named = parts.filter((p) => p.name === name);
+  const part = named.find((p) => (p.boxIndex ?? p.boxes.map((_, k) => k)).includes(j));
+  const at2 = part ? (part.boxIndex ?? part.boxes.map((_, k) => k)).indexOf(j) : -1;
+  if (!part || !part.boxes[at2]) return null;
+  const box = part.boxes[at2];
+  const count = named.reduce((t, p) => t + p.boxes.length, 0);
   const added = part.added;
   if (added) {
     const put = (patch: Partial<AddedPart>) => setPe({ ...pe, added: (pe.added ?? []).map((a) => (a.id === added.id ? { ...a, ...patch } : a)) });
