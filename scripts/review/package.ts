@@ -57,7 +57,7 @@ The pictures section appears once renderings have been made in the app (model re
 `);
   // Documents and test results
   mkdirSync(resolve(OUT, 'docs'), { recursive: true });
-  for (const [from, to] of [['docs/audit/phase-6.md', 'phase-6-report.md'], ['docs/audit/phase-6-matrix.md', 'phase-6-requirements-matrix.md']]) if (existsSync(from)) copyFileSync(from, resolve(OUT, 'docs', to));
+  for (const [from, to] of [['docs/audit/phase-6.md', 'phase-6-report.md'], ['docs/audit/phase-6-matrix.md', 'phase-6-requirements-matrix.md'], ['docs/development/CURRENT-SPRINT.md', 'current-sprint.md'], ['docs/development/ISSUE-REGISTER.md', 'issue-register.md'], ['docs/development/VERIFICATION.md', 'verification-register.md'], ['docs/development/PROGRESS.md', 'progress.md']]) if (existsSync(from)) copyFileSync(from, resolve(OUT, 'docs', to));
   if (existsSync(resolve(OUT, 'test-results.md'))) { /* written by run-tests.sh */ } else writeFileSync(resolve(OUT, 'test-results.md'), '# Test results\n\nRun scripts/review/run-tests.sh to fill this in.\n');
   // Nothing real anywhere: no connector address, live portal host, real addresses, past jobs' names or credentials
   const all: string[] = [];

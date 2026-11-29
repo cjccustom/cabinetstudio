@@ -147,12 +147,19 @@ async function seedPortal(projects: Project[]) {
 
 const b64 = (v: string | ArrayBuffer) => (typeof v === 'string' ? v : { b64: Buffer.from(v).toString('base64') });
 const kvSnapshot = () => Object.fromEntries([...kv.entries()].map(([k, e]) => [k, { v: b64(e.v), ...(e.meta ? { meta: e.meta } : {}) }]));
+/**
+ * The build's identity, from git at build time (CS-607): the branch, and how this commit relates to what's
+ * deployed. The deployed artifact is recorded here when a release is approved and published; the last one is
+ * Cabinet Studio artifact version 316, from main at 1f2f6b1 (docs/audit/phase-6.md).
+ */
+const DEPLOYED = { artifact: 316, commit: '1f2f6b1' };
 const safeJson = (o: unknown) => JSON.stringify(o).replace(/</g, '\\u003c').replace(new RegExp(String.fromCharCode(0x2028), 'g'), '\\u2028').replace(new RegExp(String.fromCharCode(0x2029), 'g'), '\\u2029');
 const bundle = async (entry: string) => (await build({ entryPoints: [entry], bundle: true, format: 'iife', platform: 'browser', target: 'es2022', write: false, minify: true, legalComments: 'none', logLevel: 'warning' })).outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 
 (async () => {
   const commit = execSync('git rev-parse HEAD').toString().trim();
   const dirty = execSync('git status --porcelain').toString().trim().length > 0;
+  const identity = buildIdentity(commit);
   const version = JSON.parse(readFileSync('package.json', 'utf8')).version as string;
   const built = new Date().toISOString();
   const s = samples();
@@ -195,19 +202,34 @@ ${viewerCss}
   mkdirSync(OUT, { recursive: true });
   writeFileSync(resolve(OUT, 'Cabinet Studio review.html'), scrubbed);
   writeFileSync(resolve(OUT, 'Customer portal demo.html'), scrub(demoHtml));
-  writeFileSync(resolve(OUT, 'README.md'), readme({ commit, dirty, version, built, jobs: seeded.jobs, projects: seeded.projects }));
+  writeFileSync(resolve(OUT, 'README.md'), readme({ commit, dirty, version, built, identity, jobs: seeded.jobs, projects: seeded.projects }));
+  writeFileSync(resolve(OUT, 'build-identity.json'), JSON.stringify({ commit, dirty, version, built, ...identity }, null, 1));
   // The same app with 3D turned off by the review flag: every view falls back to its drawing, for browsers without WebGL
   writeFileSync(resolve(OUT, 'Cabinet Studio review (2D, no WebGL).html'), scrubbed.replace(/<head>/i, () => '<head><script>window.__CS_GRAPHICS__="2d"</script>').replace('<title>Cabinet Studio (review build)</title>', '<title>Cabinet Studio (review build, 2D)</title>'));
   console.log(`Review build written to review-build/ (${(scrubbed.length / 1e6).toFixed(1)} MB app, a 2D copy, ${(demoHtml.length / 1e6).toFixed(1)} MB portal demo); run review:package to add the benchmarks, presentations, results and documents, and zip it`);
 })();
 
-function readme(o: { commit: string; dirty: boolean; version: string; built: string; jobs: { name: string; state: string; try: string }[]; projects: Project[] }) {
+/** The build's identity, from git at build time (CS-607); DEPLOYED is at the top of the file. */
+function buildIdentity(commit: string) {
+  const git = (c: string) => { try { return execSync(c, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; } };
+  const branch = git('git rev-parse --abbrev-ref HEAD') || 'unknown';
+  const known = !!git(`git cat-file -t ${DEPLOYED.commit}`);
+  const isDeployed = known && commit.startsWith(git(`git rev-parse ${DEPLOYED.commit}`));
+  const descends = known && git(`git merge-base --is-ancestor ${DEPLOYED.commit} HEAD && echo yes`) === 'yes';
+  const ahead = descends ? Number(git(`git rev-list --count ${DEPLOYED.commit}..HEAD`)) : null;
+  const relation = isDeployed ? `the deployed code (artifact version ${DEPLOYED.artifact})`
+    : descends ? `not deployed: ${ahead} commit${ahead === 1 ? '' : 's'} after the deployed artifact version ${DEPLOYED.artifact} (${DEPLOYED.commit} on main)`
+    : `not deployed; its relation to the deployed artifact version ${DEPLOYED.artifact} (${DEPLOYED.commit}) can't be determined from this repository`;
+  return { branch, deployed: DEPLOYED, deployedHere: isDeployed, aheadOfDeployed: ahead, relation };
+}
+
+function readme(o: { commit: string; dirty: boolean; version: string; built: string; identity: ReturnType<typeof buildIdentity>; jobs: { name: string; state: string; try: string }[]; projects: Project[] }) {
   return `# Cabinet Studio: independent review build
 
 | | |
 |---|---|
-| Commit | \`${o.commit}\`${o.dirty ? ' (built with uncommitted changes)' : ''} on \`main\` |
-| Application version | ${o.version} (package), the same code as the published Cabinet Studio artifact version 316, through Phase 5 and its pre-deployment review fixes |
+| Commit | \`${o.commit}\`${o.dirty ? ' (built with uncommitted changes)' : ''} on branch \`${o.identity.branch}\` |
+| Application version | ${o.version} (package.json); this build is ${o.identity.relation} |
 | Built | ${o.built} |
 | Data | Fictional only. No real customer, job, price, account, credential, connector address or API key is included. |
 | Built into the app | The shop's own letterhead (name, logo, business address), its standard terms and conditions, and the app's working pricing defaults are part of the application and appear as they do for the owner. |
@@ -220,7 +242,8 @@ function readme(o: { commit: string; dirty: boolean; version: string; built: str
 - **benchmarks/** has ten fictional engineering and estimating benchmarks for independent checking: project files, readable inputs, the app's outputs (CSV and JSON), and customer, shop, installation and furniture engineering drawings. See benchmarks/README.md.
 - **presentations/** has representative customer presentation packages: standalone HTML (works offline) and the same printed to PDF.
 - **test-results.md** has every automated suite's result for this commit, and what each covers.
-- **docs/** has the Phase 6 implementation report and the requirement completion matrix.
+- **docs/** has the Phase 6 implementation report and requirement matrix, and the current development work package, issue register, verification register and progress log at this commit.
+- **build-identity.json** has the commit, branch, package version and how this build relates to the deployed artifact, read from git when it was built.
 - **README.md** is this file.
 
 Open the pages in a current desktop Chrome, Edge or Firefox from a folder on your computer. Everything you do is kept in that browser only. Use **Reset all** (in the app) or **Reset the demo** to start again. Adding \`#reset\` to the address does the same.
