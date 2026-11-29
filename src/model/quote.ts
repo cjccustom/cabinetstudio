@@ -308,8 +308,16 @@ export interface QuoteSettings {
   paintRates2?: boolean;
   /** Case pieces' finish area without the old double count of the fronts, on a job that had already gone out. */
   caseFinish2?: boolean;
-  /** Furniture estimated from its exact components (CS-601), on a job whose price went out before (see FURNITURE_COMPONENTS_AT). */
-  furnitureComponents2?: boolean;
+  /**
+   * The version of each calculation that changed after jobs had been priced, kept with the job for its
+   * whole life (CS-611): 1 = as priced before the change, 2 = the current calculation. Written once, when
+   * the job is first opened (normalize, see calcOf), and changed only by the owner's control for it on the
+   * Quote tab. Publishing, signing, production and change orders never change it.
+   * - paint: the painter's estimate rates (PAINT_ESTIMATE_AT; paintRates2 was the opt-in)
+   * - caseFinish: a case piece's finish area (CASE_FINISH_AT; caseFinish2 was the opt-in)
+   * - furniture: exact furniture components (CS-601)
+   */
+  calc?: Partial<Record<CalcKey, 1 | 2>>;
   /** Work high up (on the shop's own staging): extra install time, the staging and the floor protection under it. */
   height?: Partial<HeightSettings>;
   /** Estimate rates, as charged to the customer: each door, drawer front or end panel, and each sq ft of cabinet face. */
@@ -636,7 +644,7 @@ export const paintCostOf = (q: QuoteSettings): PaintCostRates => ({ ...paintCost
  * out with: a proposal published or signed on the portal, a signed contract, or a job moved on from To
  * quote (sold, in progress, done).
  */
-export const legacyPaint = (p: Project): boolean => !p.quote?.paintRates2 && pricedBefore(p, PAINT_ESTIMATE_AT);
+export const legacyPaint = (p: Project): boolean => calcOf(p, 'paint') === 1;
 
 /** When the painting estimate from the finisher's price came in (Nov 18, 2026). */
 export const PAINT_ESTIMATE_AT = Date.UTC(2026, 10, 18, 1, 51);
@@ -653,15 +661,43 @@ export function pricedBefore(p: Project, at: number): boolean {
     || (!!st && (st.publishedAt ?? 0) > 0 && (st.publishedAt ?? 0) < at);
 }
 
+/** The job's price has gone to the client in some form: a proposal published, signed, under a contract, or moved on from To quote. */
+export function priceWentOut(p: Project): boolean {
+  const st = p.portal?.status;
+  return !!st?.signed || !!p.contract || (!!p.dropbox?.stage && p.dropbox.stage !== 'quote') || (st?.publishedAt ?? 0) > 0;
+}
+
 /**
- * Until CS-601, furniture components of one name were listed once at the largest one's size (a case
- * piece's drawer fronts, doors, dividers and shelves) and a platform bed's mattress stops at the inside
- * width, and estimated that way. A job whose price went out before exact components keeps the estimate it
- * was priced with (pricedBefore); furnitureComponents2 opts it in. Every other job, and the cut list,
- * drawings and engineering of every job, use the exact components.
+ * The furniture calculation the job is priced with (CS-611). Kept on the job (quote.furnitureCalc) once set.
+ * Until then: a job whose price had already gone out was priced before exact components existed (nothing
+ * else could have priced it), so it keeps that calculation (1); any other job is priced with exact
+ * components (2). normalize() writes this onto the job when it's opened, so it doesn't change afterwards:
+ * not when the proposal is published, signed, moved into production, or changed by a change order.
  */
-export const FURNITURE_COMPONENTS_AT = Date.UTC(2026, 10, 29, 12, 0);
-export const furnitureComponentsPriced = (p: Project): boolean => !p.quote?.furnitureComponents2 && pricedBefore(p, FURNITURE_COMPONENTS_AT);
+export type CalcKey = 'paint' | 'caseFinish' | 'furniture';
+export const CASE_FINISH_AT = Date.UTC(2026, 10, 22, 1, 15);
+/**
+ * How a job with no version written yet is read, the first time it's opened. paint and caseFinish keep
+ * the rule they had (so a job reads as it did); furniture: a job whose price had already gone out was
+ * priced before exact components existed. Once written, the version is what counts.
+ */
+const firstRead: Record<CalcKey, (p: Project) => 1 | 2> = {
+  paint: (p) => (p.quote?.paintRates2 ? 2 : pricedBefore(p, PAINT_ESTIMATE_AT) ? 1 : 2),
+  caseFinish: (p) => (p.quote?.caseFinish2 ? 2 : pricedBefore(p, CASE_FINISH_AT) ? 1 : 2),
+  furniture: (p) => (priceWentOut(p) ? 1 : 2),
+};
+export const calcOf = (p: Project, k: CalcKey): 1 | 2 => p.quote?.calc?.[k] ?? firstRead[k](p);
+/** The job with every calculation version written onto it (those already written are kept). */
+export function stampCalc(p: Project): Project {
+  const keys: CalcKey[] = ['paint', 'caseFinish', 'furniture'];
+  if (keys.every((k) => p.quote?.calc?.[k])) return p;
+  return { ...p, quote: { ...p.quote, calc: Object.fromEntries(keys.map((k) => [k, calcOf(p, k)])) as Record<CalcKey, 1 | 2> } };
+}
+/** The owner moves the job to the current calculation(s): kept from then on. */
+export const toCurrentCalc = (p: Project, ...keys: CalcKey[]): Project => ({ ...p, quote: { ...p.quote, calc: { ...p.quote?.calc, ...Object.fromEntries(keys.map((k) => [k, 2])) } } });
+export const furnitureCalcFor = (p: Project): 1 | 2 => calcOf(p, 'furniture');
+/** Priced with components grouped at the largest one's size, as before CS-601: only an estimate of such a job's selling price uses it. */
+export const furnitureComponentsPriced = (p: Project): boolean => calcOf(p, 'furniture') === 1;
 
 /** How painting is priced: as set, or the estimate on a job with no painter's number yet (a sent job keeps the painter's quote). */
 export const paintModeOf = (p: Project, q: QuoteSettings): 'quote' | 'estimate' | 'allowance' => q.paintMode ?? (legacyPaint(p) || q.painter > 0 ? 'quote' : 'estimate');

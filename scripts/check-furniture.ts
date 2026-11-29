@@ -13,6 +13,7 @@ import { qtyOf, type TablePart } from '../src/model/tableParts';
 import { sampleProject } from '../src/model/defaults';
 import { normalize } from '../src/store';
 import { eaglePrice } from '../src/model/eagle';
+import { toCurrentCalc } from '../src/model/quote';
 import { pieceEngineeringHtml } from '../src/drawings/pieceEngineeringDoc';
 import type { Project } from '../src/model/types';
 
@@ -50,10 +51,11 @@ const fresh: Project = { ...p0, portal: undefined, contract: undefined, dropbox:
   eq('CS-601 engineering drawing lists both front sizes', [/29 1\/8" × 6 7\/8"/.test(html), /58 3\/8" × 7 /.test(html)].join(), 'true,true');
 
   // A job whose price went out before exact components keeps the estimate it was priced with (the five fronts at the largest size)
-  const signed = { ...fresh, portal: { jobId: 'x', status: { signed: { at: 1 } } } } as unknown as Project;
+  // A job already signed when it was first opened here: priced before exact components (CS-611 stamps it 1)
+  const signed = normalize({ ...sampleProject(), portal: { jobId: 'x', status: { signed: { at: 1 } } } } as unknown as Project);
   const legacy = 5 * (eaglePrice('drawerBox', 58.375 - 1.5, 7.416667 - 1.5, 15) + 38);
   eq('pricing held: a signed job’s drawer boxes as priced (five at the largest front)', Math.round(caseEstimate(d, signed).materials.find((m) => m.label.startsWith('Drawer boxes'))!.cost * 100) / 100, Math.round(legacy * 100) / 100);
-  eq('…and opting it in uses the exact components', Math.round(caseEstimate(d, { ...signed, quote: { ...signed.quote, furnitureComponents2: true } } as Project).materials.find((m) => m.label.startsWith('Drawer boxes'))!.cost * 100) / 100, Math.round(boxes * 100) / 100);
+  eq('…and opting it in uses the exact components', Math.round(caseEstimate(d, toCurrentCalc(signed, 'furniture')).materials.find((m) => m.label.startsWith('Drawer boxes'))!.cost * 100) / 100, Math.round(boxes * 100) / 100);
   eq('…the old grouping is the largest size of each, counted together', sizes(mergedByName(parts), 'Drawer front'), '5×58.375×7.4167');
   eq('…a priced job’s cut list and engineering are exact all the same', sizes(engineerCase(d, signed).components.map((x) => ({ name: x.name, qty: x.qty, length: x.finished.l, width: x.finished.w } as TablePart)), 'Drawer front'), '2×29.125×6.875 + 3×58.375×7.4167');
 }
@@ -128,7 +130,8 @@ const fresh: Project = { ...p0, portal: undefined, contract: undefined, dropbox:
   const { W, L } = bedSize(b);
   eq('CS-601 bed mattress stops: foot at the full width, two sides butting it', sizes(bp, 'Mattress stop'), `1×${r4(W)}×1.5 + 2×${r4(L - 0.75)}×1.5`);
   eq('…each stop’s box its listed size and section', bp.filter((x) => x.name === 'Mattress stop').every((x) => x.boxes.every((bx) => [...bx.size].sort((a, c) => a - c).map(r4).join() === [x.thick, x.width, x.length].map(r4).sort((a, c) => a - c).join())), true);
-  const signed = { ...fresh, portal: { jobId: 'x', status: { signed: { at: 1 } } } } as unknown as Project;
+  // A job already signed when it was first opened here: priced before exact components (CS-611 stamps it 1)
+  const signed = normalize({ ...sampleProject(), portal: { jobId: 'x', status: { signed: { at: 1 } } } } as unknown as Project);
   const solid = (p: Project) => bedEstimate(b, p).materials.find((m) => /lumber/.test(m.label))!.cost;
   eq('pricing held: a signed bed’s lumber as priced (stops at the inside width), a new one at the exact stops', solid(signed) < solid(fresh), true);
 }

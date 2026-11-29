@@ -6,7 +6,7 @@ import { ballpark, categoryLabel, categoryOf, comparableQuote, featureLabel, rat
 import { interiorPresets, interiorUnits, isInterior, newInterior, type InteriorUnit, type QuoteExtra, finishingGap } from '../model/quote';
 import { paintCostOf, paintCostRates, paintModeOf, heightOf, highWork, electricianLabel, electricianScopeOf, type HeightSettings } from '../model/quote';
 import { lightingJobOf, lightingParts } from '../model/cabinetLighting';
-import { calculatedLines, priceStatus, type PriceStatus } from '../model/quote';
+import { calcOf, calculatedLines, furnitureCalcFor, priceStatus, toCurrentCalc, type PriceStatus } from '../model/quote';
 
 const priceTitle: Record<PriceStatus, string> = { verified: 'From a supplier’s list or quote, or a price you set', estimate: 'Worked out from rates or an allowance', excluded: 'Left out of the price on purpose', missing: 'No price yet: counted as $0' };
 import { defaultStandards, groupLabel, lineKey, newExtra, paintEstimate, paintLineLabel, paintRates, type Group, priceQuote, quoteOf, scopeItems, type LaborStandards, type QuoteSettings, type Workload, extraFinishes } from '../model/quote';
@@ -87,6 +87,7 @@ function keyed<T>(map: Record<string, T> | undefined, key: string, v: T | undefi
 
 export function QuoteInputs() {
   const { project, q, set } = useQuote();
+  const commit = useStore((s) => s.commit);
   const pe = useMemo(() => paintEstimate(project, q), [project]); // eslint-disable-line react-hooks/exhaustive-deps
   const mode = paintModeOf(project, q);
   const pc = paintCostOf(q);
@@ -200,7 +201,7 @@ export function QuoteInputs() {
           )}
           {q.paintWhen !== 'none' && mode === 'estimate' && pe.legacy && (
             <>
-              <p className="warn">This proposal went out with the earlier painting rates, so they’re kept here and its price doesn’t change. <button className="link-btn" onClick={() => set({ paintRates2: true })}>Use the new estimate from her quotes</button></p>
+              <p className="warn">This proposal went out with the earlier painting rates, so they’re kept here and its price doesn’t change. <button className="link-btn" onClick={() => commit((p) => toCurrentCalc(p, 'paint'))}>Use the new estimate from her quotes</button></p>
               <div className="grid2" style={{ marginTop: 8 }}>
                 <Num id="q-ppf" label="Per door, drawer front or end panel" suffix="$" value={q.paintPerFront ?? paintRates.perFront} onChange={(v) => set({ paintPerFront: v })} />
                 <Num id="q-pps" label="Per sq ft of cabinet face" suffix="$" value={q.paintPerSqFt ?? paintRates.perSqFt} onChange={(v) => set({ paintPerSqFt: v })} />
@@ -377,6 +378,7 @@ export function QuoteSummary() {
 
         <BallparkSection />
 
+        <FurnitureCalcNote />
         <FurnitureSection />
 
         <InteriorSection />
@@ -788,3 +790,22 @@ function ElectricianSection() {
   );
 }
 const lightingJobControl = (p: import('../model/types').Project) => lightingJobOf(p).control;
+
+/**
+ * A job priced before exact furniture components keeps that calculation (CS-611): said here, with the one
+ * control that moves it to exact components. The agreement already signed doesn't change; a new price
+ * goes to the client as a revised proposal or a change order.
+ */
+function FurnitureCalcNote() {
+  const project = useStore((s) => s.project);
+  const commit = useStore((s) => s.commit);
+  const earlier = [furnitureCalcFor(project) === 1 && (project.cases?.length || project.beds?.length) ? 'each kind of drawer front, door, divider and shelf at the largest one’s size' : '', calcOf(project, 'caseFinish') === 1 && project.cases?.length ? 'the case pieces’ earlier finish area' : ''].filter(Boolean);
+  if (!earlier.length) return null;
+  return (
+    <p className="warn">
+      This job’s furniture was priced with the earlier calculation ({earlier.join('; ')}), so it’s kept and its price doesn’t change.{' '}
+      <button className="link-btn" onClick={() => commit((p) => toCurrentCalc(p, 'furniture', 'caseFinish'))}>Re-estimate the furniture with the current calculation</button>{' '}
+      <span className="muted">A signed agreement isn’t changed by this: send a new price as a revised proposal or a change order.</span>
+    </p>
+  );
+}

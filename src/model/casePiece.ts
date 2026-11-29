@@ -6,7 +6,7 @@
 //
 // Piece-local coordinates: x across the width (0 at the middle), y up from the floor, z front to
 // back (0 at the middle, the front at +z).
-import { furnitureComponentsPriced, pricedBefore } from './quote';
+import { calcOf, furnitureComponentsPriced } from './quote';
 import { finishWords } from './stains';
 import type { Project } from './types';
 import { uid } from './defaults';
@@ -271,7 +271,7 @@ export const caseStandards = {
  * A job whose price has gone out (a proposal published or signed on the portal, a signed contract, or
  * moved on from To quote) keeps the case-piece finish area it was priced with. caseFinish2 opts it in.
  */
-const casePriced = (p: Project): boolean => !p.quote?.caseFinish2 && pricedBefore(p, Date.UTC(2026, 10, 22, 1, 15));
+const casePriced = (p: Project): boolean => calcOf(p, 'caseFinish') === 1;
 
 /** The parts as they were listed before exact components: one per name, each size the largest of any piece of that name, the count of them all. */
 export function mergedByName(parts: TablePart[]): TablePart[] {
