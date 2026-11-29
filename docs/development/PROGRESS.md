@@ -35,3 +35,31 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - A job with a legacy manual approval and a published set will show "waiting on approval" until it's recorded again.
   - Live jobs that have Compact on frameless, or colliding cases, will now be blocked from ordering. This is intended.
 - **Next action:** independent verification of CS-606, CS-608 and CS-609 against `check:release` and the fixtures. Then the owner decides the CS-609 policy and whether to merge. Do not deploy.
+
+## 2026-11-29 — work package 6.1b (CS-601, CS-602)
+
+- **Baseline:** 0e0151f, approved by the owner. 6.1a was provisionally accepted; the strict drawing-approval policy is approved.
+- **Branch:** `sprint/furniture-components`. Nothing is pushed, merged or deployed. GitHub is still restricted and was not retried.
+- **Commits:**
+  - 9ab7534 CURRENT-SPRINT.md for 6.1b.
+  - 5836fe2 CS-601 exact components.
+  - 42f681b CS-602 hardware counts.
+  - ee9e2f9 `check:furniture` and `verify-furniture.py`.
+  - The docs commit that records this entry is the last safe commit.
+- **Changed files:**
+  - `src/model/tableParts.ts`, `pieceEdits.ts`, `casePiece.ts`, `bed.ts`, `pieceEngineering.ts`, `quote.ts` (the `furnitureComponents2` setting and `FURNITURE_COMPONENTS_AT`);
+  - `src/ui/PieceEditor.tsx`;
+  - `scripts/check-model.ts`, `scripts/check-furniture.ts` (new), `package.json`;
+  - `docs/development/verify-furniture.py` (new), `CURRENT-SPRINT.md`, `ISSUE-REGISTER.md`, `VERIFICATION.md`, `PROGRESS.md`.
+- **Tests:**
+  - `check:furniture` 40 passed;
+  - `test`: all passed;
+  - `check:design` 72, `check:audit` 100, `check:drawings` 43, `check:phase4` 93, `check:phase5` 76, `check:phase6` 54, `check:release` 41;
+  - `tsc` clean;
+  - `verify-furniture.py` 10/10, and `verify-benchmarks.py` passes;
+  - estimates priced as signed are identical to 0e0151f for 8 fixtures.
+- **Fixtures:** only benchmarks 06 and 09 were regenerated.
+- **Risks:**
+  - `FURNITURE_COMPONENTS_AT` is set to 2026-11-29 12:00 UTC. A proposal published between then and deployment will be estimated the new way. The owner can set it to the deploy time when approving deployment.
+  - Saved edits keyed `Drawer front#0` on a bed with several drawers used to apply to every front. They now apply to the first only, which is what the key always meant.
+- **Next action:** independent verification of CS-601 and CS-602 against `check:furniture`, `verify-furniture.py` and the 06/09 fixtures. CS-603 and CS-604 come next only if commissioned.

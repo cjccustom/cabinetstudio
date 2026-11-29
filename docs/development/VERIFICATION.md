@@ -12,7 +12,7 @@ Baseline 132cd4a, recovered archives. This is independent partial audit, not pro
 | Mudroom rectangular collision | Independent same-wall interval check | Four overlaps each in 04 and 10; software reports them |
 | Mudroom collision after CS-608 (implementer rerun) | `python3 -I verify-benchmarks.py review-build/benchmarks` on regenerated 01/04/10 | No same-wall collisions in any benchmark. Arithmetic passes 10/10. Bottom panels 38/38. 01 reports 0 hardware problems. Negative fixtures held: 1, 4 and 4 blocks. |
 | Inset cabinet B1 width | Prior independent calculation from input | 27-in opening, 26 13/16 front, 26 3/8 box; not hardware fit proof |
-| Dresser components and hardware / bed supports | Source and CSV review | CS-601–604 open |
+| Dresser components and hardware / bed supports | Source and CSV review; then implementer checks on `sprint/furniture-components` (2026-11-29) | CS-601 and CS-602 fixed by the implementer, not yet independently verified. `verify-furniture.py` (inputs only, no app code) passes 10/10 on the regenerated 06 and 09, and finds 4 failures on the previous outputs (dresser fronts and knobs, buffet knobs and hinges). CS-603 and CS-604 still open. |
 | Release / pricing controls | Source inspection; then implementer tests on `sprint/release-integrity` (2026-11-28) | CS-606, CS-608 and CS-609 fixed by the implementer, not yet independently verified. `npm run check:release`: 41 passed, 0 failed. These cover incompatible hardware against a missing price, other rooms and alternatives, colliding cases against trim, and stale against current approvals, with every other release prerequisite met in simulation. Pricing standards unchanged. |
 | Presentation PDFs | Rendered and visually inspected all 11 pages | Legible sample layouts, no obvious clipping at overview scale; sparse covers, scope-heavy sample. Furniture types/materials corrected in examples; no photorealistic image proof |
 | Phase 5 portal simulation | Prior independent review of version 316 | Selected signing/choices/approval/isolation-related display tests; not Phase 6 retest |
@@ -44,3 +44,22 @@ Base 132cd4a, docs 7a7880b, code ae6b490..416e2ae. Targeted suites only, per CUR
 | `npx tsc --noEmit -p .` | Clean |
 
 Not run in this sprint: browser suites, `rehearsal` and `review:check`. Benchmark prices changed only because the fixtures changed: 01 is $2,820 → $2,860 (Clip Top hinges now priced), 04 is $9,450 → $8,450 (33" benches), and 10 is $48,600 → $47,390 (30" mudroom benches). No pricing setting was changed.
+
+## Implementer run, sprint/furniture-components (2026-11-29)
+
+Base 0e0151f; code 5836fe2 (CS-601), 42f681b (CS-602), ee9e2f9 (tests and verifier). Targeted suites only:
+
+| Command | Result |
+|---|---|
+| `npm run check:furniture` (new) | 40 passed, 0 failed |
+| `python3 -I docs/development/verify-furniture.py review-build/benchmarks` | 10/10 pass (06, 09); 4 fail on the 0e0151f outputs |
+| `python3 -I docs/development/verify-benchmarks.py review-build/benchmarks` | Arithmetic 10/10, bottoms 38/38, no collisions; rough BF buffet 42.6412 → 38.7167, dresser 88.7213 → 85.38 |
+| Estimates against 0e0151f (dresser, buffet, chest, media, nightstand, inset dresser, two beds), priced as signed | 8/8 identical, field by field |
+| `npm run test` | All model checks passed (four older checks now sum across sizes; one label corrected from 20" to 24") |
+| `check:design` / `check:audit` / `check:drawings` | 72 / 100 / 43 passed |
+| `check:phase4` / `check:phase5` / `check:phase6` / `check:release` | 93 / 76 / 54 / 41 passed |
+| `npx tsc --noEmit -p .` | Clean, at head and at 5836fe2 alone |
+
+- **Regenerated:** only 06 and 09. The others differed only in random ids or floating-point SVG noise, and were restored.
+- **Prices changed only on new estimates:** 09 went from $8,870 to $8,430, because drawer boxes are now priced at each front's size. 06 is unchanged at $7,720.
+- **Not run:** browser suites, `rehearsal`, `review:check`, `check:portal5`. The portal is untouched.
