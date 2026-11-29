@@ -10,8 +10,8 @@
 // the material takeoff, the hardware schedule and the internal manufacturing cost use. The sizes are shop
 // rules of thumb (stated with each), not an engineering rating; anything not detailed is listed in
 // notDetailed, and a piece with any is not manufacturing-ready.
-import { caseDrawerSide, caseFronts, caseOpenings, caseSize, caseSlide, CASE_DIMS, DOUBLE_PULL, type CasePiece } from './casePiece';
-import { drawerBoxSize, slides } from './eagle';
+import { caseDrawerSide, caseFronts, caseOpenings, caseSize, caseSlide, CASE_DIMS, DOUBLE_PULL, type CasePiece, type FurnitureStd } from './casePiece';
+import { drawerBoxSize, findSlide, tandemFor } from './eagle';
 import { bedSize, feetOf, headThick, BED_DIMS, type Bed } from './bed';
 import { panelGap } from './joinery';
 import { fmt } from '../units';
@@ -48,11 +48,11 @@ export interface Construction {
 
 /**
  * The rear clearance a slide needs behind the drawer box: Eagle's measuring instructions give "up to
- * 1/2"" for Tandem; the shop's standard (drawerRearClearance) is 1/2" for both slides it uses.
+ * 1/2"" for Tandem; the shop's standard (drawerRearClearance) is 1/2" for the slides it uses.
  */
 const REAR = 0.5;
 /** A drawer box sized for its slide from the clear opening (eagle.ts drawerBoxSize: the shop's verified deductions by slide and side thickness). */
-const boxFor = (openW: number, openH: number, depth: number, slideId: 'tandem' | 'sidemount', side: number) => drawerBoxSize({ openingW: openW, openingH: openH, depth, side, slideId, rearClearance: REAR });
+const boxFor = (openW: number, openH: number, depth: number, slideId: string, side: number) => drawerBoxSize({ openingW: openW, openingH: openH, depth, side, slideId, rearClearance: REAR });
 
 const fi = (v: number) => fmt(Math.round(v * 16) / 16);
 const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
@@ -74,7 +74,7 @@ const DADO = 0.25, SLIDING_DT = 0.375, TENON = 1, STUB = 0.375, GROOVE = 0.375, 
 
 /* ---------- Case pieces ---------- */
 
-export function caseConstruction(c: CasePiece): Construction {
+export function caseConstruction(c: CasePiece, std?: FurnitureStd): Construction {
   const { PLY, BACK, FF, FRONT_T, SETBACK } = CASE_DIMS;
   const { cw, cd, y0, y1, faceZ } = caseSize(c);
   const H = y1 - y0, hw = cw / 2, inner = cw - 2 * PLY;
@@ -91,7 +91,9 @@ export function caseConstruction(c: CasePiece): Construction {
   const assemblies = new Map<string, Construction['assemblies'][number]>();
   const asm = (name: string, n = 1, more: Omit<Construction['assemblies'][number], 'name' | 'qty'> = {}) => { const a = assemblies.get(name); if (a) a.qty += n; else assemblies.set(name, { name, qty: n, ...more }); };
   const ops = caseOpenings(c);
-  const slideId = caseSlide(c), side = caseDrawerSide(c), slideRec = slides.find((x) => x.id === slideId)!;
+  // The slide by the piece's choice or the shop's standard; Tandem's version by the side thickness (563H 1/2"–5/8", 563F 3/4")
+  const side = caseDrawerSide(c, std), slideId = caseSlide(c, std) === 'tandem' ? tandemFor(side) : 'sidemount', slideRec = findSlide(slideId)!;
+  if (c.rows.some((r) => r.type === 'drawer') && (c.drawerJoinery ?? 'dovetail') === 'dovetail' && side > 0.625) checks.push('Eagle dovetail boxes come with 1/2" or 5/8" sides: 3/4" sides (Tandem 563F) need shop-made boxes.');
   const slideUse = { name: slideRec.name, length: 0, pairs: 0 };
   const rowsY = [...new Set(ops.map((o) => o.y0))].filter((y) => y > y0 + 0.01);
   const shelved = c.rows.some((r) => r.type !== 'drawer' && r.shelves);
@@ -263,7 +265,7 @@ function handChanges(p: { edits?: Record<string, unknown>; added?: unknown[] }):
 
 /* ---------- Beds ---------- */
 
-export function bedConstruction(b: Bed): Construction {
+export function bedConstruction(b: Bed, std?: FurnitureStd): Construction {
   const { BORDER, SETBACK, LEG, RAIL_T, RAIL_H, PLY } = BED_DIMS;
   const { W, L, innerW } = bedSize(b);
   const hw = W / 2, sp = b.species, show = b.grade === 'paint' ? 'Poplar' : sp, solid = b.grade === 'solid';
@@ -359,10 +361,11 @@ export function bedConstruction(b: Bed): Construction {
     if (sides.length) {
       asm(`Under-bed drawer ${fi(fw)} × ${fi(fh)}`, b.drawers * sides.length, { kind: 'drawer', w: r6(fw), h: r6(fh) });
       pieces.push({ name: 'Drawer front', assembly: `Under-bed drawer ${fi(fw)} × ${fi(fh)}`, qty: b.drawers * sides.length, l: fw, w: fh, t: 0.75, material: `${show} (solid)`, stock: 'solid', grain: 'along the length', machining: ['finger pull or a pull to be selected'], join: 'Drawer front' });
-      // Boxes for the side-mount slides the base takes (CS-612): from the cut-out, the pocket's depth
-      const bb = boxFor(fw - 1, fh - 1, half, 'sidemount', 0.5);
-      bedSlides = { name: slides.find((x) => x.id === 'sidemount')!.name, length: bb.d, pairs: b.drawers * sides.length };
-      pieces.push({ name: 'Drawer box (Eagle dovetail, purchased)', assembly: `Under-bed drawer ${fi(fw)} × ${fi(fh)}`, qty: b.drawers * sides.length, l: bb.w, w: bb.h, t: bb.d, material: 'Eagle dovetail drawer box, 1/2" sides', stock: 'purchased', grain: 'n/a', machining: [`order ${fi(bb.w)} W × ${fi(bb.h)} H × ${bb.d}" D, for side-mount slides`, bb.notch], join: 'Drawer box' });
+      // Boxes for the shop's furniture slide (Tandem by default; CS-612): from the cut-out, the pocket's depth. Eagle boxes: 1/2" or 5/8" sides
+      const bSide = Math.min(0.625, std?.furnitureDrawerSide ?? 0.5), bId = (std?.furnitureSlide ?? 'tandem') === 'tandem' ? tandemFor(bSide) : 'sidemount';
+      const bb = boxFor(fw - 1, fh - 1, half, bId, bSide);
+      bedSlides = { name: findSlide(bId)!.name, length: bb.d, pairs: b.drawers * sides.length };
+      pieces.push({ name: 'Drawer box (Eagle dovetail, purchased)', assembly: `Under-bed drawer ${fi(fw)} × ${fi(fh)}`, qty: b.drawers * sides.length, l: bb.w, w: bb.h, t: bb.d, material: `Eagle dovetail drawer box, ${fi(bSide)} sides`, stock: 'purchased', grain: 'n/a', machining: [`order ${fi(bb.w)} W × ${fi(bb.h)} H × ${bb.d}" D, for ${findSlide(bId)!.name}`, bb.notch], join: 'Drawer box' });
     }
   }
 

@@ -104,16 +104,16 @@ const has = (k: Construction, name: string, text: RegExp) => k.components.filter
   eq('CS-604 shiplapped back: end boards left and right (mirror), nine middle boards', `${of(k, 'Back board, end')} | ${of(k, 'Back board, middle')}`, `1×29.625×${r4(bw)}×0.5:left + 1×29.625×${r4(bw)}×0.5:right | 9×29.625×${r4(bw)}×0.5`);
   eq('…the boards cover the back with their laps', r4(11 * bw - 10 * (0.375 - 1 / 16)), 58);
   eq('…a stain-grade case has a 1/4 plywood back instead', of(caseConstruction({ ...d, grade: 'stain' }), 'Back'), '1×29.625×57.75×0.25');
-  // Drawer boxes (dovetail: bought), for side-mount slides (overlay default) with 1/2" sides: Eagle's deductions,
-  // 1-1/16 off the clear width, 1/2 off the clear height, floored to 1/16; length the longest side-mount size (10–24 by 2)
-  // within the clear depth 19.25 − 3/4 − 1/2 back = 18, less 1/2 rear clearance = 17.5: 16
-  // Top row clear 29.25 − 3/4 − 3/8 = 28.125 × 7 − 3/4 − 3/8 = 5.875: box 27.0625 × 5.375; middle rows clear 57 × 6.7917: 55.9375 × 6.25;
-  // the bottom row clears the case bottom: 7.5417 − 3/8 − 3/4 = 6.4167: 5.875
-  eq('CS-604/CS-612 drawer boxes: one per size, for the slide chosen, the bottom row’s lower than the middle ones', of(k, 'Drawer box (Eagle dovetail, purchased)'), '2×27.0625×5.375×16 + 2×55.9375×6.25×16 + 1×55.9375×5.875×16');
-  // Rabbeted and pinned: sides 16 × box height; front and back 1/2 shorter than the box (1/4 rabbets); bottom inside + 2 × 1/4 − 1/16
+  // Drawer boxes (dovetail: bought), for the shop standard Blum Tandem 563H with 1/2" sides: Blum's deductions,
+  // 5/8 off the clear width, 13/16 off the clear height, floored to 1/16; length the longest of 9–21 by 3
+  // within the clear depth 19.25 − 3/4 − 1/2 back = 18, less 1/2 rear clearance = 17.5: 15
+  // Top row clear 29.25 − 3/4 − 3/8 = 28.125 × 7 − 3/4 − 3/8 = 5.875: box 27.5 × 5.0625; middle rows clear 57 × 6.7917: 56.375 × 5.9375;
+  // the bottom row clears the case bottom: 7.5417 − 3/8 − 3/4 = 6.4167: 5.5625
+  eq('CS-604/CS-612 drawer boxes: one per size, for the slide chosen, the bottom row’s lower than the middle ones', of(k, 'Drawer box (Eagle dovetail, purchased)'), '2×27.5×5.0625×15 + 2×56.375×5.9375×15 + 1×56.375×5.5625×15');
+  // Rabbeted and pinned: sides 15 × box height; front and back 1/2 shorter than the box (1/4 rabbets); bottom inside + 2 × 1/4 − 1/16
   const rb = caseConstruction({ ...d, drawerJoinery: 'rabbet-pinned' });
-  eq('CS-604 rabbeted boxes (top row): sides, front and back, bottom', `${of(rb, 'Drawer box side').split(' + ')[0]} | ${of(rb, 'Drawer box front and back').split(' + ')[0]} | ${of(rb, 'Drawer box bottom').split(' + ')[0]}`, '4×16×5.375×0.5 | 4×26.5625×5.375×0.5 | 2×26.5×15.4375×0.25');
-  eq('…doweled boxes: front and back between the sides (1" shorter)', of(caseConstruction({ ...d, drawerJoinery: 'dowel' }), 'Drawer box front and back').split(' + ')[0], '4×26.0625×5.375×0.5');
+  eq('CS-604 rabbeted boxes (top row): sides, front and back, bottom', `${of(rb, 'Drawer box side').split(' + ')[0]} | ${of(rb, 'Drawer box front and back').split(' + ')[0]} | ${of(rb, 'Drawer box bottom').split(' + ')[0]}`, '4×15×5.0625×0.5 | 4×27×5.0625×0.5 | 2×26.9375×14.4375×0.25');
+  eq('…doweled boxes: front and back between the sides (1" shorter)', of(caseConstruction({ ...d, drawerJoinery: 'dowel' }), 'Drawer box front and back').split(' + ')[0], '4×26.5×5.0625×0.5');
   // Plinth: set back 1": front 2 × 28.25 = 56.5 (mitered), returns 17.5 (mirror), back rail 55 between them, four blocks with glides
   eq('CS-604 plinth: front, mirror-image returns, back rail, corner blocks', `${of(k, 'Plinth front')} | ${of(k, 'Plinth return')} | ${of(k, 'Plinth back rail')} | ${count(k, 'Plinth corner block')}`, '1×56.5×3.5×0.75 | 1×17.5×3.5×0.75:left + 1×17.5×3.5×0.75:right | 1×55×3.5×0.75 | 4');
   const e = engineerCase(d, p);

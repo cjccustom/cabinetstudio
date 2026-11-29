@@ -530,6 +530,23 @@ function ShopPanel() {
         </div>
       </Section>
 
+      <Section title="Furniture drawers">
+        <div className="grid2">
+          <Field label="Slides" htmlFor="shop-fslide">
+            <select id="shop-fslide" value={settings.furnitureSlide ?? 'tandem'} onChange={(e) => set({ furnitureSlide: e.target.value as ShopSettings['furnitureSlide'] })}>
+              <option value="tandem">Blum Tandem (563H; 563F with 3/4" sides)</option>
+              <option value="sidemount">Side mount</option>
+            </select>
+          </Field>
+          <Field label="Box side thickness" htmlFor="shop-fside">
+            <select id="shop-fside" value={String(settings.furnitureDrawerSide ?? 0.5)} onChange={(e) => set({ furnitureDrawerSide: Number(e.target.value) as ShopSettings['furnitureDrawerSide'] })}>
+              <option value="0.5">1/2"</option><option value="0.625">5/8"</option><option value="0.75">3/4" (563F, shop-made boxes)</option>
+            </select>
+          </Field>
+        </div>
+        <p className="hint">The default for case pieces and beds; a piece can choose its own in the Furniture builder. Box sizes follow Blum’s published deductions for the version.</p>
+      </Section>
+
       <Section title="Drawer boxes (Eagle dovetail)">
         <div className="grid2">
           <Field label="Slides" htmlFor="shop-slide">

@@ -64,10 +64,10 @@ export interface CasePiece {
   /** How the case is joined, and the drawer boxes (pieceEngineering.ts). Unset: dados and rabbets (dovetails when solid); dovetailed drawers. */
   caseJoinery?: import('./pieceEngineering').CaseJoinery;
   drawerJoinery?: import('./pieceEngineering').DrawerJoinery;
-  /** The drawer slides (CS-612): a slide from the shop's verified list (eagle.ts slides). Unset: side mount on overlay fronts, Blum Tandem undermount on inset. */
+  /** The drawer slides (CS-612): Blum Tandem (563H or 563F by the side thickness) or side mount. Unset: the shop's standard (furnitureSlide, Tandem). */
   slide?: 'tandem' | 'sidemount';
-  /** Drawer box side thickness: 1/2" or 5/8". Unset: 1/2". */
-  drawerSide?: 0.5 | 0.625;
+  /** Drawer box side thickness: 1/2", 5/8" or 3/4". Unset: the shop's standard (furnitureDrawerSide, 1/2"). */
+  drawerSide?: 0.5 | 0.625 | 0.75;
   finish: TableFinish;
   /** Stained: which stain (stains.ts), or 'custom' with its color matched to a sample. Painted: the color. */
   stain?: string;
@@ -252,8 +252,9 @@ export function caseParts(c: CasePiece): TablePart[] {
 }
 
 /** The piece's drawer slides and box sides, as chosen or by default (CS-612). */
-export const caseSlide = (c: CasePiece): 'tandem' | 'sidemount' => c.slide ?? (c.fronts === 'inset' ? 'tandem' : 'sidemount');
-export const caseDrawerSide = (c: CasePiece): 0.5 | 0.625 => c.drawerSide ?? 0.5;
+export type FurnitureStd = { furnitureSlide?: 'tandem' | 'sidemount'; furnitureDrawerSide?: 0.5 | 0.625 | 0.75 };
+export const caseSlide = (c: CasePiece, std?: FurnitureStd): 'tandem' | 'sidemount' => c.slide ?? std?.furnitureSlide ?? 'tandem';
+export const caseDrawerSide = (c: CasePiece, std?: FurnitureStd): 0.5 | 0.625 | 0.75 => c.drawerSide ?? std?.furnitureDrawerSide ?? 0.5;
 
 /** Drawer slides come in 3" steps; the longest that fits the case depth. (The standards' estimate; the construction sizes boxes by the chosen slide.) */
 export function slideLength(c: CasePiece): number {

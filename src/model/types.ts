@@ -371,6 +371,10 @@ export interface ShopSettings {
    * Written once when a job is first opened (normalize); a job whose price had gone out keeps 'door'.
    */
   topFace?: 'face' | 'door';
+  /** Furniture drawers (shop standard; a piece can choose its own): Blum Tandem (the version by side thickness, 563H or 563F) or side mount. */
+  furnitureSlide?: 'tandem' | 'sidemount';
+  /** Furniture drawer box side thickness (shop standard): 1/2", 5/8" (563H) or 3/4" (563F, shop-made boxes). */
+  furnitureDrawerSide?: 0.5 | 0.625 | 0.75;
   /** Finished toe kick skin, applied at install. The case is built back by its thickness. */
   toeKickSkin: number;
   endPanel: PanelMode;

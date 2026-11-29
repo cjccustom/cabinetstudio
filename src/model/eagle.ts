@@ -131,6 +131,30 @@ export const slides: Slide[] = [
 ];
 export const sideThicknesses = [0.5, 0.625];
 
+/**
+ * Blum TANDEM plus BLUMOTION by version, from Blum's published installation instructions (fetched
+ * 2026-11-29), for furniture drawers (pieceConstruction.ts). Cabinetry orders keep Eagle's figures above.
+ * - 563H, drawer sides 1/2"–5/8": inside drawer width = opening − 42 mm; outside width = opening − 5/8"
+ *   (16 mm) with 1/2" sides, − 13/32" (10 mm) with 5/8" sides (Blum's table). Eagle's sheet takes 3/8"
+ *   for 5/8" sides, about 0.7 mm wider than Blum's rule (registered as CS-618 for the owner).
+ *   Sources: d2.blum.com/services/BEC003/tdm563h_ma_dok_bus_$sen-us_$aof_$v4.pdf; Woodworker Express's
+ *   copy, Tandem_plus_Blumotion_563H_and_563_Installation_Instructions.pdf.
+ * - 563F, drawer sides 3/4" (19 mm, the most it takes): inside drawer width = opening − 49 mm; outside
+ *   width = opening − 7/16" (11 mm). Sources: d2.blum.com/services/BEC003/tdm563f_ma_dok_bus_$sen-us_$aof_$v3.pdf;
+ *   Woodworker Express's copy, Tandem_plus_Blumotion_563F_Installation_Instructions.pdf.
+ * - Both: drawer height at most opening − 13/16" (21 mm: 7 mm top clearance, 14 mm bottom clearance);
+ *   1/2" (13 mm) bottom recess. Lengths: those in the shop's price list (woodworkerExpress.ts), 9"–21".
+ *   Rear clearance: the shop's standard 1/2" (Blum's depth table by runner length isn't encoded).
+ */
+export const tandemVersions: Slide[] = [
+  { id: 'tandem563h', name: 'Blum Tandem 563H (undermount)', widthDeduction: { '0.5': 0.625, '0.625': 0.40625 }, heightDeduction: 0.8125, lengths: [9, 12, 15, 18, 21], notch: 'rear notch and bore for the 563H locking devices; bottom recessed 1/2"' },
+  { id: 'tandem563f', name: 'Blum Tandem 563F (undermount)', widthDeduction: { '0.75': 0.4375 }, heightDeduction: 0.8125, lengths: [9, 12, 15, 18, 21], notch: 'rear notch and bore for the 563F locking devices; bottom recessed 1/2"' },
+];
+/** The Tandem version for a drawer side: 563H for 1/2"–5/8", 563F for 3/4" (as the price list's families). */
+export const tandemFor = (side: number) => (side > 0.625 + 1e-9 ? 'tandem563f' : 'tandem563h');
+const slideById = (id: string) => slides.find((x) => x.id === id) ?? tandemVersions.find((x) => x.id === id);
+export const findSlide = slideById;
+
 export interface DrawerInput {
   openingW: number;
   openingH: number;
@@ -150,8 +174,8 @@ const floor16 = (v: number) => Math.floor(v * 16 + 1e-6) / 16;
 
 /** Eagle-style drawer box sizing from a face frame opening. */
 export function drawerBoxSize(i: DrawerInput): DrawerBox {
-  const slide = slides.find((x) => x.id === i.slideId);
-  const wDed = slide ? slide.widthDeduction[String(i.side)] ?? slide.widthDeduction['0.625'] : i.customW ?? 0.625;
+  const slide = slideById(i.slideId);
+  const wDed = slide ? slide.widthDeduction[String(i.side)] ?? slide.widthDeduction['0.625'] ?? Object.values(slide.widthDeduction)[0] : i.customW ?? 0.625;
   const hDed = slide ? slide.heightDeduction : i.customH ?? 0.8125;
   const lengths = slide ? slide.lengths : [9, 12, 15, 18, 21, 24];
   const d = [...lengths].reverse().find((l) => l <= i.depth - i.rearClearance) ?? 0;

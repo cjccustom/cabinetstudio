@@ -9,15 +9,16 @@ Rules (shop rules of thumb, as stated in the 6.1c change report):
         dovetailed case (solid default): sub-top full width, bottom between the sides + 2 * 3/8" sliding dovetail;
         dados and rabbets: both + 2 * 1/4"; solid case: 1/2" shiplapped back (laps 3/8", gaps 1/16", boards about
         5-1/2"), web frames of 2-1/2" rails (front and back the frame length, sides depth - 5 + 2 * 1" tenons);
-        drawer boxes from the clear opening by the slide's deductions (side mount 1-1/16 W, 1/2 H; Tandem 5/8 or 3/8 W,
-        13/16 H), floored to 1/16, the longest slide size within the clear depth less 1/2;
+        drawer boxes from the clear opening by the slide's deductions (Tandem 563H 5/8 W with 1/2" sides, 13/32 with 5/8";
+        563F 7/16 with 3/4"; 13/16 H; side mount 1-1/16 W, 1/2 H), floored to 1/16, the longest slide size within the
+        clear depth less 1/2;
         plinth set back 1": front 2 * (case width/2 - 1), returns to the back, a back rail between the returns;
         five-piece doors: 2-1/4" stiles and rails, 3/8" stub tenons and panel grooves, plywood panels 1/16" small.
   bed (frame): 3" posts, 1-1/2 × 7 rails, 1 × 1-1/2 ledgers the rail length, slats the width less the rails and
         1/4", one every 6" along the rails; a center rail and two legs over a 50" opening (legs deck - 3/4 - 3-1/2).
 Usage: python3 -I verify-construction.py review-build/benchmarks
 """
-import csv, json, math, sys, pathlib
+import csv, json, math, re, sys, pathlib
 
 root = pathlib.Path(sys.argv[1]); fails = 0
 key = lambda l, w, t: (round(l, 3), round(w, 3), round(t, 3))
@@ -32,6 +33,7 @@ def check(bench, piece, want):
 
 for d in sorted(root.glob('[0-9]*')):
     p = json.loads((d / 'project.json').read_text())
+    STD = dict((m.group(1), m.group(2).strip()) for m in re.finditer(r'^\| (\w+) \| ([^|]+) \|', (d / 'inputs.md').read_text(), re.M))
     for c in p.get('cases') or []:
         cw = c['width'] - 2 * c['overhang']; cd = c['depth'] - c['overhang']; H = c['height'] - c['topT'] - c['baseH']
         inner = cw - 1.5; solid = c['grade'] == 'solid'; how = c.get('caseJoinery') or ('dovetail' if solid else 'dado-rabbet')
@@ -53,9 +55,11 @@ for d in sorted(root.glob('[0-9]*')):
         # side mount (overlay default): 1-1/16 off the width, 1/2 off the height; Tandem (inset default): 5/8 (1/2" sides)
         # or 3/8 (5/8" sides) off the width, 13/16 off the height; floored to 1/16; length the longest of the slide's sizes
         # within the clear depth (case depth - 3/4 front - back) less 1/2 rear clearance
-        tandem = (c.get('slide') or ('tandem' if c.get('fronts') == 'inset' else 'sidemount')) == 'tandem'
-        sd = c.get('drawerSide') or 0.5
-        wded = ({0.5: 0.625, 0.625: 0.375}[sd]) if tandem else 1.0625; hded = 0.8125 if tandem else 0.5
+        # 6.3: the shop standard (inputs.md furnitureSlide / furnitureDrawerSide, Tandem and 1/2" unless set), Tandem's
+        # version by side: 563H (Blum: 5/8 off with 1/2" sides, 13/32 with 5/8"), 563F (3/4" sides, 7/16)
+        tandem = (c.get('slide') or STD.get('furnitureSlide', 'tandem')) == 'tandem'
+        sd = c.get('drawerSide') or float(STD.get('furnitureDrawerSide', 0.5))
+        wded = ({0.5: 0.625, 0.625: 0.40625, 0.75: 0.4375}[sd]) if tandem else 1.0625; hded = 0.8125 if tandem else 0.5
         lens = [9, 12, 15, 18, 21] if tandem else [10, 12, 14, 16, 18, 20, 22, 24]
         slide = max([x for x in lens if x <= depth_in - 0.5] or [0])
         f16 = lambda v: math.floor(v * 16 + 1e-6) / 16

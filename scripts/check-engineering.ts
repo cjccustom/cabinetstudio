@@ -1,9 +1,9 @@
 // Engineering verification (work package 6.2). Expected values are worked out by hand from the inputs and
 // the stated rules, not from the code under test:
-//   CS-612 furniture drawer boxes sized for the chosen slide and drawer-side thickness, with the shop's
-//          verified deductions (eagle.ts slides, from Eagle's measuring instructions): Tandem 5/8 off the width
-//          with 1/2" sides, 3/8 with 5/8" sides, 13/16 off the height, lengths 9–21 by 3; side mount 1-1/16 off
-//          the width either way, 1/2 off the height, lengths 10–24 by 2; 1/2" rear clearance; floored to 1/16
+//   CS-612 furniture drawer boxes sized for the chosen slide and drawer-side thickness: Blum Tandem by
+//          default (shop standard), 563H with 1/2"–5/8" sides (Blum: 5/8 off the width with 1/2" sides, 13/32
+//          with 5/8"), 563F with 3/4" sides (7/16), 13/16 off the height, lengths 9–21 by 3; side mount (Eagle)
+//          1-1/16 off the width either way, 1/2 off the height, lengths 10–24 by 2; 1/2" rear clearance; floored to 1/16
 //   CS-615 five-piece drawer fronts carry their knob and pull holes, on the part each passes through
 //   CS-616 a countertop's overhang measured from the face of the fronts below it (inset: the face frame)
 //   assembly resizing: widths in sixteenths that add up exactly, equal groups and mirrored pairs kept, the
@@ -27,37 +27,40 @@ const of = (k: Construction, name: string) => k.components.filter((c) => c.name 
 const p: Project = normalize(sampleProject());
 const place = (list: [string, WallId, number, Partial<Cabinet>?][]): Cabinet[] => { const cabs: Cabinet[] = []; for (const [id, wall, off, patch] of list) cabs.push({ ...cabinetFromPreset(presets.find((x) => x.id === id)!, wall, off, cabs), ...(patch ?? {}) }); return cabs; };
 
-// ---------- CS-612: drawer boxes from the chosen slide ----------
+// ---------- CS-612: drawer boxes from the chosen slide (Blum Tandem 563H / 563F by default, per the shop standard) ----------
 {
   // Dresser (overlay): clear openings top row 28.125 × 5.875, middle rows 57 × 6.7917, bottom row 57 × 6.4167; clear depth 19.25 − 3/4 − 1/4 back = 18.25 (paint grade, plywood back)
   const d: CasePiece = newCase('dresser');
-  const box = (c: CasePiece) => of(caseConstruction(c), 'Drawer box (Eagle dovetail, purchased)');
-  // Side mount (the overlay default): 28.125 − 1-1/16 = 27.0625, 5.875 − 1/2 = 5.375; 57 − 1-1/16 = 55.9375; 6.7917 − 1/2 → 6.25; 6.4167 − 1/2 → 5.875; length: 18.25 − 1/2 = 17.75 → 16
-  eq('CS-612 side mount, 1/2" sides (overlay default)', box(d), '2×27.0625×5.375×16 + 2×55.9375×6.25×16 + 1×55.9375×5.875×16');
-  // Tandem, 1/2" sides: 28.125 − 5/8 = 27.5, 5.875 − 13/16 = 5.0625; 57 − 5/8 = 56.375; 6.7917 − 13/16 → 5.9375 (5.979 floored); 6.4167 − 13/16 → 5.5625 (5.604 floored); length 17.75 → 15
-  eq('CS-612 Tandem, 1/2" sides: a different deduction from side mount', box({ ...d, slide: 'tandem' }), '2×27.5×5.0625×15 + 2×56.375×5.9375×15 + 1×56.375×5.5625×15');
-  // Tandem, 5/8" sides: 3/8 off the width (28.125 → 27.75, 57 → 56.625); heights as above
-  eq('CS-612 Tandem, 5/8" sides: 3/8 off the width', box({ ...d, slide: 'tandem', drawerSide: 0.625 }), '2×27.75×5.0625×15 + 2×56.625×5.9375×15 + 1×56.625×5.5625×15');
-  // Side mount with 5/8" sides: still 1-1/16 (the slide's own space, whatever the side)
-  eq('CS-612 side mount, 5/8" sides: still 1-1/16 off the width', box({ ...d, drawerSide: 0.625 }), box(d));
-  // Shop-made boxes take the side thickness chosen: 5/8 rabbeted (front and back 2 × (5/8 − 1/4) shorter than the box)
-  const rb = caseConstruction({ ...d, drawerJoinery: 'rabbet-pinned', drawerSide: 0.625 });
-  eq('CS-612 shop-made boxes in 5/8" stock: sides 5/8 thick, front and back 3/4 shorter than the box', `${of(rb, 'Drawer box side').split(' + ')[0]} | ${of(rb, 'Drawer box front and back').split(' + ')[0]}`, `4×16×5.375×0.625 | 4×${r4(27.0625 - 0.75)}×5.375×0.625`);
-  // Inset: Tandem by default, from the face-frame opening
-  eq('CS-612 inset fronts default to Tandem', engineerCase({ ...d, fronts: 'inset' }, p).fasteners.find((f) => f.name === 'Drawer slides (pairs)')?.spec.startsWith('Blum Tandem (undermount), 15"'), true);
-  eq('…the schedule names the slide and length the boxes are sized for', engineerCase(d, p).fasteners.find((f) => f.name === 'Drawer slides (pairs)')?.spec, 'Side mount, 16", full-extension soft-close');
-  eq('…the bought box says what it’s for and how it’s notched', caseConstruction({ ...d, slide: 'tandem' }).components.find((c) => c.name === 'Drawer box (Eagle dovetail, purchased)')!.machining.join(' | '), 'order 27 1/2" W × 5 1/16" H × 15" D, for Blum Tandem (undermount) | 1 3/8" notch, bored for Tandem');
-  // The selling estimate is the standards': unchanged by the slide chosen
-  eq('…the selling estimate doesn’t change with the slide', JSON.stringify(caseEstimate({ ...d, slide: 'tandem', drawerSide: 0.625 }, p)), JSON.stringify(caseEstimate(d, p)));
-  // A shallow case: no slide length fits, and it's said
+  const box = (c: CasePiece, std?: Parameters<typeof caseConstruction>[1]) => of(caseConstruction(c, std), 'Drawer box (Eagle dovetail, purchased)');
+  // Default: Tandem 563H, 1/2" sides (Blum: 5/8 off the width, 13/16 off the height): 28.125 → 27.5, 5.875 → 5.0625; 57 → 56.375;
+  // 6.7917 − 13/16 = 5.979 → 5.9375; 6.4167 − 13/16 = 5.604 → 5.5625; length 18.25 − 1/2 = 17.75 → 15 (9–21 by 3)
+  const t563h = '2×27.5×5.0625×15 + 2×56.375×5.9375×15 + 1×56.375×5.5625×15';
+  eq('CS-612 the default for every piece: Tandem 563H, 1/2" sides', box(d), t563h);
+  eq('…whatever the fronts (inset too: not tied to inset vs overlay)', engineerCase({ ...d, fronts: 'inset' }, p).fasteners.find((f) => f.name === 'Drawer slides (pairs)')?.spec.startsWith('Blum Tandem 563H (undermount)'), true);
+  // 563H with 5/8" sides: Blum's 13/32 off the width: 28.125 − 0.40625 = 27.71875 → 27.6875; 57 − 0.40625 = 56.59375 → 56.5625
+  eq('CS-612 563H, 5/8" sides: Blum’s 13/32 off the width', box({ ...d, drawerSide: 0.625 }), '2×27.6875×5.0625×15 + 2×56.5625×5.9375×15 + 1×56.5625×5.5625×15');
+  // 563F with 3/4" sides (shop-made): 7/16 off: 28.125 − 0.4375 = 27.6875; 57 − 0.4375 = 56.5625; and Eagle's boxes don't come in 3/4: said
+  const f = caseConstruction({ ...d, drawerSide: 0.75, drawerJoinery: 'rabbet-pinned' });
+  eq('CS-612 563F, 3/4" sides: Blum’s 7/16 off the width, sides 3/4 thick', of(f, 'Drawer box side').split(' + ')[0], '4×15×5.0625×0.75');
+  eq('…the box front and back 2 × (3/4 − 1/4) shorter: 27.6875 − 1', of(f, 'Drawer box front and back').split(' + ')[0], '4×26.6875×5.0625×0.75');
+  eq('…bought Eagle boxes with 3/4 sides: said', caseConstruction({ ...d, drawerSide: 0.75 }).checks.some((c) => /Eagle dovetail boxes come with 1\/2" or 5\/8" sides/.test(c)), true);
+  eq('…the schedule names 563F', engineerCase({ ...d, drawerSide: 0.75, drawerJoinery: 'rabbet-pinned' }, p).fasteners.find((x) => x.name === 'Drawer slides (pairs)')?.spec.startsWith('Blum Tandem 563F (undermount), 15"'), true);
+  // Side mount (a choice, per piece or as the shop standard): 1-1/16 off the width, 1/2 off the height, 10–24 by 2: 17.75 → 16
+  const side = '2×27.0625×5.375×16 + 2×55.9375×6.25×16 + 1×55.9375×5.875×16';
+  eq('CS-612 side mount chosen on the piece', box({ ...d, slide: 'sidemount' }), side);
+  eq('…or as the shop standard (furnitureSlide)', box(d, { furnitureSlide: 'sidemount' }), side);
+  eq('…a piece’s own choice wins over the standard', box({ ...d, slide: 'tandem' }, { furnitureSlide: 'sidemount' }), t563h);
+  eq('…the shop standard side thickness applies too', box(d, { furnitureDrawerSide: 0.625 }), box({ ...d, drawerSide: 0.625 }));
+  eq('…the bought box says what it’s for and how it’s notched', caseConstruction(d).components.find((c) => c.name === 'Drawer box (Eagle dovetail, purchased)')!.machining.join(' | '), 'order 27 1/2" W × 5 1/16" H × 15" D, for Blum Tandem 563H (undermount) | rear notch and bore for the 563H locking devices; bottom recessed 1/2"');
+  eq('…the selling estimate doesn’t change with the slide', JSON.stringify(caseEstimate({ ...d, slide: 'sidemount', drawerSide: 0.625 }, p)), JSON.stringify(caseEstimate(d, p)));
   const shallow = caseConstruction({ ...newCase('nightstand'), depth: 10 });
-  eq('…a case too shallow for any slide says so', shallow.checks.some((c) => /too shallow for any Side mount/.test(c)), true);
-  // Bed drawers (side-mount): queen platform, 2 a side. Cut-out (fw − 1) × (fh − 1); fw = (L − 3 − 1.5 − 2)/2 − 1/8, fh = 13.25 − 2
+  eq('…a case too shallow for any slide says so', shallow.checks.some((c) => /too shallow for any Blum Tandem 563H/.test(c)), true);
+  // Bed drawers (Tandem 563H by default): cut-out (fw − 1) × (fh − 1); box floor16(cut-out − 5/8) × floor16(cut-out height − 13/16); pocket 27.875 − 1/2 → 21
   const b = { ...newBed(), drawers: 2, drawerSides: 'both' as const };
   const L = 84 - 1.5; const fw = (L - 3 - 1.5 - 2) / 2 - 0.125, fh = 13.25 - 2;
-  // Box: floor16(fw − 1 − 1-1/16) × floor16(fh − 1 − 1/2); length: the pocket (32 − 3 − 3/4 − 3/8 = 27.875) less 1/2 → 24
   const f16 = (v: number) => Math.floor(v * 16 + 1e-6) / 16;
-  eq('CS-612 bed drawer boxes for side mount, from the cut-out and the pocket', of(bedConstruction(b), 'Drawer box (Eagle dovetail, purchased)'), `4×${r4(f16(fw - 1 - 1.0625))}×${r4(f16(fh - 1 - 0.5))}×24`);
+  eq('CS-612 bed drawer boxes for Tandem 563H, from the cut-out and the pocket', of(bedConstruction(b), 'Drawer box (Eagle dovetail, purchased)'), `4×${r4(f16(fw - 1 - 0.625))}×${r4(f16(fh - 1 - 0.8125))}×21`);
+  eq('…or side mount as the shop standard', of(bedConstruction(b, { furnitureSlide: 'sidemount' }), 'Drawer box (Eagle dovetail, purchased)'), `4×${r4(f16(fw - 1 - 1.0625))}×${r4(f16(fh - 1 - 0.5))}×24`);
 }
 
 // ---------- CS-615: knob and pull holes on five-piece drawer fronts ----------
