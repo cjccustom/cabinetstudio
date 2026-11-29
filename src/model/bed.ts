@@ -108,6 +108,9 @@ export function mattressOf(b: Bed): { w: number; l: number } {
 
 /** Clearance around the mattress, each side; the frame's members. */
 const CLEAR = 0.5, BORDER = 1.5, SETBACK = 3, LEG = 3, RAIL_T = 1.5, RAIL_H = 7, HB_T = 1.25, PLY = 0.75;
+/** The bed's construction sizes, for the components (pieceConstruction.ts). */
+export const BED_DIMS = { CLEAR, BORDER, SETBACK, LEG, RAIL_T, RAIL_H, HB_T, PLY } as const;
+export const headThick = (b: Bed) => b.headT ?? HB_T;
 
 /** The feet style's sizes, with the starting ones filled in. */
 export function feetOf(b: Bed) {

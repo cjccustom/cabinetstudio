@@ -106,6 +106,8 @@ export const casesOf = (p: Project): CasePiece[] => (p.cases ?? []).map((c) => (
 const PLY = 0.75, BACK = 0.25, GAP = 0.125, FF = 1.5, FRONT_T = 0.75, SETBACK = 1;
 /** A drawer front wider than this takes two knobs or pulls; up to it, one. */
 export const DOUBLE_PULL = 24;
+/** The case's construction sizes, for the components (pieceConstruction.ts). */
+export const CASE_DIMS = { PLY, BACK, GAP, FF, FRONT_T, SETBACK } as const;
 
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): TableBox => ({ min: [Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)], size: [Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)] });
 
@@ -140,6 +142,34 @@ export function caseOpenings(c: CasePiece): CaseOpening[] {
   return out;
 }
 
+/**
+ * A drawer front or door leaf: its opening, its rectangle on the face (b, w × h), and the free edge its
+ * knob goes on (−1 left, +1 right; a door hinges on the other edge). Overlay fronts cover the opening with
+ * half a gap all round; inset ones sit inside the face frame with a 3/32" reveal; a door opening whose
+ * front is over 24" wide is a pair. One source for the 3D, the hardware and the construction (pieceConstruction.ts).
+ */
+export interface CaseFront { kind: 'drawer' | 'door'; o: CaseOpening; b: TableBox; w: number; h: number; knob: -1 | 1; /** Doors: one of a pair. */ pair: boolean }
+export function caseFronts(c: CasePiece): CaseFront[] {
+  const { cw, y0, y1, faceZ } = caseSize(c);
+  const hw = cw / 2, inset = c.fronts === 'inset', caseFront = faceZ - FRONT_T;
+  const out: CaseFront[] = [];
+  for (const o of caseOpenings(c)) {
+    if (o.type === 'open') continue;
+    const inX = (x: number, side: -1 | 1) => (inset ? x + side * ((Math.abs(x) > hw - 0.01 ? FF : PLY / 2) + 0.09375) : x + side * GAP / 2);
+    const inY = (y: number, side: -1 | 1) => (inset ? y + side * ((y >= y1 - 0.01 || y <= y0 + 0.01 ? FF : PLY / 2) + 0.09375) : y + side * GAP / 2);
+    const fx0 = inX(o.x0, 1), fx1 = inX(o.x1, -1), fy0 = inY(o.y0, 1), fy1 = inY(o.y1, -1);
+    const pair = o.type === 'doors' && fx1 - fx0 > 24;
+    const pieces = pair ? [[fx0, (fx0 + fx1) / 2 - GAP / 2], [(fx0 + fx1) / 2 + GAP / 2, fx1]] : [[fx0, fx1]];
+    pieces.forEach(([a, b2], k) => {
+      const bx = box(a, fy0, inset ? caseFront : faceZ, b2, fy1, inset ? faceZ : faceZ + FRONT_T);
+      // Knob on the free edge: a pair meets in the middle; a single door hinges on the side nearer the piece's end
+      const knob: -1 | 1 = pair ? (k === 0 ? 1 : -1) : (a + b2) / 2 < 0 ? 1 : -1;
+      out.push({ kind: o.type === 'drawer' ? 'drawer' : 'door', o, b: bx, w: b2 - a, h: fy1 - fy0, knob, pair });
+    });
+  }
+  return out;
+}
+
 /** The piece's parts, placed: the 3D draws them, the estimate counts them. */
 export function caseParts(c: CasePiece): TablePart[] {
   const { cw, cd, y0, y1, faceZ } = caseSize(c);
@@ -167,25 +197,10 @@ export function caseParts(c: CasePiece): TablePart[] {
   const vdiv = ops.filter((o) => o.col > 0);
   // Each divider at its own row's height (a short drawer row's dividers aren't the door row's)
   if (vdiv.length) out.push(...bySize({ role: inset ? 'stretcher' : 'shelf', name: inset ? 'Face frame mid stile and divider' : 'Divider between openings', note: 'plywood, between the web frames' }, vdiv.map((o) => ({ length: o.y1 - o.y0 - PLY, width: cd - FRONT_T - BACK, thick: PLY, box: box(o.x0 - PLY / 2, o.y0 + PLY / 2, back + BACK, o.x0 + PLY / 2, o.y1 - PLY / 2, inset ? faceZ : caseFront) }))));
-  // Fronts: overlay ones cover the opening with half a gap all round; inset ones sit inside the frame with a 3/32" reveal
-  type Front = { o: CaseOpening; b: TableBox; w: number; h: number; knob: -1 | 1 };
-  const fronts: Front[] = [];
-  const doorsIn: Front[] = [];
-  for (const o of ops) {
-    if (o.type === 'open') continue;
-    const inX = (x: number, side: -1 | 1) => (inset ? x + side * ((Math.abs(x) > hw - 0.01 ? FF : PLY / 2) + 0.09375) : x + side * GAP / 2);
-    const inY = (y: number, side: -1 | 1) => (inset ? y + side * ((y >= y1 - 0.01 || y <= y0 + 0.01 ? FF : PLY / 2) + 0.09375) : y + side * GAP / 2);
-    const fx0 = inX(o.x0, 1), fx1 = inX(o.x1, -1), fy0 = inY(o.y0, 1), fy1 = inY(o.y1, -1);
-    // A door wider than 24" becomes a pair
-    const pair = o.type === 'doors' && fx1 - fx0 > 24;
-    const pieces = pair ? [[fx0, (fx0 + fx1) / 2 - GAP / 2], [(fx0 + fx1) / 2 + GAP / 2, fx1]] : [[fx0, fx1]];
-    pieces.forEach(([a, b2], k) => {
-      const bx = box(a, fy0, inset ? caseFront : faceZ, b2, fy1, inset ? faceZ : faceZ + FRONT_T);
-      // Knob on the free edge: a pair meets in the middle; a single door hinges on the side nearer the piece's end
-      const knob: -1 | 1 = pair ? (k === 0 ? 1 : -1) : (a + b2) / 2 < 0 ? 1 : -1;
-      (o.type === 'drawer' ? fronts : doorsIn).push({ o, b: bx, w: b2 - a, h: fy1 - fy0, knob });
-    });
-  }
+  // Fronts (caseFronts): each drawer front and door leaf at its size and place
+  const all = caseFronts(c);
+  const fronts = all.filter((f) => f.kind === 'drawer');
+  const doorsIn = all.filter((f) => f.kind === 'door');
   const styleNote = c.frontStyle === 'shaker' ? 'five-piece, flat recessed panel' : `solid ${c.grade === 'paint' ? 'poplar or MDF' : c.species.toLowerCase()}, slab`;
   // Each front at its own size: drawer fronts across the grain's length (width × height), doors with it up (height × width)
   if (fronts.length) out.push(...bySize({ role: 'breadboard', name: 'Drawer front', note: `${styleNote}; ${c.fronts}` }, fronts.map((f) => ({ length: f.w, width: f.h, thick: FRONT_T, box: f.b }))));

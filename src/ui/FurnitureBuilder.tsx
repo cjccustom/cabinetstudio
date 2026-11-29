@@ -6,7 +6,7 @@
 import { bedSize, type Bed } from '../model/bed';
 import type { CasePiece } from '../model/casePiece';
 import { engineerBed, engineerCase, bedRailJointLabel, caseJoineryLabel, drawerJoineryLabel, type BedRailJoint, type CaseJoinery, type DrawerJoinery } from '../model/pieceEngineering';
-import { pieceEngineeringHtml, partOutlines } from '../drawings/pieceEngineeringDoc';
+import { constructionOutlines, pieceEngineeringHtml } from '../drawings/pieceEngineeringDoc';
 import { boxKey } from '../model/pieceEdits';
 import { Parts2D, Viewport3D } from './Viewport';
 import { baseJoineryLabel, componentOutlines, engineer, outlinesDxf, topAttachLabel, type BaseJoinery, type TopAttach } from '../model/joinery';
@@ -512,12 +512,15 @@ function PieceEngineeringPanel({ kind, piece, put }: { kind: 'bed' | 'case'; pie
         <tr><td>Hardware</td><td className="num">{e.fasteners.map((f) => `${f.qty} ${f.name.toLowerCase()}`).join(', ')}</td></tr>
         <tr><td>Joinery and fitting: from the engineering</td><td className="num">{e.hours.toFixed(1)} h</td></tr>
         <tr><td>…the shop’s standards for the whole piece (what the price uses)</td><td className="num">{e.standardsHours.toFixed(1)} h</td></tr>
+        <tr><td>Manufacturing components ({e.components.reduce((s, c) => s + c.qty, 0)} pieces, {e.components.length} marks)</td><td className="num">{e.ready ? 'complete' : 'not manufacturing-ready'}</td></tr>
+        <tr><td>Internal manufacturing cost (not the selling price)</td><td className="num">${Math.round(e.cost.total).toLocaleString('en-US')}</td></tr>
       </tbody></table>
+      {!e.ready && <p className="warn">Not manufacturing-ready: {e.construction.notDetailed.join('; ')}.</p>}
       {e.checks.length > 0 && <ul className="table-checks">{e.checks.map((c) => <li key={c}>{c}</li>)}</ul>}
       <p className="hint">{e.note}</p>
       <div className="order-actions">
         <button className="mini" onClick={() => void save(`${piece.name} - engineering set.html`, pieceEngineeringHtml({ kind, name: piece.name, size, species: piece.species, parts, e, company: project.drawings?.titleCompany ?? COMPANY, job: project.name, client: clientName(clientOf(project)) || undefined, disclaimer: project.drawings?.disclaimer }), 'text/html')}>Engineering set (drawings, stock, hardware)</button>
-        <button className="mini" onClick={() => void save(`${piece.name} - outlines.dxf`, outlinesDxf(partOutlines(parts)), 'application/dxf')}>Part outlines (DXF)</button>
+        <button className="mini" onClick={() => void save(`${piece.name} - outlines.dxf`, outlinesDxf(constructionOutlines(e)), 'application/dxf')}>Component outlines (DXF)</button>
       </div>
       {msg && <p className="hint">{msg}</p>}
     </details>

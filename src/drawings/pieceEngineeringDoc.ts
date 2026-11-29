@@ -15,7 +15,12 @@ import { fmt } from '../units';
 const fi = (v: number) => fmt(Math.round(v * 16) / 16);
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** Each distinct part as a flat outline, numbered P1, P2…: its side profile where it's shaped, else its length by its width. */
+/** Each manufacturing component as a flat outline, marked as in the schedule (and the DXF): its length by its width. */
+export function constructionOutlines(e: PieceEngineering): (Outline & { id: string; grain: string })[] {
+  return e.components.filter((c) => c.stock !== 'purchased').map((c) => ({ id: c.mark, name: `${c.name}${c.hand ? ` (${c.hand})` : ''}`, qty: c.qty, thick: c.finished.t, pts: [[0, 0], [c.finished.l, 0], [c.finished.l, c.finished.w], [0, c.finished.w]] as [number, number][], grain: c.grain }));
+}
+
+/** Each distinct part of the general arrangement (model view) as a flat outline, numbered P1, P2…: its side profile where it's shaped, else its length by its width. */
 export function partOutlines(parts: TablePart[]): (Outline & { id: string; grain: string })[] {
   const seen = new Map<string, Outline & { id: string; grain: string }>();
   for (const p of parts) {
@@ -46,8 +51,7 @@ export function pieceEngineeringHtml(o: { kind: 'bed' | 'case'; name: string; si
   const parts = o.parts.filter((p) => p.role !== 'cushion' || o.kind === 'bed');
   const overall = pieceDrawingSvg({ id: 'eng', name: o.name, kind: o.kind, parts, scope: '', checks: [], notes: '', heights: [], size: o.size }, 10, 3.4);
   const iso = furnitureIso(explode(parts.filter((p) => p.role !== 'cushion')), { x: 0.3, y: 0.3, w: 9.4, h: 6.4 }, '#c8a77e');
-  const outlines = partOutlines(parts);
-  const idOf = new Map(outlines.map((x) => [x.name, x.id]));
+  const outlines = constructionOutlines(e);
   const sec = (title: string, inner: string) => `<section><h2>${esc(title)}</h2>${inner}</section>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(o.name)}: engineering set</title><style>
 body{font:12px/1.45 -apple-system,system-ui,Helvetica,Arial,sans-serif;color:#1d1d1d;max-width:1050px;margin:0 auto;padding:18px}
@@ -58,16 +62,18 @@ figure{margin:0}figcaption{font-weight:600;margin-bottom:4px}.views svg{width:10
 ${drawingCss}
 @media print{section{break-inside:avoid-page}}
 </style></head><body>
-<header><p class="muted">${o.company.map(esc).join(' · ')}</p><h1>${esc(o.name)}: engineering set</h1><p>${esc(o.job)}${o.client ? ` · ${esc(o.client)}` : ''} · ${esc(o.size)} · ${esc(o.species)}</p><p class="muted">${esc(e.note)}</p>${o.disclaimer ? `<p class="muted">${esc(o.disclaimer)}</p>` : ''}</header>
-${sec('Overall', `<div class="views">${overall}</div>`)}
-${sec('Exploded', `<div class="views"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 7" class="dwg">${iso}</svg></div>`)}
-${sec('Components: finished and rough', `<table><tr><th>ID</th><th>Part</th><th class="num">Qty</th><th class="num">Finished L × W × T</th><th class="num">Rough L × W</th><th>Stock</th><th class="num">BF each</th><th>Grain</th><th>Joints</th></tr>${e.components.map((c) => `<tr><td>${esc(idOf.get(c.name) ?? '')}</td><td>${esc(c.name)}${c.note ? `<br><span class="muted">${esc(c.note)}</span>` : ''}</td><td class="num">${c.qty}</td><td class="num">${fi(c.finished.l)} × ${fi(c.finished.w)} × ${fi(c.finished.t)}</td><td class="num">${c.bfEach ? `${fi(c.rough.l)} × ${fi(c.rough.w)}` : '—'}</td><td>${esc(c.rough.nominal)}</td><td class="num">${c.bfEach ? c.bfEach.toFixed(2) : '—'}</td><td>${esc(c.grain)}</td><td>${c.joints.join(', ')}</td></tr>`).join('')}</table><p>Solid wood: ${e.bf.finished} BF finished, ${e.bf.rough} rough, <b>${e.bf.withWaste} to buy</b> with 15% waste. Rough sizes allow 1" in length and 1/4" in width for milling. Sheet goods are listed by size only.</p>`)}
-${sec('Component drawings', `<div class="grid">${outlines.map((x) => `<figure><figcaption>${esc(x.id)} ${esc(x.name)} × ${x.qty}, ${fi(x.thick)} thick, grain ${esc(x.grain)}</figcaption>${outlineSvg(x)}</figure>`).join('')}</div><p class="muted">The same outlines, identified the same way, are in the DXF.</p>`)}
+<header><p class="muted">${o.company.map(esc).join(' · ')}</p><h1>${esc(o.name)}: engineering set</h1><p>${esc(o.job)}${o.client ? ` · ${esc(o.client)}` : ''} · ${esc(o.size)} · ${esc(o.species)}</p><p class="muted">${esc(e.note)}</p>${o.disclaimer ? `<p class="muted">${esc(o.disclaimer)}</p>` : ''}${e.ready ? '<p><b>Manufacturing schedule complete</b> for the construction chosen (sizes are the shop’s rules of thumb, stated with each).</p>' : `<p class="warn"><b>NOT MANUFACTURING-READY.</b> Not detailed here: ${e.construction.notDetailed.map(esc).join('; ')}.</p>`}</header>
+${sec('General arrangement (simplified model view)', `<p class="warn">Not for manufacture: the model view is simplified. The component schedule and component drawings below govern.</p><div class="views">${overall}</div>`)}
+${sec('Exploded (general arrangement)', `<div class="views"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 7" class="dwg">${iso}</svg></div>`)}
+${sec('Assemblies', `<table><tr><th>Assembly</th><th class="num">Qty</th></tr>${e.construction.assemblies.map((a) => `<tr><td>${esc(a.name)}</td><td class="num">${a.qty}</td></tr>`).join('')}</table>`)}
+${sec('Components: the manufacturing schedule', `<table><tr><th>Mark</th><th>Part</th><th>Assembly</th><th>Hand</th><th class="num">Qty</th><th class="num">Finished L × W × T</th><th class="num">Rough L × W</th><th>Material</th><th class="num">BF each</th><th>Grain</th><th>Machining</th><th>Joints</th></tr>${e.components.map((c) => `<tr><td><b>${esc(c.mark)}</b></td><td>${esc(c.name)}</td><td>${esc(c.assembly)}</td><td>${c.hand ?? ''}</td><td class="num">${c.qty}</td><td class="num">${fi(c.finished.l)} × ${fi(c.finished.w)} × ${fi(c.finished.t)}</td><td class="num">${c.stock === 'solid' ? `${fi(c.rough.l)} × ${fi(c.rough.w)} (${esc(c.rough.nominal)})` : esc(c.rough.nominal)}</td><td>${esc(c.material)}</td><td class="num">${c.bfEach ? c.bfEach.toFixed(2) : ''}</td><td>${esc(c.grain)}</td><td>${c.machining.map(esc).join('; ')}</td><td>${c.joints.join(' ')}</td></tr>`).join('')}</table><p>Board feet: ${e.bf.finished} finished, ${e.bf.rough} rough, <b>${e.bf.withWaste}</b> to buy.</p>`)}
+${sec('Component drawings', `<div class="grid">${outlines.map((x) => `<figure><figcaption>${esc(x.id)} ${esc(x.name)} × ${x.qty}, ${fi(x.thick)} thick, grain ${esc(x.grain)}</figcaption>${outlineSvg(x)}</figure>`).join('')}</div><p class="muted">The same outlines, marked the same way, are in the DXF.</p>`)}
 ${sec('Joinery', `<table><tr><th>Joint</th><th>Detail</th><th class="num">Count</th><th class="num">Fit</th></tr>${e.joints.map((j) => `<tr><td>${j.id}: ${esc(j.label)}</td><td>${esc(j.detail)}</td><td class="num">${j.count}</td><td class="num">${j.clearance < 0.05 ? `${j.clearance.toFixed(3)}"` : fi(j.clearance)}</td></tr>`).join('')}</table>`)}
 ${sec('Hardware schedule', `<table><tr><th>Item</th><th class="num">Qty</th><th>Spec</th><th>For</th></tr>${e.fasteners.map((f) => `<tr><td>${esc(f.name)}</td><td class="num">${f.qty}</td><td>${esc(f.spec)}</td><td>${esc(f.for)}</td></tr>`).join('')}</table>`)}
 ${sec('Wood movement', e.movementNotes.length ? `<ul>${e.movementNotes.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : `<p>${esc(e.movement.note)}</p>`)}
 ${sec('Assembly', `<ol>${e.assembly.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>${e.disassembly.length ? `<p><b>Taking it apart:</b> ${e.disassembly.map(esc).join(' ')}</p>` : ''}`)}
 ${sec('Checks', e.checks.length ? `<ul>${e.checks.map((c) => `<li class="warn">${esc(c)}</li>`).join('')}</ul><p class="muted">${esc(e.note)}</p>` : `<p>No geometry concerns found.</p><p class="muted">${esc(e.note)}</p>`)}
+${sec('Internal manufacturing cost', `<table>${e.cost.lines.map((l) => `<tr><td>${esc(l.label)}<br><span class="muted">${esc(l.detail)}</span>${l.missing ? `<br><span class="warn">${esc(l.missing)}</span>` : ''}</td><td class="num">$${l.cost.toFixed(2)}</td></tr>`).join('')}<tr><th>Total</th><th class="num">$${e.cost.total.toFixed(2)}</th></tr></table><p class="muted">${esc(e.cost.note)}</p>`)}
 ${sec('Labor (engineering estimate)', `<table>${e.minutes.map((m) => `<tr><td>${esc(m.label)}</td><td class="num">${(m.minutes / 60).toFixed(1)} h</td></tr>`).join('')}<tr><th>From the joinery</th><th class="num">${e.hours.toFixed(1)} h</th></tr><tr><td class="muted">The shop’s standards for the whole piece</td><td class="num muted">${e.standardsHours ? `${e.standardsHours.toFixed(1)} h` : '—'}</td></tr></table><p class="muted">For comparison only: the price uses the shop’s standards. A faster method doesn’t lower the price by itself.</p>`)}
 </body></html>`;
 }

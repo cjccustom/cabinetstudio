@@ -14,6 +14,10 @@ import { caseEstimate, caseOpenings, caseParts, caseSize, slideLength, type Case
 import { movementCoef } from './furniture';
 import { defaultAllowance, ENGINEERING_NOTE, panelGap, roughThickness, type Allowance, type Component, type Engineering, type Fastener, type Joint } from './joinery';
 import { qtyOf, type TablePart } from './tableParts';
+import { bedConstruction, caseConstruction, type Construction, type MfgComponent } from './pieceConstruction';
+import { quoteOf } from './quote';
+import { amPerBF } from './faceframe';
+import { eaglePrice } from './eagle';
 import { fmt } from '../units';
 
 const fi = (v: number) => fmt(Math.round(v * 16) / 16);
@@ -29,7 +33,23 @@ export const caseJoineryLabel: Record<CaseJoinery, string> = { 'dado-rabbet': 'D
 export type DrawerJoinery = 'dovetail' | 'rabbet-pinned' | 'dowel';
 export const drawerJoineryLabel: Record<DrawerJoinery, string> = { dovetail: 'Dovetailed (half-blind at the front, through at the back)', 'rabbet-pinned': 'Rabbeted and pinned', dowel: 'Doweled' };
 
+/** A manufacturing component in the engineering: the construction's, with its rough size and board feet. */
+export interface PieceComponent extends Component { mark: string; assembly: string; material: string; stock: MfgComponent['stock']; hand?: 'left' | 'right'; machining: string[] }
+
+/**
+ * What the piece costs the shop to make, from its own components (the takeoff), its hardware and the
+ * engineering's hours at the internal labor cost. Internal only: the selling price comes from the shop's
+ * standards (caseEstimate, bedEstimate), and this never changes it.
+ */
+export interface ManufacturingCost { lines: { label: string; cost: number; detail: string; missing?: string }[]; total: number; note: string }
+
 export interface PieceEngineering extends Engineering {
+  components: PieceComponent[];
+  /** The manufacturing components, assemblies and what isn't detailed (pieceConstruction.ts). */
+  construction: Construction;
+  /** Manufacturing-ready only when nothing is left undetailed. */
+  ready: boolean;
+  cost: ManufacturingCost;
   /** How it goes together, in order. */
   assembly: string[];
   /** How it comes apart to move (beds), or that it doesn't. */
@@ -61,6 +81,53 @@ const bfTotals = (components: Component[], allowance: Allowance) => {
   return { finished: Math.round(finished * 10) / 10, rough: Math.round(rough * 10) / 10, withWaste: Math.round(rough * (1 + allowance.waste) * 10) / 10 };
 };
 const hoursOf = (minutes: { minutes: number }[]) => Math.round(minutes.reduce((s, m) => s + m.minutes, 0) / 6) / 10;
+
+/** The construction's components with rough sizes and board feet (solid stock only), each keeping its mark, hand and machining. */
+function mfgComponents(k: Construction, allowance: Allowance, jointsOf: Map<string, string[]>): PieceComponent[] {
+  return k.components.map((m) => {
+    const joints = [...new Set([...(jointsOf.get(m.join) ?? []), ...(jointsOf.get(m.name) ?? [])])];
+    const base = { mark: m.mark, name: m.name, assembly: m.assembly, role: 'apron' as const, qty: m.qty, material: m.material, stock: m.stock, ...(m.hand ? { hand: m.hand } : {}), machining: m.machining, grain: m.grain, joints, ...(m.note ? { note: m.note } : {}), finished: { l: m.l, w: m.w, t: m.t } };
+    if (m.stock !== 'solid') return { ...base, rough: { l: m.l, w: m.w, t: m.t, nominal: m.stock === 'sheet' ? `${fi(m.t)} sheet` : 'purchased', laminations: 1 }, bfEach: 0 };
+    const rt = roughThickness(Math.min(m.w, m.t));
+    const rough = { l: m.l + allowance.length, w: Math.max(m.w, m.t) + allowance.width, t: rt.t, nominal: rt.nominal, laminations: rt.laminations };
+    return { ...base, rough, bfEach: Math.round((rough.l * rough.w * rough.t) / 144 * 100) / 100 };
+  });
+}
+
+/** The species a solid component is cut from (its material starts with it). */
+const speciesOf = (material: string) => material.replace(/ \(.*$/, '').replace(/,.*$/, '').trim();
+/** A sheet component's sheet, as the price book names it. */
+const sheetOf = (material: string) => material.replace(/, front edge banded.*$/, '').trim();
+const PRICED: Record<string, number> = { 'Drawer slides (pairs)': 38, Hinges: 7, Knobs: 8, Pulls: 8 };
+
+/** The internal manufacturing cost: lumber by species at rough board feet with waste, sheets by area, bought parts, priced hardware, and the engineering hours at the labor cost. */
+function manufacturingCost(components: PieceComponent[], fasteners: Fastener[], hours: number, allowance: Allowance, piece: { species: string; pricePerBF: number }, p?: Project, finish?: { cost: number; detail: string }): ManufacturingCost {
+  const lines: ManufacturingCost['lines'] = [];
+  const bySpecies = new Map<string, number>();
+  for (const c of components) if (c.stock === 'solid') bySpecies.set(speciesOf(c.material), (bySpecies.get(speciesOf(c.material)) ?? 0) + c.bfEach * c.qty);
+  for (const [sp, bf] of bySpecies) {
+    const buy = Math.round(bf * (1 + allowance.waste) * 10) / 10;
+    const per = (sp === piece.species && piece.pricePerBF) || amPerBF(sp)?.perBF || 0;
+    lines.push({ label: `${sp} lumber`, cost: buy * per, detail: `${buy} BF (rough, with ${Math.round(allowance.waste * 100)}% waste)${per ? ` at $${per.toFixed(2)}/BF` : ''}`, ...(per ? {} : { missing: `No $/BF for ${sp.toLowerCase()}` }) });
+  }
+  const bySheet = new Map<string, number>();
+  for (const c of components) if (c.stock === 'sheet') bySheet.set(sheetOf(c.material), (bySheet.get(sheetOf(c.material)) ?? 0) + c.qty * c.finished.l * c.finished.w);
+  for (const [mat, area] of bySheet) {
+    const sheets = Math.max(1, Math.ceil((area * 1.15) / (48 * 96)));
+    const price = p?.sheetPrices?.[mat] ?? p?.cutlist?.stock.find((x) => x.material === mat)?.price ?? 0;
+    lines.push({ label: mat, cost: sheets * price, detail: `${sheets} sheet${sheets > 1 ? 's' : ''} (${(area / 144).toFixed(1)} sq ft of parts plus 15%; an area bound, not a nested layout)`, ...(price ? {} : { missing: `No price for ${mat}` }) });
+  }
+  const bought = components.filter((c) => c.stock === 'purchased' && /Eagle/.test(c.material));
+  if (bought.length) lines.push({ label: 'Drawer boxes (Eagle dovetail, purchased)', cost: bought.reduce((t, c) => t + c.qty * eaglePrice('drawerBox', Math.max(6, c.finished.l), Math.max(3, c.finished.w), c.finished.t), 0), detail: bought.map((c) => `${c.qty} × ${fi(c.finished.l)} × ${fi(c.finished.w)} × ${c.finished.t}`).join('; ') });
+  const priced = fasteners.filter((f) => PRICED[f.name] != null);
+  if (priced.length) lines.push({ label: 'Hardware (priced)', cost: priced.reduce((t, f) => t + f.qty * PRICED[f.name], 0), detail: priced.map((f) => `${f.qty} ${f.name.toLowerCase()} at $${PRICED[f.name]}`).join(', ') });
+  const unpriced = fasteners.filter((f) => PRICED[f.name] == null);
+  if (unpriced.length) lines.push({ label: 'Other hardware and fasteners', cost: 0, detail: unpriced.map((f) => `${f.qty} ${f.name.toLowerCase()}`).join(', '), missing: 'Not priced: enter them in the shop’s costs to include them' });
+  if (finish) lines.push({ label: 'Finish materials (as the standards)', cost: finish.cost, detail: finish.detail });
+  const rate = p ? quoteOf(p).laborCost || 65 : 0;
+  lines.push({ label: 'Labor (engineering hours)', cost: hours * rate, detail: `${hours.toFixed(1)} h${rate ? ` at $${rate}/h (the shop’s labor cost)` : ''}` });
+  return { lines, total: lines.reduce((t, l) => t + l.cost, 0), note: 'Internal manufacturing cost from the engineering takeoff: not the selling price, which comes from the shop’s standards and isn’t changed by this.' };
+}
 
 /* ---------- Beds ---------- */
 
@@ -109,7 +176,7 @@ export function engineerBed(b: Bed, p?: Project, allowance: Allowance = defaultA
     if (gap > 3) checks.push(`Slats about ${fi(gap)} apart: most mattress makers want 3" or less (check the mattress’s warranty).`);
   }
   // Slats need ledgers on the side rails; where the parts have none, they're called for here (not drawn)
-  if (slats && !cleat && sideRail) { add({ kind: 'screws', label: 'Slat ledgers glued and screwed to the side rails', from: 'Slat ledger (1" × 1-1/2", not drawn)', into: sideRail.name, count: Math.ceil(sideRail.length / 8) * 2, detail: '1" × 1-1/2" ledger strips along the inside of each side rail, glued and screwed every 8", the slats resting on them', clearance: 0, minutesEach: 2 }); fasteners.push({ name: 'Screws for the slat ledgers', qty: Math.ceil(sideRail.length / 8) * 2, spec: '#10 × 2"', for: 'Slat ledgers' }); }
+  if (slats && !cleat && sideRail) { add({ kind: 'screws', label: 'Slat ledgers glued and screwed to the side rails', from: 'Slat ledger', into: sideRail.name, count: Math.ceil(sideRail.length / 8) * 2, detail: '1" × 1-1/2" ledger strips along the inside of each side rail, glued and screwed every 8", the slats resting on them', clearance: 0, minutesEach: 2 }); fasteners.push({ name: 'Screws for the slat ledgers', qty: Math.ceil(sideRail.length / 8) * 2, spec: '#10 × 2"', for: 'Slat ledgers' }); }
   if (cleat && sideRail) { add({ kind: 'screws', label: 'Deck cleats to the side rails', from: cleat.name, into: sideRail.name, count: Math.ceil(sideRail.length / 8) * 2, detail: 'Glued and screwed every 8" (the cleat runs with the rail’s grain)', clearance: 0, minutesEach: 2 }); fasteners.push({ name: 'Screws for the cleats', qty: Math.ceil(sideRail.length / 8) * 2, spec: '#10 × 2-1/2"', for: 'Deck cleats' }); }
   const center = parts.find((x) => /Center (support|rail|spine)/i.test(x.name));
   if (center) { add({ kind: 'screws', label: 'Center support to the end rails', from: center.name, into: endRail?.name ?? 'End rails', count: 2, detail: 'Hung on steel center-rail brackets (lifts out), with a foot or two to the floor', clearance: 0.03, minutesEach: 12 }); fasteners.push({ name: 'Center-rail hanger brackets', qty: 2, spec: 'steel', for: 'Center support' }); }
@@ -124,10 +191,19 @@ export function engineerBed(b: Bed, p?: Project, allowance: Allowance = defaultA
   if (innerW - m.w < 0.5 || innerL - m.l < 0.5) checks.push(`The opening is ${fi(innerW)} × ${fi(innerL)} for a ${fi(m.w)} × ${fi(m.l)} mattress: leave at least 1/4" each way for bedding.`);
   if (innerW - m.w > 2 || innerL - m.l > 2) checks.push(`The opening leaves ${fi(Math.max(innerW - m.w, innerL - m.l))} around the mattress: it will slide; add a stop or close the gap.`);
   if (sideRail && sideRail.width < 5 && (sideRail.length ?? 0) > 70) checks.push(`Side rails ${fi(sideRail.width)} deep over ${fi(sideRail.length)}: they may bow; 5"–6" is usual (rule of thumb).`);
-  const components = componentsOf(parts, allowance, sheetGoods, (x) => (x.role === 'slat' ? 'Along the slat (across the bed)' : /panel/i.test(x.name) ? 'Vertical in the panel, boards edge-glued' : 'Along the length'), jointsOf);
+  // The components are the construction's (pieceConstruction.ts): the slat ledgers, center support and its legs, every rail and panel
+  const construction = bedConstruction(b);
+  checks.push(...construction.checks);
+  void sheetGoods; void componentsOf;
+  const centerLegs = construction.components.filter((x) => /Center support (leg|foot)/.test(x.name)).reduce((t, x) => t + x.qty, 0);
+  if (centerLegs) fasteners.push({ name: 'Hanger bolts for the center support', qty: centerLegs, spec: '5/16" × 3"', for: 'Center support' }, { name: 'Glides for the center support', qty: centerLegs, spec: 'nail-in', for: 'Center support' });
+  const components = mfgComponents(construction, allowance, jointsOf);
   const minutes = [...joints.map((j) => ({ label: `${j.label} (${j.count} × ${j.minutesEach} min)`, minutes: j.count * j.minutesEach })), { label: 'Milling the solid parts from rough', minutes: Math.round(10 * components.filter((c) => c.bfEach > 0).reduce((s, c) => s + c.qty, 0)) }, { label: 'Dry assembly, knock-down fit and labeling the parts', minutes: 60 }];
   const standardsHours = p ? Math.round(bedEstimate(b, p).hours.reduce((s, h) => s + h.hours, 0) * 10) / 10 : 0;
+  const finish = p ? bedEstimate(b, p).materials.find((m) => /^Finish/.test(m.label)) : undefined;
+  const cost = manufacturingCost(components, fasteners, hoursOf(minutes), allowance, b, p, finish);
   return {
+    construction, ready: !construction.notDetailed.length, cost,
     joints, components, fasteners, checks, minutes, hours: hoursOf(minutes), standardsHours,
     movement: { top: 0, slot: 0, note: movementNotes[0] ?? (solid ? 'Solid parts run with their grain along their length; panels float.' : 'Panels are plywood: they don’t move with the seasons.') },
     bf: bfTotals(components, allowance), note: ENGINEERING_NOTE, movementNotes,
@@ -200,7 +276,9 @@ export function engineerCase(c: CasePiece, p?: Project, allowance: Allowance = d
   if (drawerOps.length) {
     for (const o of drawerOps) void o;
     const boxH = (o: (typeof drawerOps)[number]) => Math.max(2, r16(o.y1 - o.y0 - 1.5));
-    add({ kind: drawerHow === 'dowel' ? 'dowel' : 'screws', label: `Drawer boxes (${drawerJoineryLabel[drawerHow].toLowerCase()})`, from: 'Drawer box side', into: 'Drawer front', count: drawerOps.length * 4, detail: `${drawerOps.length} boxes, ${slide}" deep, sides 1/2" ${solid || c.grade === 'stain' ? 'solid maple' : 'Baltic birch'}; heights ${[...new Set(drawerOps.map(boxH))].map(fi).join(', ')}; 1/4" plywood bottoms in a groove, slipped in from the back`, clearance: 0.03, minutesEach: drawerHow === 'dovetail' ? 18 : 8 });
+    // Dovetailed boxes are bought (Eagle, as the estimate prices them): only the fronts are fitted here; the others are built by the joinery chosen
+    if (drawerHow === 'dovetail') add({ kind: 'screws', label: 'Drawer fronts to the boxes (Eagle dovetail boxes, purchased)', from: 'Drawer front', into: 'Drawer box side', count: drawerOps.length * 4, detail: `${drawerOps.length} bought boxes, ${slide}" deep (sizes in the components); fronts screwed on from inside, adjusted for even gaps`, clearance: 0.03, minutesEach: 4 });
+    else add({ kind: drawerHow === 'dowel' ? 'dowel' : 'screws', label: `Drawer boxes (${drawerJoineryLabel[drawerHow].toLowerCase()})`, from: 'Drawer box side', into: 'Drawer front', count: drawerOps.length * 4, detail: `${drawerOps.length} boxes, ${slide}" deep, sides 1/2" ${solid || c.grade === 'stain' ? 'solid maple' : 'Baltic birch'}; heights ${[...new Set(drawerOps.map(boxH))].map(fi).join(', ')}; 1/4" plywood bottoms in a groove`, clearance: 0.03, minutesEach: 8 });
     fasteners.push({ name: 'Drawer slides (pairs)', qty: drawerOps.length, spec: `${slide}" full-extension soft-close${c.fronts === 'inset' ? ', undermount' : ''}`, for: 'Drawers' });
   }
   // Doors: the leaves the piece is built with (an opening over 24" is a pair), at their own widths
@@ -225,16 +303,24 @@ export function engineerCase(c: CasePiece, p?: Project, allowance: Allowance = d
   if (shelves) fasteners.push({ name: 'Shelf pins', qty: 4 * shelves, spec: '5 mm, brass', for: 'Adjustable shelves' });
   // The base
   const legs = parts.filter((x) => x.role === 'leg');
-  if (legs.length && c.base === 'legs') add({ kind: 'mortise-tenon', label: 'Legs to the case', from: legs[0].name, into: side?.name ?? 'Case', count: legs.reduce((s, l) => s + (l.qty ?? 1), 0), detail: `Legs tenoned into a base frame (aprons), the case screwed down through the frame with slotted holes across the grain`, clearance: 0.005, minutesEach: 25 });
-  if (c.base === 'plinth') { add({ kind: 'screws', label: 'Plinth to the case', from: 'Plinth', into: bottom?.name ?? 'Case', count: 1, detail: 'Mitered plinth frame, glued at the miters; screwed to the case through slotted blocks across the grain', clearance: 0.06, minutesEach: 45 }); fasteners.push({ name: 'Leveling glides', qty: 4, spec: 'threaded', for: 'Plinth' }); }
+  // Legs as drawn: hanger bolts into threaded inserts in corner blocks under the case bottom (not an apron frame)
+  if (legs.length && c.base === 'legs') { add({ kind: 'bolt', label: 'Legs to the case', from: 'Leg', into: 'Case bottom and sub-top', count: legs.reduce((s, l) => s + (l.qty ?? 1), 0), detail: 'Each leg on a 5/16" hanger bolt into a threaded insert in a corner block glued and screwed under the case bottom (removable)', clearance: 0.01, minutesEach: 12 }); fasteners.push({ name: 'Hanger bolts', qty: 4, spec: '5/16" × 2-1/2"', for: 'Legs' }, { name: 'Threaded inserts', qty: 4, spec: '5/16-18', for: 'Leg corner blocks' }); }
+  if (c.base === 'plinth') { add({ kind: 'screws', label: 'Plinth to the case', from: 'Plinth', into: 'Case bottom and sub-top', count: 1, detail: 'Mitered front and returns, glued at the miters, a back rail between the returns and a block in each corner; screwed up into the case through slotted holes across the grain', clearance: 0.06, minutesEach: 45 }); fasteners.push({ name: 'Leveling glides', qty: 4, spec: 'threaded', for: 'Plinth' }, { name: 'T-nuts', qty: 4, spec: 'to suit the glides', for: 'Plinth corner blocks' }); }
   else fasteners.push({ name: 'Felt or nylon glides', qty: legs.reduce((s, l) => s + (l.qty ?? 1), 0) || 4, spec: 'nail-in', for: 'Feet' });
   if (c.kind === 'chest' || c.height > 40) fasteners.push({ name: 'Anti-tip furniture strap', qty: 1, spec: 'to the wall', for: 'Tip-over' });
   if (solid && how === 'pocket-screw') checks.push('A solid case held with pocket screws across the grain will split as it moves: use dados, dovetails or loose tenons.');
   if (solid && stile && c.grade === 'solid' && cd > 16) checks.push(`A face frame glued across ${fi(cd)} solid sides restrains them only at the front edge: fine, but glue the frame to the front 2" of the sides only.`);
-  const components = componentsOf(parts, allowance, sheetGoods, (x) => (x.role === 'top' ? 'Along the width; boards edge-glued' : x.name === 'Case side' ? (solid ? 'Vertical (up the side)' : 'Vertical face veneer') : 'Along the length'), jointsOf);
+  // The components are the construction's (pieceConstruction.ts): sized by the case and drawer joinery chosen
+  const construction = caseConstruction(c);
+  checks.push(...construction.checks);
+  void sheetGoods;
+  const components = mfgComponents(construction, allowance, jointsOf);
   const minutes = [...joints.map((j) => ({ label: `${j.label} (${j.count} × ${j.minutesEach} min)`, minutes: j.count * j.minutesEach })), { label: 'Milling the solid parts from rough', minutes: Math.round(10 * components.filter((x) => x.bfEach > 0).reduce((s, x) => s + x.qty, 0)) }, { label: 'Fitting the drawers and doors', minutes: drawerOps.length * 20 + doors * 25 }];
   const standardsHours = p ? Math.round(caseEstimate(c, p).hours.reduce((s, h) => s + h.hours, 0) * 10) / 10 : 0;
+  const finish = p ? caseEstimate(c, p).materials.find((m) => /^Finish/.test(m.label)) : undefined;
+  const cost = manufacturingCost(components, fasteners, hoursOf(minutes), allowance, c, p, finish);
   return {
+    construction, ready: !construction.notDetailed.length, cost,
     joints, components, fasteners, checks, minutes, hours: hoursOf(minutes), standardsHours,
     movement: { top: top ? r16(c.depth * movementCoef(c.species) * 4) : 0, slot: top ? r16(c.depth * movementCoef(c.species) * 2) : 0, note: movementNotes[0] ?? (c.grade === 'paint' ? 'Paint grade: plywood case, solid poplar only in frames and edges; little seasonal movement.' : 'Veneer plywood case; the solid top and frames are fastened so they can move.') },
     bf: bfTotals(components, allowance), note: ENGINEERING_NOTE, movementNotes,

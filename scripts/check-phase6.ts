@@ -170,7 +170,7 @@ const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const po = partOutlines(bedParts(bed));
   eq('bed outlines: numbered in order, one per distinct part', `${po[0].id}|${po.every((o, i) => o.id === `P${i + 1}`)}|${new Set(po.map((o) => `${o.name}|${o.pts.length}`)).size === po.length}`, 'P1|true|true');
   const html = pieceEngineeringHtml({ kind: 'case', name: dresser.name, size: '60 × 20 × 34', species: 'Cherry', parts: (await import('../src/model/casePiece')).caseParts(dresser), e: ec, company: ['Fictional Shop'], job: 'Test job' });
-  eq('the case engineering set: overall, exploded, components with IDs, joinery, hardware, movement, assembly, checks, labor', ['Overall', 'Exploded', 'Components: finished and rough', 'Component drawings', 'Joinery', 'Hardware schedule', 'Wood movement', 'Assembly', 'Checks', 'Labor'].every((h) => html.includes(`<h2>${h}`)), true);
+  eq('the case engineering set: general arrangement, exploded, assemblies, components with marks, joinery, hardware, movement, assembly, checks, labor', ['General arrangement', 'Exploded', 'Assemblies', 'Components: the manufacturing schedule', 'Component drawings', 'Joinery', 'Hardware schedule', 'Wood movement', 'Assembly', 'Checks', 'Internal manufacturing cost', 'Labor'].every((h) => html.includes(`<h2>${h}`)), true);
 }
   const setup = await (await call('/setup', { method: 'POST', body: new URLSearchParams({ key: 'p6-key' }) })).text();
   const addr = setup.match(/value="[^"]*\/([a-f0-9]{40})"/)![1];
