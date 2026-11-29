@@ -119,3 +119,37 @@ Base 1ee3063; code 23146e5 (CS-616), fb5bbc5 (CS-612, CS-615), 96c61e1 (tests, v
 
 - **Regenerated:** 02 (countertop and drawings), 06 and 09 (drawer boxes, slides, five-piece hole machining), and 10's `validation.json` and `inputs.md` (one door-swing warning the corrected check finds). The others were restored: their drawings differed only by the date.
 - **Not run:** browser suites, `review:check`, `rehearsal`, `check:portal5`. The portal is untouched; `quote.ts` is unchanged in 6.2.
+
+## Implementer run, sprint/cost-reconciliation (work package 6.3, 2026-11-29)
+
+Base 418c2fc; code:
+- a38de9b: CS-612 amendment, Tandem 563H/563F;
+- 635d6e5: CS-613;
+- 5d1ab5f: CS-605;
+- c6181ca: CS-607;
+- ad27e14: tests and the verifier.
+
+| Check | Result |
+|---|---|
+| `python3 -I docs/development/verify-costs.py review-build/benchmarks` (new; estimate.json lines and inputs.md rates only) | 10/10 benchmarks. Every category, direct cost = manufacturingCost, gross profit, margin and completeness agree. 06, 08 and 09 incomplete (unpriced plywood), the rest complete |
+| Selling estimates of all ten benchmarks against 418c2fc | Identical: price, calculated, manufacturing cost, material cost, hours, every material and hour line, groups |
+| `npm run check:costs` (new) | 42 passed, 0 failed |
+| `check:engineering` / `check:construction` / `check:furniture` | 35 / 56 / 40 passed (drawer-box expectations re-derived by hand for Tandem 563H) |
+| `check:pricing-version` / `check:release` / `check:business` / `check:portal5` / `check:failures` / `check:portal` (type check) | 41 / 41 / 97 / 46 / 22 / clean |
+| `test`, `check:phase6` 54, `check:phase5` 76, `check:phase4` 93, `check:drawings` 43, `check:design` 72, `check:audit` 100 | All passed |
+| `verify-cabinetry.py` / `verify-construction.py` / `verify-furniture.py` / `verify-benchmarks.py` | 0 / 0 / 0 failures / pass |
+| `npm run build:preview`, `npm run review:build` | Built; the README reads branch `sprint/cost-reconciliation` and "not deployed: 28 commits after the deployed artifact version 316" (CS-607) |
+| `npx tsc --noEmit -p .` | Clean |
+
+**Regenerated**, all ten benchmarks:
+- `estimate.json`: definitions and added fields only; its prices, lines and hours are unchanged;
+- `cost-reconciliation.json` and `.md`, and `inputs.md` with the new shop standards;
+- for 06, 08 and 09, the furniture outputs and engineering sets (Tandem 563H boxes, incomplete internal cost).
+
+07's furniture CSV and engineering sets were restored, because only their columns and the date differed.
+
+**Not run:** browser suites, `review:check`, `rehearsal`.
+
+**Limits:**
+- benchmark overhead is not set (no rate is invented), so profit after overhead equals gross profit and says so; `check:costs` exercises a $20/h rate;
+- engineering hours cover joinery, milling and fitting only, so the furniture comparison is labelled not like for like.

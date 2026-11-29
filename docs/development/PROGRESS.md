@@ -125,3 +125,35 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - Other slides (Blum Movento, other side mounts) need the manufacturer's deductions added to the verified table before they're offered.
   - The new door-swing warning in benchmark 10 is a real design point for that layout.
 - **Next action:** independent verification of CS-612, CS-615 and CS-616. Then 6.3 (CS-613) if commissioned.
+
+## 2026-11-29 — work package 6.3 (CS-605, CS-607, CS-613; the owner's Tandem amendment to CS-612; CS-617 to CS-621 registered)
+
+- **Baseline:** 418c2fc, approved by the owner. CS-612, CS-615 and CS-616 are provisionally accepted.
+- **Branch:** `sprint/cost-reconciliation`. Nothing is pushed, merged or deployed; GitHub is still restricted and was not retried.
+- **Commits:**
+  - a38de9b Tandem 563H/563F.
+  - 635d6e5 CS-613.
+  - 5d1ab5f CS-605.
+  - c6181ca CS-607.
+  - ad27e14 `check:costs` and `verify-costs.py`.
+  - The docs commit that records this entry is the last safe commit.
+- **Changed files:**
+  - `src/model/eagle.ts`, `casePiece.ts`, `pieceConstruction.ts`, `pieceEngineering.ts`, `types.ts`, `defaults.ts`, `src/ui/FurnitureBuilder.tsx`, `src/ui/Sidebar.tsx` (CS-612);
+  - `src/model/quote.ts`, `ledger.ts`, `alternatives.ts`, `src/drawings/pieceEngineeringDoc.ts`, `src/ui/Quote.tsx`, `src/styles.css` (CS-613);
+  - `src/model/costReconciliation.ts` (new), `src/ui/JobBusiness.tsx`, `scripts/review/benchmarks.ts`, `scripts/review/costReport.ts` (new) (CS-605);
+  - `scripts/review/build.ts`, `package.ts` (CS-607);
+  - `scripts/check-costs.ts` (new), `check-engineering.ts`, `check-construction.ts`, `check-furniture.ts`, `package.json`;
+  - `docs/development/verify-costs.py` (new), `verify-construction.py`, and the four documents.
+- **Tests:**
+  - `check:costs` 42, `check:engineering` 35, `check:construction` 56, `check:furniture` 40, `check:pricing-version` 41, `check:release` 41;
+  - `check:business` 97, `check:portal5` 46, `check:failures` 22, `check:portal` clean;
+  - `test` and phases 4–6 passed, `check:drawings` 43, `check:design` 72, `check:audit` 100;
+  - `tsc` clean;
+  - all five Python checkers pass;
+  - selling estimates of all ten benchmarks identical.
+- **Owner decisions:**
+  - **CS-618:** Eagle's 3/8" against Blum's 13/32" for 5/8" sides on cabinetry orders.
+  - **Overhead rate:** set it under Job & clock: Costs, for profit after overhead.
+  - **Benchmark plywood:** price the sheet plywood (price book) so 06, 08 and 09 are complete.
+  - **Review build:** it notes a gmail-style address and a library author's address that were already in the app bundle before 6.3, not in this delivery. Worth a look before the next review package.
+- **Next action:** independent verification of CS-605, CS-607, CS-613 and the CS-612 amendment.
