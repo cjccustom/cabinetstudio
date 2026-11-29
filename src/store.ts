@@ -8,7 +8,7 @@ import { crownFit } from './model/parts';
 import { fileVersion, SCHEMA_VERSION } from './model/schema';
 import { shrinkSnapshots, SNAP_EVERY, takeSnapshot } from './snapshots';
 import { placeAssembly } from './model/assembly';
-import { stampCalc } from './model/quote';
+import { priceWentOut, stampCalc } from './model/quote';
 
 export type ViewMode = '3d' | 'plan' | `elev-${WallId}`;
 
@@ -42,6 +42,8 @@ export function normalize(p: Project): Project {
   });
   // Brought up to this schema; a file from a newer Cabinet Studio keeps its number (see schema.ts)
   const out: Project = { ...sample, ...p, projectId: p.projectId ?? uid('proj'), version: Math.max(SCHEMA_VERSION, fileVersion(p)), settings, cabinets, finishes: { ...sample.finishes, ...p.finishes } };
+  // Countertops on inset fronts: measured from the face frame from now on; a job priced before keeps how it was drawn (CS-616)
+  if (p.settings?.topFace == null) out.settings = { ...out.settings, topFace: priceWentOut(out) ? 'door' : 'face' };
   // The calculation versions the job is priced with, kept on it from now on (CS-611)
   const stamped = stampCalc(out);
   out.quote = stamped.quote;

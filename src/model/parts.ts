@@ -46,6 +46,12 @@ function frameless(s: ShopSettings): ShopSettings {
   };
 }
 export const isFrameless = (c: Cabinet, s: ShopSettings) => eff(c, s).construction === 'frameless';
+/**
+ * The face a countertop's overhang is measured from, at depth: the fronts below it (overlay ones stand
+ * proud by their thickness; inset ones are flush with the face frame). A job drawn before this keeps a
+ * door's thickness either way (settings.topFace 'door'). s is the cabinet's effective settings.
+ */
+export const topFrontFace = (depth: number, s: ShopSettings) => depth + (s.doorMount === 'inset' && s.topFace !== 'door' ? 0 : s.doorThickness);
 
 /** How a case side is fastened, from the cabinet's joinery. */
 export function sideFastening(c: Cabinet, bare: boolean, exposed: boolean): string {
@@ -1043,8 +1049,8 @@ function caseParts(c: Cabinet, s: ShopSettings, ends: EndInfo): Part[] {
     // Leading a run: one piece across to the far side of the last cabinet, overhanging its end as it would its own
     const lastExt = run ? panelExtents(run.last, s, { left: false, right: run.lastRight }) : null;
     const top = run && lastExt
-      ? topPart({ ...c, topRight: run.last.topRight }, s, run.span, D + dt, { left: ext.left, right: lastExt.right })
-      : topPart(c, s, W, D + dt, ext);
+      ? topPart({ ...c, topRight: run.last.topRight }, s, run.span, topFrontFace(D, s), { left: ext.left, right: lastExt.right })
+      : topPart(c, s, W, topFrontFace(D, s), ext);
     if (run) {
       const gaps = run.gaps ?? [];
       top.note = [top.note, `One piece across ${fmt(run.span)}`, ...gaps.map((g) => `spans a ${fmt(g.width)} open space: support it with a cleat on the wall${g.width > 36 ? ' and a leg or bracket' : ''}`)].filter(Boolean).join(' · ');

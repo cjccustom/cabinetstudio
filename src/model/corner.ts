@@ -2,7 +2,7 @@
 // Built for the left-hand corner, with the back leg along this wall (x) and the side leg
 // along the other wall (z), then mirrored for the right-hand corner.
 import type { Cabinet, Part, ShopSettings, VisualBox } from './types';
-import { frontBoxes, kickOf, vb } from './parts';
+import { frontBoxes, kickOf, topFrontFace, vb } from './parts';
 import { styleById, panelByCode } from './eagle';
 import { fmt } from '../units';
 
@@ -147,7 +147,7 @@ export function buildCornerParts(c: Cabinet, s: ShopSettings): Part[] {
   }
 
   if (c.kind === 'base' && c.countertop) {
-    const cd = D + dt + s.counterOverhang;
+    const cd = topFrontFace(D, s) + s.counterOverhang;
     parts.push({ name: 'Countertop', role: 'counter', material: 'counter', length: W, width: W2, thickness: s.counterThickness, cut: false,
       boxes: [vb(0, H, 0, W, s.counterThickness, cd), vb(0, H, cd, cd, s.counterThickness, W2 - cd)] });
   }

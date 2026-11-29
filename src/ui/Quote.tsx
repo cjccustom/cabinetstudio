@@ -16,6 +16,7 @@ import { FurnitureSection } from './Furniture';
 import { optionNames, optionPrices } from '../model/proposal';
 import { proposalLines } from '../model/client';
 import { jobRooms } from '../model/rooms';
+import { eff } from '../model/parts';
 import { capability, type Downloads } from '../runtime';
 import { pricingFileName, pricingXlsx } from '../export/pricingWorkbook';
 import { XLSX_TYPE } from '../export/xlsx';
@@ -379,6 +380,7 @@ export function QuoteSummary() {
         <BallparkSection />
 
         <FurnitureCalcNote />
+        <TopFaceNote />
         <FurnitureSection />
 
         <InteriorSection />
@@ -806,6 +808,26 @@ function FurnitureCalcNote() {
       This job’s furniture was priced with the earlier calculation ({earlier.join('; ')}), so it’s kept and its price doesn’t change.{' '}
       <button className="link-btn" onClick={() => commit((p) => toCurrentCalc(p, 'furniture', 'caseFinish'))}>Re-estimate the furniture with the current calculation</button>{' '}
       <span className="muted">A signed agreement isn’t changed by this: send a new price as a revised proposal or a change order.</span>
+    </p>
+  );
+}
+
+/**
+ * A job drawn before countertops on inset fronts were measured from the face frame (CS-616) keeps its
+ * tops as drawn and priced: said here, with the control that redraws them (its drawings then need the
+ * client's approval again, as for any design change).
+ */
+function TopFaceNote() {
+  const project = useStore((s) => s.project);
+  const commit = useStore((s) => s.commit);
+  if (project.settings.topFace !== 'door') return null;
+  const affected = jobRooms(project).some((r) => r.project.cabinets.some((c) => c.kind === 'base' && c.countertop && !c.island && eff(c, r.project.settings).doorMount === 'inset'));
+  if (!affected) return null;
+  return (
+    <p className="warn">
+      The tops on this job’s inset cabinets are drawn as they were priced: overhanging a door’s thickness more than set (the overhang counted from 3/4" in front of the face frame).{' '}
+      <button className="link-btn" onClick={() => commit((p) => ({ ...p, settings: { ...p.settings, topFace: 'face' } }))}>Measure the overhang from the face frame</button>{' '}
+      <span className="muted">The tops get 3/4" shallower; the drawings change, so they need the client’s approval again.</span>
     </p>
   );
 }

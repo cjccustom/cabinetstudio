@@ -7,7 +7,7 @@
 // door forward as it opens, so a neighbour flush with the door face is cleared), in the cabinet's own
 // plan coordinates: x across the face, z out from the wall.
 import type { Cabinet, Project, WallId } from './types';
-import { buildParts, eff } from './parts';
+import { buildParts, eff, topFrontFace } from './parts';
 import { extentsOf, resolveEnds, wallLength, wallNames, wallTransform, type Issue } from './layout';
 import { bbox, opensRight, pullSpots } from './pulls';
 
@@ -75,7 +75,8 @@ function obstacles(p: Project, c: Cabinet): Obstacle[] {
     // A countertop overhangs the doors below it
     if (o.countertop && o.kind === 'base') {
       const top = o.elevation + o.height;
-      out.push(boxOf(corners(d + p.settings.counterOverhang), top, top + p.settings.counterThickness, `the top on ${o.name}`));
+      // From the face of its fronts, as the top is built (topFrontFace)
+      out.push(boxOf(corners(topFrontFace(d, s) + p.settings.counterOverhang), top, top + p.settings.counterThickness, `the top on ${o.name}`));
     }
   }
   return out;

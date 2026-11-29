@@ -364,6 +364,13 @@ export interface ShopSettings {
   drawerWidthDeduction: number;
   drawerHeightDeduction: number;
   drawerRearClearance: number;
+  /**
+   * Where a countertop's overhang is measured from (CS-616): 'face' = the face of the fronts below (overlay
+   * fronts stand proud by their thickness, inset ones are flush with the face frame); 'door' = a door's
+   * thickness in front of the case whatever the fronts, as jobs were drawn before (inset tops 3/4" deeper).
+   * Written once when a job is first opened (normalize); a job whose price had gone out keeps 'door'.
+   */
+  topFace?: 'face' | 'door';
   /** Finished toe kick skin, applied at install. The case is built back by its thickness. */
   toeKickSkin: number;
   endPanel: PanelMode;

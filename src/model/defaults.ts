@@ -51,6 +51,7 @@ export const defaultSettings: ShopSettings = {
   drawerWidthDeduction: 0.625,
   drawerHeightDeduction: 0.8125,
   drawerRearClearance: 0.5,
+  topFace: 'face',
   counterThickness: 1.5,
   counterOverhang: 1,
   shelfSetback: 0.25,
