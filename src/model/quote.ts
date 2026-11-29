@@ -376,6 +376,10 @@ export interface QuoteSettings {
   costOverrides?: Record<string, number>;
   /** Material lines left out of the price on purpose, by lineKey, with the reason. */
   excludedLines?: Record<string, string>;
+  /** Material lines the customer supplies (CS-613), by lineKey, with a note: $0, and not counted as missing. */
+  customerSupplied?: Record<string, string>;
+  /** Material lines that genuinely cost nothing (offcuts on hand, a supplier's free part), by lineKey, with the reason (CS-613). */
+  noCostLines?: Record<string, string>;
   /** Your final call, added to the calculated price. */
   adjustment: number;
   roundTo: number;
@@ -607,11 +611,33 @@ export interface HourLine { group: Group; label: string; qty: number; each: numb
  * (worked out from fitted rates or allowances), excluded (left out on purpose, with the reason in
  * `excluded`) or missing (no price; counted as $0 until one is entered).
  */
-export type PriceStatus = 'verified' | 'estimate' | 'excluded' | 'missing';
-export interface MaterialLine { group: Group; label: string; cost: number; detail: string; missing?: string; /** The estimate, when you've set the cost yourself. */ estimated?: number; status?: PriceStatus; /** Why it's left out of the price. */ excluded?: string }
+export type PriceStatus = 'verified' | 'estimate' | 'excluded' | 'missing' | 'customer' | 'no cost';
+export interface MaterialLine { group: Group; label: string; cost: number; detail: string; missing?: string; /** The estimate, when you've set the cost yourself. */ estimated?: number; status?: PriceStatus; /** Why it's left out of the price. */ excluded?: string; /** The customer supplies it (the note). */ customer?: string; /** It genuinely costs nothing (the reason). */ noCost?: string }
 
-/** A line's price status: missing wins, then what the line says, then a price you set, else an estimate. */
-export const priceStatus = (m: MaterialLine): PriceStatus => (m.missing ? 'missing' : m.excluded ? 'excluded' : m.estimated != null ? 'verified' : m.status ?? 'estimate');
+/** A line's price status: missing wins, then left out, supplied by the customer or no cost, then what the line says, then a price you set, else an estimate. */
+export const priceStatus = (m: MaterialLine): PriceStatus => (m.missing ? 'missing' : m.excluded ? 'excluded' : m.customer ? 'customer' : m.noCost ? 'no cost' : m.estimated != null ? 'verified' : m.status ?? 'estimate');
+
+/** A cost's status in the reconciliation and the ledger (CS-613): what it is, and whether the cost is complete. */
+export type CostStatus = 'known' | 'estimate' | 'allowance' | 'customer' | 'excluded' | 'noCost' | 'partial' | 'unknown';
+/** A material line's cost status. A $0 line with no reason is unknown, never free; a missing price with some cost is partly priced. */
+export function costStatusOf(m: MaterialLine): { status: CostStatus; note?: string } {
+  const st = priceStatus(m);
+  if (st === 'missing') return m.cost > 0 ? { status: 'partial', note: m.missing } : { status: 'unknown', note: m.missing };
+  if (st === 'excluded') return { status: 'excluded', note: m.excluded };
+  if (st === 'customer') return { status: 'customer', note: m.customer };
+  if (st === 'no cost') return { status: 'noCost', note: m.noCost };
+  if (!(m.cost > 0)) return { status: 'unknown', note: '$0 with no price, and no reason given (not customer-supplied, left out or free)' };
+  if (/allowance/i.test(`${m.label} ${m.detail}`)) return { status: 'allowance', note: m.detail };
+  return { status: st === 'verified' ? 'known' : 'estimate' };
+}
+/** What makes a job's estimated cost incomplete: material lines without a price (or only part of one), a finisher with no price. */
+export function unpricedItems(p: Project, r: QuoteResult = priceQuote(p)): string[] {
+  const q = quoteOf(p);
+  const out = r.materials.filter((m) => ['unknown', 'partial'].includes(costStatusOf(m).status)).map((m) => m.label);
+  if (q.paintWhen !== 'none' && r.painter > 0 && !(painterCost(p, q, r.painter) > 0)) out.push('Finisher (no price)');
+  if (r.electrician > 0 && !((q.electrician ?? 0) > 0)) out.push('Electrician (no cost entered)');
+  return out;
+}
 
 /** Sheet goods for one material: priced only when every sheet is, so one unpriced stock size isn't hidden by the rest. */
 function sheetLine(m: { material: string; sheets: { stock: { price: number } }[] }, detail: string): MaterialLine {
@@ -1296,6 +1322,11 @@ export function priceQuote(p: Project): QuoteResult {
     // Left out on purpose, with the reason: $0, and not counted as missing
     const ex = q.excludedLines?.[lineKey(m)];
     if (ex != null) materials[i] = { ...materials[i], cost: 0, excluded: ex || 'Left out of this quote', missing: undefined, estimated: undefined };
+    // Supplied by the customer, or genuinely free, with the note: $0 and said as such (CS-613)
+    const cs = q.customerSupplied?.[lineKey(m)];
+    if (cs != null && ex == null) materials[i] = { ...materials[i], cost: 0, customer: cs || 'Supplied by the customer', missing: undefined, estimated: undefined };
+    const nc = q.noCostLines?.[lineKey(m)];
+    if (nc != null && ex == null && cs == null) materials[i] = { ...materials[i], cost: 0, noCost: nc || 'No cost', missing: undefined, estimated: undefined };
   }
   const price = (h: number, m: number) => {
     const mt = m * (1 + tax);

@@ -17,7 +17,7 @@ export type AltKey = (typeof ALT_KEYS)[number];
  * extras, scope wording and the final adjustment. The shop's rates, method, markup, workload, labor
  * standards, payment schedule and supplies stay the job's, shared by every alternative.
  */
-export const ALT_QUOTE_KEYS = ['painter', 'painterMarkup', 'electrician', 'electricianMarkup', 'electricianScope', 'paintMode', 'paintCost', 'paintPerFront', 'paintPerSqFt', 'paintPerInteriorSqFt', 'paintAllowance', 'paintPerExtraColor', 'paintWhen', 'stainCoat', 'finishingText', 'paintLabel', 'lineLabels', 'linePrices', 'lineBase', 'scopeText', 'scopeExtra', 'extras', 'interiorRates', 'hourOverrides', 'costOverrides', 'excludedLines', 'adjustment', 'height'] as const;
+export const ALT_QUOTE_KEYS = ['painter', 'painterMarkup', 'electrician', 'electricianMarkup', 'electricianScope', 'paintMode', 'paintCost', 'paintPerFront', 'paintPerSqFt', 'paintPerInteriorSqFt', 'paintAllowance', 'paintPerExtraColor', 'paintWhen', 'stainCoat', 'finishingText', 'paintLabel', 'lineLabels', 'linePrices', 'lineBase', 'scopeText', 'scopeExtra', 'extras', 'interiorRates', 'hourOverrides', 'costOverrides', 'excludedLines', 'customerSupplied', 'noCostLines', 'adjustment', 'height'] as const;
 type AltQuote = Partial<Pick<NonNullable<Project['quote']>, (typeof ALT_QUOTE_KEYS)[number]>>;
 export type AltTab = { id: string; name: string; /** Its own estimating choices (see ALT_QUOTE_KEYS); absent on alternatives made before they were kept apart, which take the job's. */ quote?: AltQuote } & Partial<Pick<Project, AltKey>>;
 

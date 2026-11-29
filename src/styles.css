@@ -935,6 +935,7 @@ textarea.text-input { resize: vertical; }
 .price-tag.estimate { color: var(--muted, #6b7280); }
 .price-tag.excluded { color: var(--muted, #6b7280); }
 .price-tag.missing { color: var(--warn); }
+.price-tag.customer, .price-tag.no { color: var(--muted, #6b7280); }
 .save-status { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; margin-right: 6px; white-space: nowrap; }
 .save-status .warn-btn { color: var(--warn); border-color: var(--warn); }
 select.mixed, input.mixed { font-style: italic; color: var(--muted, #6b7280); }

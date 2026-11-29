@@ -8,7 +8,7 @@
 // Labor is costed at the shop's direct labor rate plus overhead per hour, kept apart from what the
 // customer is billed. QuickBooks stays the books of record: nothing here posts to it.
 import type { Project } from './types';
-import { extraHours, extraMaterials, painterCost, priceQuote, quoteOf } from './quote';
+import { extraHours, extraMaterials, painterCost, priceQuote, quoteOf, unpricedItems } from './quote';
 import { purchaseCost, type Purchase } from './procurement';
 import { uid } from './defaults';
 
@@ -55,6 +55,8 @@ export interface Estimate {
   installHours: number;
   /** Hours at the quote's labor cost (the quote engine's own cost). */
   quoteLabor: number;
+  /** What has no price yet (CS-613): with any, the estimated cost is a known subtotal and the profit is at most what's shown. Unset on an estimate frozen before 6.3. */
+  unpriced?: string[];
 }
 export function estimateOf(p: Project, source: Estimate['source'] = 'current', at = Date.now()): Estimate {
   const r = priceQuote(p);
@@ -70,6 +72,7 @@ export function estimateOf(p: Project, source: Estimate['source'] = 'current', a
     extras: q.extras.reduce((t, e) => t + e.amount + extraMaterials(e) * (1 + tax), 0),
     hours, shopHours: r.shopHours, installHours: r.installHours + extraH,
     quoteLabor: hours * q.laborCost,
+    unpriced: unpricedItems(p, r),
   };
 }
 /** Keep the estimate as it stood when the job was sold, once: later changes to the design don't touch it. */
@@ -92,6 +95,10 @@ export interface Ledger {
   complete: boolean;
   /** What's missing before the actual costs can be trusted. */
   missing: string[];
+  /** The estimated cost has every price (CS-613); when false, the estimated and projected profit are at most what's shown. */
+  estimateComplete: boolean;
+  /** The estimate's items without a price. */
+  unpriced: string[];
 }
 
 /** A job's ledger from its design, purchases, expenses, hours and revenue. */
@@ -120,6 +127,9 @@ export function jobLedger(a: { p: Project; purchases: Purchase[]; expenses: Expe
   };
   const projectedCost = actual.total + committed.materials + committed.subs + left.materials + left.subs + left.hours * rate;
   const missing: string[] = [];
+  // An estimate with unpriced items can't give a complete profit (CS-613): the estimate it uses (frozen, or else the current one)
+  const unpriced = base.unpriced ?? estimate.unpriced ?? [];
+  if (unpriced.length) missing.push(`The estimate has ${unpriced.length} item${unpriced.length > 1 ? 's' : ''} without a price (${unpriced.join('; ')}): its cost is a known subtotal, and the estimated and projected profit are at most what's shown`);
   if (!a.done) missing.push('The job isn’t finished on the shop clock');
   if (est.materials > 0 && actual.materials <= 0) missing.push('No material costs recorded');
   if (est.subs > 0 && actual.subs <= 0) missing.push('No finisher or electrician bill recorded');
@@ -136,7 +146,8 @@ export function jobLedger(a: { p: Project; purchases: Purchase[]; expenses: Expe
     margin: { estimated: pct(profit.estimated), projected: pct(profit.projected), actual: profit.actual == null ? null : pct(profit.actual) },
     perHour: { revenue: actual.hours ? adjusted / actual.hours : null, profit: actual.hours && profit.actual != null ? profit.actual / actual.hours : null },
     variance: { materials: actual.materials - est.materials - est.extras, subs: actual.subs - est.subs, hours: actual.hours - base.hours, total: actual.total - est.total },
-    complete, missing: complete ? [] : missing,
+    complete, missing: complete && !unpriced.length ? [] : missing,
+    estimateComplete: !unpriced.length, unpriced,
   };
 }
 

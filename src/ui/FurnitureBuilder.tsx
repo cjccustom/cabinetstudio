@@ -515,7 +515,7 @@ function PieceEngineeringPanel({ kind, piece, put }: { kind: 'bed' | 'case'; pie
         <tr><td>Joinery and fitting: from the engineering</td><td className="num">{e.hours.toFixed(1)} h</td></tr>
         <tr><td>…the shop’s standards for the whole piece (what the price uses)</td><td className="num">{e.standardsHours.toFixed(1)} h</td></tr>
         <tr><td>Manufacturing components ({e.components.reduce((s, c) => s + c.qty, 0)} pieces, {e.components.length} marks)</td><td className="num">{e.ready ? 'complete' : 'not manufacturing-ready'}</td></tr>
-        <tr><td>Internal manufacturing cost (not the selling price)</td><td className="num">${Math.round(e.cost.total).toLocaleString('en-US')}</td></tr>
+        <tr><td>Internal manufacturing cost (not the selling price)</td><td className="num">{e.cost.complete ? '' : 'incomplete: at least '}${Math.round(e.cost.total).toLocaleString('en-US')}</td></tr>
       </tbody></table>
       {!e.ready && <p className="warn">Not manufacturing-ready: {e.construction.notDetailed.join('; ')}.</p>}
       {e.checks.length > 0 && <ul className="table-checks">{e.checks.map((c) => <li key={c}>{c}</li>)}</ul>}

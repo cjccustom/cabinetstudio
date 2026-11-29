@@ -8,7 +8,7 @@ import { paintCostOf, paintCostRates, paintModeOf, heightOf, highWork, electrici
 import { lightingJobOf, lightingParts } from '../model/cabinetLighting';
 import { calcOf, calculatedLines, furnitureCalcFor, priceStatus, toCurrentCalc, type PriceStatus } from '../model/quote';
 
-const priceTitle: Record<PriceStatus, string> = { verified: 'From a supplier’s list or quote, or a price you set', estimate: 'Worked out from rates or an allowance', excluded: 'Left out of the price on purpose', missing: 'No price yet: counted as $0' };
+const priceTitle: Record<PriceStatus, string> = { verified: 'From a supplier’s list or quote, or a price you set', estimate: 'Worked out from rates or an allowance', excluded: 'Left out of the price on purpose', missing: 'No price yet: counted as $0, so costs and profit are incomplete', customer: 'The customer supplies it: $0 to the shop', 'no cost': 'Genuinely costs nothing (the reason is noted)' };
 import { defaultStandards, groupLabel, lineKey, newExtra, paintEstimate, paintLineLabel, paintRates, type Group, priceQuote, quoteOf, scopeItems, type LaborStandards, type QuoteSettings, type Workload, extraFinishes } from '../model/quote';
 import { Field, Section } from './fields';
 import { QuoteRendering } from './Rendering';
@@ -251,6 +251,11 @@ export function QuoteBreakdown() {
     set({ [k]: Object.keys(next).length ? next : undefined });
   };
   const missing = r.materials.filter((m) => m.missing);
+  const mark = (k: 'customerSupplied' | 'noCostLines', line: { group: Group; label: string }, note: string | undefined) => {
+    const next = { ...q[k] };
+    if (note == null) delete next[lineKey(line)]; else next[lineKey(line)] = note;
+    set({ [k]: Object.keys(next).length ? next : undefined });
+  };
   const exclude = (line: { group: Group; label: string }, reason: string | undefined) => {
     const next = { ...q.excludedLines };
     if (reason == null) delete next[lineKey(line)]; else next[lineKey(line)] = reason;
@@ -297,7 +302,9 @@ export function QuoteBreakdown() {
                 <tr key={i} className={m.missing ? 'missing' : m.estimated != null ? 'overridden' : ''}>
                   <td>{m.label}<span className={`price-tag ${priceStatus(m)}`} title={priceTitle[priceStatus(m)]}>{priceStatus(m)}</span>{m.missing && <span className="note">{m.missing}</span>}
                     {m.excluded && <span className="note">Left out: {m.excluded}{q.excludedLines?.[lineKey(m)] != null && <> · <button className="link-btn" onClick={() => exclude(m, undefined)}>put it back</button></>}</span>}
-                    {!m.excluded && <span className="note"><button className="link-btn" onClick={() => exclude(m, 'Left out of this quote on purpose')}>leave out</button></span>}{m.estimated != null && <span className="note">estimate {money(m.estimated)} · <button className="link-btn" onClick={() => setOverride('costOverrides', m, undefined)}>use it</button></span>}</td>
+                    {m.customer && <span className="note">Customer supplies: {m.customer} · <button className="link-btn" onClick={() => mark('customerSupplied', m, undefined)}>put it back</button></span>}
+                    {m.noCost && <span className="note">No cost: {m.noCost} · <button className="link-btn" onClick={() => mark('noCostLines', m, undefined)}>put it back</button></span>}
+                    {!m.excluded && !m.customer && !m.noCost && <span className="note"><button className="link-btn" onClick={() => exclude(m, 'Left out of this quote on purpose')}>leave out</button> · <button className="link-btn" onClick={() => mark('customerSupplied', m, 'Supplied by the customer')}>customer supplies</button> · <button className="link-btn" onClick={() => { const why = window.prompt('Why does it cost nothing?'); if (why?.trim()) mark('noCostLines', m, why.trim()); }}>no cost…</button></span>}{m.estimated != null && <span className="note">estimate {money(m.estimated)} · <button className="link-btn" onClick={() => setOverride('costOverrides', m, undefined)}>use it</button></span>}</td>
                   <td className="muted">{groupLabel[m.group]}</td><td className="muted">{m.detail}</td>
                   <td className="num"><EditNum value={m.cost} digits={0} prefix="$" label={`Cost of ${m.label}`} onSave={(v) => setOverride('costOverrides', m, v)} /></td>
                 </tr>

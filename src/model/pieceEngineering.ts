@@ -41,7 +41,7 @@ export interface PieceComponent extends Component { mark: string; assembly: stri
  * engineering's hours at the internal labor cost. Internal only: the selling price comes from the shop's
  * standards (caseEstimate, bedEstimate), and this never changes it.
  */
-export interface ManufacturingCost { lines: { label: string; cost: number; detail: string; missing?: string }[]; total: number; note: string }
+export interface ManufacturingCost { lines: { label: string; cost: number; detail: string; missing?: string }[]; total: number; note: string; /** Every required material and hardware item priced (CS-613); else total is the known subtotal. */ complete: boolean; unpriced: string[] }
 
 export interface PieceEngineering extends Engineering {
   components: PieceComponent[];
@@ -126,7 +126,8 @@ function manufacturingCost(components: PieceComponent[], fasteners: Fastener[], 
   if (finish) lines.push({ label: 'Finish materials (as the standards)', cost: finish.cost, detail: finish.detail });
   const rate = p ? quoteOf(p).laborCost || 65 : 0;
   lines.push({ label: 'Labor (engineering hours)', cost: hours * rate, detail: `${hours.toFixed(1)} h${rate ? ` at $${rate}/h (the shop’s labor cost)` : ''}` });
-  return { lines, total: lines.reduce((t, l) => t + l.cost, 0), note: 'Internal manufacturing cost from the engineering takeoff: not the selling price, which comes from the shop’s standards and isn’t changed by this.' };
+  const unpricedLines = lines.filter((l) => l.missing).map((l) => l.label);
+  return { lines, total: lines.reduce((t, l) => t + l.cost, 0), complete: !unpricedLines.length, unpriced: unpricedLines, note: `Internal manufacturing cost from the engineering takeoff: not the selling price, which comes from the shop’s standards and isn’t changed by this.${unpricedLines.length ? ` Incomplete: ${unpricedLines.join('; ')} ${unpricedLines.length > 1 ? 'have' : 'has'} no price, so the total is the known subtotal.` : ''}` };
 }
 
 /* ---------- Beds ---------- */
