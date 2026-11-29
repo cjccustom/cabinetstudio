@@ -3,6 +3,7 @@
 // actual, profit) and its purchases from requirement to delivery. Purchases and costs are kept in the
 // shop's shared data under the job's key; nothing is ordered or posted to QuickBooks from here.
 import { useEffect, useMemo, useState } from 'react';
+import { reconcile } from '../model/costReconciliation';
 import { useStore } from '../store';
 import { execLabel, execStatusOf, logActivity, salesLabel, salesStatusOf, type ExecStatus, type SalesStatus } from '../model/dashboard';
 import { choose, decisionState, newDecision, type Decision } from '../model/decisions';
@@ -24,6 +25,7 @@ export function JobBusiness() {
       <StatusAndHistory />
       <DecisionsSection />
       <CostsSection />
+      <ReconciliationSection />
       <PurchasesSection />
     </>
   );
@@ -119,6 +121,7 @@ function CostsSection() {
   return (
     <section className="sheet-sec">
       <h3>Costs and profit</h3>
+      {!L.estimateComplete && <p className="warn"><b>Incomplete estimate:</b> {L.unpriced.length} item{L.unpriced.length > 1 ? 's have' : ' has'} no price ({L.unpriced.join('; ')}). The estimated cost below is the known subtotal; the estimated and projected profit are at most what’s shown.</p>}
       <table className="doc-table money-table">
         <thead><tr><th /><th className="num">Estimate{project.estimate ? ' (as sold)' : ''}</th><th className="num">Committed</th><th className="num">Actual</th></tr></thead>
         <tbody>
@@ -128,7 +131,7 @@ function CostsSection() {
           {row('Overhead', L.est.overhead, null, L.actual.overhead)}
           {L.actual.other ? row('Other', null, null, L.actual.other) : null}
           <tr className="strong"><td>Revenue (contract {money(L.revenue.contract)}{L.revenue.changes ? `, changes ${money(L.revenue.changes)}` : ''})</td><td className="num" colSpan={3}>{money(L.revenue.adjusted)} · received {money(L.revenue.received)}</td></tr>
-          <tr className="strong"><td>Profit</td><td className="num">{money(L.profit.estimated)} ({Math.round(L.margin.estimated * 100)}%)</td><td className="num" colSpan={2}>{L.profit.actual != null ? `${money(L.profit.actual)} (${Math.round(L.margin.actual! * 100)}%) actual` : `${money(L.profit.projected)} projected`}</td></tr>
+          <tr className="strong"><td>Profit{L.estimateComplete ? '' : ' (incomplete)'}</td><td className="num">{L.estimateComplete ? '' : 'at most '}{money(L.profit.estimated)} ({Math.round(L.margin.estimated * 100)}%)</td><td className="num" colSpan={2}>{L.profit.actual != null ? `${money(L.profit.actual)} (${Math.round(L.margin.actual! * 100)}%) actual` : `${money(L.profit.projected)} projected`}</td></tr>
         </tbody>
       </table>
       {L.perHour.revenue != null && <p className="hint">{money(L.perHour.revenue)} of revenue per hour on the clock{L.perHour.profit != null ? `, ${money(L.perHour.profit)} profit per hour` : ''}.</p>}
@@ -196,5 +199,34 @@ function PurchasesSection() {
       })}
       <button className="mini" onClick={draftAll}>{list.length ? 'Add what’s missing from the design' : 'Draft purchases from the design'}</button>
     </section>
+  );
+}
+
+/**
+ * The estimate's cost, itemized by kind (costReconciliation.ts, 6.3): what each total includes, every
+ * item's price status, and an incomplete estimate said plainly with the known subtotal.
+ */
+function ReconciliationSection() {
+  const project = useStore((s) => s.project);
+  const shop = useShop();
+  const R = useMemo(() => reconcile(project, { ...defaultCosts(project), ...shop.costs }), [project, shop.costs]);
+  const pc = (v: number) => `${Math.round(v * 1000) / 10}%`;
+  return (
+    <details className="sheet-sec">
+      <summary>Cost reconciliation{R.complete ? '' : ' (incomplete)'}</summary>
+      {!R.complete && <p className="warn">{R.caveat} Unpriced: {R.incomplete.map((x) => x.label).join('; ')}.</p>}
+      <table className="doc-table money-table"><tbody>
+        {R.categories.filter((c) => c.items).map((c) => <tr key={c.id} title={c.includes}><td>{c.label}{c.incomplete ? <span className="warn"> · {c.incomplete} unpriced</span> : null}</td><td className="num">{money(c.amount)}</td></tr>)}
+        <tr className="strong"><td>Total estimated direct project cost{R.complete ? '' : ' (known subtotal)'}</td><td className="num">{money(R.directCost)}</td></tr>
+        <tr><td>Allocated overhead ({R.overhead.basis})</td><td className="num">{money(R.overhead.amount)}</td></tr>
+        <tr className="strong"><td>Customer selling price</td><td className="num">{money(R.price)}</td></tr>
+        <tr><td>Estimated gross profit{R.complete ? '' : ', at most'}</td><td className="num">{money(R.grossProfit)} ({pc(R.grossMargin)})</td></tr>
+        <tr><td>Estimated profit after overhead{R.complete ? '' : ', at most'}</td><td className="num">{money(R.profitAfterOverhead)} ({pc(R.marginAfterOverhead)})</td></tr>
+      </tbody></table>
+      <p className="hint">{R.definitions.directCost} Labor at cost {money(R.billing.atCost)}; at the bill rate it would be {money(R.billing.billed)} (method B’s pricing, not a cost). {R.ties.matchesQuote ? 'Ties to the quote’s own cost.' : 'Doesn’t tie to the quote’s cost: report this.'}</p>
+      {R.furniture.length > 0 && <table className="doc-table money-table"><thead><tr><th>Furniture</th><th className="num">Standards (priced from)</th><th className="num">Engineering takeoff</th></tr></thead><tbody>
+        {R.furniture.map((f) => <tr key={f.piece}><td>{f.piece}</td><td className="num">{money(f.standards.total)}</td><td className="num">{f.engineering.complete ? '' : 'at least '}{money(f.engineering.total)}</td></tr>)}
+      </tbody></table>}
+    </details>
   );
 }

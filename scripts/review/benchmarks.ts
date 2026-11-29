@@ -16,6 +16,7 @@ import { resolve } from 'node:path';
 import { cabinetFromPreset, presets, sampleProject } from '../../src/model/defaults';
 import { normalize } from '../../src/store';
 import { priceQuote, quoteOf } from '../../src/model/quote';
+import type { Reconciliation } from '../../src/model/costReconciliation';
 import { buildParts } from '../../src/model/parts';
 import { resolveEnds } from '../../src/model/layout';
 import { roomProjects } from '../../src/model/rooms';
@@ -33,6 +34,8 @@ import { engineerBed, engineerCase } from '../../src/model/pieceEngineering';
 import { engineeringHtml } from '../../src/drawings/furnitureEng';
 import { pieceEngineeringHtml } from '../../src/drawings/pieceEngineeringDoc';
 import { furnitureJob, mudroom102, multiRoom } from './samples';
+import { reconcile } from '../../src/model/costReconciliation';
+import { reconciliationMd } from './costReport';
 import type { Cabinet, Project, WallId } from '../../src/model/types';
 
 const OUT = resolve('review-build/benchmarks');
@@ -108,6 +111,7 @@ The complete settings, including nested ones (price books, per-item overrides), 
 (() => {
   mkdirSync(OUT, { recursive: true });
   const index: string[] = [];
+  const recon: { id: string; title: string; R: Reconciliation }[] = [];
   for (const b of benchmarks()) {
     const dir = resolve(OUT, b.id);
     mkdirSync(resolve(dir, 'outputs'), { recursive: true });
@@ -118,7 +122,13 @@ The complete settings, including nested ones (price books, per-item overrides), 
     const out = (name: string, data: string) => writeFileSync(resolve(dir, 'outputs', name), data);
     // Estimate: every hour and material line, the groups' prices, the totals; cost apart from price
     const q = priceQuote(p);
-    out('estimate.json', json({ note: 'Cabinet Studio’s calculation. cost = materials with tax plus hours at the labor cost (manufacturing cost); total = the customer selling price (benchmark assumptions).', totals: { sellingPrice: q.total, calculatedBeforeAdjustments: q.calculated, workload: q.workloadAmount, manufacturingCost: q.cost, materialCost: q.materialCost, tax: q.tax, shopHours: q.shopHours, installHours: q.installHours }, groups: q.groups, hours: q.hours, materials: q.materials, extras: q.extras }));
+    // CS-605: what each figure is, and every part of the manufacturing cost (the finisher, the electrician and extras included)
+    const R = reconcile(p);
+    const qs = quoteOf(p);
+    out('estimate.json', json({ note: 'Cabinet Studio’s calculation (benchmark assumptions). manufacturingCost = materials with purchase tax + every hour (shop, install, delivery, additional work) at the labor cost + the finisher’s and the electrician’s cost to the shop + additional work’s flat amounts and taxed materials: the total estimated direct project cost, no overhead. sellingPrice = the customer price. See cost-reconciliation.md for the itemized account.', definitions: R.definitions, totals: { sellingPrice: q.total, calculatedBeforeAdjustments: q.calculated, workload: q.workloadAmount, manufacturingCost: q.cost, materialCost: q.materialCost, tax: q.tax, shopHours: q.shopHours, installHours: q.installHours, laborCost: qs.laborCost, billRate: qs.billRate, painterPrice: q.painter, painterCost: R.items.filter((x) => x.category === 'finishing' && x.label === 'Finisher').reduce((t, x) => t + x.amount, 0), electricianPrice: q.electrician, electricianCost: qs.electrician ?? 0, extrasCost: qs.extras.reduce((t, e) => t + e.amount, 0), complete: R.complete }, groups: q.groups, hours: q.hours, materials: q.materials, extras: q.extras }));
+    out('cost-reconciliation.json', json(R));
+    writeFileSync(resolve(dir, 'cost-reconciliation.md'), reconciliationMd(b.title, R));
+    recon.push({ id: b.id, title: b.title, R });
     out('labor.csv', csv([['Group', 'Line', 'Qty', 'Hours each', 'Hours', 'Install'], ...q.hours.map((h) => [h.group, h.label, h.qty, h.each, h.hours, !!h.install])]));
     out('materials.csv', csv([['Group', 'Line', 'Cost', 'Detail', 'Status'], ...q.materials.map((m) => [m.group, m.label, m.cost, m.detail, m.missing ? 'missing' : m.excluded ? 'excluded' : m.status ?? 'estimate'])]));
     // Cabinetry: components, cut list, sheets, solid wood, hardware
@@ -168,6 +178,17 @@ The complete settings, including nested ones (price books, per-item overrides), 
     }
     index.push(`| ${b.id} | ${b.title} | ${b.what} | ${q.total.toLocaleString('en-US')} | ${q.shopHours.toFixed(1)} + ${q.installHours.toFixed(1)} |`);
   }
+  // One table across the ten (6.3): the direct cost by its parts, the price, the profit, and what's incomplete
+  const sum = (R: Reconciliation, ...ids: string[]) => R.categories.filter((c) => ids.includes(c.id)).reduce((t, c) => t + c.amount, 0);
+  const m0 = (v: number) => Math.round(v).toLocaleString('en-US');
+  writeFileSync(resolve(OUT, 'COST-RECONCILIATION.md'), `# Cost reconciliation: the ten benchmarks
+
+Each benchmark's \`cost-reconciliation.md\` has every item, its price status and basis. The arithmetic can be reproduced from \`outputs/estimate.json\` and \`inputs.md\` alone: see \`docs/development/verify-costs.py\`. Benchmark pricing assumptions; no overhead rate is set in the benchmarks, so overhead is shown as not set.
+
+| Benchmark | Materials (sheet, solid, hardware, consumables) | Tax | Labor (shop, install, delivery) | Subcontractors | Other direct | Direct cost | Selling price | Gross profit | Margin | Complete |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+${recon.map(({ id, R }) => `| ${id} | ${m0(sum(R, 'sheet', 'solid', 'hardware', 'consumables'))} | ${m0(sum(R, 'tax'))} | ${m0(sum(R, 'shopLabor', 'installLabor', 'delivery'))} | ${m0(sum(R, 'finishing', 'electrical', 'otherSubs'))} | ${m0(sum(R, 'otherDirect'))} | ${m0(R.directCost)} | ${m0(R.price)} | ${R.complete ? '' : 'at most '}${m0(R.grossProfit)} | ${R.complete ? '' : 'at most '}${(R.grossMargin * 100).toFixed(1)}% | ${R.complete ? 'yes' : 'no: ' + R.incomplete.map((x) => x.label).join('; ')} |`).join('\n')}
+`);
   writeFileSync(resolve(OUT, 'README.md'), `# Engineering and estimating benchmarks
 
 Ten fictional projects for independent verification. Each folder holds:
@@ -185,7 +206,7 @@ Ten fictional projects for independent verification. Each folder holds:
 
 **How to use them:** work out the expected results independently from \`inputs.md\` (and \`project.json\` for anything nested), then compare with \`outputs/\`. Nothing here was generated as an "expected answer"; the outputs are Cabinet Studio's own results under test.
 
-**Pricing:** the labor rates, markups, material prices and allowances are Cabinet Studio's standards as configured in this build. They are benchmark assumptions, not a quote to any customer. In \`estimate.json\`, \`manufacturingCost\` (materials with tax, plus hours at the labor cost) is separate from \`sellingPrice\`.
+**Pricing:** the labor rates, markups, material prices and allowances are Cabinet Studio's standards as configured in this build. They are benchmark assumptions, not a quote to any customer. In \`estimate.json\`, \`manufacturingCost\` (materials with tax, every hour at the labor cost, the finisher, the electrician and extras: the direct cost, itemized in \`cost-reconciliation.md\`) is separate from \`sellingPrice\`.
 
 **Furniture engineering:** it is geometry and rules of thumb, not an engineering rating. Its hours are an engineering estimate shown beside the shop's standards, which set the price.
 
