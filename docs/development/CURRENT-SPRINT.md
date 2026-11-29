@@ -1,13 +1,37 @@
-# Proposed next work package — 6.1a: Release integrity
+# Current work package — 6.1b: Furniture components and hardware
 
-Status: not started, pending owner approval. Base: actual Phase 6 repository commit 132cd4a (verify before work; sanitized export is review-only). Do not merge, deploy or publish. No new features. No changes to pricing standards.
+Status: in progress, approved by the owner 2026-11-29.
+
+- **Base:** 0e0151f, the end of 6.1a (release integrity). The independent review provisionally accepted 6.1a, with browser and full integration testing kept for the final integration gate.
+- **Branch:** `sprint/furniture-components`.
+- **Limits:** do not merge, deploy or publish; no new features; no changes to the selling-price standards. CS-603 and CS-604 are out of scope.
+
+6.1a is closed for this package. The owner approved its strict drawing-approval policy: every newly published drawing set requires a new approval.
 
 ## Scope
-1. CS-606: reproduce benchmark 01 using incompatible Compact hinges in a frameless cabinet. With deposit, measurements, drawing approval and other prerequisites satisfied in simulation, ensure incompatible hardware blocks order copy and production release. Use authoritative hardware problems, not duplicated compatibility rules. Keep legitimate missing-price acknowledgement distinct; deliberate exclusions/allowances must be explicit and auditable. Fix compatible configuration to Clip Top as appropriate for positive fixture; verify valid case can release. Test alternate rooms and alternatives.
-2. CS-608: preserve the original overlapping mudroom as negative fixture; correct positive benchmark 04 and sample 10 mudroom with non-overlapping positions that fit measured walls. Review true physical collisions vs intentional trim intersections. Implement appropriate blocking or documented resolution policy for impossible geometry; don't blanket-block decorative intersections. Confirm valid assemblies continue to pass. Recalculate outputs only for changed fixtures.
-3. CS-609: reproduce a newly published drawing set with same design fingerprint and meaningful document-only revision after earlier approval. Confirm old approval does not authorize new set when a new approval is required. Tie release to current required drawing version and design identity; preserve valid manual approval path with explicit revision/document identity and existing history. If intended policy differs, report options instead of silently broadening.
+
+1. **CS-601: furniture component grouping and dimensions.**
+   - Components that differ in size or machining are never grouped together. There is one component per distinct physical geometry, material, grain and machining, and only identical parts are aggregated.
+   - The same authoritative component definitions feed geometry, engineering drawings, cut lists, material takeoffs, estimating and purchasing.
+   - Independently verify benchmark 09: the two smaller upper drawer fronts and the three full-width ones.
+   - Test varied row heights and split drawers, doors and shelves, plus other furniture configurations (other case kinds, inset, beds, tables) for the same defect.
+2. **CS-602: furniture hardware quantities.**
+   - One shared placement and an exact part count for knobs and pulls, hinges and slides.
+   - Independently test the 24-inch boundary and wide and narrow rows.
+   - Independently verify the dresser's hardware quantities.
 
 ## Acceptance
-- Independent expected outcomes for positive and negative fixtures. Test stale approvals, valid current approval, hardware incompatibility, actual missing price, and intentional trim overlap separately. Run focused model/audit/design/portal/release tests as relevant; report exact counts and failures. Full regression reserved for integrated candidate.
-- Preserve previously signed terms, data compatibility, release history and customer isolation. No live records, no secrets. No production publishing.
-- Commit in logical groups. Update issue and verification registers with evidence, not claims. Provide affected fixture inputs/outputs and concise change report. If GitHub inaccessible, provide local patch or sanitized source and checkpoint; no retry loops. Stop when scope complete.
+
+- **Fixtures and tests:**
+  - expected outcomes worked out independently of the code;
+  - focused tests with exact counts;
+  - targeted regression suites;
+  - only the affected benchmark outputs regenerated.
+- **Preserve:**
+  - existing selling-price standards;
+  - previously priced or signed terms (a job priced before the change keeps its estimate);
+  - data compatibility, including saved hand edits.
+- **Records:**
+  - commits in logical groups;
+  - the issue register, verification register and PROGRESS.md updated with evidence.
+- **Delivery while GitHub is restricted:** a change report, a sanitized source archive, an incremental Git bundle, recovery patches and the updated fixtures. Stop when scope is complete.
