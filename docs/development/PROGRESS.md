@@ -92,3 +92,36 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - **CS-611 residual:** jobs published after the paint or case-finish change and signed before deployment keep the earlier rates; the Quote control moves one on.
   - **Construction choices:** confirm the shop rules, for example dovetail drawer boxes bought from Eagle, 2-1/4" five-piece rails, and drawer boxes 1" smaller than the opening. The buffet's 4-7/8" five-piece drawer fronts leave a 3/8" panel, which the check reports.
 - **Next action:** independent verification of CS-603, CS-604 and CS-611 against `check:construction`, `check:pricing-version`, `verify-construction.py` and the 06/08/09 fixtures.
+
+## 2026-11-29 — work package 6.2 (engineering verification: CS-612, CS-615, CS-616; CS-613 and CS-614 registered)
+
+- **Baseline:** 1ee3063, approved by the owner. CS-603, CS-604 and CS-611 are provisionally accepted.
+- **Branch:** `sprint/engineering-verification`. Nothing is pushed, merged or deployed; GitHub is still restricted and was not retried.
+- **Commits:**
+  - 23146e5 CS-616, countertop overhang from the fronts' face.
+  - fb5bbc5 CS-612 and CS-615.
+  - 96c61e1 `check:engineering` and `verify-cabinetry.py`.
+  - The docs commit that records this entry is the last safe commit.
+- **Changed files:**
+  - CS-616: `src/model/types.ts`, `defaults.ts`, `parts.ts`, `corner.ts`, `doorSwing.ts`, `src/store.ts`, `src/ui/Quote.tsx`;
+  - CS-612, CS-615: `src/model/casePiece.ts`, `pieceConstruction.ts`, `pieceEngineering.ts`, `src/ui/FurnitureBuilder.tsx`;
+  - tests: `scripts/check-engineering.ts` (new), `check-construction.ts`, `check-furniture.ts`, `package.json`;
+  - verifiers: `docs/development/verify-cabinetry.py` (new), `verify-construction.py`;
+  - documents: CURRENT-SPRINT.md, ISSUE-REGISTER.md, VERIFICATION.md, PROGRESS.md.
+- **Tests:**
+  - `check:engineering` 30, `check:construction` 56, `check:furniture` 40, `check:pricing-version` 41, `check:release` 41;
+  - `test`: all passed;
+  - `check:phase6` 54, `check:phase5` 76, `check:phase4` 93, `check:drawings` 43, `check:design` 72, `check:audit` 100;
+  - `tsc` clean;
+  - `verify-cabinetry.py` 0 failures on 502 parts, `verify-construction.py` 0, `verify-furniture.py` 0, and `verify-benchmarks.py` passes.
+- **Fixtures:** 02, 06 and 09 were regenerated, plus 10's `validation.json` and `inputs.md`.
+- **Findings:**
+  - The cabinetry engineering matched every stated rule except the inset countertop (CS-616).
+  - No other discrepancies, so nothing else was changed.
+  - CS-613 and CS-614 are registered and retained.
+- **ID note:** CS-616 is a new finding from this package, at the next free ID.
+- **Owner decisions:**
+  - Confirm the slide defaults: side mount on overlay furniture, Tandem on inset.
+  - Other slides (Blum Movento, other side mounts) need the manufacturer's deductions added to the verified table before they're offered.
+  - The new door-swing warning in benchmark 10 is a real design point for that layout.
+- **Next action:** independent verification of CS-612, CS-615 and CS-616. Then 6.3 (CS-613) if commissioned.

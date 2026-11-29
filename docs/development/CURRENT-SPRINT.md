@@ -1,48 +1,40 @@
-# Current work package — 6.1c: Furniture construction, and pricing-calculation versions
+# Current work package — 6.2: Engineering verification
 
 Status: in progress, approved by the owner 2026-11-29.
 
-- **Base:** 41a9eb1, the end of 6.1b. CS-601 and CS-602 are provisionally accepted, with final integration testing outstanding.
-- **Branch:** `sprint/furniture-construction`.
+- **Base:** 1ee3063, the end of 6.1c. CS-603, CS-604 and CS-611 are provisionally accepted, subject to final integration and physical manufacturing verification.
+- **Branch:** `sprint/engineering-verification`.
 - **Limits:**
-  - do not merge, deploy or publish;
-  - no unrelated functionality;
-  - no changes to the selling-price standards;
-  - internal manufacturing cost corrections are kept separate from contractual selling prices.
+  - do not merge or deploy;
+  - no manufacturing cost reconciliation (6.3), additional features, machine-specific CNC development or unrelated integration work.
 
 ## Scope
 
-1. **CS-603: missing bed support components.** Bed construction generates complete, individually identifiable manufacturing components: slat ledgers, center supports and their legs, and the other supports.
-2. **CS-604: furniture joinery definitions and manufacturing geometry disagree.**
-   - The selected construction and joinery drive:
-     - component geometry and machining;
-     - material takeoffs and hardware;
-     - engineering drawings and internal manufacturing cost.
-   - In scope:
-     - web frames;
-     - drawer construction;
-     - frame-and-panel components;
-     - shiplapped backs;
-     - plinth assemblies;
-     - joinery-dependent dimensions.
-   - Components are not grouped by dimensions alone when machining, material, grain or joinery differ.
-   - Mirrored components are distinguished.
-   - Approximate construction geometry is never presented as manufacturing-ready.
-3. **CS-611** (raised by the owner as "CS-610", which the register already uses for the sample-presentation finding): the calculation version used to price a project is persisted and stays consistent throughout its lifecycle.
-   - The earlier mechanism could revert newly priced projects to legacy calculations on signing or production.
-   - The `furnitureComponents2` override had no control.
-   - Test before publishing, after publishing, after signing, in production and through change orders.
-   - Preserve signed agreements and previously issued pricing.
+1. **Review the cabinetry benchmarks** and independently verify:
+   - panel dimensions and joinery allowances;
+   - face frames, inset reveals and drawer dimensions;
+   - hardware clearances and shared components;
+   - material requirements and assembly resizing.
+2. **Correct confirmed discrepancies only.** Don't redesign functioning engineering systems.
+3. **Register the review findings:**
+   - CS-612 furniture drawer-box deductions (in scope);
+   - CS-613 zero-priced required items in internal costs (retained for 6.3);
+   - CS-614 descriptive machining (retained for manufacturing readiness);
+   - CS-615 five-piece drawer fronts without knob and pull machining (in scope).
+4. **CS-612:** derive clearances from the selected hardware, the drawer-side thickness and verified manufacturer requirements. Don't assume all concealed slides share one deduction.
+5. **CS-615:** investigate and correct.
 
 ## Acceptance
 
-- **Expected values:** worked out independently; the affected furniture benchmarks independently verified.
-- **Tests:** targeted regression tests; only affected outputs regenerated.
+- **Dimensions:** keep finished component dimensions, rough stock dimensions and machining requirements distinct.
+- **Configurable defaults:** construction defaults stay configurable where appropriate, not one hard-coded method.
 - **Preserve:**
-  - selling prices (no change from 41a9eb1 for new or priced jobs);
-  - signed agreements;
-  - data compatibility.
-- **Records:**
-  - commits in logical groups;
-  - the issue register, verification register and PROGRESS.md updated with evidence.
-- **Delivery while GitHub is restricted:** a change report, a sanitized source archive, an incremental Git bundle, recovery patches and the updated fixtures. Stop when scope is complete.
+  - selling-price standards;
+  - existing customer agreements;
+  - calculation-version persistence.
+- **Tests and outputs:**
+  - targeted regression tests;
+  - regenerate only affected benchmark outputs;
+  - independently verifiable dimensional calculations.
+- **Records:** the issue register, verification register and PROGRESS.md updated with evidence.
+- **Delivery while GitHub is restricted:** a change report, a sanitized source archive, an incremental Git bundle, recovery patches and the updated fixtures. Stop when complete.

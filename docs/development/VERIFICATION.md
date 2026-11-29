@@ -84,3 +84,38 @@ Base 41a9eb1; code 92600e2 (CS-611), 196663a (CS-603, CS-604), 46a3a1f (tests, v
 - **Regenerated:** only 06, 08 and 09. The other benchmarks were restored; 07 differed only in the new CSV columns.
 - **Not run:** browser suites, `review:check`.
 - **Limits:** sizes are shop rules of thumb, stated in the construction module and change report, not an engineering rating. Internal costs leave unpriced fasteners at $0 and say so. Hand changes in the 3D aren't carried into the schedule; the set says so.
+
+## Implementer run, sprint/engineering-verification (work package 6.2, 2026-11-29)
+
+Base 1ee3063; code 23146e5 (CS-616), fb5bbc5 (CS-612, CS-615), 96c61e1 (tests, verifiers).
+
+### Independent verification of the cabinetry benchmarks
+
+`verify-cabinetry.py` (new) reads only the inputs: the shop standards table in each `inputs.md`, and the cabinets and rows in `project.json`. It states its rules in its header and compares them with `components.csv`.
+
+| Check | Result |
+|---|---|
+| **Coverage** | 44 standard base, wall and tall cabinets in 01–05 and 10, 502 parts. Not covered: the two mantels and one false-front cabinet |
+| **What's checked** | Sides; bottom, top and stretchers (cut width = W − 2 × overhang − 2 × nominal + 2 × dado); back (from under the bottom, at toe kick + bottom rail − reveal, to the top); face-frame stiles and rails; row openings |
+| **Fronts and boxes** | Inset fronts (opening − 2 × 3/32; pairs floor16((opening − 3 × reveal)/2)); overlay fronts (overlay at the edges, half the mid rail less half the gap); frameless as a face frame of the case edges; drawer boxes (Eagle deductions, floor16, slide length within the clear depth less rear clearance); shelves (inside − clearance; depth − rabbet − setback); stone countertop depth |
+| **Result on the 1ee3063 outputs** | One discrepancy: benchmark 02's inset countertop, 25.75 against 25 (CS-616). Everything else matched |
+| **Result on the regenerated outputs** | 0 failures |
+| **Sensitivity** (planted errors, each caught) | 1/8 inset reveal: 3 failures; wrong Tandem deduction: 9; back rabbet ignored: 29; no dados: 135 |
+| **Material requirements** | `verify-benchmarks.py`: arithmetic 10/10, bottoms 38/38, sheet-area bounds pass, no collisions |
+| **Shared components** | Countertop runs, depth checked in the verifier; wood tops and toe-kick skins unchanged |
+| **Assembly resizing** | `check:engineering` resizes 03's bookcase wall (90 → 96: three 32s; → 100: 33.3125 + 33.375 + 33.3125, exact) and 04's mudroom (102 → 108: 19.0625 + 34.9375 + 34.9375 + 19.0625, cubbies following). The resized cabinets' bottoms, rails, backs and shelves follow their widths (32 base: bottom 31, rail 29, back 31; upper shelf 30.4375). A too-narrow width is refused with the reason |
+
+### Tests
+
+| Command | Result |
+|---|---|
+| `npm run check:engineering` (new) | 30 passed, 0 failed |
+| `check:construction` / `check:furniture` | 56 / 40 passed (drawer-box expectations re-derived by hand for the slide rule) |
+| `check:pricing-version` / `check:release` | 41 / 41 passed |
+| `test`, `check:phase6` 54, `check:phase5` 76, `check:phase4` 93, `check:drawings` 43, `check:design` 72, `check:audit` 100 | All passed |
+| `python3 -I verify-construction.py` / `verify-furniture.py` / `verify-cabinetry.py` | 0 / 0 / 0 failures |
+| `npx tsc --noEmit -p .` | Clean, at head and at 23146e5 alone |
+| Selling estimates (`estimate.json`) of 02, 06, 09; the benchmark price table | Unchanged |
+
+- **Regenerated:** 02 (countertop and drawings), 06 and 09 (drawer boxes, slides, five-piece hole machining), and 10's `validation.json` and `inputs.md` (one door-swing warning the corrected check finds). The others were restored: their drawings differed only by the date.
+- **Not run:** browser suites, `review:check`, `rehearsal`, `check:portal5`. The portal is untouched; `quote.ts` is unchanged in 6.2.
