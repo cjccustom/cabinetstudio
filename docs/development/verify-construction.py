@@ -9,7 +9,8 @@ Rules (shop rules of thumb, as stated in the 6.1c change report):
         dovetailed case (solid default): sub-top full width, bottom between the sides + 2 * 3/8" sliding dovetail;
         dados and rabbets: both + 2 * 1/4"; solid case: 1/2" shiplapped back (laps 3/8", gaps 1/16", boards about
         5-1/2"), web frames of 2-1/2" rails (front and back the frame length, sides depth - 5 + 2 * 1" tenons);
-        drawer boxes 1" narrower and lower than the clear opening (side-mount), 3" steps of slide length;
+        drawer boxes from the clear opening by the slide's deductions (side mount 1-1/16 W, 1/2 H; Tandem 5/8 or 3/8 W,
+        13/16 H), floored to 1/16, the longest slide size within the clear depth less 1/2;
         plinth set back 1": front 2 * (case width/2 - 1), returns to the back, a back rail between the returns;
         five-piece doors: 2-1/4" stiles and rails, 3/8" stub tenons and panel grooves, plywood panels 1/16" small.
   bed (frame): 3" posts, 1-1/2 × 7 rails, 1 × 1-1/2 ledgers the rail length, slats the width less the rails and
@@ -48,8 +49,16 @@ for d in sorted(root.glob('[0-9]*')):
         if c['base'] == 'plinth':
             px = cw / 2 - 1; faceZ = c['depth'] / 2 - c['overhang']; back = faceZ - cd; pz1 = faceZ - 1 - 0.75
             want += [('Plinth front', '', 1, 2 * px, c['baseH'], 0.75), ('Plinth return', 'left', 1, pz1 - back, c['baseH'], 0.75), ('Plinth return', 'right', 1, pz1 - back, c['baseH'], 0.75), ('Plinth back rail', '', 1, 2 * px - 1.5, c['baseH'], 0.75)]
-        # Drawer boxes (Eagle dovetail, the default): per drawer, the clear opening less 1" each way; depth in 3" steps
-        slide = max(12, math.floor((cd - 0.75 - 0.25 - 1) / 3) * 3)
+        # Drawer boxes (Eagle dovetail, the default), per drawer from the clear opening, for the slide (6.2, CS-612):
+        # side mount (overlay default): 1-1/16 off the width, 1/2 off the height; Tandem (inset default): 5/8 (1/2" sides)
+        # or 3/8 (5/8" sides) off the width, 13/16 off the height; floored to 1/16; length the longest of the slide's sizes
+        # within the clear depth (case depth - 3/4 front - back) less 1/2 rear clearance
+        tandem = (c.get('slide') or ('tandem' if c.get('fronts') == 'inset' else 'sidemount')) == 'tandem'
+        sd = c.get('drawerSide') or 0.5
+        wded = ({0.5: 0.625, 0.625: 0.375}[sd]) if tandem else 1.0625; hded = 0.8125 if tandem else 0.5
+        lens = [9, 12, 15, 18, 21] if tandem else [10, 12, 14, 16, 18, 20, 22, 24]
+        slide = max([x for x in lens if x <= depth_in - 0.5] or [0])
+        f16 = lambda v: math.floor(v * 16 + 1e-6) / 16
         if (c.get('drawerJoinery') or 'dovetail') == 'dovetail':
             boxes = {}
             top = H
@@ -58,7 +67,7 @@ for d in sorted(root.glob('[0-9]*')):
                 for k in range(r['split']):
                     left = 0.75 if k == 0 else 0.375; right = 0.75 if k == r['split'] - 1 else 0.375
                     if r['type'] == 'drawer':
-                        kk = key(cw / r['split'] - left - right - 1, h - above - below - 1, slide); boxes[kk] = boxes.get(kk, 0) + 1
+                        kk = key(f16(cw / r['split'] - left - right - wded), f16(h - above - below - hded), slide); boxes[kk] = boxes.get(kk, 0) + 1
             for (l, w, t), q in boxes.items(): want.append(('Drawer box (Eagle dovetail, purchased)', '', q, l, w, t))
         if c.get('frontStyle') == 'shaker':
             for i, r in enumerate(rows):

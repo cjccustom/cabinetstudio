@@ -42,7 +42,8 @@ const fresh: Project = { ...p0, portal: undefined, contract: undefined, dropbox:
   eq('CS-602 dresser knobs: the 3D places 10', qtyOf(parts, 'Knob'), 10);
   eq('…the engineering schedule lists 10', fastener(e, 'Knobs'), 10);
   eq('…the allowance prices 10 at $8', caseEstimate(d, fresh).materials.find((m) => m.label.startsWith('Knobs'))?.cost, 80);
-  eq('…five pairs of slides, 15" (case depth 19.25 less front and back, in 3" steps)', `${fastener(e, 'Drawer slides (pairs)')} ${e.fasteners.find((f) => f.name === 'Drawer slides (pairs)')?.spec.slice(0, 3)}`, '5 15"');
+  // The slides the boxes are sized for (CS-612): side mount on overlay fronts; 18 clear (19.25 less the 3/4 front and 1/2 back) less 1/2 rear: 16"
+  eq('…five pairs of side-mount slides, 16"', `${fastener(e, 'Drawer slides (pairs)')} ${e.fasteners.find((f) => f.name === 'Drawer slides (pairs)')?.spec.slice(0, 15)}`, '5 Side mount, 16"');
   eq('…no hinges (no doors)', fastener(e, 'Hinges'), 0);
   // Drawer boxes priced at their own fronts: 2 at the 29.125 × 6.875 size and 3 at 58.375 × 7.4167, slide 15
   const boxes = 2 * eaglePrice('drawerBox', 29.125 - 1.5, 6.875 - 1.5, 15) + 3 * eaglePrice('drawerBox', 58.375 - 1.5, 7.416667 - 1.5, 15) + 5 * 38;
