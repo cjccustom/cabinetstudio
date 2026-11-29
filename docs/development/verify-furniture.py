@@ -1,7 +1,8 @@
 """Independent check of case-piece fronts and hardware (CS-601, CS-602) in the benchmark exports.
 
 Works from each piece's inputs in project.json alone (no application code) and compares with the
-exported outputs/furniture-components.csv and outputs/furniture-hardware.csv. Overlay fronts only:
+exported outputs/furniture-assemblies.csv (or, before 6.1c, furniture-components.csv) and
+outputs/furniture-hardware.csv. Overlay fronts only:
 1/8" gaps between fronts; a front over 24" wide takes two knobs or pulls; a door opening whose front
 is over 24" is a pair. Usage: python3 -I verify-furniture.py review-build/benchmarks
 """
@@ -28,8 +29,16 @@ for d in sorted(root.glob('[0-9]*')):
                     leaves = 2 if w > PAIR else 1; lw = (w - GAP) / 2 if leaves == 2 else w
                     doors[(r4(fh), r4(lw))] += leaves; pulls += leaves
         comp = [x for x in csv.DictReader((d / 'outputs/furniture-components.csv').open()) if x['Piece'] == c['name']]
-        got_f = Counter({(r4(float(x['Finished L'])), r4(float(x['Finished W']))): int(x['Qty']) for x in comp if x['Component'] == 'Drawer front'})
-        got_d = Counter({(r4(float(x['Finished L'])), r4(float(x['Finished W']))): int(x['Qty']) for x in comp if x['Component'] == 'Door'})
+        asm = d / 'outputs/furniture-assemblies.csv'
+        if asm.exists():  # 6.1c on: fronts and doors are assemblies (a five-piece front is stiles, rails and a panel)
+            rows_a = [x for x in csv.DictReader(asm.open()) if x['Piece'] == c['name'] and x['Kind']]
+            got_f, got_d = Counter(), Counter()
+            for x in rows_a:
+                if x['Kind'] == 'drawer': got_f[(r4(float(x['Front W'])), r4(float(x['Front H'])))] += int(x['Qty'])
+                else: got_d[(r4(float(x['Front H'])), r4(float(x['Front W'])))] += int(x['Qty'])
+        else:
+            got_f = Counter({(r4(float(x['Finished L'])), r4(float(x['Finished W']))): int(x['Qty']) for x in comp if x['Component'] == 'Drawer front'})
+            got_d = Counter({(r4(float(x['Finished L'])), r4(float(x['Finished W']))): int(x['Qty']) for x in comp if x['Component'] == 'Door'})
         hw = {x['Item']: int(x['Qty']) for x in csv.DictReader((d / 'outputs/furniture-hardware.csv').open()) if x['Piece'] == c['name']} if (d / 'outputs/furniture-hardware.csv').exists() else {}
         want_pulls = 0 if c.get('hardware') == 'none' else pulls
         got_pulls = hw.get('Knobs', hw.get('Pulls', 0))
