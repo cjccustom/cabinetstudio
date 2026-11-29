@@ -1,36 +1,47 @@
-# Current work package — 6.1b: Furniture components and hardware
+# Current work package — 6.1c: Furniture construction, and pricing-calculation versions
 
 Status: in progress, approved by the owner 2026-11-29.
 
-- **Base:** 0e0151f, the end of 6.1a (release integrity). The independent review provisionally accepted 6.1a, with browser and full integration testing kept for the final integration gate.
-- **Branch:** `sprint/furniture-components`.
-- **Limits:** do not merge, deploy or publish; no new features; no changes to the selling-price standards. CS-603 and CS-604 are out of scope.
-
-6.1a is closed for this package. The owner approved its strict drawing-approval policy: every newly published drawing set requires a new approval.
+- **Base:** 41a9eb1, the end of 6.1b. CS-601 and CS-602 are provisionally accepted, with final integration testing outstanding.
+- **Branch:** `sprint/furniture-construction`.
+- **Limits:**
+  - do not merge, deploy or publish;
+  - no unrelated functionality;
+  - no changes to the selling-price standards;
+  - internal manufacturing cost corrections are kept separate from contractual selling prices.
 
 ## Scope
 
-1. **CS-601: furniture component grouping and dimensions.**
-   - Components that differ in size or machining are never grouped together. There is one component per distinct physical geometry, material, grain and machining, and only identical parts are aggregated.
-   - The same authoritative component definitions feed geometry, engineering drawings, cut lists, material takeoffs, estimating and purchasing.
-   - Independently verify benchmark 09: the two smaller upper drawer fronts and the three full-width ones.
-   - Test varied row heights and split drawers, doors and shelves, plus other furniture configurations (other case kinds, inset, beds, tables) for the same defect.
-2. **CS-602: furniture hardware quantities.**
-   - One shared placement and an exact part count for knobs and pulls, hinges and slides.
-   - Independently test the 24-inch boundary and wide and narrow rows.
-   - Independently verify the dresser's hardware quantities.
+1. **CS-603: missing bed support components.** Bed construction generates complete, individually identifiable manufacturing components: slat ledgers, center supports and their legs, and the other supports.
+2. **CS-604: furniture joinery definitions and manufacturing geometry disagree.**
+   - The selected construction and joinery drive:
+     - component geometry and machining;
+     - material takeoffs and hardware;
+     - engineering drawings and internal manufacturing cost.
+   - In scope:
+     - web frames;
+     - drawer construction;
+     - frame-and-panel components;
+     - shiplapped backs;
+     - plinth assemblies;
+     - joinery-dependent dimensions.
+   - Components are not grouped by dimensions alone when machining, material, grain or joinery differ.
+   - Mirrored components are distinguished.
+   - Approximate construction geometry is never presented as manufacturing-ready.
+3. **CS-611** (raised by the owner as "CS-610", which the register already uses for the sample-presentation finding): the calculation version used to price a project is persisted and stays consistent throughout its lifecycle.
+   - The earlier mechanism could revert newly priced projects to legacy calculations on signing or production.
+   - The `furnitureComponents2` override had no control.
+   - Test before publishing, after publishing, after signing, in production and through change orders.
+   - Preserve signed agreements and previously issued pricing.
 
 ## Acceptance
 
-- **Fixtures and tests:**
-  - expected outcomes worked out independently of the code;
-  - focused tests with exact counts;
-  - targeted regression suites;
-  - only the affected benchmark outputs regenerated.
+- **Expected values:** worked out independently; the affected furniture benchmarks independently verified.
+- **Tests:** targeted regression tests; only affected outputs regenerated.
 - **Preserve:**
-  - existing selling-price standards;
-  - previously priced or signed terms (a job priced before the change keeps its estimate);
-  - data compatibility, including saved hand edits.
+  - selling prices (no change from 41a9eb1 for new or priced jobs);
+  - signed agreements;
+  - data compatibility.
 - **Records:**
   - commits in logical groups;
   - the issue register, verification register and PROGRESS.md updated with evidence.

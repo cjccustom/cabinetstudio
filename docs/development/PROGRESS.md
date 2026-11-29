@@ -63,3 +63,32 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - `FURNITURE_COMPONENTS_AT` is set to 2026-11-29 12:00 UTC. A proposal published between then and deployment will be estimated the new way. The owner can set it to the deploy time when approving deployment.
   - Saved edits keyed `Drawer front#0` on a bed with several drawers used to apply to every front. They now apply to the first only, which is what the key always meant.
 - **Next action:** independent verification of CS-601 and CS-602 against `check:furniture`, `verify-furniture.py` and the 06/09 fixtures. CS-603 and CS-604 come next only if commissioned.
+
+## 2026-11-29 — work package 6.1c (CS-603, CS-604, CS-611)
+
+- **Baseline:** 41a9eb1, approved by the owner. CS-601 and CS-602 are provisionally accepted.
+- **Branch:** `sprint/furniture-construction`. Nothing is pushed, merged or deployed; GitHub is still restricted and was not retried.
+- **Commits:**
+  - 92600e2 CS-611, calculation versions kept on the job.
+  - 196663a CS-603 and CS-604, the manufacturing construction.
+  - 46a3a1f `check:construction`, `verify-construction.py` and the exports.
+  - The docs commit that records this entry is the last safe commit.
+- **Changed files:**
+  - `src/model/quote.ts`, `src/store.ts`, `src/ui/Quote.tsx` (CS-611);
+  - `src/model/pieceConstruction.ts` (new), `pieceEngineering.ts`, `casePiece.ts` (`caseFronts`, `CASE_DIMS`), `bed.ts` (`BED_DIMS`), `src/drawings/pieceEngineeringDoc.ts`, `src/ui/FurnitureBuilder.tsx`;
+  - `scripts/check-construction.ts`, `scripts/check-pricing-version.ts` (new), `check-furniture.ts`, `check-phase6.ts`, `scripts/review/benchmarks.ts`, `package.json`;
+  - `docs/development/verify-construction.py` (new), `verify-furniture.py`, CURRENT-SPRINT.md, ISSUE-REGISTER.md, VERIFICATION.md, PROGRESS.md.
+- **Tests:**
+  - `check:construction` 56, `check:pricing-version` 41, `check:furniture` 40;
+  - `test`: all passed;
+  - `check:phase6` 54, `check:phase5` 76, `check:phase4` 93, `check:drawings` 43, `check:design` 72, `check:audit` 100, `check:release` 41, `check:portal5` 46;
+  - `rehearsal` passed;
+  - `tsc` clean;
+  - `verify-construction.py` 31/31, `verify-furniture.py` 10/10, and `verify-benchmarks.py` passes;
+  - selling estimates identical to 41a9eb1 for 22 fixture-and-state pairs.
+- **Fixtures:** only benchmarks 06, 08 and 09 were regenerated.
+- **ID note:** the owner's "CS-610" is registered as CS-611, because CS-610 was already the sample-presentation finding.
+- **Owner decisions:**
+  - **CS-611 residual:** jobs published after the paint or case-finish change and signed before deployment keep the earlier rates; the Quote control moves one on.
+  - **Construction choices:** confirm the shop rules, for example dovetail drawer boxes bought from Eagle, 2-1/4" five-piece rails, and drawer boxes 1" smaller than the opening. The buffet's 4-7/8" five-piece drawer fronts leave a 3/8" panel, which the check reports.
+- **Next action:** independent verification of CS-603, CS-604 and CS-611 against `check:construction`, `check:pricing-version`, `verify-construction.py` and the 06/08/09 fixtures.
