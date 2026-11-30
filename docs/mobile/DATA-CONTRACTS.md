@@ -1,6 +1,6 @@
 # Cabinet Studio Mobile: data contracts
 
-Status: M0 proposal. These are the shapes shared by the iPhone, the iPad, the portal field-sync service and Cabinet Studio on the Mac. TypeScript notation, as in `src/model`; the Swift models mirror them field by field, and a check like `check:clock` will compare them (M3).
+Status: M0 contracts refined during M1 for later packages. These are the shapes shared by the iPhone, the iPad, the portal field-sync service and Cabinet Studio on the Mac. TypeScript notation, as in `src/model`; the Swift models mirror them field by field, and a check like `check:clock` will compare them (M3).
 
 **General rules:**
 - every id is a stable UUID string, chosen where the record is first made;
@@ -14,10 +14,14 @@ Status: M0 proposal. These are the shapes shared by the iPhone, the iPad, the po
 ```ts
 interface Property {
   id: string;                 // persistent: the customer's house
-  projectId: string;          // Cabinet Studio's project id (Project.projectId)
   clientKey?: string;         // the client record it belongs to
   label: string;              // "123 Sample Lane" or "Main house"
   floors: Floor[];
+  rev: number; updatedAt: number;
+}
+interface ProjectPropertyLink {
+  projectId: string; propertyId: string;
+  rooms: { roomId: string; captureId: string; captureRev: number; designRoomId?: string }[];
   rev: number; updatedAt: number;
 }
 interface Floor {
@@ -37,10 +41,10 @@ interface Room {
   captures: string[];         // Capture ids, oldest first
   /** Rooms it opens into (shared openings or walls), from the structure or set by hand. */
   adjacent?: { roomId: string; via: 'opening' | 'wall' | 'manual'; openingId?: string }[];
-  /** Cabinet Studio's design room this room became, once imported (Project room id). */
-  designRoomId?: string;
 }
 ```
+
+One property can serve several projects. Each project links its selected rooms and exact capture revisions. Advancing one link does not rewrite another project's link or share additional property data (MS-015).
 
 ## 2. Captures: original geometry, kept
 
@@ -58,6 +62,11 @@ interface Capture {
   plan: PlanGeometry;
   /** Where the plan departs from the raw geometry (merged short walls, a curve as segments, an approximated slope). Never empty when anything was approximated. */
   approximations: { what: string; detail: string }[];
+  /** Reviewed links from the superseded revision; ambiguous and missing matches remain unresolved. */
+  geometryReconciliation?: {
+    kind: 'wall' | 'opening'; previousId: string; currentId?: string;
+    status: 'matched' | 'ambiguous' | 'missing'; reviewedAt?: number; reviewedBy?: string;
+  }[];
   /** Replaces an earlier capture of the same room (selective rescan). */
   supersedes?: string;
   rev: number;
@@ -72,6 +81,8 @@ interface PlanGeometry {
 }
 ```
 
+Geometry IDs are scoped to their capture revision. Existing references retain the original revision. An explicit reconciliation record is required before a reference is moved to a new revision (MS-016).
+
 **Rectangles are never silent.** When Cabinet Studio turns a capture into its rectangular design room, it:
 - keeps `designRoomId ↔ capture`;
 - writes the approximation list into the job, not only on the import screen;
@@ -80,17 +91,17 @@ interface PlanGeometry {
 ## 3. Measurements, with provenance
 
 ```ts
-type Standing = 'estimated' | 'verified' | 'approved';
+type Standing = 'estimated' | 'needsVerification' | 'verified' | 'approved';
 interface Measurement {
   id: string; projectId: string; propertyId?: string; roomId?: string;
   /** What was measured: a wall, an opening, a utility, an item, or free text. */
-  subject: { kind: 'wall' | 'opening' | 'utility' | 'ceiling' | 'item' | 'other'; ref?: string; label: string };
+  subject: { kind: 'wall' | 'opening' | 'utility' | 'ceiling' | 'item' | 'other'; ref?: string; capture?: { id: string; rev: number }; label: string };
   inches: number;             // parsed; the text as entered is kept too
   text?: string;
   standing: Standing;
   /** estimated: from a capture (id and revision); verified: tape, laser (and its model), or other. */
-  source: { kind: 'lidar'; captureId: string; captureRev: number } | { kind: 'tape' | 'laser' | 'other'; tool?: string };
-  by: { device: string; person?: string }; at: number;
+  source: { kind: 'lidar'; captureId: string; captureRev: number } | { kind: 'tape' | 'laser' | 'other'; tool?: string } | { kind: 'legacy'; importId: string };
+  by?: { device: string; person?: string }; at?: number; // May be unknown on legacy imports only
   /** Approved only in Cabinet Studio on the Mac, against a design revision (designFingerprint). */
   approval?: { at: number; designFingerprint: string; releaseCheckId?: string };
   supersedes?: string;        // the earlier value it replaces (kept)
@@ -101,6 +112,7 @@ interface Measurement {
 
 **Rules:**
 - `standing: 'estimated'` can't become `'approved'`. Approval needs a `'verified'` value, or a new verified entry referring to it.
+- A parseable legacy value with insufficient provenance is `needsVerification`. Preserve its original text and provenance gaps. A verified successor requires an identified observer/device, time and measurement method. Keep unparseable text as an import review item (MS-020).
 - The portal rejects an `approval` set from a device.
 - Cabinet Studio's release field checks accept only an approved value, which the owner gives in the release panel.
 
@@ -138,6 +150,7 @@ interface AssetRef { id: string /* sha256 of the bytes, hex */; kind: string; by
 ```
 
 - **Ids:** the id is the content hash, so the same file always has the same id and is stored once.
+- **Authorization:** requests carry a project ID and require both device access to that project and its grant for the asset. A known hash never confers access (MS-017).
 - **Upload:** `begin`, then `part`s, then `commit`, verified against the hash.
 - **On the device:** an asset is never deleted before the service has acknowledged it.
 
@@ -147,15 +160,18 @@ interface AssetRef { id: string /* sha256 of the bytes, hex */; kind: string; by
 interface FieldOp {
   opId: string; device: string; at: number;          // when it happened on the device
   projectId: string;
-  record: 'visit' | 'measurement' | 'capture' | 'property' | 'annotation';
+  record: 'visit' | 'measurement' | 'capture' | 'property' | 'projectPropertyLink' | 'annotation';
   id: string; baseRev?: number;                      // the revision it edits (absent: a new record)
   body: unknown;                                     // the record, as above
 }
-interface FieldAck { opId: string; ok: true; rev: number } | { opId: string; ok: false; conflict?: { current: unknown; rev: number }; error?: string }
+type FieldAck = { opId: string; ok: true; rev: number } | { opId: string; ok: false; conflict?: { current: unknown; rev: number }; error?: string }
 ```
 
 - **Idempotent:** the same opId twice returns the first answer, as the Shop Clock does.
 - **Stale edits:** a stale `baseRev` returns the current record, and nothing is overwritten.
+
+- **Nearby:** require an encrypted session between mutually authenticated devices, user confirmation bound to the session, and authorization for its selected project before any inventory or payload is exchanged (MS-018).
+- **Revocation:** the service rejects future requests after revocation. A reachable client can attempt local cleanup. An offline device may retain its local copy (MS-019).
 
 ## 7. Field snapshot (down, from the Mac)
 
@@ -163,7 +179,7 @@ interface FieldAck { opId: string; ok: true; rev: number } | { opId: string; ok:
 interface FieldSnapshot {
   projectId: string; code: string; publishedAt: number; designFingerprint: string;
   client: { name: string; address?: string; phone?: string; email?: string };
-  property?: Property; visits: Visit[];
+  property?: Property; propertyLink?: ProjectPropertyLink; visits: Visit[];
   selections?: { id: string; title: string; options: { id: string; label: string; price?: number }[] }[];  // customer prices only
   estimate?: { low: number; high: number; basis: string };                                                    // a range, never costs or rates
   presentation?: { assets: AssetRef[]; pages: { title: string; asset?: AssetRef; text?: string }[] };         // customer-safe
@@ -172,6 +188,7 @@ interface FieldSnapshot {
 }
 ```
 
+- **Property projection:** include only rooms, revisions and assets linked to and authorized for the snapshot’s project.
 - **Built by:** Cabinet Studio, through one filter shared with `presentation.ts` and `customerSafe.ts`.
 - **Never included:** costs, labor, hours, margins, markups, overhead, supplier prices, other customers, credentials.
 
@@ -179,6 +196,6 @@ interface FieldSnapshot {
 
 | File | Read by | How |
 |---|---|---|
-| ScanFile v1 and v2 (`app: "CJC Room Scan"`) | Cabinet Studio (today, `roomScan.ts`); Mobile (import, M2) | Wrapped as a Capture: `plan` from the file; `raw` empty; `approximations` noted ("1/8" rounded at capture; rectangular room assumed"); typed `measurements` become Measurements with standing `verified`, source `tape`, and the size text parsed (`parseMeasure`), flagged when it can't be read |
+| ScanFile v1 and v2 (`app: "CJC Room Scan"`) | Cabinet Studio (today, `roomScan.ts`); Mobile (import, M2) | Wrapped as a Capture: `plan` from the file; `raw` empty; `approximations` noted ("1/8" rounded at capture; rectangular room assumed"); typed `measurements` retain their text and source; parsed values with insufficient provenance enter as `needsVerification`, and unreadable values enter import review |
 | A `.csproperty` package (M3) | Mobile, Cabinet Studio (M7) | `manifest.json` (Property, Captures, Measurements, Visits) plus assets by hash |
 | CapturedRoom JSON or USDZ alone | Mobile | As a raw capture, without a plan until processed |

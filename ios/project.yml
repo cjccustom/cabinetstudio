@@ -1,51 +1,73 @@
-# The Shop Clock iPhone app, as an XcodeGen project: on a Mac, `brew install xcodegen`, then
-# `xcodegen` in this folder makes ShopClock.xcodeproj. Set DEVELOPMENT_TEAM (your Apple Developer
-# team id) below, or in Xcode under Signing & Capabilities. See README.md.
-name: ShopClock
+name: CabinetStudioMobile
 options:
   bundleIdPrefix: com.cjccustomcarpentry
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
+configFiles:
+  Release: Config/Portal.xcconfig
 settings:
+  configs:
+    Debug:
+      CLOCK_MODE: demo
+      CLOCK_APNS_ENVIRONMENT: development
+      SHOPCLOCK_ID: com.cjccustomcarpentry.shopclock.demo
+      SHOPCLOCK_URL_SCHEME: shopclock-demo
+      SHOPCLOCK_KEYCHAIN_SUFFIX: com.cjccustomcarpentry.shopclock.demo.shared
   base:
-    DEVELOPMENT_TEAM: ""            # your 10-character team id
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
-    SWIFT_VERSION: "5.10"
-    SHOPCLOCK_APP_GROUP: group.com.cjccustomcarpentry.shopclock
+    SWIFT_VERSION: "5.0"
+    CLOCK_MODE: portal
+    SHOPCLOCK_ID: com.cjccustomcarpentry.shopclock
+    SHOPCLOCK_URL_SCHEME: shopclock
+    SHOPCLOCK_KEYCHAIN_SUFFIX: com.cjccustomcarpentry.shopclock.shared
+    SHOPCLOCK_APP_GROUP: group.$(SHOPCLOCK_ID)
 targets:
   ShopClock:
     type: application
     platform: iOS
     sources:
+      - Mobile
       - ShopClock/App
       - ShopClock/Shared
-    resources: []
     info:
       path: ShopClock/App/Info.plist
       properties:
-        CFBundleDisplayName: Shop Clock
+        CFBundleDisplayName: Cabinet Studio Mobile
         UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: false
         NSLocationWhenInUseUsageDescription: Shop Clock can remind you to start or stop the clock when you arrive at or leave the shop or a jobsite. It doesn’t keep a location history.
         NSLocationAlwaysAndWhenInUseUsageDescription: To remind you when you arrive at or leave the shop or a jobsite, even with the app closed. Only the arrival or departure you confirm is recorded.
         CFBundleURLTypes:
-          - CFBundleURLSchemes: [shopclock]
+          - CFBundleURLSchemes: ['$(SHOPCLOCK_URL_SCHEME)']
+        ClockMode: $(CLOCK_MODE)
+        ClockServerHost: $(CLOCK_SERVER_HOST)
+        ClockAPNsEnvironment: $(CLOCK_APNS_ENVIRONMENT)
+        ClockURLScheme: $(SHOPCLOCK_URL_SCHEME)
         AppGroup: $(SHOPCLOCK_APP_GROUP)
-        KeychainGroup: $(AppIdentifierPrefix)com.cjccustomcarpentry.shopclock.shared
-        BGTaskSchedulerPermittedIdentifiers: [com.cjccustomcarpentry.shopclock.sync]
+        KeychainGroup: $(AppIdentifierPrefix)$(SHOPCLOCK_KEYCHAIN_SUFFIX)
+        BGTaskSchedulerPermittedIdentifiers: [$(SHOPCLOCK_ID).sync]
         UIBackgroundModes: [fetch]
     entitlements:
       path: ShopClock/App/ShopClock.entitlements
       properties:
         com.apple.security.application-groups: [$(SHOPCLOCK_APP_GROUP)]
-        keychain-access-groups: [$(AppIdentifierPrefix)com.cjccustomcarpentry.shopclock.shared]
-        aps-environment: development
+        keychain-access-groups: [$(AppIdentifierPrefix)$(SHOPCLOCK_KEYCHAIN_SUFFIX)]
+        aps-environment: $(CLOCK_APNS_ENVIRONMENT)
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.cjccustomcarpentry.shopclock
+        PRODUCT_BUNDLE_IDENTIFIER: $(SHOPCLOCK_ID)
         TARGETED_DEVICE_FAMILY: "1,2"
     dependencies:
       - target: ShopClockWidgets
@@ -61,13 +83,18 @@ targets:
         CFBundleDisplayName: Shop Clock
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        ClockMode: $(CLOCK_MODE)
+        ClockServerHost: $(CLOCK_SERVER_HOST)
+        ClockAPNsEnvironment: $(CLOCK_APNS_ENVIRONMENT)
+        ClockURLScheme: $(SHOPCLOCK_URL_SCHEME)
         AppGroup: $(SHOPCLOCK_APP_GROUP)
-        KeychainGroup: $(AppIdentifierPrefix)com.cjccustomcarpentry.shopclock.shared
+        KeychainGroup: $(AppIdentifierPrefix)$(SHOPCLOCK_KEYCHAIN_SUFFIX)
     entitlements:
       path: ShopClock/Widgets/ShopClockWidgets.entitlements
       properties:
         com.apple.security.application-groups: [$(SHOPCLOCK_APP_GROUP)]
-        keychain-access-groups: [$(AppIdentifierPrefix)com.cjccustomcarpentry.shopclock.shared]
+        keychain-access-groups: [$(AppIdentifierPrefix)$(SHOPCLOCK_KEYCHAIN_SUFFIX)]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.cjccustomcarpentry.shopclock.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: $(SHOPCLOCK_ID).widgets
+        TARGETED_DEVICE_FAMILY: "1,2"

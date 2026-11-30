@@ -6,13 +6,31 @@
 // The portal's clock is the record: if this app, a widget or the Live Activity is gone, nothing changes there.
 import Foundation
 import Security
-#if canImport(WidgetKit)
+#if os(iOS) && canImport(WidgetKit)
 import WidgetKit
 #endif
 
 enum ClockConfig {
-    static var appGroup: String { Bundle.main.object(forInfoDictionaryKey: "AppGroup") as? String ?? "group.com.cjccustomcarpentry.shopclock" }
-    static let defaultServer = "https://cjc-portal.cody-ac4.workers.dev"
+    static func info(_ key: String) -> String? { Bundle.main.object(forInfoDictionaryKey: key) as? String }
+    static var defaults: UserDefaults { info("AppGroup").flatMap(UserDefaults.init(suiteName:)) ?? .standard }
+    static var urlScheme: String { info("ClockURLScheme") ?? "shopclock" }
+    static var refreshIdentifier: String { "\(Bundle.main.bundleIdentifier ?? "com.cjccustomcarpentry.shopclock").sync" }
+    static func url(_ destination: String) -> URL? { URL(string: "\(urlScheme)://\(destination)") }
+    static var demo: Bool { info("ClockMode") == "demo" }
+    static var sandboxPush: Bool { info("ClockAPNsEnvironment") != "production" }
+
+    static var portal: URL? {
+        #if DEBUG
+        return nil
+        #else
+        guard info("ClockMode") == "portal",
+              let host = info("ClockServerHost"), !host.isEmpty,
+              let url = URL(string: "https://\(host)"), url.host(percentEncoded: false) == host,
+              url.path.isEmpty, url.port == nil, url.user == nil, url.password == nil,
+              url.query == nil, url.fragment == nil else { return nil }
+        return url
+        #endif
+    }
 }
 
 enum Keychain {
@@ -25,13 +43,18 @@ enum Keychain {
         if let g = accessGroup, !g.hasPrefix("$(") { q[kSecAttrAccessGroup as String] = g }
         return q
     }
-    static func save(_ token: String) {
-        delete()
+    static func save(_ token: String) throws {
         var q = query()
         q[kSecValueData as String] = Data(token.utf8)
         // Readable once the phone has been unlocked after a restart, so Lock Screen controls and the Live Activity's buttons work
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(q as CFDictionary, nil)
+        let status = SecItemAdd(q as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            let result = SecItemUpdate(query() as CFDictionary, [kSecValueData as String: Data(token.utf8)] as CFDictionary)
+            guard result == errSecSuccess else { throw ClockError(message: "Could not update the device credential in Keychain (\(result)).") }
+        } else if status != errSecSuccess {
+            throw ClockError(message: "Could not save the device credential in Keychain (\(status)).")
+        }
     }
     static func load() -> String? {
         var q = query()
@@ -58,13 +81,16 @@ final class ClockStore: @unchecked Sendable {
     private let lock = NSLock()
     private var flushing = false
 
-    init() { defaults = UserDefaults(suiteName: ClockConfig.appGroup) ?? .standard }
+    init() { defaults = ClockConfig.defaults }
 
-    var server: String {
-        get { defaults.string(forKey: "server") ?? ClockConfig.defaultServer }
-        set { defaults.set(newValue, forKey: "server") }
+    var portal: URL? {
+        guard let url = ClockConfig.portal else { return nil }
+        // A stored override from an older build may reference a different environment.
+        if let previous = defaults.string(forKey: "server"),
+           previous.trimmingCharacters(in: CharacterSet(charactersIn: "/")) != url.absoluteString { return nil }
+        return url
     }
-    var paired: Bool { Keychain.load() != nil }
+    var paired: Bool { ClockConfig.demo ? defaults.bool(forKey: "demoPaired") : Keychain.load() != nil }
 
     /// The last state from the portal (or as changed here since), and the difference between the portal's clock and this phone's.
     var cached: ClockState? {
@@ -86,7 +112,13 @@ final class ClockStore: @unchecked Sendable {
     private struct Empty: Codable {}
 
     func call<T: Decodable>(_ method: String, _ body: [String: Any]? = nil, as: T.Type = T.self) async throws -> T {
-        guard let url = URL(string: "\(server)/clock/api/\(method)") else { throw ClockError(message: "The portal’s address isn’t right.") }
+        if ClockConfig.demo {
+            let payload = try body.map { try JSONSerialization.data(withJSONObject: $0) }
+            let response = try await DemoClock.shared.response(method, body: payload)
+            return try JSONDecoder().decode(T.self, from: response)
+        }
+        guard let portal else { throw ClockError(message: "The Clock portal is unavailable in this build.") }
+        let url = portal.appending(path: "clock/api").appending(path: method)
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         req.httpMethod = body == nil ? "GET" : "POST"
         req.setValue("application/json", forHTTPHeaderField: "content-type")
@@ -102,7 +134,16 @@ final class ClockStore: @unchecked Sendable {
 
     /// Pair this phone with a code from Cabinet Studio (Job & clock → Devices and detection → Pair a device).
     func pair(code: String, label: String) async throws {
-        guard let url = URL(string: "\(server)/clock/api/pair") else { throw ClockError(message: "The portal’s address isn’t right.") }
+        if ClockConfig.demo {
+            guard code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == DemoClock.code else {
+                throw ClockError(message: "Use the fictional pairing code \(DemoClock.code).")
+            }
+            defaults.set(true, forKey: "demoPaired")
+            _ = try await refresh()
+            return
+        }
+        guard let portal else { throw ClockError(message: "The Clock portal is unavailable in this build.") }
+        let url = portal.appending(path: "clock/api/pair")
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "content-type")
@@ -110,10 +151,20 @@ final class ClockStore: @unchecked Sendable {
         let (data, res) = try await URLSession.shared.data(for: req)
         let env = try? JSONDecoder().decode(Envelope<Empty>.self, from: data)
         guard let token = env?.token else { throw ClockError(message: env?.error ?? "Pairing didn’t work.", status: (res as? HTTPURLResponse)?.statusCode ?? 0) }
-        Keychain.save(token)
+        try Keychain.save(token)
         _ = try await refresh()
     }
-    func unpair() { Keychain.delete(); cached = nil; queue = []; reloadWidgets() }
+    func unpair() {
+        if ClockConfig.demo {
+            defaults.removeObject(forKey: "demoPaired")
+            defaults.removeObject(forKey: "demoOffline")
+        } else {
+            Keychain.delete()
+        }
+        cached = nil
+        queue = []
+        reloadWidgets()
+    }
 
     @discardableResult
     func refresh() async throws -> ClockState {
@@ -137,7 +188,7 @@ final class ClockStore: @unchecked Sendable {
     @discardableResult
     func perform(_ op: String, jobId: String? = nil, activity: String? = nil, at: Double? = nil, source: String = "ios") async -> ClockState? {
         let p = PendingOp(opId: "i-\(UUID().uuidString.prefix(18))", op: op, jobId: jobId, activity: activity, at: at ?? now, source: source)
-        lock.lock(); queue = queue + [p]; lock.unlock()
+        lock.withLock { queue = queue + [p] }
         if let s = cached { cached = Self.apply(p, to: s); reloadWidgets() }
         await flush()
         return cached
@@ -145,13 +196,14 @@ final class ClockStore: @unchecked Sendable {
 
     /// Send what's waiting. Refused changes are dropped (and said); a lost connection keeps them for later.
     func flush() async {
-        lock.lock()
-        if flushing { lock.unlock(); return }
-        flushing = true
-        let ops = queue
-        lock.unlock()
-        defer { lock.lock(); flushing = false; lock.unlock() }
-        guard Keychain.load() != nil else { return }
+        guard paired, ClockConfig.demo || portal != nil else { return }
+        let pending: [PendingOp]? = lock.withLock {
+            guard !flushing else { return nil }
+            flushing = true
+            return queue
+        }
+        guard let ops = pending else { return }
+        defer { lock.withLock { flushing = false } }
         if ops.isEmpty { _ = try? await refresh(); return }
         struct SyncResult: Decodable { struct R: Decodable { let opId: String; let ok: Bool; let error: String? }; let results: [R]; let state: ClockState }
         do {
@@ -162,11 +214,11 @@ final class ClockStore: @unchecked Sendable {
                 return d
             }
             let r: SyncResult = try await call("sync", ["ops": body, "source": ops.first?.source ?? "ios"])
-            lock.lock(); queue = queue.filter { q in !r.results.contains { $0.opId == q.opId } }; lock.unlock()
-            if let bad = r.results.first(where: { !$0.ok }) { lastError = bad.error }
+            lock.withLock { queue = queue.filter { q in !r.results.contains { $0.opId == q.opId } } }
             took(r.state)
+            if let bad = r.results.first(where: { !$0.ok }) { lastError = bad.error }
         } catch let e as ClockError where e.refused {
-            lock.lock(); queue = queue.filter { q in !ops.contains(q) }; lock.unlock()
+            lock.withLock { queue = queue.filter { q in !ops.contains(q) } }
             lastError = e.message
         } catch {
             lastError = "Offline: \(queue.count) change\(queue.count == 1 ? "" : "s") waiting"
@@ -257,15 +309,14 @@ final class ClockStore: @unchecked Sendable {
     func registerPush(kind: String, token: Data, activityId: String? = nil) async {
         var d: [String: Any] = ["kind": kind, "token": token.map { String(format: "%02x", $0) }.joined()]
         if let activityId { d["activityId"] = activityId }
-        #if DEBUG
-        d["sandbox"] = true
-        #endif
+        guard !ClockConfig.demo, paired else { return }
+        d["sandbox"] = ClockConfig.sandboxPush
         struct R: Decodable {}
         let _: R? = try? await call("apns", d)
     }
 
     func reloadWidgets() {
-        #if canImport(WidgetKit)
+        #if os(iOS) && canImport(WidgetKit)
         WidgetCenter.shared.reloadAllTimelines()
         if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
         #endif

@@ -1,4 +1,9 @@
-ShopClock.xcodeproj/
+/*.xcodeproj/
+/Config/Portal.local.xcconfig
+/ShopClock/App/Info.plist
+/ShopClock/App/ShopClock.entitlements
+/ShopClock/Widgets/Info.plist
+/ShopClock/Widgets/ShopClockWidgets.entitlements
 build/
 DerivedData/
 *.xcuserstate

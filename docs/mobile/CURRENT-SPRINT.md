@@ -1,46 +1,17 @@
-# Current sprint: M0, architecture and development roadmap
+# Current sprint · M1 universal foundation and Shop Clock commissioning
 
-- **Track:** Cabinet Studio Mobile (native Apple), separate from desktop Phase 6.
-- **Branch:** `mobile/m0-architecture`, from `main` 1f2f6b1 (the deployed baseline). It doesn't include or touch the desktop `sprint/…` branches.
-- **Status:** complete, pending the owner's review.
+M0 baseline `67eef860ded1704d383afb6e226714fc9fa0fda5`. Work is on the local `mobile/m1-foundation` branch in an independent clone.
 
-## Scope
+## Review scope
 
-**In:**
-- a review of the existing mobile-related code;
-- the architecture, data contracts, roadmap M0 to M8, acceptance criteria and issue register;
-- the backend changes identified (not made).
+- Universal SwiftUI navigation, runtime RoomPlan and device-owner policy capability checks, and clearly labeled module availability.
+- Existing Shop Clock app, embedded widget, and portal contract. Debug runs a fictional local service. Release retains the established app identity and uses a local HTTPS hostname.
+- Architecture decisions are recorded and MS-015 through MS-020 are tracked for later packages. Multi-room scanning, field synchronization, native Meeting and Presenting are later milestones.
 
-**Out:**
-- any app, portal or backend code change;
-- deploying, merging, or changing the live portal;
-- new features in the desktop app;
-- changes to selling prices.
+## Acceptance pending
 
-## Reviewed
+- Run the Debug app on iPhone and iPad simulators. Exercise compact and regular navigation, RoomPlan capability visibility, and Clock deep links. Capture screenshots.
+- Run signed device tests on iPhone and iPad, including widget shared data, Live Activities, Dynamic Island, Shortcuts, Siri, and reminders.
+- Verify signed upgrade over the previous Shop Clock, original pairing and queued actions against a non-production portal. Verify APNs lane and push-to-start with existing authorized credentials.
 
-| Area | Files |
-|---|---|
-| Room Scan app | `scanner/CJC Room Scan.swiftpm/` (App, ContentView, ScanController, ScanFile, Package) |
-| Shop Clock app | `ios/project.yml`, `ios/ShopClock/App/*`, `Shared/*` (ClockStore, Models, Intents, LiveActivity), `Widgets/*`, `ci_scripts/` |
-| Importer | `src/model/roomScan.ts`, `src/model/photoRoom.ts`, `src/ui/PhotoRoom.tsx` |
-| Meeting | `src/model/meeting.ts`, `src/ui/Meeting.tsx`, `meeting/ballpark.html` |
-| Measurements and release | `src/model/client.ts` (Measurement), `src/model/release.ts` (field checks) |
-| Clock service | `portal/src/clockDO.ts`, `clockCore.ts`, `apns.ts`, the device pairing and allow-list in `worker.ts` |
-| Data access | `src/dropbox.ts` (the claude.ai connector) |
-| Customer safety | `src/model/presentation.ts`, `src/model/customerSafe.ts` |
-
-## Outcome
-
-- **Findings:** MS-001 to MS-014 (ISSUE-REGISTER.md). Four are high:
-  - **MS-001:** LiDAR values labelled measured.
-  - **MS-002:** provenance and geometry lost on apply.
-  - **MS-008:** Shop Clock never compiled.
-  - **MS-010:** no native data path.
-- **Release is safe today:** production release isn't fed by the importer; its field checks use values entered separately. That guarantee is written down as S4 and will be tested in M7.
-- **Recommendations:**
-  - one universal app on the Shop Clock bundle id;
-  - a scoped portal field-sync service (R2 assets, append-only inbox, Mac-published snapshots);
-  - Multipeer and AirDrop for nearby transfer;
-  - a separate customer-safe Presenting projection.
-- **Next package:** M1, once the owner approves M0 and decides D1 (bundle id). M1 needs a session on the owner's Mac.
+Setup and device steps are in [the iOS README](../../ios/README.md). The [progress log](PROGRESS.md) records actual measurements and blockers.

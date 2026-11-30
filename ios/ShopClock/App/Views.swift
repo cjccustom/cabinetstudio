@@ -1,13 +1,23 @@
 // The screens: pairing; the clock (the project, the activity and the time, big; favorite activities as
 // big buttons; break, pause, resume, clock out; the CNC); the project and activity pickers; today's
 // time to check (confirm detected time, assign it, fix times, fill gaps); settings.
+import AppIntents
 import SwiftUI
 import SafariServices
 
 struct RootView: View {
     @EnvironmentObject var m: ClockModel
     var body: some View {
-        if m.paired { ClockView() } else { PairView() }
+        VStack(spacing: 0) {
+            if ClockConfig.demo {
+                Text("Demo · fictional labor records")
+                    .font(.footnote.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(6)
+                    .background(.orange.opacity(0.15))
+            }
+            if m.paired { ClockView() } else { PairView() }
+        }
     }
 }
 
@@ -20,14 +30,20 @@ struct PairView: View {
         NavigationStack {
             Form {
                 Section {
-                    Text("In Cabinet Studio, open Job & clock → Devices and detection → Pair a device, and type the code here.")
+                    if ClockConfig.demo {
+                        Text("Enter \(DemoClock.code) to pair with the on-device demo clock.")
+                    } else if ClockStore.shared.portal != nil {
+                        Text("In Cabinet Studio, open Job & clock → Devices and detection → Pair a device, and type the code here.")
+                    } else {
+                        Text("The Clock portal is unavailable in this build.")
+                    }
                     TextField("Pairing code", text: $code).textInputAutocapitalization(.characters).font(.title2.monospaced()).autocorrectionDisabled()
-                    TextField("This phone’s name", text: $name)
+                    TextField("Device name", text: $name)
                 }
                 if let msg = m.message { Section { Text(msg).foregroundStyle(.red) } }
                 Section {
                     Button(busy ? "Pairing…" : "Pair") { busy = true; Task { await m.pair(code: code, label: name); busy = false } }
-                        .disabled(code.count < 8 || busy)
+                        .disabled(code.count < 8 || busy || (!ClockConfig.demo && ClockStore.shared.portal == nil))
                 }
             }
             .navigationTitle("Shop Clock")
@@ -353,6 +369,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) var dismiss
     @ObservedObject var reminders = Reminders.shared
     @State private var kiosk = false
+    @AppStorage("demoOffline", store: ClockConfig.defaults) private var demoOffline = false
     var body: some View {
         NavigationStack {
             Form {
@@ -374,17 +391,24 @@ struct SettingsView: View {
                     Toggle("A timer that’s been forgotten", isOn: $reminders.forgottenOn)
                 }
                 Section("Siri and Shortcuts") {
-                    Text("Say “Start Shop Clock”, “Take a break in Shop Clock”, “Clock out with Shop Clock”, or “Start face frames in Shop Clock”. For “Start assembly” on its own, make a shortcut with that name in the Shortcuts app running Switch activity → Assembly. The Action Button, an NFC tag (Shortcuts → Automation → NFC) and Control Center can run any of them.").font(.footnote)
+                    Text("Say “Start Shop Clock”, “Take a break in Cabinet Studio Mobile”, “Clock out with Cabinet Studio Mobile”, or “Start face frames in Cabinet Studio Mobile”. For “Start assembly” on its own, make a shortcut with that name in the Shortcuts app running Switch activity → Assembly. The Action Button, an NFC tag (Shortcuts → Automation → NFC) and Control Center can run any of them.").font(.footnote)
                     ShortcutsLink()
                 }
                 Section {
-                    Button("Open the shop kiosk") { kiosk = true }
-                    Button("Unpair this phone", role: .destructive) { ClockStore.shared.unpair(); Task { await m.refresh() } }
+                    if ClockConfig.demo {
+                        Toggle("Simulate offline clock", isOn: $demoOffline)
+                            .onChange(of: demoOffline) { _, _ in Task { await m.refresh() } }
+                    } else if ClockStore.shared.portal != nil {
+                        Button("Open the shop kiosk") { kiosk = true }
+                    }
+                    Button("Unpair this device", role: .destructive) { ClockStore.shared.unpair(); Task { await m.refresh() } }
                 }
             }
             .navigationTitle("Settings")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
-            .sheet(isPresented: $kiosk) { SafariView(url: URL(string: "\(ClockStore.shared.server)/clock")!) }
+            .sheet(isPresented: $kiosk) {
+                if let portal = ClockStore.shared.portal { SafariView(url: portal.appending(path: "clock")) }
+            }
         }
     }
 }

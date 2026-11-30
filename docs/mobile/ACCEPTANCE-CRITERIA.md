@@ -41,8 +41,9 @@ Each package is accepted when every criterion holds and the evidence is recorded
    - offline, queued actions replay once with their original times, and the portal shows no duplicates;
    - the Lock Screen widget and controls, the Live Activity and Dynamic Island, Siri ("clock in to …") and a Shortcut work;
    - APNs push-to-start starts an activity.
-4. **The iPad:** runs the app. Scan is hidden there and the clock works.
-5. **Server address:** it comes from the build configuration, and the committed value isn't the live address (MS-007).
+4. **Navigation and capabilities:** iPhone uses Clock and Workspace tabs. Regular-width iPad uses a module sidebar. Both run the Clock demo. Scan is absent wherever RoomPlan reports that capture is unavailable. Planned modules are clearly labeled.
+5. **Server address:** Release reads a local build setting. Debug uses separate identifiers and runs the fictional Clock without network requests (MS-007).
+6. **Independent review:** record build outcomes, simulator runs and screenshots if available. Keep device-only migration, widgets, permissions, notifications, and APNs open until verified on physical hardware.
 
 ## M2
 
@@ -108,3 +109,11 @@ Each package is accepted when every criterion holds and the evidence is recorded
 2. **Distribution:** a TestFlight build installs over Shop Clock, keeping its pairing.
 3. **App Store requirements:** the privacy manifest and usage strings are complete. Accessibility passes on the main paths.
 4. **Lost device:** the device can be revoked and wiped as documented.
+
+
+## Cross-package findings from M1 review
+
+- **MS-015 and MS-016 (M2, M3, M7):** two projects share a property's scan data, link independently to exact revisions, and can retain distinct room selections. A rescan preserves prior geometry references and flags ambiguous or missing matches for review.
+- **MS-017 and MS-018 (M3):** a stolen hash and an unverified peer both fail to obtain customer data. An authorized nearby transfer verifies both devices, the selected project and encrypted transport.
+- **MS-019 (M3, M8):** a revoked credential cannot access the server. A device kept offline may retain its copy. Recovery documentation states that limit.
+- **MS-020 (M2, M5, M7):** parseable legacy text without sufficient provenance enters verification review. Only a separately verified measurement can advance toward release approval.

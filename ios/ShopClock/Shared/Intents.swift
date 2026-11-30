@@ -140,7 +140,7 @@ struct OpenPickerIntent: AppIntent {
     static var title: LocalizedStringResource = "Choose project and activity"
     static var openAppWhenRun = true
     func perform() async throws -> some IntentResult {
-        UserDefaults(suiteName: ClockConfig.appGroup)?.set(true, forKey: "openPicker")
+        ClockConfig.defaults.set(true, forKey: "openPicker")
         return .result()
     }
 }

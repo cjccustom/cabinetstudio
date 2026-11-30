@@ -19,3 +19,13 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
   - D1 to D10 (MOBILE-ROADMAP.md), above all D1 (keep the Shop Clock bundle id) and D2 (the field-sync service);
   - D10: the M0 message was cut off at "Development boundaries: Work on a dedicated mobile development branch". The earlier boundaries were applied.
 - **Next action:** the owner reviews M0. Then M1 (universal foundation and Shop Clock commissioning), which needs a session on the owner's Mac with Xcode.
+
+## M1 universal foundation and commissioning · November 29 local session
+
+- **Branch and baseline:** `mobile/m1-foundation` created at `67eef860ded1704d383afb6e226714fc9fa0fda5` after verifying the M0 delivery bundle. The checkout is an independent clone.
+- **Implementation:** adaptive SwiftUI shell, RoomPlan capability gating, module availability, local Debug clock, local Release hostname configuration, original Release identity, and Xcode compiler fixes. The portal contract and desktop application are unchanged.
+- **Build verification:** XcodeGen 2.49.0 generated the project. Xcode 27.1 and SDK 27.1 built and linked the ShopClock app and ShopClockWidgets extension for arm64 Simulator Debug, arm64 iOS Debug, and arm64 iOS Release. The final builds used no code signing and emitted no compiler or project validation warnings.
+- **First-build fixes (MS-008):** caught errors from the Core Location event stream in its nonthrowing task, imported AppIntents for ShortcutsLink, scoped synchronous lock operations away from async call sites, and declared iPad orientations. The nested macro sandbox was unavailable in the agent shell, so the verification builds used a command-local Swift compiler setting.
+- **Regression:** all 92 existing Clock contract checks and 11 native smoke assertions passed. Browser Clock regression could not start Chromium because the macOS session denied Mach port registration. The unchanged npm lockfile failed `npm ci` on its existing local `xatlas-web` dependency; verification installed dependencies with `npm install --no-package-lock`.
+- **Runtime acceptance:** iPhone and iPad simulator launch was blocked by CoreSimulator service access. Screenshots, runtime navigation, and hardware capability checks are pending. Physical devices, signing, app upgrade continuity, widgets, Siri, system controls, and APNs remain pending.
+- **Review:** MS-015 through MS-020 are documented for later work. Owner steps are in [ios/README.md](../../ios/README.md). Changes are local for independent review.

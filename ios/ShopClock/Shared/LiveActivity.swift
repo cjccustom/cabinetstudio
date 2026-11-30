@@ -41,10 +41,23 @@ enum LiveActivityManager {
             for extra in current.dropFirst() { await extra.end(nil, dismissalPolicy: .immediate) }
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {
             do {
-                let a = try Activity.request(attributes: ShopClockAttributes(title: "Shop Clock"), content: c, pushType: .token)
+                let a = try Activity.request(attributes: ShopClockAttributes(title: "Shop Clock"), content: c, pushType: ClockConfig.demo ? nil : .token)
                 watch(a)
             } catch {
                 // Not allowed right now (background, Live Activities off): the clock itself is unaffected
+            }
+        }
+    }
+
+    /// Tokens may have arrived before pairing completed.
+    static func registerCurrentTokens() async {
+        guard !ClockConfig.demo else { return }
+        if #available(iOS 17.2, *), let token = Activity<ShopClockAttributes>.pushToStartToken {
+            await ClockStore.shared.registerPush(kind: "start", token: token)
+        }
+        for activity in Activity<ShopClockAttributes>.activities {
+            if let token = activity.pushToken {
+                await ClockStore.shared.registerPush(kind: "activity", token: token, activityId: activity.id)
             }
         }
     }
@@ -56,6 +69,7 @@ enum LiveActivityManager {
 
     /// Once, at launch: the push-to-start token (iOS 17.2+), and Live Activities the portal starts.
     static func start() {
+        guard !ClockConfig.demo else { return }
         for a in Activity<ShopClockAttributes>.activities { watch(a) }
         Task { for await a in Activity<ShopClockAttributes>.activityUpdates { watch(a) } }
         if #available(iOS 17.2, *) {

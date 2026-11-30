@@ -31,7 +31,7 @@ A separate native Apple track, apart from desktop Phase 6. Every package is on i
 ## M1: universal app foundation and Shop Clock commissioning
 
 - **Goal:** the existing Shop Clock compiles, signs, installs and runs on the owner's iPhone and iPad, unchanged in behavior, and becomes the shell of Cabinet Studio Mobile.
-- **Dependencies:** M0 approved; D1 (bundle id) decided; the Mac with Xcode and the developer team id.
+- **Dependencies:** M0 approved; D1 approved subject to a signed upgrade test; the Mac with Xcode and the developer team id.
 - **Source changes:**
   - `ios/project.yml`:
     - display name "Cabinet Studio Mobile" (bundle ids kept, D1);
@@ -48,7 +48,7 @@ A separate native Apple track, apart from desktop Phase 6. Every package is on i
 - **Decisions:**
   - D1, the bundle id;
   - whether the iPad keeps the clock's full screen or a compact one;
-  - the minimum iOS (17 proposed, D9).
+  - the approved iOS and iPadOS 17 minimum (D9).
 
 ## M2: multi-room and multi-floor scanning
 
@@ -111,7 +111,7 @@ A separate native Apple track, apart from desktop Phase 6. Every package is on i
     - notes split into private and customer-visible;
     - requirements; the site checklist (the same groups as `siteChecks`); utilities;
     - scans received from the iPhone, with room and property plans and 3D;
-    - follow-ups; the summary (drafted on the Mac or in claude.ai; see D7).
+    - follow-ups; the summary (drafted in Cabinet Studio on the Mac; see D7).
   - **The Visit record:** extended as DATA-CONTRACTS §4. The web `meeting.ts` gains the optional fields and keeps working, with no renames.
   - **Shop Clock:** a compact clock on the iPad where useful.
 - **Testing:**
@@ -150,7 +150,7 @@ A separate native Apple track, apart from desktop Phase 6. Every package is on i
 - **Dependencies:** M4.
 - **Source changes:**
   - **The Present module:**
-    - the Presenting projection (ARCHITECTURE §7), with Face ID to leave (D8);
+    - the Presenting projection (ARCHITECTURE §7), with device-owner authentication to leave (D8);
     - selections with customer prices from the snapshot;
     - inspiration and the past-project portfolio (customer-safe assets only);
     - the preliminary budget as a range, its rules moved from `ballpark.html`, the rate card in Working only (MS-012);
@@ -161,7 +161,7 @@ A separate native Apple track, apart from desktop Phase 6. Every package is on i
   - a UI test: no route from Presenting to Working without authentication;
   - a screenshot review of every Presenting screen with fictional data.
 - **Decisions:**
-  - D8, Face ID;
+  - D8, device-owner authentication;
   - whether the customer may take a copy (AirDrop of the presentation PDF).
 
 ## M7: Cabinet Studio integration (Mac)
@@ -199,17 +199,19 @@ A separate native Apple track, apart from desktop Phase 6. Every package is on i
   - accessibility (Dynamic Type, VoiceOver on the main paths).
 - **Decisions:** D5 and D6 (the Apple ID and the distribution channel).
 
-## Decisions for the owner
+## Approved architecture decisions
 
-| # | Decision | Recommendation |
+| # | Decision | Approved direction |
 |---|---|---|
-| D1 | Bundle id for Cabinet Studio Mobile | Keep `com.cjccustomcarpentry.shopclock` (MS-011) |
+| D1 | Bundle id for Cabinet Studio Mobile | Keep `com.cjccustomcarpentry.shopclock` subject to signed upgrade verification (MS-011) |
 | D2 | Sync design | The portal field-sync service with `field` device tokens and R2 assets (MS-010) |
-| D3 | How long scans and raw data are kept | All captures kept for the life of the job; superseded ones kept |
-| D4 | Retire CJC Room Scan | After M8; its files always import |
+| D3 | How long scans and raw data are kept | Retain original and superseded captures |
+| D4 | Retire CJC Room Scan | After replacement testing; its files remain importable |
 | D5 | The Apple ID and team for signing | The owner's membership; record the team id in the xcconfig, not in source |
-| D6 | Distribution | TestFlight for the shop's own devices; App Store unlisted only if other people need it |
+| D6 | Distribution | TestFlight initially; plan for unlisted App Store distribution |
 | D7 | Meeting summaries | Drafted in Cabinet Studio (as now), shown on the iPad |
-| D8 | Face ID to leave Presenting | Yes |
+| D8 | Leaving Presenting | Require successful system device-owner authentication |
 | D9 | Minimum iOS | 17 (both existing apps; RoomPlan multi-room) |
-| D10 | Further development boundaries | The M0 message was cut off after "Work on a dedicated mobile development branch". The earlier boundaries are applied (no deploy, no merge, no live backend changes, local commits); please confirm or add any that were intended |
+| D10 | Development boundaries | Separate mobile branches. Merges, deployment and live data changes require separate authorization. |
+
+The M1 review adds MS-015 through MS-020 to the later work packages. M2 and M7 cover shared properties and rescan reconciliation. M3 covers project authorization, nearby device identity, and revocation. M2, M5 and M7 cover legacy measurement verification.

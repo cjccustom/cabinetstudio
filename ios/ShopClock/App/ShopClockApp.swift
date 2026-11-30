@@ -1,27 +1,23 @@
-// Shop Clock for iPhone: a companion to Cabinet Studio for the clock only (not the design app).
-// One-touch timer controls, the project and activity pickers, favorites, today's time to check, the
-// kiosk, and Siri, Shortcuts, widgets, controls and the Live Activity around it.
 import SwiftUI
 import BackgroundTasks
 import AppIntents
 
 @main
-struct ShopClockApp: App {
+struct CabinetStudioMobileApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var model = ClockModel()
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            MobileNavigation()
                 .environmentObject(model)
-                .onOpenURL { url in model.open(url) }
         }
         .onChange(of: phase) { _, p in
             if p == .active { Task { await model.refresh() } }
             if p == .background { scheduleSync() }
         }
-        .backgroundTask(.appRefresh("com.cjccustomcarpentry.shopclock.sync")) {
+        .backgroundTask(.appRefresh(ClockConfig.refreshIdentifier)) {
             // Send waiting changes and keep the Live Activity and widgets current
             await ClockStore.shared.flush()
             await LiveActivityManager.sync(ClockStore.shared.cached)
@@ -31,7 +27,7 @@ struct ShopClockApp: App {
 }
 
 @MainActor func scheduleSync() {
-    let r = BGAppRefreshTaskRequest(identifier: "com.cjccustomcarpentry.shopclock.sync")
+    let r = BGAppRefreshTaskRequest(identifier: ClockConfig.refreshIdentifier)
     r.earliestBeginDate = Date().addingTimeInterval(15 * 60)
     try? BGTaskScheduler.shared.submit(r)
 }
@@ -63,9 +59,12 @@ struct ShopClockApp: App {
         paired = ClockStore.shared.paired
         guard paired else { return }
         await ClockStore.shared.flush()
+        if !ClockConfig.demo, ClockStore.shared.portal == nil {
+            ClockStore.shared.lastError = "The Clock portal is unavailable in this build."
+        }
         loaded()
-        if UserDefaults(suiteName: ClockConfig.appGroup)?.bool(forKey: "openPicker") == true {
-            UserDefaults(suiteName: ClockConfig.appGroup)?.set(false, forKey: "openPicker")
+        if ClockConfig.defaults.bool(forKey: "openPicker") == true {
+            ClockConfig.defaults.set(false, forKey: "openPicker")
             showPicker = true
         }
     }
@@ -105,8 +104,14 @@ struct ShopClockApp: App {
     var pendingProject: String?
 
     func pair(code: String, label: String) async {
-        do { try await ClockStore.shared.pair(code: code, label: label); message = nil; loaded() }
-        catch { message = error.localizedDescription }
+        do {
+            try await ClockStore.shared.pair(code: code, label: label)
+            message = nil
+            loaded()
+            await LiveActivityManager.registerCurrentTokens()
+        } catch {
+            message = error.localizedDescription
+        }
     }
 
     func open(_ url: URL) {

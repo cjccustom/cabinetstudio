@@ -1,0 +1,3 @@
+CLOCK_SERVER_HOST =
+CLOCK_APNS_ENVIRONMENT = development
+#include? "Portal.local.xcconfig"

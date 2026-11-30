@@ -77,7 +77,7 @@ struct StatusView: View {
                     Button(intent: StartShopClockIntent()) { Label("Start work", systemImage: "play.fill") }
                 }
             }
-            .widgetURL(URL(string: "shopclock://pick"))
+            .widgetURL(ClockConfig.url("pick"))
         }
     }
 }
@@ -160,7 +160,7 @@ struct ShopClockLiveActivity: Widget {
             } minimal: {
                 Image(systemName: st.running ? "hammer.fill" : "pause.fill").foregroundStyle(st.running ? .green : .orange)
             }
-            .widgetURL(URL(string: "shopclock://pick"))
+            .widgetURL(ClockConfig.url("pick"))
         }
     }
 }

@@ -10,7 +10,7 @@ import SwiftUI
 
 @MainActor final class Reminders: NSObject, ObservableObject, UNUserNotificationCenterDelegate, CLLocationManagerDelegate {
     static let shared = Reminders()
-    private let defaults = UserDefaults(suiteName: ClockConfig.appGroup) ?? .standard
+    private let defaults = ClockConfig.defaults
     private let manager = CLLocationManager()
     private var monitor: CLMonitor?
     private var watching: Task<Void, Never>?
@@ -98,8 +98,12 @@ import SwiftUI
             monitored[id] = ("jobsite", a.who ?? "the jobsite", nil)
         }
         watching = Task { [weak self] in
-            for try await ev in await mon.events {
-                await self?.event(ev.identifier, arrived: ev.state == .satisfied)
+            do {
+                for try await ev in await mon.events {
+                    self?.event(ev.identifier, arrived: ev.state == .satisfied)
+                }
+            } catch {
+                if !Task.isCancelled { NSLog("Shop Clock location monitoring stopped: %@", error.localizedDescription) }
             }
         }
     }
@@ -163,7 +167,7 @@ import SwiftUI
             let s = await ClockStore.shared.perform("stop", source: "ios")
             await LiveActivityManager.sync(s)
         case "REVIEW", UNNotificationDefaultActionIdentifier:
-            if info["open"] as? String == "today", let url = URL(string: "shopclock://today") { await MainActor.run { UIApplication.shared.open(url) } }
+            if info["open"] as? String == "today", let url = ClockConfig.url("today") { await MainActor.run { UIApplication.shared.open(url) } }
         default: break  // "Not working", "Still working": nothing is recorded
         }
     }
