@@ -88,3 +88,8 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 - Added phone-independent Room Scans navigation, a persistent location catalog and legacy file import and plan review using the M2-A archive.
 - Focused scanner-export, location-guard and geometry fixtures passed. A simulator build passed. See the [M2-B handoff](M2B-HANDOFF.md) for runtime coverage and the remaining Files picker check.
+
+## M2-C · RoomPlan capture preparation · November 30, 2026 Eastern
+
+- Added capability and permission gating, one-attempt capture lifecycle, and explicit room-scoped saving of estimated RoomPlan geometry with separate original JSON and USDZ.
+- Synthetic capture, lifecycle, archive and legacy URL import tests passed. Simulator and device-SDK coverage is in the [M2-C handoff](M2C-HANDOFF.md). Physical Shop Clock tests remain paused.

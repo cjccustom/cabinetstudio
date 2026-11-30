@@ -109,6 +109,18 @@ actor RoomScanLibrary {
         return try await archive.importLegacy(bytes, into: location)
     }
 
+    func importLegacy(file: URL, into location: RoomScanLocation) async throws -> RoomScanRevision {
+        let access = file.startAccessingSecurityScopedResource()
+        defer { if access { file.stopAccessingSecurityScopedResource() } }
+        return try await importLegacy(Data(contentsOf: file), into: location)
+    }
+
+    func saveRoomPlan(_ capture: Data, model: Data, geometry: RoomPlanGeometry,
+                      into location: RoomScanLocation) async throws -> RoomScanRevision {
+        guard try catalog().contains(location) else { throw RoomScanLibraryError.locationUnavailable }
+        return try await archive.saveRoomPlan(capture, model: model, geometry: geometry, into: location)
+    }
+
     private func save(_ value: RoomScanCatalog) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try JSONEncoder().encode(value).write(to: catalogFile, options: .atomic)

@@ -3,7 +3,20 @@ import SwiftUI
 struct RoomScanReview: View {
     let revision: RoomScanRevision
 
-    private var scan: LegacyRoomScan { revision.scan }
+    var body: some View {
+        Group {
+            switch revision.source {
+            case .legacy(_, let scan): LegacyRoomScanReview(scan: scan)
+            case .roomPlan(let geometry, _, _): CapturedRoomReview(geometry: geometry)
+            }
+        }
+        .navigationTitle("Revision \(revision.revision)")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct LegacyRoomScanReview: View {
+    let scan: LegacyRoomScan
     private var unresolved: Set<String> { Set(scan.openingsNeedingWallReview) }
 
     var body: some View {
@@ -63,7 +76,32 @@ struct RoomScanReview: View {
                 }
             }
         }
-        .navigationTitle("Revision \(revision.revision)")
-        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct CapturedRoomReview: View {
+    let geometry: RoomPlanGeometry
+
+    var body: some View {
+        let unresolved = Set(geometry.openingsNeedingWallReview)
+        List {
+            Section {
+                Text("Estimated · field verification required").foregroundStyle(.orange)
+                Text("Original captured-room JSON and USDZ retained").foregroundStyle(.secondary)
+            }
+            Section("Captured surfaces") {
+                ForEach(geometry.surfaces) { surface in
+                    VStack(alignment: .leading) {
+                        Text(surface.kind.rawValue.capitalized)
+                        if surface.curve != nil {
+                            Text("Curved surface").foregroundStyle(.secondary)
+                        }
+                        if unresolved.contains(surface.id) {
+                            Text("Wall link needs review").foregroundStyle(.orange)
+                        }
+                    }
+                }
+            }
+        }
     }
 }

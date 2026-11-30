@@ -19,6 +19,7 @@ struct RoomScanLibraryView: View {
     @State private var name = ""
     @State private var pickingFile = false
     @State private var importLocation: RoomScanLocation?
+    @State private var captureDestination: RoomPlanCaptureDestination?
 
     private let library = RoomScanLibrary.local
 
@@ -56,7 +57,7 @@ struct RoomScanLibraryView: View {
                         Button("Add room") { add(.room) }
                     }
                 }
-                if let location {
+                if let location, let property, let floor, let room = floor.rooms.first(where: { $0.id == location.roomID }) {
                     Section("Scan revisions") {
                         if let damage = history?.recoveryRequiredAt {
                             Text("A revision needs recovery (\(damage)). Earlier revisions are available to review.")
@@ -67,6 +68,17 @@ struct RoomScanLibraryView: View {
                             pickingFile = true
                         }
                         .disabled(history == nil || history?.recoveryRequiredAt != nil)
+                        if DeviceCapabilities().roomCapture {
+                            Button("Capture with RoomPlan") {
+                                captureDestination = RoomPlanCaptureDestination(
+                                    location: location, label: [property.label, floor.label, room.label].joined(separator: " / ")
+                                )
+                            }
+                            .disabled(history == nil || history?.recoveryRequiredAt != nil)
+                        } else {
+                            Text("Live RoomPlan capture requires a supported LiDAR device. Import and review are available here.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         if let importNotice { Text(importNotice).foregroundStyle(.secondary) }
                         ForEach(history?.revisions ?? [], id: \.id) { revision in
                             NavigationLink {
@@ -74,7 +86,7 @@ struct RoomScanLibraryView: View {
                             } label: {
                                 VStack(alignment: .leading) {
                                     Text("Revision \(revision.revision)")
-                                    Text(revision.scan.name).font(.caption).foregroundStyle(.secondary)
+                                    Text(revision.title).font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -106,6 +118,11 @@ struct RoomScanLibraryView: View {
                 Task { await create(level, named: label) }
             }
             Button("Cancel", role: .cancel) {}
+        }
+        .fullScreenCover(item: $captureDestination, onDismiss: {
+            if let location { Task { await reloadHistory(in: location) } }
+        }) { destination in
+            RoomPlanCaptureScreen(destination: destination)
         }
         .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.json]) { result in
             guard let destination = importLocation else { return }
@@ -148,9 +165,7 @@ struct RoomScanLibraryView: View {
         do {
             let url = try result.get()
             guard location == destination else { throw RoomScanLibraryError.locationUnavailable }
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
-            let revision = try await library.importLegacy(Data(contentsOf: url), into: destination)
+            let revision = try await library.importLegacy(file: url, into: destination)
             guard location == destination else { return }
             error = nil
             importNotice = "Revision \(revision.revision) is ready to review."

@@ -130,6 +130,12 @@ See [M2-A handoff](M2A-HANDOFF.md) for the archive design and evidence.
 
 See [M2-B handoff](M2B-HANDOFF.md) for evidence and remaining coverage.
 
+### M2-C · Live capture preparation
+
+- **Capture lifecycle.** After selecting a property, floor and room, a supported device must obtain camera permission and let the user start, finish or cancel. An interruption abandons the current attempt and presents a restart. Only an explicit save may publish a finished capture.
+- **Captured revisions.** Both original serialized RoomPlan output and USDZ must exist before publication. The capture retains native transforms, curved geometry, parent links and estimated standing.
+- **Compatibility.** Legacy import remains available without LiDAR. The focused suite covers the scanner-export URL and local archive. Device and system picker coverage is listed in the [M2-C handoff](M2C-HANDOFF.md).
+
 ## M3
 
 1. **Token scopes:**

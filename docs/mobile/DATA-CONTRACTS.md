@@ -215,3 +215,12 @@ interface FieldSnapshot {
 The iOS app saves the property, floor and room labels and their UUIDs in its private Application Support catalog. Imports and revision reads require an exact property/floor/room membership match. Review uses the plan decoded from the original archived bytes. The viewport applies translation and uniform scale to those coordinates. Missing opening links stay unresolved, and offline imports stay estimated.
 
 Catalog publication is atomic. A damaged catalog is surfaced and preserved. The archive still lacks an independent manifest for detecting a missing final revision, authenticated metadata, cleanup of abandoned staging files, and limits for large inputs. Both formats are local. A future interchange schema needs shared review before desktop or portal use.
+
+
+### M2-C local RoomPlan capture
+
+Legacy revisions keep their schema-1 records and original JSON. A schema-2 RoomPlan revision adds a RoomPlan-native view of geometry and two local asset files, `captured-room.json` and `room.usdz`. The revision record is published after both files are stored and checked. Each stored asset has a SHA-256 digest. If a referenced file is missing or damaged, the app retains access to the valid earlier revisions and blocks further appends until recovery.
+
+Geometry keeps RoomPlan meters, each surface's column-major local-to-capture matrix, dimensions, local polygon corners, curve parameters, native IDs, parents and the reported story. A reported native story does not replace the app's selected floor. Missing or non-wall opening parents remain unresolved. The retained `CapturedRoom` JSON carries the remaining native fields. `CapturedRoomData` (the pre-build input) is outside this increment. Captured measurements remain estimated.
+
+The local formats do not update the proposed shared interchange, which uses inches for its derived plan. Digest coverage applies to asset bytes. The archive limitations around an independent manifest, metadata authentication, abandoned staging and large inputs remain. [Apple RoomPlan capture results](https://developer.apple.com/documentation/roomplan/capturedroom)

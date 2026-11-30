@@ -48,6 +48,7 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        NSCameraUsageDescription: Room Scans uses the camera and LiDAR to capture a room you choose.
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: false
         NSLocationWhenInUseUsageDescription: Shop Clock can remind you to start or stop the clock when you arrive at or leave the shop or a jobsite. It doesn’t keep a location history.

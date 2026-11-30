@@ -118,12 +118,14 @@ enum RoomMeasurementStanding: String, Codable {
 enum RoomScanImportError: LocalizedError {
     case unsupportedFormat
     case invalidGeometry(String)
+    case incompleteCapture
     case damagedHistory(String)
 
     var errorDescription: String? {
         switch self {
         case .unsupportedFormat: "This scan is not a supported CJC Room Scan v1 or v2 file in inches."
         case .invalidGeometry(let id): "The scan has invalid geometry for \(id)."
+        case .incompleteCapture: "RoomPlan did not produce both the captured room and its 3D model."
         case .damagedHistory(let file): "A room scan revision needs recovery before another import: \(file)."
         }
     }
