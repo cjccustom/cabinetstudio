@@ -151,8 +151,10 @@ export function presentationData(p: Project, plan: PresentationPlan, today = new
   // Comparisons are of model renderings only: the engineered design, view for view
   const model = chosen.filter((i) => sourceOf(i) === 'model');
   const byShot = new Map<string, { id: string; altId: string; url: string; name: string }[]>();
-  for (const i of model) if (i.shotId && i.altId && ids.includes(i.altId)) byShot.set(i.shotId, [...(byShot.get(i.shotId) ?? []), { id: i.id, altId: i.altId, url: i.url, name: i.altName ?? '' }]);
-  const pairs = [...byShot.entries()].filter(([, v]) => new Set(v.map((x) => x.altId)).size > 1).map(([shot, v]) => ({ shot: r.shots?.find((s) => s.id === shot)?.name ?? 'View', byAlt: v }));
+  // The same view in the same light, one picture per design (the evening of one design is compared with the evening of another, never its own daytime)
+  const moodName = { day: '', evening: ', in the evening', golden: ', late afternoon' } as const;
+  for (const i of model) if (i.shotId && i.altId && ids.includes(i.altId)) { const k = `${i.shotId}|${i.mood ?? 'day'}`; const list = byShot.get(k) ?? []; if (!list.some((x) => x.altId === i.altId)) byShot.set(k, [...list, { id: i.id, altId: i.altId, url: i.url, name: i.altName ?? '' }]); }
+  const pairs = [...byShot.entries()].filter(([, v]) => v.length > 1).map(([key, v]) => { const [shot, mood] = key.split('|'); return { shot: `${r.shots?.find((s) => s.id === shot)?.name ?? 'View'}${moodName[mood as keyof typeof moodName] ?? ''}`, byAlt: [...v].sort((x, y) => ids.indexOf(x.altId) - ids.indexOf(y.altId)) }; });
   const byMood = new Map<string, { id: string; mood: string; url: string }[]>();
   // The same view of one design in different light (model renderings of an alternative shown, or the one design)
   for (const i of model) if (i.shotId && i.mood) byMood.set(`${i.altId ?? ''}|${i.shotId}`, [...(byMood.get(`${i.altId ?? ''}|${i.shotId}`) ?? []), { id: i.id, mood: i.mood, url: i.url }]);
@@ -203,12 +205,17 @@ export function packageHtml(d: CustomerPresentation, opts: { images: Record<stri
   // The lead picture of each design (a model rendering where there is one), for the cover and the comparison
   const lead = (a: AltView) => a.pictures.find((x) => !x.label && data(x.id)) ?? a.pictures.find((x) => data(x.id));
   const cover = d.cover && data(d.cover.id) ? d.cover : undefined;
-  const pics = opts.show.pictures ? d.alternatives.flatMap((a) => a.pictures.filter((x) => data(x.id) && x.id !== cover?.id).map((x) => ({ x, alt: many ? `${a.name}: ${x.name}` : x.name }))) : [];
+  const named = (a: AltView, name: string) => (many && !name.startsWith(a.name) ? `${a.name}: ${name}` : name);
+  // 3. The pictures section: those not already in a comparison (the same view of each design, or by day and evening), so none is shown twice
+  const compared = new Set(opts.show.compare ? [...(many ? d.pairs.filter((pr) => pr.byAlt.every((x) => data(x.id))).flatMap((pr) => pr.byAlt.map((x) => x.id)) : []), ...d.lighting.filter((l) => l.byMood.every((x) => data(x.id))).flatMap((l) => l.byMood.map((x) => x.id))] : []);
+  const pics = opts.show.pictures ? d.alternatives.flatMap((a) => a.pictures.filter((x) => data(x.id) && x.id !== cover?.id && !compared.has(x.id)).map((x) => ({ x, alt: named(a, x.name) }))) : [];
+  // 1. One design: "Your design", never the app's own name for it ("Design A")
+  const label = (a: AltView) => (many ? a.name : 'Your design');
   const notes = d.notes.trim();
   const body = [
     `<section class="cover"><p class="shop">${opts.shop.map(esc).join('<br>')}</p><h1>${esc(d.title)}</h1><p class="for">Prepared for ${esc(d.client || 'you')} · ${esc(d.date)}</p>`
-      + (cover && opts.show.pictures ? `<figure class="hero"><img src="${data(cover.id)}" alt="${esc(cover.name)}">${cover.label ? `<figcaption class="ai">${esc(cover.label)}: may differ from the engineered design.</figcaption>` : `<figcaption>${esc(many ? `${d.alternatives.find((a) => a.id === cover.altId)?.name ?? ''}: ${cover.name}` : cover.name)}</figcaption>`}</figure>` : '')
-      + `<div class="designs"><p class="k">${many ? 'The designs in this presentation' : 'The design in this presentation'}</p><ul>${d.alternatives.map((a) => `<li><b>${esc(a.name)}</b> ${refOf(a)}${opts.show.pricing ? ` <span class="amt">${money(a.price)}</span>` : ''}</li>`).join('')}</ul></div>`
+      + (cover && opts.show.pictures ? `<figure class="hero"><img src="${data(cover.id)}" alt="${esc(cover.name)}">${cover.label ? `<figcaption class="ai">${esc(cover.label)}: may differ from the engineered design.</figcaption>` : `<figcaption>${esc((() => { const a = d.alternatives.find((x) => x.id === cover.altId); return a ? named(a, cover.name) : cover.name; })())}</figcaption>`}</figure>` : '')
+      + `<div class="designs"><p class="k">${many ? 'The designs in this presentation' : 'The design in this presentation'}</p><ul>${d.alternatives.map((a) => `<li><b>${esc(label(a))}</b> ${refOf(a)}${opts.show.pricing ? ` <span class="amt">${money(a.price)}</span>` : ''}</li>`).join('')}</ul></div>`
       + `<p class="pref">Presentation ${esc(d.reference)} · issued ${esc(d.issued)}</p></section>`,
     notes || pics.length ? `<section class="intro">${notes ? `<h2>Our understanding</h2><div class="notes">${notes.split(/\n{2,}/).map((x) => `<p>${esc(x)}</p>`).join('')}</div>` : ''}${pics.length ? `<h2>The design</h2><div class="pics">${pics.map((p, i) => fig(p.x.id, p.alt, p.x.label, i === 0 && pics.length % 2 === 1 ? 'wide' : '')).join('')}</div>` : ''}</section>` : '',
     opts.show.compare && many ? `<section class="compare"><h2>Side by side</h2><table class="cmp"><thead><tr><th></th>${d.alternatives.map((a) => `<th>${esc(a.name)}<br>${refOf(a)}</th>`).join('')}</tr></thead><tbody>`
@@ -222,7 +229,7 @@ export function packageHtml(d: CustomerPresentation, opts: { images: Record<stri
       return scope || side ? `<section class="alt"><h2>${esc(many ? a.name : 'What’s included')}</h2><p class="sub">${refOf(a)}</p><div class="cols">${scope ? `<div class="scope">${scope}</div>` : ''}${side ? `<div class="side">${side}</div>` : ''}</div></section>` : '';
     }),
     opts.show.options && d.options.length ? `<section><h2>Optional upgrades</h2><table class="spec">${d.options.map((o) => `<tr><th>${esc(o.label)}${o.items.length ? `<br><span class="muted">${esc(o.items.join('; '))}</span>` : ''}</th><td class="amt">${opts.show.pricing ? `add ${money(o.price)}` : ''}</td></tr>`).join('')}</table></section>` : '',
-    `<section class="fine">${d.disclaimers.map((x) => `<p>${esc(x)}</p>`).join('')}<p>Presentation ${esc(d.reference)}, issued ${esc(d.issued)}. ${many ? 'Each design’s reference identifies the exact version shown here' : 'The design reference identifies the exact version shown here'} (${d.alternatives.map((a) => `${esc(a.name)}: ${esc(a.ref)}`).join('; ')}); a later change to a design gives it a new reference.</p></section>`,
+    `<section class="fine">${d.disclaimers.map((x) => `<p>${esc(x)}</p>`).join('')}<p>Presentation ${esc(d.reference)}, issued ${esc(d.issued)}. ${many ? 'Each design’s reference identifies the exact version shown here' : 'The design reference identifies the exact version shown here'} (${d.alternatives.map((a) => `${esc(label(a))}: ${esc(a.ref)}`).join('; ')}); a later change to a design gives it a new reference.</p></section>`,
     opts.show.elevations && opts.elevations?.length ? `<section class="drawings"><h2>Drawings</h2><div class="elevs">${opts.elevations.map((e) => `<figure class="elev">${e.svg}<figcaption>${esc(e.name)}</figcaption></figure>`).join('')}</div><p class="muted">For the look and layout; exact sizes come with the shop drawings you approve after signing.</p></section>` : '',
   ].filter(Boolean).join('\n');
   // The printed footer: the presentation and page, in every page's margin (CSS strings, escaped)
@@ -256,7 +263,7 @@ section{break-inside:auto}figure,tr,.pair,.group,.price,.designs,.cmp .thumbs{br
 .pics img{max-height:3.4in;object-fit:cover}.pics .wide img{max-height:4.6in}.pair{grid-template-columns:repeat(2,1fr)}.pair img{max-height:2.9in;object-fit:cover}
 .cmp{font-size:9.5pt}.cmp .thumbs img{max-height:1.7in}.cols{gap:.3in}
 .drawings{break-before:page}.elev{break-inside:avoid}.elev svg{max-height:3.85in}
-.fine{break-inside:avoid}}
+.fine{break-inside:avoid}.sub{break-after:avoid}.alt .cols>div>h3:first-child{break-before:avoid}}
 @media (max-width:700px){.cols{grid-template-columns:1fr;gap:4px}.pics{grid-template-columns:1fr}}
 @media (max-width:520px){h1{font-size:27px}h2{font-size:20px}.cmp{display:block;overflow-x:auto}.spec th{width:42%}.designs{min-width:0;width:100%}}
 </style></head><body>${body}</body></html>`;

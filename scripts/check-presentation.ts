@@ -149,6 +149,27 @@ const d = presentationData(p, plan, new Date(2026, 10, 30));
   eq('pictures off: no cover picture, no thumbnails, no pictures', /<img /.test(noPics.replace(/<section class="compare">[\s\S]*?<\/section>/, (s) => s.replace(/<div class="pair">[\s\S]*?<\/div>/g, ''))) && /class="hero"|class="thumbs"|class="pics"/.test(noPics), false);
 }
 
+/* ---------- No picture twice, no app names, no doubled captions ---------- */
+{
+  const html = packageHtml(d, { images, show: plan.show, shop: ['Fictional Shop'] });
+  const srcs = [...html.matchAll(/<img src="(data:[^"]+)"/g)].map((m) => m[1]);
+  const pairsAndLight = (html.split('<h2>Side by side</h2>')[1] ?? '');
+  const thumbs = (pairsAndLight.match(/<tr class="thumbs">[\s\S]*?<\/tr>/) ?? [''])[0];
+  const body = html.replace(thumbs, '').replace(/<section class="cover">[\s\S]*?<\/section>/, '');
+  const inBody = [...body.matchAll(/<img src="(data:[^"]+)"/g)].map((m) => m[1]);
+  const pairImgs = d.pairs.flatMap((pr) => pr.byAlt.map((x) => x.id)), lightImgs = d.lighting.flatMap((l) => l.byMood.map((x) => x.id));
+  const picsSection = (body.split('<h2>The design</h2>')[1] ?? '').split('</section>')[0];
+  eq('the pictures section repeats nothing shown in a comparison; a side-by-side row has one picture per design, in the same light', `${[...pairImgs, ...lightImgs].some((id) => picsSection.includes(images[id]))}|${new Set(pairImgs).size === pairImgs.length}|${d.pairs.every((pr) => new Set(pr.byAlt.map((x) => x.altId)).size === pr.byAlt.length)}|${d.pairs.map((pr) => pr.shot).join('/')}`, 'false|true|true|From the doorway');
+  eq('…so a picture appears at most twice (its design’s row and its day-and-evening pair) and the evening one is never beside the other design’s daytime', `${Math.max(...[...new Set(inBody)].map((x) => inBody.filter((y) => y === x).length))}|${d.pairs.some((pr) => pr.byAlt.some((x) => x.id === 'a-door-eve'))}|${srcs.length > inBody.length}`, '2|false|true');
+  const named = { ...p, render: { ...p.render!, images: p.render!.images.map((i) => (i.id === 'w-range' ? { ...i, note: 'Stained walnut: At the range' } : i)) } } as Project;
+  const nh = packageHtml(presentationData(named, plan), { images, show: plan.show, shop: [] });
+  eq('a caption names its design once, even when the picture’s note already does', `${/Stained walnut: At the range/.test(nh)}|${/Stained walnut: Stained walnut/.test(nh)}`, 'true|false');
+  const one = normalize(furnitureJob());
+  const oh = packageHtml(presentationData(one, { ...newPlan(one), id: 'one' }), { images: {}, show: newPlan(one).show, shop: [] });
+  eq('a job with one design: “Your design” on the cover and in the fine print, never the app’s own name for it', `${/<li><b>Your design<\/b>/.test(oh)}|${/Your design: [0-9A-F]{4}-[0-9A-F]{4}/.test(oh)}|${/Design A/.test(oh)}`, 'true|true|false');
+  eq('a design’s heading and reference stay with its scope when printed', /\.sub\{break-after:avoid\}/.test(html), true);
+}
+
 /* ---------- The reusable data (for a tablet's presenting mode, the portal) ---------- */
 {
   const json = presentationJson(d);
