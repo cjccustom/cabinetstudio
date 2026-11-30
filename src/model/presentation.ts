@@ -182,8 +182,8 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
  * a cover with the featured picture, who it's for, and the designs in it with their references; our notes;
  * the pictures (the lead one large, the rest two across; AI ones labelled, beside their model rendering);
  * the designs side by side with their pictures; day and evening; each design's scope beside its materials
- * and price; optional upgrades; the drawings two to a printed page; and the fine print with the
- * presentation's and designs' references. Pictures are embedded (data URLs given in `images` by id), so it
+ * and price; optional upgrades; the fine print with the presentation's and designs' references; and the
+ * drawings (every room's walls, each furniture piece) two to a printed page, last. Pictures are embedded (data URLs given in `images` by id), so it
  * stands alone, offline; a printed page carries the reference and the page number in its footer.
  */
 export function packageHtml(d: CustomerPresentation, opts: { images: Record<string, string>; elevations?: { name: string; svg: string }[]; show: PresentationPlan['show']; shop: string[]; /** The drawings' own styles, for the elevations. */ drawingCss?: string }): string {
@@ -216,8 +216,8 @@ export function packageHtml(d: CustomerPresentation, opts: { images: Record<stri
       return scope || side ? `<section class="alt"><h2>${esc(many ? a.name : 'What’s included')}</h2><p class="sub">${refOf(a)}</p><div class="cols">${scope ? `<div class="scope">${scope}</div>` : ''}${side ? `<div class="side">${side}</div>` : ''}</div></section>` : '';
     }),
     opts.show.options && d.options.length ? `<section><h2>Optional upgrades</h2><table class="spec">${d.options.map((o) => `<tr><th>${esc(o.label)}${o.items.length ? `<br><span class="muted">${esc(o.items.join('; '))}</span>` : ''}</th><td class="amt">${opts.show.pricing ? `add ${money(o.price)}` : ''}</td></tr>`).join('')}</table></section>` : '',
-    opts.show.elevations && opts.elevations?.length ? `<section class="drawings"><h2>Drawings</h2><div class="elevs">${opts.elevations.map((e) => `<figure class="elev">${e.svg}<figcaption>${esc(e.name)}</figcaption></figure>`).join('')}</div><p class="muted">For the look and layout; exact sizes come with the shop drawings you approve after signing.</p></section>` : '',
     `<section class="fine">${d.disclaimers.map((x) => `<p>${esc(x)}</p>`).join('')}<p>Presentation ${esc(d.reference)}, issued ${esc(d.issued)}. ${many ? 'Each design’s reference identifies the exact version shown here' : 'The design reference identifies the exact version shown here'} (${d.alternatives.map((a) => `${esc(a.name)}: ${esc(a.ref)}`).join('; ')}); a later change to a design gives it a new reference.</p></section>`,
+    opts.show.elevations && opts.elevations?.length ? `<section class="drawings"><h2>Drawings</h2><div class="elevs">${opts.elevations.map((e) => `<figure class="elev">${e.svg}<figcaption>${esc(e.name)}</figcaption></figure>`).join('')}</div><p class="muted">For the look and layout; exact sizes come with the shop drawings you approve after signing.</p></section>` : '',
   ].filter(Boolean).join('\n');
   // The printed footer: the presentation and page, in every page's margin (CSS strings, escaped)
   const cssStr = (t: string) => `"${t.replace(/[\\"]/g, '\\$&').replace(/\n/g, ' ')}"`;
@@ -250,7 +250,7 @@ section{break-inside:auto}figure,tr,.pair,.group,.price,.designs,.cmp .thumbs{br
 .pics img{max-height:3.4in;object-fit:cover}.pics .wide img{max-height:4.6in}.pair{grid-template-columns:repeat(2,1fr)}.pair img{max-height:2.9in;object-fit:cover}
 .cmp{font-size:9.5pt}.cmp .thumbs img{max-height:1.7in}.cols{gap:.3in}
 .drawings{break-before:page}.elev{break-inside:avoid}.elev svg{max-height:3.85in}
-.fine{break-before:avoid}}
+.fine{break-inside:avoid}}
 @media (max-width:700px){.cols{grid-template-columns:1fr;gap:4px}.pics{grid-template-columns:1fr}}
 @media (max-width:520px){h1{font-size:27px}h2{font-size:20px}.cmp{display:block;overflow-x:auto}.spec th{width:42%}.designs{min-width:0;width:100%}}
 </style></head><body>${body}</body></html>`;
