@@ -157,3 +157,17 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - **Benchmark plywood:** price the sheet plywood (price book) so 06, 08 and 09 are complete.
   - **Review build:** it notes a gmail-style address and a library author's address that were already in the app bundle before 6.3, not in this delivery. Worth a look before the next review package.
 - **Next action:** independent verification of CS-605, CS-607, CS-613 and the CS-612 amendment.
+
+## 2026-11-30 — GitHub synchronization checkpoint (no code changes)
+
+- **GitHub:** still blocked for this session. `git ls-remote origin` returns 403 "GitHub authentication required"; the GitHub connector doesn't connect. Tried once, not retried.
+- **Local history:** verified. `git fsck` is clean; `main` 1f2f6b1 → `phase-6` 132cd4a → `sprint/release-integrity` 0e0151f → `sprint/furniture-components` 41a9eb1 → `sprint/furniture-construction` 1ee3063 → `sprint/engineering-verification` 418c2fc → `sprint/cost-reconciliation` 74a9e14 form one linear chain (33 commits after 1f2f6b1).
+- **Divergence:** none. At the last successful fetch, GitHub had `main` 1f2f6b1 and `phase-6` 2e2417e, which is an ancestor of every local desktop branch. The five `sprint/…` branches don't exist there yet.
+- **Exported:** a bundle of `phase-6` and the five sprint branches, prerequisite 2e2417e (outside the repository, with the delivery).
+- **Mobile:** mobile branches are left untouched; mobile is now developed separately by Codex.
+- **Pushed, merged, deployed:** none.
+- **Last safe commit:** this docs commit on `sprint/cost-reconciliation`.
+- **Tests:** none (documentation only).
+- **Next action:**
+  - once GitHub is reconnected, push `phase-6` (fast-forward) and the five sprint branches without force, and verify the remote hashes;
+  - then the independent verification of 6.3.
