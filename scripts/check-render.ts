@@ -15,6 +15,8 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { deflateSync, crc32 } from 'node:zlib';
 import { composeShot, type ShotKind } from '../src/model/renderLook';
+import { keepRendered } from '../src/model/renderKeep';
+import * as THREE from 'three';
 import { designKeyFor } from '../src/model/rendering';
 import { normalize } from '../src/store';
 import { sampleProject } from '../src/model/defaults';
@@ -25,16 +27,18 @@ let failed = 0, passed = 0;
 const eq = (what: string, got: unknown, want: unknown) => { if (got !== want) { failed++; console.log(`FAIL ${what}: got ${String(got)}, want ${String(want)}`); } else { passed++; console.log(`ok   ${what}`); } };
 
 /* ---------- Framing: what a composed view shows ---------- */
-// Independently of how composeShot picks the lens: from where it puts the camera, does the subject fit the picture?
-function shows(kind: ShotKind, run: { centerX: number; width: number; height: number; bottom?: number }, room: { width: number; depth: number }, aspect: number) {
+// Independently of how composeShot picks the lens (6.6a closeout: by projection, not distance to the center): a
+// three.js camera where it puts it, looking where it looks; the subject's eight corners (each end, floor and top,
+// at the wall and at its 24" front) projected; inside the picture when within -1…1 both ways
+function shows(kind: ShotKind, run: { centerX: number; width: number; height: number; bottom?: number; depth?: number }, room: { width: number; depth: number }, aspect: number) {
   const s = composeShot(kind, run, room, aspect);
-  const t = Math.tan((s.fov * Math.PI) / 360);
-  const dist = Math.hypot(s.pos[0] - s.target[0], s.pos[2] - s.target[2]);
-  const bottom = run.bottom ?? 0, top = bottom + run.height, eye = s.pos[1];
-  // The camera is level: at the run's face it sees `dist * t` up and down from eye height, `dist * t * aspect` across
-  const vert = dist * t >= Math.max(eye - bottom, top - eye) - 0.01;
-  // Across: the whole run, seen from straight on (a corner view is checked from its own position, so a wider spread)
-  const across = kind === 'corner' ? true : dist * t * aspect >= run.width / 2 - 0.01;
+  const cam = new THREE.PerspectiveCamera(s.fov, aspect, 1, 10000);
+  cam.position.set(...s.pos); cam.up.set(0, 1, 0); cam.lookAt(new THREE.Vector3(...s.target)); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+  const bottom = run.bottom ?? 0, top = bottom + run.height, dz = Math.min(run.depth ?? 24, Math.max(0, s.pos[2] - 12));
+  const pts: THREE.Vector3[] = [];
+  for (const x of [run.centerX - run.width / 2, run.centerX + run.width / 2]) for (const y of [bottom, top]) for (const z of [0, dz]) pts.push(new THREE.Vector3(x, y, z).project(cam));
+  const ok = (v: THREE.Vector3) => v.z < 1 && v.z > -1;
+  const vert = pts.every((v) => ok(v) && Math.abs(v.y) <= 1.001), across = pts.every((v) => ok(v) && Math.abs(v.x) <= 1.001);
   return { ...s, vert, across };
 }
 {
@@ -47,8 +51,10 @@ function shows(kind: ShotKind, run: { centerX: number; width: number; height: nu
   const ellery = shows('elevation', { centerX: 70, width: 140, height: 96 }, { width: 160, depth: 132 }, 1.6);
   eq('framing, the Ellery kitchen straight on (96" run, 132"-deep room): floor to top in the picture', `${ellery.vert}|${ellery.across}|${ellery.fits}`, 'true|true|true');
   eq('…the camera stands at the run’s middle height (48"), not at eye height (60")', ellery.pos[1], 48);
-  const pantry = shows('elevation', { centerX: 40, width: 72, height: 96 }, { width: 84, depth: 96 }, 1.6);
-  eq('framing, a tall pantry run in a 96"-deep room: the lens widens to fit it top to bottom', `${pantry.vert}|${pantry.fov > 45}|${pantry.fits}`, 'true|true|true');
+  // (Projected to the cabinets' 24" front, not just the wall: in a 96"-deep room the front top edge of 96" tall cabinets is 66" away and falls just outside even 70°; at 110" it fits)
+  const pantry = shows('elevation', { centerX: 40, width: 72, height: 96 }, { width: 84, depth: 110 }, 1.6);
+  eq('framing, a tall pantry run in a 110"-deep room: the lens widens to fit it, front edges included, top to bottom', `${pantry.vert}|${pantry.fov > 45}|${pantry.fits}`, 'true|true|true');
+  eq('…in a 96"-deep room its front top edge can’t fit even at 70°, and that’s said', composeShot('elevation', { centerX: 40, width: 72, height: 96 }, { width: 84, depth: 96 }, 1.6).fits, false);
   const closet = composeShot('elevation', { centerX: 40, width: 72, height: 96 }, { width: 84, depth: 66 }, 1.6);
   eq('framing, the same run in a 66"-deep room: too shallow even at the widest lens, and says so', `${closet.fits}|${closet.fov}`, 'false|70');
   const wallOnly = shows('elevation', { centerX: 60, width: 96, height: 42, bottom: 54 }, { width: 120, depth: 140 }, 1.6);
@@ -57,8 +63,38 @@ function shows(kind: ShotKind, run: { centerX: number; width: number; height: nu
   eq('framing, a dining table (90" × 30" high): all of it, camera at 40" looking level', `${table.vert}|${table.across}|${table.pos[1]}`, 'true|true|40');
   const cramped = composeShot('elevation', { centerX: 60, width: 200, height: 96 }, { width: 220, depth: 40 }, 1.6);
   eq('framing, a 200" run in a 40"-deep room: can’t fit even at the widest lens, and says so', `${cramped.fits}|${cramped.fov}`, 'false|70');
+  // An oblique view standing well off to one side of a long run: projected, not assumed (it used to be passed without a check)
+  const longCorner = shows('corner', { centerX: 100, width: 192, height: 96 }, { width: 220, depth: 150 }, 1.6);
+  eq('framing, a 16-foot run from the corner (oblique): every corner of it, near and far end, in the picture, or the crop said', `${longCorner.fits ? `${longCorner.vert}|${longCorner.across}` : 'said'}`, 'true|true');
+  const tightCorner = shows('corner', { centerX: 70, width: 140, height: 96 }, { width: 150, depth: 70 }, 1.2);
+  eq('framing, a corner view in a 70"-deep room on a squarer screen: either all of it is in, or fits is false (never a silent crop)', tightCorner.fits ? tightCorner.vert && tightCorner.across : true, true);
+  eq('…and here it can’t be done, so it says so', tightCorner.fits, false);
   const detail = composeShot('detail', kitchen, room, 1.6);
   eq('framing, a detail stays a close-up (not pulled back to fit the whole run)', `${detail.fov}|${detail.fits}`, '30|true');
+}
+
+/* ---------- Keeping a finished picture (6.6a closeout): stored, checked again, then committed ---------- */
+async function keepTests() {
+  const log: string[] = [];
+  const fake = (o: { check?: () => string | null; failStore?: boolean; failCommit?: boolean; asset?: string }) => keepRendered({
+    store: async () => { log.push('store'); if (o.failStore) throw new Error('upload failed'); return { id: 'new', assetId: o.asset ?? 'asset-new' }; },
+    check: () => { log.push('check'); return o.check ? o.check() : null; },
+    commit: () => { log.push('commit'); if (o.failCommit) throw new Error('quota'); },
+    removeAsset: async (id) => { log.push(`remove ${id}`); },
+    old: { assetId: 'asset-old' },
+  });
+  log.length = 0; let r = await fake({});
+  eq('kept: stored, checked, committed, and only then the old picture’s file removed', `${'kept' in r}|${log.join(',')}`, 'true|store,check,commit,remove asset-old');
+  log.length = 0; r = await fake({ check: () => 'cancelled' });
+  eq('cancelled (or closed, or another job) while it was stored: not committed, the new file removed, the old one kept', `${'discarded' in r && r.discarded}|${log.join(',')}`, 'cancelled|store,check,remove asset-new');
+  log.length = 0; r = await fake({ check: () => 'the design changed while it was saved' });
+  eq('the design changed while it was stored: not committed, the old picture and its file untouched', `${'discarded' in r}|${log.includes('commit')}|${log.includes('remove asset-old')}`, 'true|false|false');
+  log.length = 0; r = await fake({ failCommit: true });
+  eq('the commit fails: the new file removed, the old one kept', `${'discarded' in r}|${log.join(',')}`, 'true|store,check,commit,remove asset-new');
+  log.length = 0; r = await fake({ failStore: true });
+  eq('storing fails: nothing committed or removed', `${'discarded' in r}|${log.join(',')}`, 'true|store');
+  log.length = 0; r = await fake({ asset: 'asset-old' });
+  eq('a store that hands back the same file: it isn’t removed as if it were the old one', log.includes('remove asset-old'), false);
 }
 
 /* ---------- In the built app ---------- */
@@ -73,6 +109,7 @@ function png(rgb: [number, number, number]) {
 type Img = { id: string; url: string; design?: string; shotId?: string };
 
 (async () => {
+  await keepTests();
   const { chromium } = createRequire(resolve('package.json'))('playwright') as typeof import('playwright');
   const browser = await chromium.launch();
   const open = async (p: Project, mode = 'design', viewport = { width: 1500, height: 950 }) => {
@@ -119,14 +156,29 @@ type Img = { id: string; url: string; design?: string; shotId?: string };
     eq('restart after a cancel: one picture, in the earlier one’s place, newly rendered and stamped with the design; nothing late from the cancelled run', `${re.length}|${re[0]?.id}|${re[0]?.url !== good.url && re[0]?.url.startsWith('data:image/')}|${re[0]?.design === designKeyFor(normalize(await saved(page)))}`, '1|good-1|true|true');
     await dialog(page).locator('button:has-text("Done")').click();
 
+    /* Stop after this one, with two views: the first finished and kept, the second not rendered */
+    {
+      const two = (await saved(page)).render!;
+      await page.evaluate((sh) => { const k = 'cabinet-studio.project.v1'; const pr = JSON.parse(localStorage.getItem(k)!); pr.render.shots = [...pr.render.shots, sh]; localStorage.setItem(k, JSON.stringify(pr)); }, { ...shot, id: 'shot-2', name: 'Second view', pos: [100, 60, 150] });
+      await page.reload(); await page.waitForSelector('.stage canvas', { timeout: 30000 }); await page.waitForTimeout(1500);
+      const imgsBefore = two.images as Img[];
+      await startRender(page, 'all');
+      await dialog(page).locator('button:has-text("Stop after this one")').evaluate((b) => (b as HTMLButtonElement).click(), undefined, { timeout: 120_000 });
+      await dialog(page).locator('[role=status]:has-text("saved on the Rendering tab")').waitFor({ timeout: 10 * 60_000 });
+      const st = (await dialog(page).locator('[role=status]').textContent()) ?? '';
+      const after2 = (await saved(page)).render!.images as Img[];
+      eq('Stop after this one, two views: the first finished and kept (in its earlier picture’s place), the second not rendered', `${/^1 picture saved/.test(st)}|${/1 not rendered/.test(st)}|${after2.length}|${after2.find((i) => i.shotId === 'shot-1')?.url !== imgsBefore.find((i) => i.shotId === 'shot-1')?.url}`, 'true|true|1|true');
+      await dialog(page).locator('button:has-text("Done")').click();
+    }
+
     /* The design changes while a picture renders (undo): not kept */
     // An edit to undo mid-render: a cabinet added from the library
     await page.locator('button.lib-item').first().click();
     await page.waitForTimeout(800);
     const before = (await saved(page)).render!.images as Img[];
     await startRender(page, 'all');
-    await dialog(page).locator('h2').click();
-    await page.keyboard.press('Control+z');
+    // Ctrl+Z, sent from the page (it lands between render passes, as a key press does; the test pointer can't get in while software WebGL renders)
+    await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })), undefined);
     await dialog(page).locator('[role=status]:has-text("not kept")').waitFor({ timeout: 10 * 60_000 });
     const raced = (await saved(page)).render!.images as Img[];
     eq('the design changed mid-render (undo): the picture isn’t kept, and the one before stays', `${raced.length}|${raced[0]?.url === before[0]?.url}|${/not kept \(cancelled, or the design changed/.test((await dialog(page).locator('[role=status]').textContent()) ?? '')}`, '1|true|true');

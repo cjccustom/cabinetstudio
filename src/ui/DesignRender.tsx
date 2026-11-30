@@ -7,6 +7,7 @@ import { photoRender, type Mood } from '../three/photoRender';
 import { cleanRender } from '../three/cleanRender';
 import { createPortal } from 'react-dom';
 import { useStore } from '../store';
+import { keepRendered } from '../model/renderKeep';
 import { designKeyFor, designRenderPrompt, finishRenderPrompt, geminiModels, outOfDate, renderOf, type RenderImage, type Shot } from '../model/rendering';
 import { uid } from '../model/defaults';
 import { base64ToBlob, blobToDataUrl, shrinkImage, type Assets, type Mcp, urlBlob } from '../runtime';
@@ -184,7 +185,7 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
   const shots = r.shots ?? [];
   const stale = outOfDate(project).filter((i) => i.pose);
   const [which, setWhich] = useState<Which>(which0 === 'all' && !shots.length ? 'this' : which0 === 'stale' && !stale.length ? 'this' : which0);
-  const [state, setState] = useState<{ busy?: boolean; step?: string; done?: number; of?: number; error?: string; result?: { blob: Blob; url: string; pose: Job['pose']; flat?: boolean; design: string }; saved?: boolean; batch?: number; skipped?: number; discarded?: number; cancelled?: boolean }>({});
+  const [state, setState] = useState<{ busy?: boolean; step?: string; done?: number; of?: number; error?: string; result?: { blob: Blob; url: string; pose: Job['pose']; flat?: boolean; design: string; job: string }; saved?: boolean; batch?: number; skipped?: number; discarded?: number; cancelled?: boolean }>({});
   const box = useRef<HTMLDivElement>(null);
   // Stopping (6.6a). `cancel`: the renderer stops the picture in progress, which is thrown away (never kept in place of a good one).
   // `after`: the queue ends once the picture in progress is finished (it's kept, whole). `keep`: a single picture stopped by
@@ -243,17 +244,36 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
   };
 
   /** Keep a picture with the job: in place of the one it replaces (keeping its note and its place with the quote), or added. */
-  const keep = async (blob: Blob, job: Job, design: string): Promise<RenderImage> => {
-    const img = await storeImage(blob, 'rendering', assets, 'Photo render');
-    const made: RenderImage = { ...img, source: 'model', note: job.note || `Photo render, ${job.mood}`, design, ...(job.direct ? {} : { pose: job.pose }), shotId: job.shotId, mood: job.mood, ...(job.altId ? { altId: job.altId, altName: job.altName } : {}) };
+  /**
+   * Keep a finished picture (6.6a closeout): stored first, then checked again just before it goes on the job
+   * (the run still on and not cancelled, the same job, its alternative still there, the design as it was when
+   * the picture started); the picture it replaces keeps its file until the new one is on the job; a stored
+   * file that isn't used is removed. `me` is the run it belongs to (none: saved by hand from a single picture).
+   */
+  const keep = async (blob: Blob, job: Job, design: string, ctx: { me?: number; job: string }): Promise<RenderImage | string> => {
     const old = job.replace;
-    if (old) {
-      if (old.assetId && assets) await assets.delete(old.assetId).catch(() => undefined);
-      set((cur) => ({ images: cur.images.map((i) => (i.id === old.id ? { ...made, id: old.id, note: old.note || made.note } : i)) }));
-      return { ...made, id: old.id };
-    }
-    set((cur) => ({ images: [...cur.images, made] }));
-    return made;
+    let placed: RenderImage | null = null;
+    const r = await keepRendered({
+      store: () => storeImage(blob, 'rendering', assets, 'Photo render'),
+      old,
+      removeAsset: assets ? (id) => assets.delete(id) : undefined,
+      check: () => {
+        const p = useStore.getState().project;
+        if (ctx.me !== undefined && (run.current !== ctx.me || stop.current.cancel)) return 'cancelled';
+        if ((p.projectId ?? '') !== ctx.job) return 'another job is open';
+        if (job.altId && !altTabs(p).some((t) => t.id === job.altId)) return 'its design alternative was removed';
+        if (designKeyFor(p, job.altId) !== design) return 'the design changed while it was saved';
+        return null;
+      },
+      commit: (img) => {
+        const made: RenderImage = { ...img, source: 'model', note: job.note || `Photo render, ${job.mood}`, design, ...(job.direct ? {} : { pose: job.pose }), shotId: job.shotId, mood: job.mood, ...(job.altId ? { altId: job.altId, altName: job.altName } : {}) };
+        // In place of the picture it replaces, if that's still on the job; else added
+        const stillThere = old && renderOf(useStore.getState().project).images.some((i) => i.id === old.id);
+        if (old && stillThere) { placed = { ...made, id: old.id, note: old.note || made.note }; set((cur) => ({ images: cur.images.map((i) => (i.id === old.id ? placed! : i)) })); }
+        else { placed = made; set((cur) => ({ images: [...cur.images, made] })); }
+      },
+    });
+    return 'kept' in r && placed ? placed : 'discarded' in r ? r.discarded : 'not kept';
   };
 
   const go = async () => {
@@ -263,6 +283,7 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
     const Q = qualities.find((x) => x.id === q)!;
     stop.current = { cancel: false, after: false, keep: false };
     const me = ++run.current;
+    const jobAt = useStore.getState().project.projectId ?? '';
     const live_ = () => run.current === me;
     setState({ busy: true, done: 0, of: Q.samples });
     useStore.getState().select(null);
@@ -271,7 +292,7 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
         const r = await renderOne(jobs[0], Q, 0, 1);
         if (!live_()) return;
         if ((stop.current.cancel && !stop.current.keep) || r.changed) { setState(r.changed ? { error: 'The design changed while it rendered, so the picture wasn’t kept. Render it again.' } : { cancelled: true }); return; }
-        setState({ result: { blob: r.blob, url: URL.createObjectURL(r.blob), pose: jobs[0].pose, flat: !!jobs[0].direct, design: r.design } });
+        setState({ result: { blob: r.blob, url: URL.createObjectURL(r.blob), pose: jobs[0].pose, flat: !!jobs[0].direct, design: r.design, job: jobAt } });
         return;
       }
       let made = 0, discarded = 0, last: RenderImage | null = null;
@@ -281,7 +302,9 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
         if (!live_()) return;
         // Cancelled during this picture, or its design changed meanwhile: not kept (the view's earlier picture, if any, stays)
         if (stop.current.cancel || r.changed) { discarded++; if (stop.current.cancel) break; continue; }
-        last = await keep(r.blob, job, r.design);
+        const kept = await keep(r.blob, job, r.design, { me, job: jobAt });
+        if (typeof kept === 'string') { discarded++; if (stop.current.cancel || !live_()) break; continue; }
+        last = kept;
         made++;
       }
       if (!live_()) return;
@@ -293,7 +316,8 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
   };
   const save = async () => {
     if (!state.result) return;
-    const img = await keep(state.result.blob, { label: '', pose: state.result.pose, mood, note: '', ...(state.result.flat ? { direct: live.camera ?? undefined } : {}) }, state.result.design);
+    const img = await keep(state.result.blob, { label: '', pose: state.result.pose, mood, note: '', ...(state.result.flat ? { direct: live.camera ?? undefined } : {}) }, state.result.design, { job: state.result.job });
+    if (typeof img === 'string') { setState((st) => ({ ...st, error: `Not saved: ${img}. Render it again.` })); return; }
     select(img.id);
     setState((st) => ({ ...st, saved: true }));
   };

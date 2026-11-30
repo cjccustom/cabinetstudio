@@ -143,7 +143,26 @@ export const shotKinds: { v: ShotKind; label: string; hint: string }[] = [
  * Room coordinates in inches: x along the wall, y up, z out from it. The camera is level (target at
  * eye height) so verticals stay vertical, like an architectural photographer's shift lens.
  */
-export function composeShot(kind: ShotKind, run: { centerX: number; width: number; height: number; /** Height of its lowest part above the floor (0: on the floor). */ bottom?: number }, room: { width: number; depth: number }, aspect = 1.5): { pos: [number, number, number]; target: [number, number, number]; fov: number; /** False: the room is too shallow to fit the whole subject even with the widest lens (it's cropped; said to the owner). */ fits: boolean } {
+/**
+ * Where a point lands in the picture from a camera at `pos` looking at `target` with a vertical field of view
+ * `fov` (degrees) and the picture's `aspect`: -1…1 across and up the frame (outside: cut off), or null when the
+ * point is behind the camera. Room coordinates in inches, y up. (6.6a closeout: framing is checked by projecting
+ * the subject's corners, so an oblique corner view is held to the same test as a straight one.)
+ */
+export function projectToFrame(pos: [number, number, number], target: [number, number, number], fov: number, aspect: number, p: [number, number, number]): [number, number] | null {
+  const f = [target[0] - pos[0], target[1] - pos[1], target[2] - pos[2]];
+  const fl = Math.hypot(f[0], f[1], f[2]); const fw = f.map((v) => v / fl);
+  // right = forward × up, up' = right × forward
+  let r = [fw[1] * 0 - fw[2] * 1, fw[2] * 0 - fw[0] * 0, fw[0] * 1 - fw[1] * 0]; const rl = Math.hypot(r[0], r[1], r[2]); r = r.map((v) => v / rl);
+  const u = [r[1] * fw[2] - r[2] * fw[1], r[2] * fw[0] - r[0] * fw[2], r[0] * fw[1] - r[1] * fw[0]];
+  const d = [p[0] - pos[0], p[1] - pos[1], p[2] - pos[2]];
+  const z = d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2];
+  if (z <= 0.01) return null;
+  const t = Math.tan((fov * Math.PI) / 360);
+  return [(d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) / (z * t * aspect), (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / (z * t)];
+}
+
+export function composeShot(kind: ShotKind, run: { centerX: number; width: number; height: number; /** Height of its lowest part above the floor (0: on the floor). */ bottom?: number; /** How far it stands out from the wall (cabinets about 24"); its front corners are checked too. */ depth?: number }, room: { width: number; depth: number }, aspect = 1.5): { pos: [number, number, number]; target: [number, number, number]; fov: number; /** False: the room is too shallow to fit the whole subject even with the widest lens (it's cropped; said to the owner). */ fits: boolean } {
   const bottom = run.bottom ?? 0, top = bottom + run.height;
   // Straight on, the camera stands level at the middle of what it shows (between 40" and 60"), so the least is cut top or bottom; others at eye height
   const eye = kind === 'overview' ? 72 : kind === 'detail' ? 44 : kind === 'elevation' ? Math.min(60, Math.max(40, (bottom + top) / 2)) : 60;
@@ -158,13 +177,18 @@ export function composeShot(kind: ShotKind, run: { centerX: number; width: numbe
   // A room too shallow to back up far enough: a wider lens, as a photographer would (up to 70°)
   while (need(fov) > maxBack && fov < 70) fov += 2.5;
   const back = Math.min(maxBack, Math.max(kind === 'detail' ? 30 : 60, need(fov)));
-  // The corner view stands off to one side, so it's farther from the run than `back`: fitting at `back` fits there too
-  const fits = need(fov) <= maxBack + 0.5;
-  if (kind === 'corner') {
-    const side = run.centerX < room.width / 2 ? Math.min(room.width - 12, run.centerX + run.width * 0.6) : Math.max(12, run.centerX - run.width * 0.6);
-    return { pos: [side, eye, back], target: [run.centerX, eye, 0], fov, fits };
-  }
-  return { pos: [run.centerX, eye, back], target: [run.centerX, kind === 'detail' ? 36 : eye, 0], fov, fits };
+  const side = run.centerX < room.width / 2 ? Math.min(room.width - 12, run.centerX + run.width * 0.6) : Math.max(12, run.centerX - run.width * 0.6);
+  const pos: [number, number, number] = [kind === 'corner' ? side : run.centerX, eye, back];
+  const target: [number, number, number] = [run.centerX, kind === 'detail' ? 36 : eye, 0];
+  if (kind === 'detail') return { pos, target, fov, fits: true };
+  // The subject's eight corners (each end, floor and top, at the wall and at its front), projected from where the
+  // camera actually stands: the lens widens until they're all in the picture, or the crop is said (up to 70°)
+  const x0 = run.centerX - run.width / 2, x1 = run.centerX + run.width / 2, dz = Math.min(run.depth ?? 24, Math.max(0, back - 12));
+  const corners: [number, number, number][] = [];
+  for (const x of [x0, x1]) for (const y of [bottom, top]) for (const z of [0, dz]) corners.push([x, y, z]);
+  const inFrame = (f: number) => corners.every((c) => { const q = projectToFrame(pos, target, f, Math.max(0.3, aspect), c); return !!q && Math.abs(q[0]) <= 1.0001 && Math.abs(q[1]) <= 1.0001; });
+  while (!inFrame(fov) && fov < 70) fov += 2.5;
+  return { pos, target, fov, fits: inFrame(fov) };
 }
 
 /* ---------- AI-enhanced pictures ---------- */

@@ -192,7 +192,7 @@ export function composeView(kind: import('../model/renderLook').ShotKind): { ok:
   const sgn = Math.sign(f[a]) || 1;
   const wallA = sgn > 0 ? run.max[a] : run.min[a];
   const farA = sgn > 0 ? room.min[a] : room.max[a];
-  const shot = composeShot(kind, { centerX: (run.min[b] + run.max[b]) / 2 - room.min[b], width: run.max[b] - run.min[b], height: run.max.y - run.min.y, bottom: Math.max(0, run.min.y - room.min.y) }, { width: room.max[b] - room.min[b], depth: Math.abs(wallA - farA) }, cam.aspect);
+  const shot = composeShot(kind, { centerX: (run.min[b] + run.max[b]) / 2 - room.min[b], width: run.max[b] - run.min[b], height: run.max.y - run.min.y, bottom: Math.max(0, run.min.y - room.min.y), depth: run.max[a] - run.min[a] }, { width: room.max[b] - room.min[b], depth: Math.abs(wallA - farA) }, cam.aspect);
   const toWorld = (p: [number, number, number]) => { const v = new THREE.Vector3(); v[b] = room.min[b] + p[0]; v.y = room.min.y + p[1]; v[a] = wallA - sgn * p[2]; return v; };
   cam.fov = shot.fov; cam.updateProjectionMatrix();
   cam.position.copy(toWorld(shot.pos));
