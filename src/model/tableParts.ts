@@ -8,6 +8,7 @@ import { baseFootprint, furnitureOf, isBench, lipStock, stretchersOf, topOutline
 import { metalMembers } from './metalBase';
 import { applyEdits } from './pieceEdits';
 import { amSizes, boardSize } from './amLumber';
+import { annotateParts, hasComponentChoices, tableComponent } from './componentMaterial';
 
 export type TableRole = 'top' | 'breadboard' | 'lip' | 'leg' | 'apron' | 'post' | 'foot' | 'cleat' | 'stretcher' | 'column' | 'leaf' | 'shelf' | 'slat' | 'cushion' | 'metal';
 export interface TableBox { min: [number, number, number]; size: [number, number, number]; /** Routed edges, from a hand change. */ profile?: import('./pieceEdits').BoxProfile; /** A shaped leg on the left: its profile turned to sweep the other way. */ mirror?: boolean }
@@ -25,6 +26,11 @@ export interface TablePart {
   /** Legs: tapered to this size at the floor on the two inside faces; turned legs are round. */
   taperTo?: number;
   turned?: boolean;
+  /** Materials by component (6.6b), set only on a piece with component choices: its stable component id, lumber or sheet, species, and grain (length and width are then with the grain). */
+  component?: string;
+  stock?: import('./componentMaterial').Stock;
+  species?: string;
+  grain?: import('./componentMaterial').Grain;
   /** Added by hand (a block, round post, or part builder part). */
   added?: import('./pieceEdits').AddedPart;
   /**
@@ -79,7 +85,9 @@ export function archProfile(length: number, height: number, rise: number): [numb
 }
 
 export function tableParts(t: DiningTable): TablePart[] {
-  return withArches(t, baseParts(t));
+  const parts = withArches(t, baseParts(t));
+  // Materials by component (6.6b): only on a table with choices, so every other table's parts are exactly as before
+  return hasComponentChoices(t.components) ? annotateParts(parts, { component: tableComponent, stock: () => 'solid', species: () => t.species, choices: t.components }) : parts;
 }
 /** Arched aprons and stretchers: their side profile. */
 function withArches(t: DiningTable, parts: TablePart[]): TablePart[] {

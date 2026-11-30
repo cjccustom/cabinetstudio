@@ -6,7 +6,9 @@ import { useStore } from '../store';
 import { edgeProfiles, type EdgeProfile } from '../model/edgeProfiles';
 import { isBench, stretchersOf, seatHeight, seats, tableBaseLabel, tableChecks, tableEstimate, tableFinishLabel, type DiningTable, type TableBase, type TableFinish, type TableLeg } from '../model/furniture';
 import { priceQuote, quoteOf } from '../model/quote';
-import { tableSpecies } from '../model/tableParts';
+import { tableParts, tableSpecies } from '../model/tableParts';
+import { ComponentMaterialsEditor } from './ComponentMaterials';
+import { tableComponent } from '../model/componentMaterial';
 import { StainFields } from './StainFields';
 import { Field, LengthInput, Section } from './fields';
 import { fmt } from '../units';
@@ -96,6 +98,7 @@ export function TableEditor({ t, put, remove }: { t: DiningTable; put: (p: Parti
             {tableSpecies.map((x) => <option key={x.name} value={x.name}>{x.label}</option>)}
           </select>
         </Field>
+        <ComponentMaterialsEditor id={`cm-${t.id}`} parts={tableParts({ ...t, components: undefined })} component={tableComponent} value={t.components} put={(v) => put({ components: v })} />
         <Field label="Your $/BF (blank = A&M list)" htmlFor={id('bf')}><input id={id('bf')} inputMode="decimal" value={t.pricePerBF || ''} placeholder="A&M" onChange={(e) => put({ pricePerBF: parseFloat(e.target.value) || 0 })} /></Field>
       </div>
       <div className="grid3">

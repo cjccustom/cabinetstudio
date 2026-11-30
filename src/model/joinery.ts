@@ -142,7 +142,7 @@ export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance
     const thin = Math.min(p.width, p.thick), wide = Math.max(p.width, p.thick);
     const rt = roughThickness(thin);
     const rough = { l: p.length + allowance.length, w: wide + allowance.width, t: rt.t, nominal: rt.nominal, laminations: rt.laminations };
-    return { name: p.name, role: p.role, qty: p.qty, finished: { l: p.length, w: wide, t: thin }, rough, bfEach: Math.round((rough.l * rough.w * rough.t) / 144 * 100) / 100, grain: p.role === 'top' || p.role === 'leaf' ? 'Along the top’s length; boards edge-glued, growth rings alternated' : 'Along the length', joints: jointsOf.get(p.name) ?? [], ...(p.note ? { note: p.note } : {}) };
+    return { name: p.name, role: p.role, qty: p.qty, finished: { l: p.length, w: wide, t: thin }, rough, bfEach: Math.round((rough.l * rough.w * rough.t) / 144 * 100) / 100, grain: `${p.species && p.species !== t.species ? `${p.species}; ` : ''}${p.grain === 'width' ? 'across the part (chosen)' : p.role === 'top' || p.role === 'leaf' ? 'Along the top’s length; boards edge-glued, growth rings alternated' : 'Along the length'}`, joints: jointsOf.get(p.name) ?? [], ...(p.note ? { note: p.note } : {}) };
   });
   const bfFinished = parts.reduce((s, p) => s + (p.length * p.width * p.thick) / 144 * p.qty, 0);
   const bfRough = components.reduce((s, c) => s + c.bfEach * c.qty, 0);

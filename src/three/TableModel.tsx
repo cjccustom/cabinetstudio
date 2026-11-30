@@ -4,6 +4,7 @@ import { caseParts, casesOf } from '../model/casePiece';
 import { newTable } from '../model/furniture';
 import { useMemo } from 'react';
 import * as THREE from 'three';
+import { grainRotation } from '../model/componentMaterial';
 import type { Project } from '../model/types';
 import type { DiningTable } from '../model/furniture';
 import { tablesOf, type TablePart } from '../model/tableParts';
@@ -35,11 +36,17 @@ export function TablePiece({ t, parts, selected, onPick }: { t: DiningTable; par
   const paint = useStore((s) => s.project.finishes.paint);
   const color = finishedColor(t, paint);
   const map = t.finish === 'paint' ? null : woodTexture(t.species, color);
+  // Materials by component (6.6b): a part of another species, or with its grain across, gets its own color and texture (turned with the grain)
+  const lookOf = (part: TablePart): { color: string; map: THREE.Texture | null } => {
+    if (!part.species || (part.species === t.species && part.grain !== 'width')) return { color, map };
+    const c = finishedColor({ ...t, species: part.species }, paint);
+    return { color: c, map: t.finish === 'paint' ? null : woodTexture(part.species, c, grainRotation(part.grain)) };
+  };
   // A routed edge on the top: drawn as its section, run the length (both long edges)
   const prof = t.edge === 'profile' && !t.lip ? t.edgeProfile ?? 'round14' : null;
   const click = (key: string) => onPick ? (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick(key); } : undefined;
   const on = (part: TablePart, j: number) => !!selected?.(boxKey(part, j), part.name);
-  return <>{parts.map((part, i) => part.metal ? <MetalMesh key={`m${i}`} m={part.metal} /> : part.outline ? <ShapedTop key={`s${i}`} part={part} color={on(part, 0) ? HILITE : color} map={on(part, 0) ? null : map} onClick={click(boxKey(part, 0))} /> : null)}{parts.filter((part) => !part.metal && !part.outline).flatMap((part, i) => part.boxes.map((b, j) => <PartMesh key={`${i}-${j}`} part={part} b={b} color={on(part, j) ? HILITE : part.name.startsWith('Mattress') ? '#f1eee6' : part.role === 'cushion' ? '#9aa3ad' : color} map={part.role === 'cushion' || on(part, j) ? null : map} seed={i * 7 + j * 3} section={prof && part.role === 'top' && !b.profile ? topSection(b.size[2], b.size[1], prof, prof) : undefined} onClick={click(boxKey(part, j))} />))}</>;
+  return <>{parts.map((part, i) => part.metal ? <MetalMesh key={`m${i}`} m={part.metal} /> : part.outline ? <ShapedTop key={`s${i}`} part={part} color={on(part, 0) ? HILITE : lookOf(part).color} map={on(part, 0) ? null : lookOf(part).map} onClick={click(boxKey(part, 0))} /> : null)}{parts.filter((part) => !part.metal && !part.outline).flatMap((part, i) => part.boxes.map((b, j) => <PartMesh key={`${i}-${j}`} part={part} b={b} color={on(part, j) ? HILITE : part.name.startsWith('Mattress') ? '#f1eee6' : part.role === 'cushion' ? '#9aa3ad' : lookOf(part).color} map={part.role === 'cushion' || on(part, j) ? null : lookOf(part).map} seed={i * 7 + j * 3} section={prof && part.role === 'top' && !b.profile ? topSection(b.size[2], b.size[1], prof, prof) : undefined} onClick={click(boxKey(part, j))} />))}</>;
 }
 
 function PartMesh({ part, b, color, map, seed, section, onClick }: { part: TablePart; b: TablePart['boxes'][number]; color: string; map: THREE.Texture | null; seed: number; section?: [number, number][]; onClick?: (e: ThreeEvent<MouseEvent>) => void }) {

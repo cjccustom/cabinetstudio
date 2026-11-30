@@ -15,6 +15,23 @@ import { drawerBoxSize, findSlide, tandemFor } from './eagle';
 import { bedSize, feetOf, headThick, BED_DIMS, type Bed } from './bed';
 import { panelGap } from './joinery';
 import { fmt } from '../units';
+import { hasComponentChoices } from './componentMaterial';
+
+/** A case construction piece's component (6.6b), matching caseComponent's names for the parts. */
+export function constructionComponent(name: string, assembly: string): string | null {
+  if (name === 'Top') return 'top';
+  if (name === 'Case side') return 'sides';
+  if (name === 'Sub-top' || name === 'Case bottom') return 'bottom';
+  if (assembly === 'Back') return 'back';
+  if (/^Divider/.test(name)) return 'dividers';
+  if (assembly === 'Face frame') return 'faceFrame';
+  if (/^Door/.test(assembly)) return 'doors';
+  if (/^Drawer/.test(assembly) || name === 'Drawer front') return 'drawerFronts';
+  if (name === 'Adjustable shelf') return 'shelves';
+  if (/^Leg/.test(name)) return 'legs';
+  if (assembly === 'Plinth') return 'plinth';
+  return null;
+}
 
 export interface MfgComponent {
   /** Its mark on the drawings and labels: C1, C2… (case pieces), B1, B2… (beds). */
@@ -254,7 +271,16 @@ export function caseConstruction(c: CasePiece, std?: FurnitureStd): Construction
   }
 
   const notDetailed = handChanges(c);
-  return { components: collect('C', pieces), assemblies: [...assemblies.values()], notDetailed, checks: [...new Set(checks)], ...(slideUse.pairs ? { slides: slideUse } : {}) };
+  // Materials by component (6.6b): a chosen species or grain carried onto each piece of that component
+  const chosen = hasComponentChoices(c.components) ? pieces.map((pc) => {
+    const k = constructionComponent(pc.name, pc.assembly);
+    const ch = k ? c.components?.[k] : undefined;
+    if (!ch || pc.stock === 'purchased' || /secondary/i.test(pc.material)) return pc;
+    const sp2 = ch.species?.trim();
+    const material = sp2 ? (pc.stock === 'solid' ? `${sp2} (solid)` : `${pc.t <= 0.25 ? '1/4"' : '3/4"'} ${sp2.toLowerCase()} veneer plywood`) : pc.material;
+    return ch.grain === 'width' ? { ...pc, l: pc.w, w: pc.l, material, grain: `across the part (chosen)${pc.stock === 'sheet' ? ': face veneer' : ''}` } : { ...pc, material };
+  }) : pieces;
+  return { components: collect('C', chosen), assemblies: [...assemblies.values()], notDetailed, checks: [...new Set(checks)], ...(slideUse.pairs ? { slides: slideUse } : {}) };
 }
 
 /** Hand changes in the 3D (pieceEdits.ts) aren't carried into the components: said, so the set isn't taken as complete. */

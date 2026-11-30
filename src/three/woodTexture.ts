@@ -56,8 +56,20 @@ export function noise2(seed: number) {
 const cache = new Map<string, THREE.CanvasTexture>();
 
 /** A grain texture for a species, in a color (the species' own, or the stain). */
-export function woodTexture(species: string | undefined, color: string): THREE.CanvasTexture | null {
+export function woodTexture(species: string | undefined, color: string, rotation = 0): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
+  // Grain across a part (6.6b): the same wood, turned a quarter (its own copy, sharing the picture)
+  if (rotation) {
+    const rkey = `${figureOf(species)}|${color}|r${rotation.toFixed(3)}`;
+    const rhit = cache.get(rkey);
+    if (rhit) return rhit;
+    const base = woodTexture(species, color);
+    if (!base) return null;
+    const turned = base.clone();
+    turned.center.set(0.5, 0.5); turned.rotation = rotation; turned.needsUpdate = true;
+    cache.set(rkey, turned);
+    return turned;
+  }
   const fig = figureOf(species);
   const key = `${fig}|${color}`;
   const hit = cache.get(key);

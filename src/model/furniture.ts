@@ -6,8 +6,9 @@ import { finishWords } from './stains';
 import { editHours } from './pieceEdits';
 import type { Project } from './types';
 import { uid } from './defaults';
-import { roughQuarters } from './faceframe';
-import { tableStock } from './tableParts';
+import { amPerBF, roughQuarters } from './faceframe';
+import { grainChecks, hasComponentChoices } from './componentMaterial';
+import { tableParts, tableStock } from './tableParts';
 import { edgeLabel } from './edgeProfiles';
 
 export type TableBase = 'legs' | 'trestle' | 'pedestal' | 'double-pedestal';
@@ -45,6 +46,8 @@ export interface DiningTable {
   /** Finished top thickness. */
   top: number;
   species: string;
+  /** Materials by component (6.6b): a species or grain direction for a part of the table (by role: top, leg, apron…); unset = the table's species, along the grain. */
+  components?: import('./componentMaterial').ComponentMaterials;
   /** Price per board foot for the rough lumber; 0 = use the job's species price. */
   pricePerBF: number;
   base: TableBase;
@@ -198,10 +201,13 @@ export function seats(t: DiningTable, withLeaves = false): number {
 }
 
 /** Seasonal width change of a solid top: a 4% swing in moisture content, about a New England year indoors. */
-export const topMovement = (t: DiningTable) => t.width * movementCoef(t.species) * 4;
+/** How far the top moves through the year: across its grain (its width; its length if its grain runs across, 6.6b), by its own species. */
+export const topMovement = (t: DiningTable) => (t.components?.top?.grain === 'width' ? t.length : t.width) * movementCoef(t.components?.top?.species?.trim() || t.species) * 4;
 
 /** Things to check on the design, in plain words. */
 export function tableChecks(t: DiningTable): string[] {
+  // Grain choices by component (6.6b): short grain, and which way a cross-grain top moves
+  if (hasComponentChoices(t.components)) return [...tableChecks({ ...t, components: undefined }).filter((x) => !/moves about/.test(x) || t.components?.top?.grain !== 'width'), ...grainChecks(tableParts(t), movementCoef)];
   if (isBench(t)) return benchChecks(t);
   const out: string[] = [];
   const knee = t.height - t.top - (t.base === 'legs' ? t.apron : 0);
@@ -242,7 +248,7 @@ export function benchChecks(t: DiningTable): string[] {
 }
 
 export interface TableLine { label: string; hours: number }
-export interface TableMaterial { label: string; cost: number; detail: string }
+export interface TableMaterial { label: string; cost: number; detail: string; missing?: string }
 
 /** Hours and materials for one table. Lumber is priced from the table's own $/BF or the job's species price. */
 export function tableEstimate(t: DiningTable, p: Project): { hours: TableLine[]; materials: TableMaterial[]; bf: number } {
@@ -296,6 +302,22 @@ export function tableEstimate(t: DiningTable, p: Project): { hours: TableLine[];
     : (t.base === 'trestle' ? 16 + (t.length / 12) * 1.5 : t.base === 'pedestal' ? 22 : 36) * 1.2;
   const lipBF = t.lip ? bf(perimeter(t) + 8, lipStock(t).h + 0.5, lipStock(t).w) * 1.25 : 0;
   const total = topBF + baseBF + lipBF;
+  // Materials by component (6.6b): the same board feet, split by the component each lump is, priced by its species
+  const byComponent = hasComponentChoices(t.components) ? (() => {
+    const bbBF = t.breadboard ? 2 * bf(t.width + 2, 4, t.top) * 1.35 : 0;
+    const legsBF = !t.metal && t.base === 'legs' ? (4 * ((legLen + 2) * (t.legSize + 0.5) * (t.legSize + 0.5)) / 144) * 1.3 : 0;
+    const lumps: { component: string; bf: number }[] = [
+      { component: 'top', bf: topBF - bbBF }, { component: 'breadboard', bf: bbBF },
+      { component: 'leg', bf: legsBF }, { component: t.base === 'legs' ? 'apron' : 'post', bf: baseBF - legsBF }, { component: 'lip', bf: lipBF },
+    ].filter((x) => x.bf > 0);
+    const spOf = (c: string) => t.components?.[c]?.species?.trim() || t.species;
+    // As a table is priced: its own $/BF (its main species), else A&M's list (worked back to $/BF), else the job's species price
+    const priceOf = (sp: string) => (sp === t.species && t.pricePerBF) || amPerBF(sp)?.perBF || p.speciesPrices?.[sp] || 0;
+    return [...new Set(lumps.map((l) => spOf(l.component)))].map((sp): TableMaterial => {
+      const mine = lumps.filter((l) => spOf(l.component) === sp), b = mine.reduce((x, l) => x + l.bf, 0), price = priceOf(sp);
+      return { label: `${sp} lumber`, cost: b * price, detail: `${Math.ceil(b)} BF rough (${mine.map((l) => `${l.component} ${Math.ceil(l.bf)}`).join(', ')})${price ? ` at $${price.toFixed(2)}/BF` : ' — enter a $/BF price'}`, ...(price ? {} : { missing: `Enter a $/BF for ${sp.toLowerCase()}` }) };
+    });
+  })() : null;
   // A&M's surfaced boards by the lineal foot, part by part, unless a $/BF price is typed for the table
   const stock = tableStock(t);
   const own = t.pricePerBF || 0;
@@ -304,7 +326,7 @@ export function tableEstimate(t: DiningTable, p: Project): { hours: TableLine[];
     : null;
   const price = own || p.speciesPrices?.[t.species] || 0;
   const materials: TableMaterial[] = [
-    amLine ?? { label: `${t.species} lumber`, cost: total * price, detail: `${Math.ceil(total)} BF rough (top ${Math.ceil(topBF)}, base ${Math.ceil(baseBF)}${lipBF ? `, lip ${Math.ceil(lipBF)}` : ''})${price ? ` at $${price}/BF` : ' — enter a $/BF price'}` },
+    ...(byComponent ?? [amLine ?? { label: `${t.species} lumber`, cost: total * price, detail: `${Math.ceil(total)} BF rough (top ${Math.ceil(topBF)}, base ${Math.ceil(baseBF)}${lipBF ? `, lip ${Math.ceil(lipBF)}` : ''})${price ? ` at $${price}/BF` : ' — enter a $/BF price'}` }]),
     { label: 'Glue, fasteners, abrasives', cost: 35 + area * 1.5, detail: 'Buttons or figure-8s, glue, sandpaper' },
   ];
   if (t.metal) materials.push({ label: `Metal base (fabricator, ${Math.round(t.metal.markup * 100)}% markup)`, cost: t.metal.price * (1 + t.metal.markup), detail: t.metal.price ? `their price $${t.metal.price.toLocaleString('en-US')}` : 'send the fabricator drawing and enter their price' });

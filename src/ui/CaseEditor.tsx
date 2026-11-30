@@ -6,9 +6,11 @@ import { useStore } from '../store';
 import { tableFinishLabel, type TableFinish } from '../model/furniture';
 import { tableSpecies } from '../model/tableParts';
 import { uid } from '../model/defaults';
-import { caseChecks, caseEstimate, rowHeights, slideLength, type CasePiece, type CaseRow } from '../model/casePiece';
+import { caseChecks, caseEstimate, caseParts, rowHeights, slideLength, type CasePiece, type CaseRow } from '../model/casePiece';
 import { StainFields } from './StainFields';
 import { Field, LengthInput } from './fields';
+import { ComponentMaterialsEditor } from './ComponentMaterials';
+import { caseComponent } from '../model/componentMaterial';
 import { fmt } from '../units';
 
 const money = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;
@@ -123,6 +125,7 @@ export function CaseEditor({ c, put }: { c: CasePiece; put: (p: Partial<CasePiec
             <select id={id('sp')} value={c.species} onChange={(e) => put({ species: e.target.value })}>{tableSpecies.filter((x) => x.name !== 'Poplar').map((x) => <option key={x.name} value={x.name}>{x.label}</option>)}</select>
           </Field>
         )}
+        <ComponentMaterialsEditor id={`cm-${c.id}`} parts={caseParts({ ...c, components: undefined })} component={caseComponent} value={c.components} put={(v) => put({ components: v })} />
         <Field label="Finish" htmlFor={id('fin')}>
           <select id={id('fin')} value={c.finish} onChange={(e) => put({ finish: e.target.value as TableFinish })}>{Object.entries(tableFinishLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         </Field>

@@ -1305,7 +1305,7 @@ export function priceQuote(p: Project): QuoteResult {
   for (const t of furnitureOf(p)) {
     const e = tableEstimate(t, p);
     hours.push(...e.hours.map((h) => ({ group: 'furniture' as Group, label: `${t.name}: ${h.label}`, qty: 1, each: h.hours, hours: h.hours, install: h.label.startsWith('Delivery') })));
-    materials.push(...e.materials.map((m) => ({ group: 'furniture' as Group, label: `${t.name}: ${m.label}`, cost: m.cost, detail: m.detail, ...(m.detail.includes('enter a $/BF') ? { missing: `${t.species} $/BF` } : {}) })));
+    materials.push(...e.materials.map((m) => ({ group: 'furniture' as Group, label: `${t.name}: ${m.label}`, cost: m.cost, detail: m.detail, ...(m.missing ? { missing: m.missing } : m.detail.includes('enter a $/BF') ? { missing: `${t.species} $/BF` } : {}) })));
   }
   // Work over 10': install time, staging and floor protection, for the job as a whole
   const hl = heightLines(p, q);

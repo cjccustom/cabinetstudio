@@ -14,9 +14,10 @@ import { amPerBF } from './faceframe';
 import { eaglePrice } from './eagle';
 import { bySize, qtyOf, type TableBox, type TablePart } from './tableParts';
 import type { TableFinish } from './furniture';
-import { tableFinishLabel } from './furniture';
+import { movementCoef, tableFinishLabel } from './furniture';
 import { fmt } from '../units';
 import { applyEdits, editHours } from './pieceEdits';
+import { annotateParts, caseComponent, caseDefaultSpecies, caseStock, grainChecks, hasComponentChoices } from './componentMaterial';
 
 export type CaseKind = 'nightstand' | 'dresser' | 'chest' | 'sideboard' | 'media';
 export interface CaseRow {
@@ -59,6 +60,8 @@ export interface CasePiece {
   frontStyle: 'slab' | 'shaker';
   hardware: 'knobs' | 'pulls' | 'none';
   species: string;
+  /** Materials by component (6.6b): a species or grain direction for a component (top, sides, drawer fronts, doors…); unset = by the grade, along the grain. */
+  components?: import('./componentMaterial').ComponentMaterials;
   /** paint: birch plywood and poplar. stain: veneer plywood and the species. solid: the species for everything you see; plywood only for the back, bottom and web frames. */
   grade: 'paint' | 'stain' | 'solid';
   /** How the case is joined, and the drawer boxes (pieceEngineering.ts). Unset: dados and rabbets (dovetails when solid); dovetailed drawers. */
@@ -248,7 +251,9 @@ export function caseParts(c: CasePiece): TablePart[] {
     const px = hw - SETBACK, pz1 = faceZ - SETBACK - (inset ? 0 : FRONT_T);
     out.push({ role: 'apron', name: 'Plinth', qty: 1, length: 2 * px * 2 + 2 * (pz1 - back), width: c.baseH, thick: PLY, note: `set back ${fmt(SETBACK)} at the front and sides, mitered at the front corners, leveled`, boxes: [box(-px, 0, pz1 - PLY, px, c.baseH, pz1), box(-px, 0, back, -px + PLY, c.baseH, pz1), box(px - PLY, 0, back, px, c.baseH, pz1)] });
   }
-  return applyEdits(out, c);
+  const parts = applyEdits(out, c);
+  // Materials by component (6.6b): only on a piece with choices, so every other piece's parts are exactly as before
+  return hasComponentChoices(c.components) ? annotateParts(parts, { component: caseComponent, stock: (x) => caseStock(x, c.grade, PLY), species: (_x, st) => caseDefaultSpecies(st, c.grade, c.species), choices: c.components }) : parts;
 }
 
 /** The piece's drawer slides and box sides, as chosen or by default (CS-612). */
@@ -275,6 +280,8 @@ export function caseChecks(c: CasePiece): string[] {
   if (c.depth < 14 && ops.some((o) => o.type === 'drawer')) out.push(`A ${fmt(c.depth)} deep case takes a ${slideLength(c)}" slide; drawers that short hold little.`);
   if (c.base === 'legs' && c.baseH > 0 && c.width > 48 && c.legSize < 2) out.push('A case this wide on four slim legs: go to 2" legs, or add a fifth and sixth leg under the middle.');
   if (c.kind === 'chest' || c.height > 40) out.push('Tall and narrow: anchor it to the wall with a furniture strap so it can’t tip with drawers open.');
+  // Grain choices by component (6.6b): short grain, and which way a cross-grain top or shelf moves
+  if (hasComponentChoices(c.components)) out.push(...grainChecks(caseParts(c), movementCoef));
   return out;
 }
 
@@ -365,9 +372,30 @@ export function caseEstimate(c: CasePiece, p: Project): { hours: { label: string
   const solidBF = solid.reduce((t, x) => t + (x.qty * x.length * x.width * Math.max(1, x.thick + 0.25)) / 144, 0) * 1.35 + (cd * 2 + cw) * 0.1 / 12; // plus edge banding stock
   const sp = c.grade === 'paint' ? 'Poplar' : c.species;
   const perBF = c.pricePerBF || amPerBF(sp)?.perBF || 0;
+  // Materials by component (6.6b): each part once, by its own stock and species; plywood by sheet material, lumber by species
+  const byComponent = hasComponentChoices(c.components) ? (() => {
+    const lines: { label: string; cost: number; detail: string; missing?: string }[] = [];
+    const sheetParts = parts.filter((x) => x.qty > 0 && x.stock === 'sheet' && x.thick === PLY);
+    const mats = [...new Set(sheetParts.map((x) => `3/4" ${(x.species ?? '').toLowerCase()} plywood`))];
+    mats.forEach((mat, i) => {
+      const area = sheetParts.filter((x) => `3/4" ${(x.species ?? '').toLowerCase()} plywood` === mat).reduce((t, x) => t + x.qty * x.length * x.width, 0) * 1.25;
+      const n = Math.max(1, Math.ceil(area / (48 * 96))), price = p.sheetPrices?.[mat] ?? p.cutlist?.stock.find((x) => x.material === mat)?.price ?? 0;
+      lines.push({ label: `Plywood (${mat.replace(/^3\/4" /, '')})`, cost: n * price + (i === 0 ? 45 : 0), detail: `${n} sheet${n > 1 ? 's' : ''}${i === 0 ? ', plus a 1/4" back' : ''}`, ...(price ? {} : { missing: `Enter a price for ${mat} (price book or Sheet cutlist)` }) });
+    });
+    const solidParts = parts.filter((x) => x.qty > 0 && x.stock === 'solid');
+    const sideSp = parts.find((x) => x.component === 'sides')?.species ?? sp;
+    for (const s2 of [...new Set(solidParts.map((x) => x.species ?? sp))]) {
+      const mine = solidParts.filter((x) => (x.species ?? sp) === s2);
+      const b = mine.reduce((t, x) => t + (x.qty * x.length * x.width * Math.max(1, x.thick + 0.25)) / 144, 0) * 1.35 + (s2 === sideSp ? (cd * 2 + cw) * 0.1 / 12 : 0);
+      const per = (s2 === c.species && c.pricePerBF) || amPerBF(s2)?.perBF || 0;
+      lines.push({ label: `${s2} lumber`, cost: b * per, detail: `about ${Math.ceil(b)} BF (${[...new Set(mine.map((x) => x.component))].join(', ')})${per ? ` at $${per.toFixed(2)}/BF` : ''}`, ...(per ? {} : { missing: `Enter a $/BF for ${s2.toLowerCase()}` }) });
+    }
+    return lines;
+  })() : null;
   const materials: { label: string; cost: number; detail: string; missing?: string }[] = [
-    { label: `Plywood (${sheetMat.replace(/^3\/4" /, '')})`, cost: sheets * sheetPrice + 45, detail: `${sheets} sheet${sheets > 1 ? 's' : ''}, plus a 1/4" back`, ...(sheetPrice ? {} : { missing: `Enter a price for ${sheetMat} (price book or Sheet cutlist)` }) },
-    { label: `${sp} lumber`, cost: solidBF * perBF, detail: `about ${Math.ceil(solidBF)} BF${perBF ? ` at $${perBF.toFixed(2)}/BF${c.pricePerBF ? '' : ' (A&M list)'}` : ''}`, ...(perBF ? {} : { missing: `Enter a $/BF for ${sp.toLowerCase()}` }) },
+    ...(byComponent ?? []),
+    ...(byComponent ? [] : [{ label: `Plywood (${sheetMat.replace(/^3\/4" /, '')})`, cost: sheets * sheetPrice + 45, detail: `${sheets} sheet${sheets > 1 ? 's' : ''}, plus a 1/4" back`, ...(sheetPrice ? {} : { missing: `Enter a price for ${sheetMat} (price book or Sheet cutlist)` }) },
+    { label: `${sp} lumber`, cost: solidBF * perBF, detail: `about ${Math.ceil(solidBF)} BF${perBF ? ` at $${perBF.toFixed(2)}/BF${c.pricePerBF ? '' : ' (A&M list)'}` : ''}`, ...(perBF ? {} : { missing: `Enter a $/BF for ${sp.toLowerCase()}` }) }]),
     { label: 'Glue, fasteners, abrasives', cost: 25 + 5 * (drawers + doors), detail: 'screws, glue, sandpaper, shelf pins, figure-8s' },
   ];
   if (drawers) {
