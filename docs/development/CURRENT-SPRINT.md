@@ -1,3 +1,7 @@
+# Current work package — 6.6c-A (cabinet shop drawings, first bounded package)
+
+On `sprint/cabinet-shop-drawings` from 5acabe7: CS-635, a front elevation sheet in each cabinet's shop drawing. Furniture is deferred and unchanged. See ISSUE-REGISTER.md and HANDOFF.md.
+
 # Current work package — 6.6b final closeout (selectable solid-wood construction and material reconciliation)
 
 On `sprint/component-materials` from 06eb96c: CS-634 (construction method per piece), with CS-631 and CS-633 implemented as calculation version 2 and the defaults unchanged pending your approval. See ISSUE-REGISTER.md and HANDOFF.md.

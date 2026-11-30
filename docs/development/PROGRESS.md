@@ -280,3 +280,14 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - choose methods for existing solid pieces.
 - **Beds:** still open.
 - **Next action:** independent review. Nothing further without you.
+
+## 2026-11-30 — 6.6c-A (cabinet shop drawing front elevation, CS-635)
+
+- **Base:** 5acabe7. **Branch:** `sprint/cabinet-shop-drawings`.
+- **Commits:** d5f102e (code), then the documentation commit, which is the last safe commit.
+- **Changed:**
+  - `src/drawings/views.ts` (`frontElevation`), `src/drawings/sheets.ts` (the sheet);
+  - `scripts/check-shop-drawing.ts`, `scripts/check-model.ts` (sheet count), `scripts/review/shop-drawing-sample.ts`, `package.json`;
+  - docs and `evidence/6.6c-A/`.
+- **Tests:** `check:shop-drawing` 33, `npm test`, `check:drawings` 43, `tsc`.
+- **Next action:** independent review. Then, per the coordination branch, QuickBooks read-only integration. Nothing further without approval.

@@ -269,3 +269,15 @@ Base 19cbdd8 (the synchronization checkpoint; 74a9e14..19cbdd8 is one documentat
 | `check:construction` 56 (benchmark 09's fixture records traditional), `check:furniture` 40, `check:engineering` 35, `check:costs` 42, `check:pricing-version` 41, `check:phase6` 54, `test`, `tsc` | All passed or clean |
 
 **Not run:** benchmark regeneration (benchmark 09's data gains `solidMethod: traditional`; its outputs are unchanged by construction), unrelated suites.
+
+## Implementer run, 6.6c-A (d5f102e, 2026-11-30)
+
+| Check | Result |
+|---|---|
+| `npm run check:shop-drawing` | 33 passed. **Fixtures:** fictional 30" bases (a drawer over two doors), one inset face-frame and one frameless overlay. **Front sizes:** worked out independently from the face frame openings and the reveal and gap rules (inset: 26 13/16 × 5 13/16 and 13 5/16 × 19 13/16, with 1/8 pair gaps; frameless: 29 7/8 and 14 7/8 wide, heights filling the case less the gaps), then read back from the printed sheet. **Sheet content:** the overall 30 × 34 1/2, cabinet ID, revision (Original and Rev 2), units, scale, scale bar, and two hinge marks per door. **Notes:** unknowns are named. **Print:** drawing QA passes on tabloid and letter for both shop sets. **No fronts:** the case is drawn and the note says so. |
+| `npm test` (check-model) | Passed. The shop set's sheet count is now 4 per cabinet group; the new sheet follows each cabinet drawing. |
+| `check:drawings` | 43 passed |
+| `tsc` | Clean |
+| Sample PDF and PNGs (`evidence/6.6c-A/`) | Printed through `setDocument` on tabloid with headless Chromium; fictional title block |
+
+**Not run:** the broad regression, furniture suites (no furniture code changed), benchmarks, and a physical print.
