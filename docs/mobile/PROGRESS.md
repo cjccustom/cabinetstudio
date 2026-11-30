@@ -78,3 +78,8 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 - Provisioned the dedicated fictional HTTPS Worker and verified hosted pairing, revocation, online timer operations and duplicate-free replay with remote APNs off.
 - Release signing reached provisioning and stopped at the Apple Account and missing profiles. Native Device Hub recognized the phone but cannot mirror its current iOS version. No physical check or upgrade was completed. See the [M1g handoff](M1G-HANDOFF.md).
+
+## M2-A · LiDAR foundations · November 30, 2026 Eastern
+
+- Preserved the M1g commissioning gate separately and started a phone-independent branch from its recorded checkpoint.
+- Added a native legacy scan parser and local immutable revisions with recovery and provenance. Fictional geometry and recovery fixtures and the iOS 17 arm64 type check passed. See the [M2-A handoff](M2A-HANDOFF.md).

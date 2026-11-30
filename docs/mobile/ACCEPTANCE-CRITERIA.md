@@ -113,6 +113,14 @@ See [M1g handoff](M1G-HANDOFF.md) for evidence, current blockers, and cutover st
 7. **Existing files:** ScanFile v1 and v2 files import as Captures, with approximations noted.
 8. **Plans and review:** room, floor and 3D views open on both iPhone and iPad.
 
+### M2-A · Phone-independent evidence
+
+- Synthetic fixtures passed for native v1/v2 import, angled and inset walls, exact byte and coordinate retention, unassigned openings, estimated measurement standing, and separate review of legacy notes.
+- Local archive fixtures passed for stable IDs, independent room history, append-only rescans, identical retry, interrupted-write recovery and damaged revision detection.
+- Physical RoomPlan capture, camera tracking and resume, raw RoomPlan artifacts, floor alignment, field verification and room/3D review remain open.
+
+See [M2-A handoff](M2A-HANDOFF.md) for the archive design and evidence.
+
 ## M3
 
 1. **Token scopes:**

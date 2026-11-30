@@ -196,6 +196,15 @@ interface FieldSnapshot {
 
 | File | Read by | How |
 |---|---|---|
-| ScanFile v1 and v2 (`app: "CJC Room Scan"`) | Cabinet Studio (today, `roomScan.ts`); Mobile (import, M2) | Wrapped as a Capture: `plan` from the file; `raw` empty; `approximations` noted ("1/8" rounded at capture; rectangular room assumed"); typed `measurements` retain their text and source; parsed values with insufficient provenance enter as `needsVerification`, and unreadable values enter import review |
+| ScanFile v1 and v2 (`app: "CJC Room Scan"`) | Cabinet Studio (today, `roomScan.ts`); Mobile (import, M2) | Mobile M2-A preserves the original file as a legacy source and uses its exact supplied plan coordinates. RoomPlan `raw` assets are unavailable in that file. Legacy-rounded measurements remain estimates and entered sizes go to review. The existing desktop rectangular conversion follows its own compatibility path. |
 | A `.csproperty` package (M3) | Mobile, Cabinet Studio (M7) | `manifest.json` (Property, Captures, Measurements, Visits) plus assets by hash |
 | CapturedRoom JSON or USDZ alone | Mobile | As a raw capture, without a plan until processed |
+
+
+### M2-A local revision storage
+
+- The native archive takes stable property, floor and room UUIDs supplied by the caller. Import and retry reuse those IDs. A different file for the room adds a new capture UUID, a room-local revision number and an explicit link to the previous capture. Byte-identical reimports return the original revision. A project may later link to that exact capture without moving other references.
+- The archive commits a single record per local revision with its exact original JSON bytes and a SHA-256 digest. The derived plan is decoded from those bytes. Pending writes are ignored on reopen. Damaged or missing revisions leave an accessible verified prefix of files and require recovery before another append. Here a verified file means its stored bytes passed integrity checking. The dimensions in it remain estimated.
+- Legacy wall endpoints stay in their original x/z coordinates and openings retain their x/y/z centers and original wall references. Incomplete walls stay incomplete. Missing opening parents are marked for review. A legacy ceiling value supplies only the reported maximum. Camera alignment, minimum height and slope require a separate observation. The old export already rounds geometry, so preserving its values cannot recover the original precision.
+- Automatically derived values carry `estimated` standing. Entered legacy text is retained with `needsVerification` for review, including text that may not parse. A field-verified successor needs an identified observer or device, method and time. Manufacturing approval is a separate desktop release action against a specific design revision.
+- The local schema is private to the iOS archive. A future RoomPlan adapter will retain the original `CapturedRoom` JSON and USDZ assets separately from its derived plan. A shared property or capture interchange format still needs contract review before desktop or portal adoption. [Apple CapturedRoom documentation](https://developer.apple.com/documentation/roomplan/capturedroom)
