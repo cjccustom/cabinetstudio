@@ -63,10 +63,19 @@ See [the commissioning report](M1B-COMMISSIONING.md) for observed outcomes, sign
 - **Physical runtime:** report the M1b checklist separately for iPhone and iPad, including both outcomes for LiDAR gating and supported widget, Live Activity and intent behavior. Record **Pass**, **Fail**, **Untested** or a specific hardware or OS exclusion for each check.
 - **Daily reconciliation and iPad cold launch:** the owner confirmed iPhone reconciliation works (MS-024). Measure physical iPad cold-launch behavior for MS-023 and verify reconciliation on that device.
 
-- **Lock Screen Live Activity (MS-025):** a running fictional timer should show the project, activity and elapsed time on the locked iPhone. Verify pause/resume, clock out and opening the activity picker individually while preserving Dynamic Island behavior. The owner confirmed the card appeared on retest. Individual actions were not reported as tested.
+- **Lock Screen Live Activity (MS-025):** a running fictional timer should show the project, activity and elapsed time on the locked iPhone. Verify pause/resume, clock out and opening the activity picker individually while preserving Dynamic Island behavior. The owner confirmed the Lock Screen Live Activity works. MS-025 is resolved without a code change. Keep individual action coverage explicit when it has not been separately reported.
 - **Remaining physical checks:** iPhone offline operation and recovery are untested. Physical iPad installation and acceptance remain open.
 
 See [the M1c commissioning report](M1C-COMMISSIONING.md) for evidence and the owner handoff.
+
+## M1d · Production Shop Clock commissioning
+
+- **Physical acceptance:** owner reported 14 of 16 iPhone checks passed. Daily reconciliation, Dynamic Island, timer controls, project selection, activity switching, widgets and the Lock Screen Live Activity work. Physical iPhone offline recovery and physical iPad commissioning remain open. The iPad is deferred and does not block M1d preparation.
+- **Simulated offline replay:** verify queued changes survive a relaunch, retain original operation IDs and timestamps, drain in timestamp order within the portal limit, and never duplicate acknowledged changes after a lost reply. Check that a rejected late operation leaves fictional server ledger data unchanged before approving production (MS-027).
+- **Production connection:** verify approved hostname and preserved bundle, App Group and Keychain identity. Prove pairing, revocation, existing labor continuity, project and activity refresh, APNs lane and both device surfaces in an isolated environment before live activation. Keep live pairing, deployment and labor writes behind the owner’s separate authorization.
+- **Internal TestFlight:** verify app record, distribution signing, required metadata and a local archive. Upload and add testers only after owner authorization. Record GitHub publication separately from local branch completion.
+
+See [M1d commissioning](M1D-COMMISSIONING.md) for the evidence, safeguards and outstanding steps.
 
 ## M2
 

@@ -33,7 +33,8 @@ actor DemoClock {
             reply = try encoder.encode(record.state)
         case "sync":
             let payload = try JSONSerialization.data(withJSONObject: body?["ops"] ?? [])
-            let ops = try JSONDecoder().decode([PendingOp].self, from: payload)
+            let ops = try JSONDecoder().decode([PendingOp].self, from: payload).prefix(200)
+                .sorted { $0.at < $1.at }
             for op in ops where record.applied.insert(op.opId).inserted {
                 record.state = ClockStore.apply(op, to: record.state)
                 record.state.rev += 1

@@ -31,6 +31,8 @@ targets:
       - Mobile
       - ShopClock/App
       - ShopClock/Shared
+      - path: Config/PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: ShopClock/App/Info.plist
       properties:
@@ -77,6 +79,8 @@ targets:
     sources:
       - ShopClock/Widgets
       - path: ShopClock/Shared
+      - path: Config/PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: ShopClock/Widgets/Info.plist
       properties:

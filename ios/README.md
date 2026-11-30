@@ -43,6 +43,10 @@ Use the **Debug** Run configuration. Its distinct identity, App Group, Keychain 
 - Choose each connected device in Xcode and use **Product → Run**. Confirm the **Demo · fictional labor records** banner before pairing. Repeat the fictional timer and reconciliation checklist. Check iPad regular and compact layouts, and check Scan visibility on one RoomPlan-supported device and one unsupported device.
 - On the physical devices, add Home Screen and Lock Screen widgets where supported. Check live start/update/end, Dynamic Island on a device that has it, App Intents in Shortcuts, Siri recognition of the renamed app, reminder notification permissions, and the iOS 18+ system controls on supported OS versions. Device-only results remain outstanding for M1.
 
+## Production commissioning and TestFlight
+
+See [the M1d commissioning report](../docs/mobile/M1D-COMMISSIONING.md) for offline verification, the portal readiness gates, and the internal TestFlight checklist. Use `Config/Portal.local.xcconfig.example` as the local configuration template. Keep the hostname blank for safe archive preflight.
+
 ## Owner-authorized portal and signed upgrade verification
 
 Release retains the original bundle ID `com.cjccustomcarpentry.shopclock`, the `.widgets` suffix, App Group `group.com.cjccustomcarpentry.shopclock`, shared Keychain suffix `com.cjccustomcarpentry.shopclock.shared`, and the `shopclock` URL scheme. Use an isolated test device with the previous signed Shop Clock build and a **non-production** portal containing only fictional records. Pair that earlier build to the same test portal before installing the candidate. A fresh install cannot prove upgrade continuity.

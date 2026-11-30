@@ -1,0 +1,11 @@
+// Copy to Portal.local.xcconfig for a local Release build.
+// Keep the host blank for an archive that cannot connect to the portal.
+// Before a supervised test, use only the approved HTTPS hostname, without a scheme or path.
+CLOCK_SERVER_HOST =
+
+// Use development for development-signed device tests.
+// Set production for an approved TestFlight archive and verify the exported entitlement matches.
+CLOCK_APNS_ENVIRONMENT = development
+
+// Xcode may select the team's locally installed signing assets instead.
+DEVELOPMENT_TEAM =

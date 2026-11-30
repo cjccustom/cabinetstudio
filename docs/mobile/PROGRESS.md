@@ -54,3 +54,10 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 - The owner reported 13 of 16 checks passed on the signed iPhone 15 Pro demo, including daily reconciliation, Dynamic Island timer, widget availability and LiDAR capability detection. Marked MS-024 as not reproduced on the physical iPhone. Offline operation and recovery were untested.
 - Registered MS-025 for the initially missing Lock Screen card despite enabled permissions. The unchanged build rendered its Lock Screen view on the iOS 27.0 simulator, and the owner then confirmed it works on the installed iPhone build. No root cause was isolated. No app code, signing or installation changed during this investigation.
+
+## M1d · Production Shop Clock commissioning · November 29, 2026 Eastern
+
+- Owner reported 14 of 16 physical iPhone checks passed. Closed MS-025 without source changes and retained MS-024 as not reproduced on physical iPhone. The owner deferred physical iPad installation. Physical iPhone offline testing remains open.
+- Verified authenticated GitHub read access. Push permission was unavailable. No remote mobile refs were present. The reviewed M0 commit is preserved through the imported bundle ref and the ancestry of the dedicated mobile branch.
+- Recovered and drained three fictional timer changes across a simulator force-quit. Targeted tests verified event identity, ordering, constrained batch size, and retention after transport failure. Confirmed an authoritative API replay issue in an in-memory fixture. Production activation remains gated on its correction.
+- Prepared local Release configuration and TestFlight checks with the portal disabled. Details and evidence are in [M1d commissioning](M1D-COMMISSIONING.md).

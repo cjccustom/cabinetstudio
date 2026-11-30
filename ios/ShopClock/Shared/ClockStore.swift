@@ -71,8 +71,6 @@ struct ClockError: LocalizedError {
     var message: String
     var status: Int = 0
     var errorDescription: String? { message }
-    /// The portal refused it (it won't work by trying again); otherwise it's the connection.
-    var refused: Bool { status >= 400 && status < 500 }
 }
 
 final class ClockStore: @unchecked Sendable {
@@ -176,7 +174,7 @@ final class ClockStore: @unchecked Sendable {
         offset = s.now - Date().timeIntervalSince1970 * 1000
         // Changes still waiting are applied over what the portal says, so the screen doesn't jump back
         var st = s
-        for op in queue { st = Self.apply(op, to: st) }
+        for op in queue.sorted(by: { $0.at < $1.at }) { st = Self.apply(op, to: st) }
         cached = st
         lastError = nil
         reloadWidgets()
@@ -194,34 +192,67 @@ final class ClockStore: @unchecked Sendable {
         return cached
     }
 
-    /// Send what's waiting. Refused changes are dropped (and said); a lost connection keeps them for later.
-    func flush() async {
-        guard paired, ClockConfig.demo || portal != nil else { return }
-        let pending: [PendingOp]? = lock.withLock {
-            guard !flushing else { return nil }
-            flushing = true
-            return queue
+    struct SyncResult: Decodable {
+        struct Receipt: Decodable { let opId: String; let ok: Bool; let error: String? }
+        let results: [Receipt]
+        let state: ClockState
+    }
+
+    func sendPending(_ ops: [PendingOp]) async throws -> SyncResult {
+        let body = ops.map { op -> [String: Any] in
+            var payload: [String: Any] = ["opId": op.opId, "op": op.op, "at": op.at, "source": op.source]
+            if let jobId = op.jobId { payload["jobId"] = jobId }
+            if let activity = op.activity { payload["activity"] = activity }
+            return payload
         }
-        guard let ops = pending else { return }
+        return try await call("sync", ["ops": body, "source": ops.first?.source ?? "ios"])
+    }
+
+    func flush() async {
+        await flush(send: sendPending)
+    }
+
+    /// Keep operation IDs until the service acknowledges them individually.
+    func flush(send: ([PendingOp]) async throws -> SyncResult) async {
+        guard paired, ClockConfig.demo || portal != nil else { return }
+        let acquired = lock.withLock {
+            guard !flushing else { return false }
+            flushing = true
+            return true
+        }
+        guard acquired else { return }
         defer { lock.withLock { flushing = false } }
-        if ops.isEmpty { _ = try? await refresh(); return }
-        struct SyncResult: Decodable { struct R: Decodable { let opId: String; let ok: Bool; let error: String? }; let results: [R]; let state: ClockState }
-        do {
-            let body = ops.map { o -> [String: Any] in
-                var d: [String: Any] = ["opId": o.opId, "op": o.op, "at": o.at, "source": o.source]
-                if let j = o.jobId { d["jobId"] = j }
-                if let a = o.activity { d["activity"] = a }
-                return d
+
+        if queue.isEmpty { _ = try? await refresh(); return }
+        var rejection: String?
+        while paired {
+            // The portal accepts at most 200 events per request and applies them oldest first.
+            let ops = lock.withLock { Array(queue.sorted { $0.at < $1.at }.prefix(200)) }
+            guard !ops.isEmpty else { return }
+            do {
+                let reply = try await send(ops)
+                let sent = Set(ops.map(\.opId))
+                let receipts = reply.results.filter { sent.contains($0.opId) }
+                let acknowledged = Set(receipts.map(\.opId))
+                lock.withLock { queue.removeAll { acknowledged.contains($0.opId) } }
+                took(reply.state)
+                if let failed = receipts.first(where: { !$0.ok }) {
+                    rejection = failed.error ?? "A clock change was refused. Review today’s time."
+                }
+                lastError = rejection
+                if acknowledged != sent {
+                    lastError = [rejection, "The clock did not acknowledge every change. \(queue.count) still waiting."]
+                        .compactMap { $0 }.joined(separator: " ")
+                    return
+                }
+            } catch let error as ClockError where error.status >= 400 && error.status < 500 {
+                lastError = [rejection, "\(error.message) \(queue.count) clock change(s) still waiting."]
+                    .compactMap { $0 }.joined(separator: " ")
+                return
+            } catch {
+                lastError = "Offline: \(queue.count) change\(queue.count == 1 ? "" : "s") waiting"
+                return
             }
-            let r: SyncResult = try await call("sync", ["ops": body, "source": ops.first?.source ?? "ios"])
-            lock.withLock { queue = queue.filter { q in !r.results.contains { $0.opId == q.opId } } }
-            took(r.state)
-            if let bad = r.results.first(where: { !$0.ok }) { lastError = bad.error }
-        } catch let e as ClockError where e.refused {
-            lock.withLock { queue = queue.filter { q in !ops.contains(q) } }
-            lastError = e.message
-        } catch {
-            lastError = "Offline: \(queue.count) change\(queue.count == 1 ? "" : "s") waiting"
         }
     }
 
