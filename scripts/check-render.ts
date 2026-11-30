@@ -30,7 +30,7 @@ const eq = (what: string, got: unknown, want: unknown) => { if (got !== want) { 
 // Independently of how composeShot picks the lens (6.6a closeout: by projection, not distance to the center): a
 // three.js camera where it puts it, looking where it looks; the subject's eight corners (each end, floor and top,
 // at the wall and at its 24" front) projected; inside the picture when within -1…1 both ways
-function shows(kind: ShotKind, run: { centerX: number; width: number; height: number; bottom?: number; depth?: number }, room: { width: number; depth: number }, aspect: number) {
+function shows(kind: ShotKind, run: { centerX: number; width: number; height: number; bottom?: number; depth?: number; free?: boolean }, room: { width: number; depth: number }, aspect: number) {
   const s = composeShot(kind, run, room, aspect);
   const cam = new THREE.PerspectiveCamera(s.fov, aspect, 1, 10000);
   cam.position.set(...s.pos); cam.up.set(0, 1, 0); cam.lookAt(new THREE.Vector3(...s.target)); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
@@ -69,6 +69,9 @@ function shows(kind: ShotKind, run: { centerX: number; width: number; height: nu
   const tightCorner = shows('corner', { centerX: 70, width: 140, height: 96 }, { width: 150, depth: 70 }, 1.2);
   eq('framing, a corner view in a 70"-deep room on a squarer screen: either all of it is in, or fits is false (never a silent crop)', tightCorner.fits ? tightCorner.vert && tightCorner.across : true, true);
   eq('…and here it can’t be done, so it says so', tightCorner.fits, false);
+  // Furniture stands in the room: from as far back as the room allows, above it, looking down at its middle (the near floor corners in the picture)
+  const tableCorner = shows('corner', { centerX: 90, width: 90, height: 30, depth: 40, free: true }, { width: 180, depth: 100 }, 1.5);
+  eq('framing, a free-standing table from the corner: every corner of it, near floor included, in the picture', `${tableCorner.fits}|${tableCorner.vert}|${tableCorner.across}|${tableCorner.pos[1] > tableCorner.target[1]}`, 'true|true|true|true');
   const detail = composeShot('detail', kitchen, room, 1.6);
   eq('framing, a detail stays a close-up (not pulled back to fit the whole run)', `${detail.fov}|${detail.fits}`, '30|true');
 }
@@ -169,6 +172,9 @@ type Img = { id: string; url: string; design?: string; shotId?: string };
       const after2 = (await saved(page)).render!.images as Img[];
       eq('Stop after this one, two views: the first finished and kept (in its earlier picture’s place), the second not rendered', `${/^1 picture saved/.test(st)}|${/1 not rendered/.test(st)}|${after2.length}|${after2.find((i) => i.shotId === 'shot-1')?.url !== imgsBefore.find((i) => i.shotId === 'shot-1')?.url}`, 'true|true|1|true');
       await dialog(page).locator('button:has-text("Done")').click();
+      // Back to the one kept view for the tests that follow
+      await page.evaluate(() => { const k = 'cabinet-studio.project.v1'; const pr = JSON.parse(localStorage.getItem(k)!); pr.render.shots = pr.render.shots.filter((x: { id: string }) => x.id !== 'shot-2'); localStorage.setItem(k, JSON.stringify(pr)); });
+      await page.reload(); await page.waitForSelector('.stage canvas', { timeout: 30000 }); await page.waitForTimeout(1500);
     }
 
     /* The design changes while a picture renders (undo): not kept */

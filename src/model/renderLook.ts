@@ -162,7 +162,7 @@ export function projectToFrame(pos: [number, number, number], target: [number, n
   return [(d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) / (z * t * aspect), (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / (z * t)];
 }
 
-export function composeShot(kind: ShotKind, run: { centerX: number; width: number; height: number; /** Height of its lowest part above the floor (0: on the floor). */ bottom?: number; /** How far it stands out from the wall (cabinets about 24"); its front corners are checked too. */ depth?: number }, room: { width: number; depth: number }, aspect = 1.5): { pos: [number, number, number]; target: [number, number, number]; fov: number; /** False: the room is too shallow to fit the whole subject even with the widest lens (it's cropped; said to the owner). */ fits: boolean } {
+export function composeShot(kind: ShotKind, run: { centerX: number; width: number; height: number; /** Height of its lowest part above the floor (0: on the floor). */ bottom?: number; /** How far it stands out from the wall (cabinets about 24"); its front corners are checked too. */ depth?: number; /** It stands in the room (furniture), not against the wall: the camera looks down at its middle from as far back as the room allows. */ free?: boolean }, room: { width: number; depth: number }, aspect = 1.5): { pos: [number, number, number]; target: [number, number, number]; fov: number; /** False: the room is too shallow to fit the whole subject even with the widest lens (it's cropped; said to the owner). */ fits: boolean } {
   const bottom = run.bottom ?? 0, top = bottom + run.height;
   // Straight on, the camera stands level at the middle of what it shows (between 40" and 60"), so the least is cut top or bottom; others at eye height
   const eye = kind === 'overview' ? 72 : kind === 'detail' ? 44 : kind === 'elevation' ? Math.min(60, Math.max(40, (bottom + top) / 2)) : 60;
@@ -176,10 +176,14 @@ export function composeShot(kind: ShotKind, run: { centerX: number; width: numbe
   const maxBack = Math.max(24, room.depth - 6);
   // A room too shallow to back up far enough: a wider lens, as a photographer would (up to 70°)
   while (need(fov) > maxBack && fov < 70) fov += 2.5;
-  const back = Math.min(maxBack, Math.max(kind === 'detail' ? 30 : 60, need(fov)));
+  const free = !!run.free && kind !== 'detail';
+  // Furniture stands in the room: from as far back as the room allows, above it, looking down at its middle (a level camera
+  // at its height can't see the floor at its near edge); the lens then narrows to it below
+  const back = free ? maxBack : Math.min(maxBack, Math.max(kind === 'detail' ? 30 : 60, need(fov)));
   const side = run.centerX < room.width / 2 ? Math.min(room.width - 12, run.centerX + run.width * 0.6) : Math.max(12, run.centerX - run.width * 0.6);
-  const pos: [number, number, number] = [kind === 'corner' ? side : run.centerX, eye, back];
-  const target: [number, number, number] = [run.centerX, kind === 'detail' ? 36 : eye, 0];
+  const pos: [number, number, number] = [kind === 'corner' ? side : run.centerX, free ? Math.max(eye, top + 24) : eye, back];
+  const target: [number, number, number] = free ? [run.centerX, (bottom + top) / 2, (run.depth ?? 0) / 2] : [run.centerX, kind === 'detail' ? 36 : eye, 0];
+  if (free) fov = 30;
   if (kind === 'detail') return { pos, target, fov, fits: true };
   // The subject's eight corners (each end, floor and top, at the wall and at its front), projected from where the
   // camera actually stands: the lens widens until they're all in the picture, or the crop is said (up to 70°)
