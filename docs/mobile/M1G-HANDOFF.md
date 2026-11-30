@@ -56,6 +56,12 @@ The owner selected the development team for both Release targets and completed *
 
 Executable SHA-256 for the signed Release app is `524d998abade818cf94380abbd9ae5f0419775292179f972f913e91397b5a159`. The widget executable SHA-256 is `50aee8d89cf757dc7dc1effe5d9d932c2721300b4843aca6093af6dd2174db70`. Signing assets and pairing credentials remain local.
 
+## Phone-dependent pause
+
+Coordination checkpoint `8aa70944f8788d69dd5f9d8faf8c521e58be3877`. The owner's phone was released after Xcode showed the Shop Clock run finished and Device Hub showed no installation in progress. App data, the isolated Worker and its ledger, and the locally signed builds are retained. No new device or server checks ran.
+
+The last source checkpoint is `42a11ea6c1550c0df22dc36f742125e88a147cc1`. Pending physical gates are confirmation that build 2 is running with its existing pairing and data, opening an entry and saving the fictional activity correction (MS-030), and inspecting original operation IDs and receipts. The isolated build 1-to-2 installation attempt does not establish migration from a previously distributed Release. Resume these checks when the owner offers the phone.
+
 ## Owner action and phone rehearsal
 
 1. Use the existing developer team in **Xcode → Settings → Apple Accounts** and complete any authentication prompt. Connect and unlock the iPhone, accept Trust if prompted, and leave Developer Mode enabled. Native Xcode can then obtain the approved Apple Development profiles for the app `com.cjccustomcarpentry.shopclock` and widget `com.cjccustomcarpentry.shopclock.widgets`. Confirm both profiles cover the test iPhone and the shared App Group and prefixed Keychain group. Keep the established Release identifiers. [Apple device and signing setup](https://developer.apple.com/documentation/Xcode/running-your-app-on-simulated-or-physical-devices)
