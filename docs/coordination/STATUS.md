@@ -1,0 +1,2 @@
+# Status — 2026-11-30
+Desktop: remote sprint/cost-reconciliation 19cbdd8; 6.4 local delivery f814eb3 provisionally accepted, awaiting authorized push. Next 6.5 usability. Mobile: M1 foundation b33cc659, M1b docs fe626fa9, physical iPhone demo 14/16 owner-reported checks; M1d in progress, iPad deferred; remote mobile checkpoint not verified. Main 1f2f6b1 unchanged. No production release authorized. Existing docs/development and docs/mobile are authoritative for detailed requirements.
