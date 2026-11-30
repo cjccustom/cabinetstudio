@@ -1,5 +1,7 @@
 # Cabinet Studio Mobile · M1d commissioning
 
+
+The [M1e handoff](M1E-HANDOFF.md) records the subsequent backend corrections and remaining commissioning checks.
 November 29, 2026 Eastern. Work is on `mobile/m1-foundation`, after owner-acceptance checkpoint `939f233f3eb518142bc6eb6c780fd7be54380d0e`.
 
 ## Physical acceptance and GitHub

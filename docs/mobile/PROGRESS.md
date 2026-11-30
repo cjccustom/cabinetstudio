@@ -61,3 +61,9 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 - Verified authenticated GitHub read access. Push permission was unavailable. No remote mobile refs were present. The reviewed M0 commit is preserved through the imported bundle ref and the ancestry of the dedicated mobile branch.
 - Recovered and drained three fictional timer changes across a simulator force-quit. Targeted tests verified event identity, ordering, constrained batch size, and retention after transport failure. Confirmed an authoritative API replay issue in an in-memory fixture. Production activation remains gated on its correction.
 - Prepared local Release configuration and TestFlight checks with the portal disabled. Details and evidence are in [M1d commissioning](M1D-COMMISSIONING.md).
+
+## M1e · Shop Clock integrity · November 30, 2026 Eastern
+
+- Started from the reviewed M1d checkpoint on `mobile/m1e-clock-integrity`. Compared the shared clock backend and its route calls with the current desktop branch.
+- Corrected MS-027 and MS-028 in the existing Shop Clock service. Strict portal type checking and all 114 clock checks passed using synthetic storage and mock push delivery.
+- Physical iPhone offline testing, the isolated service trial, signed release checks and actual APNs verification remain open. Physical iPad commissioning remains deferred. See [M1e handoff](M1E-HANDOFF.md).

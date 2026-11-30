@@ -77,6 +77,14 @@ See [the M1c commissioning report](M1C-COMMISSIONING.md) for evidence and the ow
 
 See [M1d commissioning](M1D-COMMISSIONING.md) for the evidence, safeguards and outstanding steps.
 
+## M1e · Shop Clock integrity
+
+- **MS-027 · Local fixture pass.** A rejected late operation leaves the complete ledger and receipts unchanged. A failed commit rolls back earlier writes, and an identical retry or partially committed batch can replay without duplicate time.
+- **MS-028 · Local fixture pass.** A code can be used once even with concurrent requests, expires after 15 minutes, and is subject to failed-attempt limits. Revocation denies access and removes push destinations. Mock APNs can start one phone while updating another and ends the activity on clock-out.
+- **Commissioning pending.** Test a signed Release upgrade and a fictional isolated HTTPS service, including queue preservation across re-pairing, reconciliation, and actual APNs and revocation on the matching Apple lane. Physical iPhone offline operation and recovery remain untested. Physical iPad installation and runtime verification remain deferred. Keep production deployment and activation behind owner approval.
+
+See [M1e handoff](M1E-HANDOFF.md) for integration details and evidence.
+
 ## M2
 
 1. **Two-floor property:** a property of at least three rooms on two floors scans into one Property, with persistent room ids, room placement, and floors aligned by hand.
