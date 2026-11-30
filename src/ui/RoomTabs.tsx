@@ -34,7 +34,7 @@ export function RoomTabs() {
         <button key={t.id} role="tab" aria-selected={t.active} className={t.active ? 'on' : ''} title={t.active ? 'Double-click to rename' : `Show ${t.name}`}
           onClick={() => (t.active ? undefined : go(t.id))} onDoubleClick={() => rename(t.id, t.name)}>
           {t.name}
-          {t.active && <span className="room-x" role="button" aria-label={`Remove ${t.name}`} title="Remove this room" onClick={(e) => { e.stopPropagation(); remove(t.id, t.name); }}>×</span>}
+          {t.active && <span className="room-x" role="button" tabIndex={0} aria-label={`Remove ${t.name}`} title="Remove this room" onClick={(e) => { e.stopPropagation(); remove(t.id, t.name); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); remove(t.id, t.name); } }}>×</span>}
         </button>
       ))}
       <button onClick={add} title="Add a room">+</button>

@@ -456,7 +456,7 @@ export function CutlistSummary() {
         </Section>
 
         <Section title={`Parts from the design (${parts.length})`}>
-          <input id="cl-filter" placeholder="Filter, e.g. B3 or Shelf" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <input id="cl-filter" aria-label="Filter the parts" placeholder="Filter, e.g. B3 or Shelf" value={filter} onChange={(e) => setFilter(e.target.value)} />
           <div className="table-wrap" style={{ marginTop: 6 }}>
             <table>
               <thead>

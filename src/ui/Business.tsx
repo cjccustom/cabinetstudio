@@ -109,7 +109,7 @@ function BaselinePart() {
     <>
       <Section title="Figures from QuickBooks">
         <p className="hint">In QuickBooks: Reports → Profit and Loss, pick the dates (two years or more), Display columns by <b>Months</b>, then Export to CSV. Or the financial connector’s monthly baseline, saved as a .json file.</p>
-        <input type="file" accept=".csv,.json,text/csv,application/json" onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f); e.target.value = ''; }} />
+        <input type="file" aria-label="QuickBooks Profit and Loss export (CSV or JSON)" accept=".csv,.json,text/csv,application/json" onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f); e.target.value = ''; }} />
         {msg && <p className="hint">{msg}</p>}
         {bl && <p className="hint">{bl.months.length} months kept ({bl.months[0]?.month} to {bl.months[bl.months.length - 1]?.month}), from {bl.source === 'csv' ? 'a QuickBooks export' : bl.source === 'connector' ? 'the financial connector' : 'figures typed in'} on {new Date(bl.importedAt).toLocaleDateString('en-US')}.</p>}
       </Section>

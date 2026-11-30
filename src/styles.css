@@ -1016,3 +1016,16 @@ select.mixed, input.mixed { font-style: italic; color: var(--muted, #6b7280); }
 .graphics-note dl div { display: grid; grid-template-columns: 110px 1fr; gap: 8px; }
 .graphics-note dt { font-weight: 600; } .graphics-note dd { margin: 0; overflow-wrap: anywhere; }
 .graphics-note .mini { margin-left: 8px; }
+
+/* 6.5: controls big enough to hit with a pointer (WCAG 2.5.8: at least 24 × 24 px) and, on a touch screen, to
+   touch (about 40 px). Sizes grow only to that minimum; the text and the layout stay as they were. */
+button.mini, .icon-btn, .room-x, .link-btn, .cell-edit, select, input:not([type=checkbox]):not([type=radio]):not([type=range]) { min-height: 24px; }
+select { min-width: 48px; }
+button.mini, .icon-btn, .room-x, .cell-edit { min-width: 24px; }
+.room-x, .link-btn { display: inline-flex; align-items: center; justify-content: center; }
+.cell-edit { display: inline-flex; align-items: flex-start; }
+@media (pointer: coarse) {
+  button, select, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), .room-x, .cell-edit, .link-btn, summary { min-height: 40px; }
+  button.mini, .icon-btn, .room-x { min-width: 40px; }
+  input[type=checkbox], input[type=radio] { width: 22px; height: 22px; }
+}

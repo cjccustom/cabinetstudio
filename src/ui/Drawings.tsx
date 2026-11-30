@@ -216,7 +216,7 @@ export function DrawingsSide() {
 
         {kind === 'customer' && (
           <Section title="Notes on the cover">
-            <textarea id="dw-notes" rows={4} value={d.notes} placeholder="Paint color, hardware, anything to point out" onChange={(e) => put({ notes: e.target.value })} />
+            <textarea id="dw-notes" aria-label="Notes on the cover" rows={4} value={d.notes} placeholder="Paint color, hardware, anything to point out" onChange={(e) => put({ notes: e.target.value })} />
           </Section>
         )}
 

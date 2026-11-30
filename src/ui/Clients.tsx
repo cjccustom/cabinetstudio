@@ -434,7 +434,7 @@ export function ClientMain() {
 
         <section className="sheet-sec">
           <h3>Project scope</h3>
-          <textarea id="cl-scope" rows={7} value={c.scope} placeholder="What they want, in your words: rooms, built-ins, style, finish, budget, timing…" onChange={(e) => put({ scope: e.target.value })} />
+          <textarea id="cl-scope" aria-label="Project scope" rows={7} value={c.scope} placeholder="What they want, in your words: rooms, built-ins, style, finish, budget, timing…" onChange={(e) => put({ scope: e.target.value })} />
         </section>
 
         <ContractSection />
@@ -464,7 +464,7 @@ export function ClientMain() {
 
         <section className="sheet-sec">
           <h3>Notes</h3>
-          <textarea id="cl-notes" rows={4} value={c.notes} onChange={(e) => put({ notes: e.target.value })} />
+          <textarea id="cl-notes" aria-label="Notes" rows={4} value={c.notes} onChange={(e) => put({ notes: e.target.value })} />
         </section>
 
         <section className="sheet-sec">
