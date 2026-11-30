@@ -1,2 +1,4 @@
 # Decisions
 Separate desktop and mobile development, one project data authority. Preserve selling-price standards, signed agreements and release safeguards. No production deployments without explicit authorization. Prioritize iPhone Shop Clock, defer physical iPad installation; next mobile scanner work after commissioning review. Targeted development tests; broad acceptance at integration gates. Shared coordination branch is documentation only. Public repo contains only nonconfidential coordination information.
+
+2026-11-30 — Owner approved both solid-wood case furniture construction methods as selectable per piece: visible solid wood with plywood secondary components and appropriate solid secondary lumber, and traditional solid-wood construction with secondary lumber and selective plywood. Keep existing agreements and selling standards protected; approval of construction choices does not by itself authorize switching default estimating versions.
