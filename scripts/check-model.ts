@@ -932,9 +932,10 @@ eq('panel sticks out past frame', panelExtents(b21, s, { left: true, right: fals
   eq('customer set: the door style sheet', cust[cust.length - 1].title, 'Door style');
   eq('elevation dimensions the wall', cust[2].svg.includes(`${p.room.width}"`), true);
   const shop = shopSet(p, d);
-  eq('shop set: a sheet per wall, then drawings, parts and assembly per cabinet built alike', shop.length, walls + 3 * shopGroups(p).length);
+  eq('shop set: a sheet per wall, then drawings, front elevation, parts and assembly per cabinet built alike', shop.length, walls + 4 * shopGroups(p).length);
   eq('cabinet drawing: face frame and side layout', shop[walls].svg.includes('FACE FRAME') && shop[walls].svg.includes('LEFT SIDE, INSIDE FACE'), true);
-  eq('cabinet parts sheet lists its parts and the order of work', shop[walls + 1].svg.includes('Bottom') && shop[walls + 1].svg.includes('Order of work'), true);
+  eq('cabinet front elevation sheet follows its drawing', shop[walls + 1].svg.includes('FRONT ELEVATION') && shop[walls + 1].svg.includes('All dimensions in inches'), true);
+  eq('cabinet parts sheet lists its parts and the order of work', shop[walls + 2].svg.includes('Bottom') && shop[walls + 2].svg.includes('Order of work'), true);
   const doc = setDocument('Test', cust, 'letter');
   eq('printable document, letter pages', doc.includes('size:11in 8.5in') && (doc.match(/class="page"/g) ?? []).length === cust.length, true);
   eq('sheets are true size', cust[1].svg.includes('width="17in"'), true);

@@ -597,6 +597,68 @@ export function faceFrameView(p: Project, c: Cabinet, frame: Frame): { svg: stri
   return { svg: v.svg(), scale: perFoot };
 }
 
+/** A door or drawer front on the front elevation, in cabinet inches (x from the left, y from the floor). */
+export type FrontBox = { name: string; role: 'door' | 'drawerFront'; x0: number; y0: number; w: number; h: number };
+
+/**
+ * The cabinet's front straight on, fronts drawn solid: each front with its size, the front edges
+ * chained across the top and up the right, the overall size, and hinge centers dimensioned up the
+ * hinge edge. Geometry comes from the cabinet's parts (the same parts the cut list uses). The notes
+ * say how the fronts sit and name what isn't drawn rather than guessing it.
+ */
+export function frontElevation(p: Project, c: Cabinet, frame: Frame): { svg: string; scale: number; notes: string[]; fronts: FrontBox[]; extent: { x0: number; y0: number; x1: number; y1: number } } {
+  const parts = partsOf(p, c);
+  const s = eff(c, p.settings);
+  const fronts: FrontBox[] = parts.filter((x) => (x.role === 'door' || x.role === 'drawerFront') && x.boxes.length)
+    .map((x) => {
+      // A five-piece front is several boxes (stiles, rails, panel): the front is their outline
+      const b = x.boxes, fx0 = Math.min(...b.map((q) => q.min[0])), fy0 = Math.min(...b.map((q) => q.min[1]));
+      return { name: x.name, role: x.role as FrontBox['role'], x0: fx0, y0: fy0, w: Math.max(...b.map((q) => q.min[0] + q.size[0])) - fx0, h: Math.max(...b.map((q) => q.min[1] + q.size[1])) - fy0 };
+    });
+  const caseParts = parts.filter((x) => ['side', 'top', 'bottom', 'toekick', 'stile', 'rail', 'endPanel'].includes(x.role ?? ''));
+  // The overall size is the cabinet's own (toe kick returns on an exposed end don't widen it), and takes in any front past it
+  const x0 = Math.min(0, ...fronts.map((f) => f.x0)), x1 = Math.max(c.width, ...fronts.map((f) => f.x0 + f.w));
+  const y0 = Math.min(0, ...fronts.map((f) => f.y0)), y1 = Math.max(c.height, ...fronts.map((f) => f.y0 + f.h));
+  const perFoot = fitScale(x1 - x0, y1 - y0, frame.w - 2.2, frame.h - 1.9);
+  const v = new View(frame, { x0, y0, x1, y1 }, perFoot);
+  const hasFrame = caseParts.some((x) => x.material === 'faceframe' && (x.role === 'stile' || x.role === 'rail'));
+  // The case behind: face frame members visible, a frameless box's edges hidden behind its fronts
+  for (const part of caseParts) for (const b of part.boxes) v.rect(b.min[0], b.min[1], b.size[0], b.size[1], part.role === 'stile' || part.role === 'rail' || part.role === 'toekick' || part.role === 'endPanel' ? 'o' : 'hid');
+  for (const ap of placedAppliances(c, p.settings)) {
+    v.rect(ap.min[0], ap.min[1], ap.size[0], ap.size[1], 'hid');
+    v.text(ap.min[0] + ap.size[0] / 2, ap.min[1] + ap.size[1] / 2, applianceName(ap.a).toUpperCase(), 0.09, 'middle', 'dt');
+  }
+  // Fronts solid, each with its size (width × height)
+  for (const f of fronts) {
+    v.rect(f.x0, f.y0, f.w, f.h, 'o');
+    v.text(f.x0 + f.w / 2, f.y0 + f.h / 2 - v.p(0.03), `${dimText(f.w)} × ${dimText(f.h)}`, f.h * v.k < 0.2 ? 0.06 : 0.08, 'middle', 'dt');
+  }
+  v.chainH([x0, x1, ...fronts.flatMap((f) => [f.x0, f.x0 + f.w])], y1, 0.3);
+  v.chainV([y0, y1, ...fronts.flatMap((f) => [f.y0, f.y0 + f.h])], x1, 0.3);
+  v.dimH(x0, x1, y0, -0.35);
+  v.dimV(y0, y1, x0, -0.35);
+  // Hinge centers: a tick in from the hinge edge at each, chained up that side from the bottom
+  const hinges = doorHinges(p, c, parts);
+  for (const side of ['left', 'right'] as const) {
+    const on = hinges.filter((h) => h.edge === side);
+    for (const h of on) for (const y of h.ys) v.line(h.x, y, h.x + (side === 'left' ? 1 : -1) * Math.min(2, v.p(0.12)), y, 'cut');
+    const ys = [...new Set(on.flatMap((h) => h.ys).map((y) => +y.toFixed(4)))].sort((a, b) => a - b);
+    if (ys.length) v.chainV([y0, ...ys], side === 'left' ? x0 : x1, side === 'left' ? -0.75 : 0.75);
+  }
+  // How the fronts sit, measured from the drawing itself, and what this view leaves to others
+  const notes: string[] = [];
+  const left = fronts.length ? Math.min(...fronts.map((f) => f.x0)) - x0 : 0, right = fronts.length ? x1 - Math.max(...fronts.map((f) => f.x0 + f.w)) : 0, top = fronts.length ? y1 - Math.max(...fronts.map((f) => f.y0 + f.h)) : 0;
+  if (!fronts.length) notes.push('No doors or drawer fronts: the case front is shown.');
+  else if (s.doorMount === 'inset') notes.push(`Inset fronts, flush with the face frame: at least ${dimText(s.insetReveal)} reveal around each front; a pair is cut to a whole 1/16" and its three gaps share the rest.`);
+  else notes.push(`${hasFrame ? 'Overlay fronts on a face frame' : 'Frameless, full overlay'}: ${dimText(s.doorGap)} between fronts that meet.`);
+  if (fronts.length) notes.push(`Fronts start ${dimText(left)} in from the cabinet’s left edge, ${dimText(right)} from its right and ${dimText(top)} down from its top (measured from the parts).`);
+  if (hinges.length) notes.push('Hinge centers are dimensioned up the hinge edge from the bottom of the cabinet (the shop’s hinge spacing, as on the hardware list). The cup’s setback from the door edge isn’t drawn: bore from the hinge maker’s template.');
+  if (parts.some((x) => x.role === 'door' && x.name === 'Lift-up door')) notes.push('Lift-up door: the lift mechanism’s position isn’t determined here; follow the maker’s template.');
+  if (fronts.length) notes.push('Pulls and knobs: not located on this view; see the hardware list.');
+  if (placedAppliances(c, p.settings).length) notes.push('Appliance openings are dashed; size them from the appliance’s installation sheet.');
+  return { svg: v.svg(), scale: perFoot, notes, fronts, extent: { x0, y0, x1, y1 } };
+}
+
 /** A section through the cabinet, cut at its middle and seen from the left: depth, toe kick, box, face frame, door. */
 export function sideSection(p: Project, c: Cabinet, frame: Frame): { svg: string; scale: number } {
   const parts = partsOf(p, c);

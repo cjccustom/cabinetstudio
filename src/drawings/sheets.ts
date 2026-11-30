@@ -17,7 +17,7 @@ import { wallIso } from './iso';
 import { styleById } from '../model/eagle';
 import { baseLabel } from '../model/cabinetBase';
 import { fmt } from '../units';
-import { beamSection, cabinetsOn, ceilingPlan, faceFrameView, floorPlan, mantelViews, partRows, partsOf, sidePanelLayout, sideSection, wallElevation } from './views';
+import { beamSection, cabinetsOn, ceilingPlan, faceFrameView, floorPlan, frontElevation, mantelViews, partRows, partsOf, sidePanelLayout, sideSection, wallElevation } from './views';
 import { joineryLabel } from '../model/parts';
 import { hardwareOrder } from '../model/hardware';
 import { cabLightLabel, electricianHtml, lightingSpecHtml } from '../model/cabinetLighting';
@@ -27,7 +27,7 @@ import { cofferOf, cofferParts } from '../model/coffer';
 import { fuelLabel, mantelOf, upperTop } from '../model/mantel';
 import { cofferScope, scopeLine } from '../model/quote';
 import { blockingThickness, doorHinges, slideLines, slideMount } from '../model/mounting';
-import { beginEdits, drawingCss, endEdits, inView, markRevision, scaleName, takeViews, type DrawingEdits, type Frame, type ViewInfo } from './draw';
+import { beginEdits, dimText, drawingCss, endEdits, inView, markRevision, scaleName, takeViews, type DrawingEdits, type Frame, type ViewInfo } from './draw';
 import { RESTRICTOR_NOTE, cabinetCallouts, forAudience, jobCallouts, type Audience } from './notes';
 import { LOGO, LOGO_ASPECT } from './logo';
 import { tableViews } from './tableViews';
@@ -986,6 +986,16 @@ function shopSheets(p: Project, s: DrawingSettings): Sheet[] {
     const hw = html({ x: A.x + A.w * 0.71, y: lowY, w: A.w * 0.29, h: lowH }, hardwareList(p, c) || '<h3>Hardware</h3><p>None on this one.</p>', fs);
     const sheetNo = num();
     sheets.push(sheet(p, s, sheetNo, `${names} shop drawing`, ff ? scaleName(ff.scale) : scaleName(sec.scale), (ff?.svg ?? '') + sec.svg + lay.svg + labels + info + sideNotes + hw));
+    // The front elevation: every front sized, the edges dimensioned, how the fronts sit, and what isn't drawn
+    const fEl: Frame = { x: A.x, y: A.y + 0.1, w: A.w * 0.62, h: A.h - 0.45 };
+    const fe = inView(`front:${c.id}`, `${names} front elevation`, () => frontElevation(p, c, fEl));
+    const sched = [...fe.fronts].sort((a, b) => a.x0 - b.x0 || b.y0 - a.y0);
+    const feInfo = `<h2>${esc(names)}: front elevation</h2>`
+      + `<p><b>Cabinet ${esc(names)}</b>${same.length > 1 ? ` (make ${same.length})` : ''} · ${s.rev ? `Revision ${s.rev}` : 'Original issue'}<br/>All dimensions in inches · Scale ${esc(scaleName(fe.scale))}; print at 100%</p>`
+      + `<h3>How the fronts sit</h3><ul>${fe.notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`
+      + (sched.length ? `<h3>Fronts (left to right, top down)</h3><table class="parts"><thead><tr><th>Front</th><th>W</th><th>H</th></tr></thead><tbody>${sched.map((f) => `<tr><td>${esc(f.name)}</td><td>${esc(dimText(f.w))}</td><td>${esc(dimText(f.h))}</td></tr>`).join('')}</tbody></table>` : '')
+      + `<p class="small">Section and side panel on ${sheetNo}.</p>`;
+    sheets.push(sheet(p, s, num(), `${names} front elevation`, scaleName(fe.scale), fe.svg + label(fEl, `FRONT ELEVATION (${scaleName(fe.scale)})`) + html({ x: A.x + A.w * 0.64, y: A.y, w: A.w * 0.36, h: A.h }, feInfo, fs)));
     // Sheet 2: the parts, what's ordered, and the order of work
     const steps = assemblySteps(p, c, parts, lay.notes);
     // Short lists print larger
