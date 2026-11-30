@@ -139,8 +139,10 @@ export class ClockDevices {
   pushTokens() { return this.storage.list<ApnsToken>({ prefix: PUSH }); }
 
   async finishPush(key: string, token: ApnsToken, result: 'remove' | number) {
-    // Push dispatch is serialized with registrations and revocation in ShopClock.
+    // A registration can change while the provider response is pending.
+    const current = await this.storage.get<ApnsToken>(key);
+    if (!current || current.token !== token.token || current.sandbox !== token.sandbox) return;
     if (result === 'remove') await this.storage.delete(key);
-    else await this.storage.put(key, { ...token, startedSession: result });
+    else await this.storage.put(key, { ...current, startedSession: result });
   }
 }

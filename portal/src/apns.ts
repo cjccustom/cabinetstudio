@@ -58,10 +58,8 @@ export function liveDeliveries(tokens: Map<string, ApnsToken>, state: LiveState 
 }
 
 /** Send registered devices the clock state. Delivery never changes the labor record. */
-export async function pushLive(env: Env, state: LiveState | null, session: number | undefined, tokens: Map<string, ApnsToken>, finish: (key: string, token: ApnsToken, result: 'remove' | number) => Promise<void>, now = Date.now()) {
+export async function pushLive(env: Env, jwt: string, state: LiveState | null, session: number | undefined, tokens: Map<string, ApnsToken>, finish: (key: string, token: ApnsToken, result: 'remove' | number) => Promise<void>, now = Date.now()) {
   const deliveries = liveDeliveries(tokens, state, session);
-  if (!apnsReady(env) || !deliveries.length) return;
-  const jwt = await apnsJwt(env, now);
   await Promise.all(deliveries.map(async ({ key, token, event }) => {
     try {
       const res = await fetch(`https://${token.sandbox ? 'api.sandbox.push.apple.com' : 'api.push.apple.com'}/3/device/${token.token}`, {

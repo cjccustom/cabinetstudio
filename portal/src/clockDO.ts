@@ -7,7 +7,7 @@
 //   - nothing else: an unpaired request is a 401.
 import type { Env } from './store';
 import { Clock, ClockError, SHOP_JOB, type Op, type Settings } from './clockCore';
-import { pushLive, apnsReady, type LiveState } from './apns';
+import { pushLive, apnsJwt, apnsReady, type LiveState } from './apns';
 import { ClockDevices, deviceHash, type ClockDevice, type TransactionalStore } from './clockDevices';
 import { listAppts } from './calendar';
 
@@ -18,6 +18,7 @@ export class ShopClock {
   private clock: Clock;
   private devices: ClockDevices;
   private chain: Promise<unknown> = Promise.resolve();
+  private pushChain: Promise<unknown> = Promise.resolve();
   constructor(private state: DOState, private env?: Env, private now = Date.now) {
     this.clock = new Clock(state.storage, now);
     this.devices = new ClockDevices(state.storage, now);
@@ -36,7 +37,6 @@ export class ShopClock {
           case '_pair': return this.devices.pair(String(args.code ?? ''), String(args.kind ?? ''), args.label ? String(args.label) : undefined, String(args.ip ?? 'unknown'));
           case '_devices': return this.devices.list();
           case '_revoke': return this.devices.revoke(String(args.id ?? ''));
-          case '_push': return this.dispatchPush();
         }
         return this.handle(method, args, body.device, body.source as Op['source']);
       }
@@ -54,9 +54,9 @@ export class ShopClock {
       const result = await this.handle(method, args, dev.label, source, true);
       return { result, kind: dev.kind };
     };
-    // Authorization, ledger operations, and revocation run in arrival order.
-    const p = this.chain.then(run, run);
-    this.chain = p.catch(() => undefined);
+    const p = body.tokenHash === undefined && body.method === '_push'
+      ? this.enqueuePush()
+      : this.serialize(run);
     try { return Response.json({ ok: true, result: await p }); }
     catch (e) {
       if (e instanceof ClockError) return Response.json({ ok: false, error: e.message, detail: e.detail }, { status: e.status });
@@ -64,20 +64,43 @@ export class ShopClock {
     }
   }
 
+  // Authorization, ledger operations, and revocation run in arrival order.
+  private serialize<T>(run: () => Promise<T>) {
+    const result = this.chain.then(run);
+    this.chain = result.catch(() => undefined);
+    return result;
+  }
+
+  private enqueuePush() {
+    const result = this.pushChain.then(() => this.dispatchPush());
+    this.pushChain = result.catch(() => undefined);
+    return result;
+  }
+
   private async dispatchPush() {
-    if (!this.env || !apnsReady(this.env)) return;
-    const state = await this.clock.state();
-    const timer = state.timer;
-    const job = state.jobs.find((item) => item.id === timer?.jobId);
-    const live: LiveState | null = timer ? {
-      project: timer.jobId === SHOP_JOB ? 'Shop' : !job ? 'Project' : state.settings.lockScreen === 'code' ? job.code : job.name,
-      activity: state.activities.find((a) => a.id === timer.activity)?.label ?? timer.activity,
-      startedAt: Math.floor(timer.since / 1000),
-      running: timer.state === 'running',
-      ...(timer.state === 'paused' ? { pausedAt: Math.floor(timer.since / 1000) } : {}),
-      dayStart: Math.floor(timer.day / 1000),
-    } : null;
-    await pushLive(this.env, live, timer?.day, await this.devices.pushTokens(), (key, token, result) => this.devices.finishPush(key, token, result), this.now());
+    const env = this.env;
+    if (!env || !apnsReady(env)) return;
+    if (!(await this.serialize(() => this.devices.pushTokens())).size) return;
+    const jwt = await apnsJwt(env);
+    const { delivery } = await this.serialize(async () => {
+      const state = await this.clock.state();
+      const timer = state.timer;
+      const job = state.jobs.find((item) => item.id === timer?.jobId);
+      const live: LiveState | null = timer ? {
+        project: timer.jobId === SHOP_JOB ? 'Shop' : !job ? 'Project' : state.settings.lockScreen === 'code' ? job.code : job.name,
+        activity: state.activities.find((a) => a.id === timer.activity)?.label ?? timer.activity,
+        startedAt: Math.floor(timer.since / 1000),
+        running: timer.state === 'running',
+        ...(timer.state === 'paused' ? { pausedAt: Math.floor(timer.since / 1000) } : {}),
+        dayStart: Math.floor(timer.day / 1000),
+      } : null;
+      const tokens = await this.devices.pushTokens();
+      // Initiate delivery while the destinations are still authorized. Wait outside the clock queue.
+      const delivery = pushLive(env, jwt, live, timer?.day, tokens,
+        (key, token, result) => this.serialize(() => this.devices.finishPush(key, token, result)), this.now());
+      return { delivery };
+    });
+    await delivery;
   }
 
   private write<T>(run: (clock: Clock) => Promise<T>) {
