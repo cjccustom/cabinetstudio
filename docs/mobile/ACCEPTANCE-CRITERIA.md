@@ -63,7 +63,7 @@ See [the commissioning report](M1B-COMMISSIONING.md) for observed outcomes, sign
 - **Physical runtime:** report the M1b checklist separately for iPhone and iPad, including both outcomes for LiDAR gating and supported widget, Live Activity and intent behavior. Record **Pass**, **Fail**, **Untested** or a specific hardware or OS exclusion for each check.
 - **Open investigations:** measure physical iPad cold-launch behavior for MS-023, and reproduce MS-024 by selecting a fictional daily entry, checking Confirm and Assign, and verifying the result after reopening Today. Simulator observations establish preflight evidence. Physical acceptance requires observations on the devices.
 
-See [the M1c commissioning report](M1C-COMMISSIONING.md) for current results and the owner handoff.
+The iPhone signed installation and process launch were observed in Xcode. Visual banner and interaction checks, and all physical iPad checks, remain open. See [the M1c commissioning report](M1C-COMMISSIONING.md) for current results and the owner handoff.
 
 ## M2
 

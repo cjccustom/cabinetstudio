@@ -43,3 +43,9 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 - Xcode showed the saved developer team with an Admin role and a certificate record. The shell found zero valid local code-signing identities. Device Hub listed the physical iPhone 15 Pro but its connection timed out. The physical iPad did not appear. No signed install or physical runtime test was performed.
 - On the unchanged demo, the iPad simulator eventually rendered the regular-width sidebar and pairing form with Scan absent. The iPhone simulator showed the local timer Live Activity in Dynamic Island. MS-023 physical cold launch and MS-024 reconciliation remain open. No app defect was confirmed for a source change.
 - Recorded the owner connection and trust handoff. See [the M1c commissioning report](M1C-COMMISSIONING.md). Application source and production resources were untouched.
+
+### M1c follow-up · Physical iPhone
+
+- USB restored iPhone access. Native Xcode completed the Debug build and signed installation and reported ShopClock running on the physical iPhone 15 Pro.
+- Selected automatic signing for the two Debug targets in the generated project. Release settings remained untouched. Both products have a blank portal hostname and demo mode.
+- Device Hub screen sharing was unavailable for the phone’s iOS version. Banner and runtime interaction evidence is pending. The physical iPad remained unavailable. No application source changed.

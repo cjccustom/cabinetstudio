@@ -2,7 +2,7 @@
 
 November 29, 2026 Eastern. Application baseline `b33cc6592241b574eb9a54184c01df7395661f79`. Prior documentation checkpoint `fe626fa9d3438bfce630c4c81fbfd350b7a5d9c3`. Native Xcode 27.1 and Device Hub were used for account, certificate and device inspection.
 
-## Status and required owner action
+## Initial session and owner handoff
 
 Device Hub listed the physical **iPhone 15 Pro, iOS 18.7.8**, and reported **Connection timed out** when opening it. It did not list a physical iPad. The iPad (A16) seen in Device Hub was a simulator. Physical trust, Developer Mode and install readiness were unverified on both devices.
 
@@ -38,3 +38,13 @@ After selecting the **ShopClock** scheme and confirming **Run → Debug**, build
 **Additional simulator evidence.** The iPhone 18 Pro simulator showed a running demo Live Activity in Dynamic Island. The expanded view displayed Sample Mudroom and timer controls. Control execution and a Shortcuts run were not verified. See `screenshots/iphone-simulator-live-activity.png` in the delivery.
 
 No source changes were made. The delivery contains documentation and simulator evidence. It contains no signing material or device identifiers.
+
+## Follow-up · Physical iPhone connected
+
+After the iPhone 15 Pro (iOS 18.7.8) was connected by USB, Device Hub could communicate with it. Native Xcode selected the physical iPhone and the ShopClock Run action’s Debug configuration. The first build reported that both targets needed a team. Xcode found no eligible reusable profiles for either demo identifier. The owner’s Apple Developer team was selected with automatic signing for the two Debug targets only. Release still had no target team in the generated project. Apple Development signing and embedded profiles were used for the Debug app and widget. The identity’s reuse or creation was not separately determined.
+
+**Physical iPhone result:** Xcode built, signed, installed and reported ShopClock running on the physical iPhone. Both built products reported demo mode with an empty portal hostname. Device Hub could not share the iOS 18.7.8 screen because its screen sharing requires iOS 27.0 or newer. The banner and user interactions were not observed. The Codex shell could not independently verify the embedded profiles or signature, so signing and installation evidence is from native Xcode.
+
+**Physical iPad result:** No physical iPad was available. Build, install, launch and runtime checks remain pending. The iPad A16 simulator is separate evidence.
+
+**Next observation:** On the iPhone, open **Cabinet Studio Mobile** and confirm **Demo · fictional labor records**. Use `DEMO2026` to pair and the fictional projects for runtime testing. Connect the physical iPad by USB, unlock it and confirm Trust if prompted. MS-023, MS-024 and the remaining physical runtime checks stay open. No production endpoint was used.
