@@ -16,7 +16,7 @@ settings:
       SHOPCLOCK_KEYCHAIN_SUFFIX: com.cjccustomcarpentry.shopclock.demo.shared
   base:
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
     SWIFT_VERSION: "5.0"
     CLOCK_MODE: portal
     SHOPCLOCK_ID: com.cjccustomcarpentry.shopclock
@@ -36,6 +36,7 @@ targets:
     info:
       path: ShopClock/App/Info.plist
       properties:
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Cabinet Studio Mobile
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
@@ -84,6 +85,7 @@ targets:
     info:
       path: ShopClock/Widgets/Info.plist
       properties:
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Shop Clock
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension

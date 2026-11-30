@@ -280,11 +280,15 @@ struct TodayView: View {
     @State private var day = Date()
     @State private var entries: [ClockEntry] = []
     @State private var selected = Set<String>()
+    @State private var editMode: EditMode = .inactive
     @State private var error: String?
     var body: some View {
         NavigationStack {
-            List(selection: $selected) {
-                DatePicker("Day", selection: $day, displayedComponents: .date).onChange(of: day) { _, _ in Task { await load() } }
+            List(selection: editMode.isEditing ? $selected : nil) {
+                DatePicker("Day", selection: $day, displayedComponents: .date).onChange(of: day) { _, _ in
+                    selected.removeAll()
+                    Task { await load() }
+                }
                 if let error { Text(error).foregroundStyle(.red) }
                 let s = m.state
                 ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
@@ -300,16 +304,28 @@ struct TodayView: View {
                     }.tag(e.id)
                 }
             }
-            .environment(\.editMode, .constant(.active))
+            .environment(\.editMode, $editMode)
             .navigationTitle("Today’s time")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(editMode.isEditing ? "Done" : "Select") {
+                        if editMode.isEditing {
+                            selected.removeAll()
+                            editMode = .inactive
+                        } else {
+                            editMode = .active
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } }
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Button("Confirm") { Task { try? await ClockStore.shared.assign(Array(selected), status: "confirmed"); selected = []; await load() } }.disabled(selected.isEmpty)
-                    Menu("Assign to…") {
-                        ForEach(m.state?.jobs ?? []) { j in Button(j.name) { Task { try? await ClockStore.shared.assign(Array(selected), jobId: j.id); selected = []; await load() } } }
-                        Button(ShopJob.name) { Task { try? await ClockStore.shared.assign(Array(selected), jobId: ShopJob.id); selected = []; await load() } }
-                    }.disabled(selected.isEmpty)
+                if editMode.isEditing {
+                    ToolbarItemGroup(placement: .bottomBar) {
+                        Button("Confirm") { Task { try? await ClockStore.shared.assign(Array(selected), status: "confirmed"); selected = []; await load() } }.disabled(selected.isEmpty)
+                        Menu("Assign to…") {
+                            ForEach(m.state?.jobs ?? []) { j in Button(j.name) { Task { try? await ClockStore.shared.assign(Array(selected), jobId: j.id); selected = []; await load() } } }
+                            Button(ShopJob.name) { Task { try? await ClockStore.shared.assign(Array(selected), jobId: ShopJob.id); selected = []; await load() } }
+                        }.disabled(selected.isEmpty)
+                    }
                 }
             }
             .task { await load() }
