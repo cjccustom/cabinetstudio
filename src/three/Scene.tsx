@@ -97,9 +97,8 @@ export function Scene({ issueIds }: { issueIds: Set<string> }) {
       {/* Not in the elevation of the wall across from it, where it would stand in front of the view */}
       {(!elevWall || elevWall !== opposite[project.ladder?.wall ?? 'back']) && <LadderModel project={project} />}
       {/* Tables stand in the room: shown in 3D and plan, left out of the wall elevations they'd block */}
-      {!elevWall && <TableModels project={project} hidden={hidden} />}
-      {!elevWall && <BedModels project={project} hidden={hidden} />}
-      {!elevWall && <CaseModels project={project} hidden={hidden} />}
+      {/* Named so a composed camera view can frame the furniture as it does the cabinetry */}
+      {!elevWall && <group name="cjc-furniture"><TableModels project={project} hidden={hidden} /><BedModels project={project} hidden={hidden} /><CaseModels project={project} hidden={hidden} /></group>}
       {tvsOf(project).filter((t) => !elevWall || t.wall === elevWall).map((t) => <WallTVModel key={t.id} t={t} room={room} />)}
       {/* The ceiling, seen only from below, so the coffers and cans have something over them */}
       {showCeiling && view === '3d' && (

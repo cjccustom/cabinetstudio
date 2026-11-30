@@ -107,8 +107,9 @@ export async function cleanRender(scene: THREE.Scene, view: THREE.Camera, o: Pho
         renderer.setRenderTarget(null);
         quadCopy.render(renderer);
         o.onProgress?.(i + 1, n, renderer.domElement);
-        await frame();
       }
+      // Back to the page after every pass (6.6a): a Cancel is seen within one pass, not four
+      await frame();
     }
     renderer.setRenderTarget(null);
     quadCopy.render(renderer);
@@ -122,6 +123,6 @@ export async function cleanRender(scene: THREE.Scene, view: THREE.Camera, o: Pho
     hidden.forEach((x) => { x.visible = true; });
     restore();
     scene.environmentIntensity = was.envI;
-    try { ao.dispose(); composer.dispose(); acc.forEach((t) => t.dispose()); quadAcc.dispose(); quadCopy.dispose(); renderer.dispose(); } catch { /* already gone */ }
+    try { ao.dispose(); composer.dispose(); acc.forEach((t) => t.dispose()); quadAcc.dispose(); quadCopy.dispose(); renderer.dispose(); renderer.forceContextLoss(); } catch { /* already gone */ }
   }
 }

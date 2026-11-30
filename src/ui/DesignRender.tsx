@@ -184,10 +184,16 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
   const shots = r.shots ?? [];
   const stale = outOfDate(project).filter((i) => i.pose);
   const [which, setWhich] = useState<Which>(which0 === 'all' && !shots.length ? 'this' : which0 === 'stale' && !stale.length ? 'this' : which0);
-  const [state, setState] = useState<{ busy?: boolean; step?: string; done?: number; of?: number; error?: string; result?: { blob: Blob; url: string; pose: Job['pose']; flat?: boolean }; saved?: boolean; batch?: number }>({});
+  const [state, setState] = useState<{ busy?: boolean; step?: string; done?: number; of?: number; error?: string; result?: { blob: Blob; url: string; pose: Job['pose']; flat?: boolean; design: string }; saved?: boolean; batch?: number; skipped?: number; discarded?: number; cancelled?: boolean }>({});
   const box = useRef<HTMLDivElement>(null);
-  const stop = useRef({ cancel: false });
-  useEffect(() => () => { stop.current.cancel = true; }, []);
+  // Stopping (6.6a). `cancel`: the renderer stops the picture in progress, which is thrown away (never kept in place of a good one).
+  // `after`: the queue ends once the picture in progress is finished (it's kept, whole). `keep`: a single picture stopped by
+  // "Stop here and keep it" is shown as it is. `run` numbers each Render press: a result from a run that's been cancelled,
+  // replaced or closed is ignored when it arrives late.
+  // (Always changed in place: the renderer holds this very object, so a new one would go unseen.)
+  const stop = useRef({ cancel: false, after: false, keep: false });
+  const run = useRef(0);
+  useEffect(() => () => { stop.current.cancel = true; run.current++; }, []);
 
   const jobsFor = (): Job[] | string => {
     const view = document.querySelector<HTMLCanvasElement>('.stage canvas');
@@ -206,7 +212,7 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
     return stale.map((i) => ({ label: i.note || 'Picture', pose: i.pose!, shotId: i.shotId, mood: i.mood ?? 'day', note: i.note, replace: i, ...(i.altId && altTabs(project).some((t) => t.id === i.altId) ? { altId: i.altId, altName: i.altName } : {}) }));
   };
 
-  const renderOne = async (job: Job, Q: (typeof qualities)[number], k: number, n: number): Promise<Blob> => {
+  const renderOne = async (job: Job, Q: (typeof qualities)[number], k: number, n: number): Promise<{ blob: Blob; design: string; changed: boolean }> => {
     const scene = live.scene;
     if (!scene) throw new Error('the 3D view isn’t open');
     const a = job.pose.aspect;
@@ -218,14 +224,18 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
     // A comparison: put that alternative on screen for the picture
     const altWas = activeAltId(useStore.getState().project);
     if (job.altId && job.altId !== altWas) { useStore.getState().commit((p) => switchAlt(p, job.altId!)); await new Promise((ok) => setTimeout(ok, 700)); }
+    // The design as it is when this picture starts: what the picture shows, and what it's stamped with
+    const design = designKeyFor(useStore.getState().project, job.altId);
     // Evening: the cabinet lighting on
     const nav = useNav.getState(), lightsWere = nav.lights;
     if (job.mood === 'evening' && !lightsWere) { nav.setLights(true); await new Promise((ok) => setTimeout(ok, 400)); }
     try {
-      return await (Q.traced ? photoRender : cleanRender)(live.scene ?? scene, job.direct ?? cameraOf(job.pose, live.camera), { width, height, samples: Q.samples, mood: job.mood, looks: looksOf(useStore.getState().project), stop: stop.current, onProgress: (done, of, canvas) => {
+      const blob = await (Q.traced ? photoRender : cleanRender)(live.scene ?? scene, job.direct ?? cameraOf(job.pose, live.camera), { width, height, samples: Q.samples, mood: job.mood, looks: looksOf(useStore.getState().project), stop: stop.current, onProgress: (done, of, canvas) => {
         if (box.current && canvas.parentElement !== box.current) { box.current.innerHTML = ''; canvas.style.width = '100%'; canvas.style.height = 'auto'; box.current.appendChild(canvas); }
         setState((st) => ({ ...st, done, of, step: n > 1 ? `${job.label} (${k + 1} of ${n})` : undefined }));
       } });
+      // A design changed while it rendered (another window, an undo): the picture may show some of each, so it isn't kept
+      return { blob, design, changed: designKeyFor(useStore.getState().project, job.altId) !== design };
     } finally {
       if (job.mood === 'evening' && !lightsWere) useNav.getState().setLights(false);
       if (job.altId && activeAltId(useStore.getState().project) !== altWas) useStore.getState().commit((p) => switchAlt(p, altWas));
@@ -233,9 +243,9 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
   };
 
   /** Keep a picture with the job: in place of the one it replaces (keeping its note and its place with the quote), or added. */
-  const keep = async (blob: Blob, job: Job): Promise<RenderImage> => {
+  const keep = async (blob: Blob, job: Job, design: string): Promise<RenderImage> => {
     const img = await storeImage(blob, 'rendering', assets, 'Photo render');
-    const made: RenderImage = { ...img, source: 'model', note: job.note || `Photo render, ${job.mood}`, design: designKeyFor(useStore.getState().project, job.altId), ...(job.direct ? {} : { pose: job.pose }), shotId: job.shotId, mood: job.mood, ...(job.altId ? { altId: job.altId, altName: job.altName } : {}) };
+    const made: RenderImage = { ...img, source: 'model', note: job.note || `Photo render, ${job.mood}`, design, ...(job.direct ? {} : { pose: job.pose }), shotId: job.shotId, mood: job.mood, ...(job.altId ? { altId: job.altId, altName: job.altName } : {}) };
     const old = job.replace;
     if (old) {
       if (old.assetId && assets) await assets.delete(old.assetId).catch(() => undefined);
@@ -251,30 +261,39 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
     if (typeof jobs === 'string') { setState({ error: jobs }); return; }
     if (!jobs.length) { setState({ error: which === 'all' ? 'No views kept yet. Turn the 3D view the way you want it and press Save this view.' : 'Nothing is out of date.' }); return; }
     const Q = qualities.find((x) => x.id === q)!;
-    stop.current = { cancel: false };
+    stop.current = { cancel: false, after: false, keep: false };
+    const me = ++run.current;
+    const live_ = () => run.current === me;
     setState({ busy: true, done: 0, of: Q.samples });
     useStore.getState().select(null);
     try {
       if (jobs.length === 1 && which === 'this') {
-        const blob = await renderOne(jobs[0], Q, 0, 1);
-        setState({ result: { blob, url: URL.createObjectURL(blob), pose: jobs[0].pose, flat: !!jobs[0].direct } });
+        const r = await renderOne(jobs[0], Q, 0, 1);
+        if (!live_()) return;
+        if ((stop.current.cancel && !stop.current.keep) || r.changed) { setState(r.changed ? { error: 'The design changed while it rendered, so the picture wasn’t kept. Render it again.' } : { cancelled: true }); return; }
+        setState({ result: { blob: r.blob, url: URL.createObjectURL(r.blob), pose: jobs[0].pose, flat: !!jobs[0].direct, design: r.design } });
         return;
       }
-      let made = 0, last: RenderImage | null = null;
+      let made = 0, discarded = 0, last: RenderImage | null = null;
       for (const [k, job] of jobs.entries()) {
-        if (stop.current.cancel) break;
-        last = await keep(await renderOne(job, Q, k, jobs.length), job);
+        if (stop.current.cancel || stop.current.after || !live_()) break;
+        const r = await renderOne(job, Q, k, jobs.length);
+        if (!live_()) return;
+        // Cancelled during this picture, or its design changed meanwhile: not kept (the view's earlier picture, if any, stays)
+        if (stop.current.cancel || r.changed) { discarded++; if (stop.current.cancel) break; continue; }
+        last = await keep(r.blob, job, r.design);
         made++;
       }
+      if (!live_()) return;
       if (last) select(last.id);
-      setState({ batch: made });
+      setState({ batch: made, skipped: jobs.length - made - discarded, discarded });
     } catch (e) {
-      setState({ error: `The photo render didn’t work on this device: ${(e as Error).message}. Try Quick, or a computer with a stronger graphics card.` });
+      if (live_()) setState({ error: `The photo render didn’t work on this device: ${(e as Error).message}. Try Quick, or a computer with a stronger graphics card.` });
     }
   };
   const save = async () => {
     if (!state.result) return;
-    const img = await keep(state.result.blob, { label: '', pose: state.result.pose, mood, note: '', ...(state.result.flat ? { direct: live.camera ?? undefined } : {}) });
+    const img = await keep(state.result.blob, { label: '', pose: state.result.pose, mood, note: '', ...(state.result.flat ? { direct: live.camera ?? undefined } : {}) }, state.result.design);
     select(img.id);
     setState((st) => ({ ...st, saved: true }));
   };
@@ -287,7 +306,9 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
         {state.result
           ? <img src={state.result.url} alt="Photo render" style={{ width: '100%', borderRadius: 6 }} />
           : state.batch != null
-            ? <p className="ok" role="status">{state.batch} picture{state.batch === 1 ? '' : 's'} saved on the Rendering tab{which === 'stale' ? ', each in place of the out-of-date one' : ''}.</p>
+            ? <p className="ok" role="status">{state.batch} picture{state.batch === 1 ? '' : 's'} saved on the Rendering tab{which === 'stale' ? ', each in place of the out-of-date one' : ''}.{state.discarded ? ` ${state.discarded} not kept (cancelled, or the design changed while it rendered); any earlier picture of that view is unchanged.` : ''}{state.skipped ? ` ${state.skipped} not rendered.` : ''}</p>
+            : state.cancelled
+              ? <p className="hint" role="status">Cancelled: nothing was kept, and the earlier pictures are unchanged.</p>
             : <div ref={box} className="dr-wait" style={{ minHeight: 220 }}>{state.busy ? 'Setting up the scene…' : 'The picture appears here as it renders.'}</div>}
         {!state.result && !state.busy && state.batch == null && (
           <div className="grid2">
@@ -311,7 +332,7 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
             {which === 'this' && (
               <div className="field">
                 <span className="label">Compose the view</span>
-                <div className="order-actions">{shotKinds.map((k) => <button key={k.v} className="mini" title={k.hint} onClick={() => { if (!composeView(k.v)) setState({ error: 'Open the 3D view first.' }); }}>{k.label}</button>)}</div>
+                <div className="order-actions">{shotKinds.map((k) => <button key={k.v} className="mini" title={k.hint} onClick={() => { const r = composeView(k.v); setState(!r.ok ? { error: 'Open the 3D view first.' } : r.fits === false ? { error: 'The room is too shallow to fit all of it, even with the widest lens: part is cut off. Try the corner view, or turn the view by hand.' } : {}); }}>{k.label}</button>)}</div>
               </div>
             )}
             <Field label="Quality" htmlFor="pr-q">
@@ -335,7 +356,12 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
           ) : state.batch != null ? (
             <button className="primary" onClick={onClose}>Done</button>
           ) : state.busy ? (
-            <button onClick={() => { stop.current.cancel = true; }}>{which === 'this' ? 'Stop here and keep it' : 'Stop after this one'}</button>
+            <>
+              {which === 'this'
+                ? <button onClick={() => { Object.assign(stop.current, { cancel: true, after: true, keep: true }); }} title="Stop now and show the picture so far, to save or not">Stop here and keep it</button>
+                : <button onClick={() => { stop.current.after = true; setState((st) => ({ ...st, step: `${st.step ?? ''}, then stopping` })); }} title="Finish the picture in progress and keep it; the rest aren't rendered">Stop after this one</button>}
+              <button onClick={() => { Object.assign(stop.current, { cancel: true, after: true, keep: false }); setState((st) => ({ ...st, step: 'cancelling' })); }} title="Stop now: the picture in progress isn't kept">Cancel now</button>
+            </>
           ) : (
             <>
               <button onClick={onClose}>Cancel</button>

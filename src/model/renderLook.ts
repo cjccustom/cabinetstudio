@@ -143,22 +143,28 @@ export const shotKinds: { v: ShotKind; label: string; hint: string }[] = [
  * Room coordinates in inches: x along the wall, y up, z out from it. The camera is level (target at
  * eye height) so verticals stay vertical, like an architectural photographer's shift lens.
  */
-export function composeShot(kind: ShotKind, run: { centerX: number; width: number; height: number }, room: { width: number; depth: number }, aspect = 1.5): { pos: [number, number, number]; target: [number, number, number]; fov: number } {
-  const eye = kind === 'overview' ? 72 : kind === 'detail' ? 44 : 60;
+export function composeShot(kind: ShotKind, run: { centerX: number; width: number; height: number; /** Height of its lowest part above the floor (0: on the floor). */ bottom?: number }, room: { width: number; depth: number }, aspect = 1.5): { pos: [number, number, number]; target: [number, number, number]; fov: number; /** False: the room is too shallow to fit the whole subject even with the widest lens (it's cropped; said to the owner). */ fits: boolean } {
+  const bottom = run.bottom ?? 0, top = bottom + run.height;
+  // Straight on, the camera stands level at the middle of what it shows (between 40" and 60"), so the least is cut top or bottom; others at eye height
+  const eye = kind === 'overview' ? 72 : kind === 'detail' ? 44 : kind === 'elevation' ? Math.min(60, Math.max(40, (bottom + top) / 2)) : 60;
   let fov = kind === 'detail' ? 30 : kind === 'overview' ? 55 : 45;
   // What has to fit across the picture: the run with a margin (a detail: a door's width or so)
   const half = (kind === 'detail' ? Math.min(run.width, 36) : run.width * 1.12 + 12) / 2;
+  // ...and top to bottom (6.6a): from its foot (a little floor) to its top, the camera being level (a detail: not required)
+  const halfV = kind === 'detail' ? 0 : Math.max(eye - Math.max(0, bottom - 6), top + 6 - eye);
   // fov is vertical (as three.js has it); across the picture it's wider by the picture's shape
-  const need = (f: number) => half / (Math.tan((f * Math.PI) / 360) * Math.max(0.3, aspect));
+  const need = (f: number) => Math.max(half / (Math.tan((f * Math.PI) / 360) * Math.max(0.3, aspect)), halfV / Math.tan((f * Math.PI) / 360));
   const maxBack = Math.max(24, room.depth - 6);
   // A room too shallow to back up far enough: a wider lens, as a photographer would (up to 70°)
   while (need(fov) > maxBack && fov < 70) fov += 2.5;
   const back = Math.min(maxBack, Math.max(kind === 'detail' ? 30 : 60, need(fov)));
+  // The corner view stands off to one side, so it's farther from the run than `back`: fitting at `back` fits there too
+  const fits = need(fov) <= maxBack + 0.5;
   if (kind === 'corner') {
     const side = run.centerX < room.width / 2 ? Math.min(room.width - 12, run.centerX + run.width * 0.6) : Math.max(12, run.centerX - run.width * 0.6);
-    return { pos: [side, eye, back], target: [run.centerX, eye, 0], fov };
+    return { pos: [side, eye, back], target: [run.centerX, eye, 0], fov, fits };
   }
-  return { pos: [run.centerX, eye, back], target: [run.centerX, kind === 'detail' ? 36 : eye, 0], fov };
+  return { pos: [run.centerX, eye, back], target: [run.centerX, kind === 'detail' ? 36 : eye, 0], fov, fits };
 }
 
 /* ---------- AI-enhanced pictures ---------- */

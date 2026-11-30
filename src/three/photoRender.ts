@@ -80,7 +80,7 @@ export async function photoRender(scene: THREE.Scene, view: THREE.Camera, o: Pho
   } finally {
     // Cleanup never hides what went wrong
     try { pt.dispose(); } catch { /* half set up */ }
-    try { renderer.dispose(); sky.dispose(); } catch { /* already gone */ }
+    try { renderer.dispose(); renderer.forceContextLoss(); sky.dispose(); } catch { /* already gone */ }
     hidden.forEach((x) => { x.visible = true; });
     restore();
     scene.environment = was.env; scene.environmentIntensity = was.envI; scene.background = was.bg;
