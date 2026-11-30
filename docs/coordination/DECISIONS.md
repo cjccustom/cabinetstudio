@@ -1,0 +1,2 @@
+# Decisions
+Separate desktop and mobile development, one project data authority. Preserve selling-price standards, signed agreements and release safeguards. No production deployments without explicit authorization. Prioritize iPhone Shop Clock, defer physical iPad installation; next mobile scanner work after commissioning review. Targeted development tests; broad acceptance at integration gates. Shared coordination branch is documentation only. Public repo contains only nonconfidential coordination information.
