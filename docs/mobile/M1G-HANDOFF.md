@@ -34,6 +34,20 @@ The refreshed assignment at `eb7d35474226b3aa4907fedd0937b8edca898f71` resumes t
 - The Git comparison found identical tracked iOS sources and configuration from M1d to this M1g baseline. If the prior distributed build is unavailable, a pair of development-signed builds with incremented build numbers on the isolated host can exercise app replacement and data continuity. It leaves migration from the prior distributed build outstanding.
 - Build Release through native Xcode with the physical device selected. **Product → Build For → Profiling** uses the shared scheme's Release configuration and can establish signing before installation. Confirm the device has no production Release or pending real events before using **Run** or installing. The phone checks and signed migration remain open.
 
+## Signed Release and physical launch checkpoint
+
+The owner selected the development team for both Release targets and completed **Product → Build For → Profiling** in native Xcode. Verification reused that product, built from the same tracked iOS sources as `f27cd76dc23b5a15b62035a702b8aa6b10f4dec9`.
+
+| Check | Observed result |
+| --- | --- |
+| App and widget signature | Strict `codesign` verification passed for the app and embedded widget. Each carried an unexpired development profile covering the commissioning iPhone. The expected Release bundle IDs, signing-team and application-identifier prefixes, shared App Group, and prefixed Keychain group matched. |
+| Signed build configuration | Both products report version 1.0 (build 1), portal mode, the existing isolated HTTPS hostname, and the development APNs configuration. The app's signed APNs entitlement is development. The widget shares app data and has no APNs entitlement. |
+| Isolated server | Read-only verification matched the active dedicated Worker version and found only the test connector secret. The service reported remote APNs disabled. Before phone activity the timer was stopped, no device was paired, and the ledger held the two previously documented fictional probe intervals. |
+| Safe installation and launch | The owner confirmed that the iPhone had no production Shop Clock installation or pending real events. The shell device inventory and installation commands timed out. Native Xcode used **Run Without Building** with the Run scheme set to Release and reported **Running ShopClock** on the physical iPhone. No project regeneration, signing changes, or new build was required. |
+| Physical functional gates | Awaiting owner-assisted phone interactions. Native Device Hub cannot mirror this iOS version. Pairing, online timer and local Live Activity, offline relaunch, queue continuity across re-pairing, exactly-once sync and rejected-event reconciliation remain to be observed. A prior-to-candidate upgrade has not been exercised. |
+
+Executable SHA-256 for the signed Release app is `524d998abade818cf94380abbd9ae5f0419775292179f972f913e91397b5a159`. The widget executable SHA-256 is `50aee8d89cf757dc7dc1effe5d9d932c2721300b4843aca6093af6dd2174db70`. Signing assets and pairing credentials remain local.
+
 ## Owner action and phone rehearsal
 
 1. Use the existing developer team in **Xcode → Settings → Apple Accounts** and complete any authentication prompt. Connect and unlock the iPhone, accept Trust if prompted, and leave Developer Mode enabled. Native Xcode can then obtain the approved Apple Development profiles for the app `com.cjccustomcarpentry.shopclock` and widget `com.cjccustomcarpentry.shopclock.widgets`. Confirm both profiles cover the test iPhone and the shared App Group and prefixed Keychain group. Keep the established Release identifiers. [Apple device and signing setup](https://developer.apple.com/documentation/Xcode/running-your-app-on-simulated-or-physical-devices)
