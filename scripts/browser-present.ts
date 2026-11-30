@@ -13,6 +13,7 @@ import { sampleProject } from '../src/model/defaults';
 import { normalize } from '../src/store';
 import { addAlt, altTabs, switchAlt } from '../src/model/alternatives';
 import { customerFindings, externalRefs, imageMetadata } from '../src/model/customerSafe';
+import { designKeyFor } from '../src/model/rendering';
 
 let failed = 0, passed = 0;
 const eq = (what: string, got: unknown, want: unknown) => { if (got !== want) { failed++; console.log(`FAIL ${what}: got ${String(got)}, want ${String(want)}`); } else { passed++; console.log(`ok   ${what}`); } };
@@ -36,7 +37,8 @@ function png(rgb: [number, number, number], text?: string): string {
   p = addAlt(p, 'Internal budget option');
   const [A, W, I] = altTabs(p).map((t) => t.id);
   p = switchAlt(p, W);
-  const pic = (id: string, extra: object, rgb: [number, number, number], text?: string) => ({ id, kind: 'rendering', url: png(rgb, text), name: id, note: '', at: 1, shotId: 's1', ...extra });
+  // Model renderings carry their design's key, as the photo render stamps it (6.5: one without is unverified and held back)
+  const pic = (id: string, extra: { source?: string; altId?: string }, rgb: [number, number, number], text?: string) => ({ id, kind: 'rendering', url: png(rgb, text), name: id, note: '', at: 1, shotId: 's1', ...(extra.source === 'model' ? { design: designKeyFor(p, extra.altId) } : {}), ...extra });
   p = { ...p, render: { ...(p.render ?? {}), shots: [{ id: 's1', name: 'From the doorway', pos: [0, 0, 0], quat: [0, 0, 0, 1], fov: 50, aspect: 1.6 }], images: [
     pic('m1', { source: 'model', altId: A, altName: 'Design A', mood: 'day', note: 'Painted, from the doorway' }, [200, 190, 170], 'Software: renderer; margin 35% labor rate $85/hr'),
     pic('m1e', { source: 'model', altId: A, altName: 'Design A', mood: 'evening', note: 'Painted, evening' }, [90, 80, 60]),

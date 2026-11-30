@@ -10,7 +10,7 @@ import { AI_LABEL, presentablePictures, sourceOf } from '../model/renderLook';
 import { customerFindings, externalRefs, findingsText, imageMetadata } from '../model/customerSafe';
 import { askConfirm } from './Confirm';
 import { watermark } from './Portal';
-import { logPresentation, newPlan, packageHtml, presentationData, presentationPictures, privateFields, shownRecord, type PresentationPlan } from '../model/presentation';
+import { logPresentation, markReviewed, newPlan, packageHtml, presentationData, presentationPictures, privateFields, shownRecord, type PresentationPlan } from '../model/presentation';
 import { COMPANY } from '../model/client';
 import { drawingCss } from '../drawings/draw';
 import { presentationDrawings } from '../drawings/presentationDrawings';
@@ -91,7 +91,11 @@ export function PresentationPlanPanel() {
         </fieldset>
       )}
       {held.length > 0 && <p className="hint">{held.length} AI picture{held.length === 1 ? '' : 's'} held back: {held[0].why}</p>}
-      {withheld.length > 0 && <p className="warn">Not shown to the customer: {withheld.map((w) => `${w.name} (${w.why})`).join('; ')}.</p>}
+      {withheld.length > 0 && (
+        <div className="warn"><p style={{ margin: 0 }}>Not shown to the customer:</p>
+          <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{withheld.map((w) => <li key={w.id}>{w.name} ({w.why}){w.unverified && <> <button className="mini" onClick={() => commit((p) => markReviewed(p, w.id))} title="You've looked at it and it shows the design as it is now: it's marked current and checked from here on">Checked: it matches the design</button></>}</li>)}</ul>
+        </div>
+      )}
       {chosen.some((i) => sourceOf(i) === 'model') && (
         <label>Cover picture <select value={plan.coverId ?? ''} onChange={(e) => put({ coverId: e.target.value || undefined })}>
           <option value="">The first model rendering</option>

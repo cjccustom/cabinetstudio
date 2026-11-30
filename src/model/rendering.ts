@@ -30,6 +30,8 @@ export interface RenderImage {
   altName?: string;
   /** An AI picture: the model rendering or photo it was made from. */
   fromId?: string;
+  /** An older picture (no design key) the owner checked against the design and marked current, and when. */
+  reviewedAt?: number;
 }
 
 /** A view kept for the proposal pictures: where the camera stood, which way it looked, its lens. */

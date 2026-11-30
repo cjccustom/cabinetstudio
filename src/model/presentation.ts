@@ -10,7 +10,7 @@ import { activeAltId, altTabs, clientAltIds, switchAlt } from './alternatives';
 import { quoteTotals, proposalTitle, clientOf, clientName } from './client';
 import { materialsOf, optionPrices, proposalSummary, type ProposalArea, type ProposalOption } from './proposal';
 import { pullFinishes, pullStyles } from './pulls';
-import { designKey, renderOf, type RenderImage } from './rendering';
+import { designKey, designKeyFor, renderOf, type RenderImage } from './rendering';
 import { designFingerprint } from './revisions';
 import { AI_DISCLAIMER, AI_LABEL, presentablePictures, sourceOf, withModelCompanions } from './renderLook';
 import { uid } from './defaults';
@@ -89,7 +89,7 @@ function compareOf(p: Project): AltView['compare'] {
   return { Finish: get(/^Finish/), Doors: get(/Doors|Drawer fronts/), Hardware: hw, Tops: get(/^Tops/) || 'By others', Lighting: lit };
 }
 
-export interface WithheldPicture { id: string; name: string; why: string }
+export interface WithheldPicture { id: string; name: string; why: string; /** No design key to check (older picture): the owner may review it and mark it current. */ unverified?: boolean }
 /**
  * Which designs and pictures a plan shows, and which pictures are held back (for the owner, never the
  * customer): only alternatives cleared for the client; only pictures of those designs; and only pictures
@@ -111,6 +111,8 @@ export function presentationPictures(p: Project, plan: PresentationPlan) {
   const withheld: WithheldPicture[] = [];
   const current = all.filter(ofShown).filter((i) => {
     // A model rendering of an earlier version of its design isn't what the customer would get
+    // A model rendering with no design key (made before pictures recorded one) can't be checked: unverified, held back until the owner reviews it or renders it again
+    if (!i.design && sourceOf(i) === 'model') { withheld.push({ id: i.id, name: i.note?.trim() || i.name, why: 'unverified: made before pictures recorded their design. Check it against the design and mark it current, or render it again', unverified: true }); return false; }
     if (i.design && sourceOf(i) !== 'ai' && i.design !== keys.get(altOf(i))) {
       // Before 6.4 the photo render stamped an alternative's picture with the design on screen's key, so it can't be checked: rendered again, it can
       const other = [...keys.entries()].some(([id, k]) => id !== altOf(i) && k === i.design);
@@ -127,6 +129,18 @@ export function presentationPictures(p: Project, plan: PresentationPlan) {
   const picked = plan.pictureIds.length ? plan.pictureIds.map((id) => pictures.find((x) => x.id === id)).filter((x): x is NonNullable<typeof x> => !!x) : pictures;
   const chosen = withModelCompanions(picked, pictures);
   return { tabs, ids, chosen, withheld, altOf, render: r };
+}
+
+/**
+ * The owner has looked at an unverified picture (no design key) and says it shows its design as it is now:
+ * it's stamped with that design's key and the review is recorded, so it's checked like any other from here on
+ * (a later change to the design makes it out of date). Pictures that already have a key are left alone.
+ */
+export function markReviewed(p: Project, pictureId: string, at = Date.now()): Project {
+  const r = renderOf(p);
+  const img = r.images.find((i) => i.id === pictureId);
+  if (!img || img.design || sourceOf(img) !== 'model') return p;
+  return { ...p, render: { ...r, images: r.images.map((i) => (i.id === pictureId ? { ...i, design: designKeyFor(p, i.altId), reviewedAt: at } : i)) } };
 }
 
 /** A short, stable hash (FNV-1a), base 36. */

@@ -23,7 +23,7 @@ import { sampleProject } from '../src/model/defaults';
 import { addAlt, altTabs, switchAlt } from '../src/model/alternatives';
 import { designKey, designKeyFor, outOfDate } from '../src/model/rendering';
 import { designFingerprint } from '../src/model/revisions';
-import { designRef, logPresentation, newPlan, packageHtml, presentationData, presentationJson, presentationPictures, privateFields, shownRecord, withAlt, PRESENTATION_SCHEMA, type PresentationPlan } from '../src/model/presentation';
+import { designRef, logPresentation, markReviewed, newPlan, packageHtml, presentationData, presentationJson, presentationPictures, privateFields, shownRecord, withAlt, PRESENTATION_SCHEMA, type PresentationPlan } from '../src/model/presentation';
 import { presentationDrawings } from '../src/drawings/presentationDrawings';
 import { drawingCss } from '../src/drawings/draw';
 import { customerFindings, externalRefs, imageMetadata } from '../src/model/customerSafe';
@@ -94,7 +94,12 @@ const d = presentationData(p, plan, new Date(2026, 10, 30));
   const html = packageHtml(dm, { images, show: plan.show, shop: ['Fictional Shop'] });
   eq('…nor the package (as pictures or names)', /a-door|Painted, styled/.test(strip(html)) || html.includes(images['a-door']), false);
   const older = { ...p, render: { ...p.render!, images: p.render!.images.map((i) => (i.id === 'w-door' ? { ...i, design: undefined } : i)) } };
-  eq('an older picture with no design key on it is still shown (it can’t be checked; nothing is taken away)', presentationData(older, plan).alternatives.find((x) => x.id === W)!.pictures.some((x) => x.id === 'w-door'), true);
+  const unv = presentationPictures(older, plan).withheld.find((x) => x.id === 'w-door');
+  eq('6.5: an older model rendering with no design key is unverified: held back, saying so, and offered for review', `${presentationData(older, plan).alternatives.find((x) => x.id === W)!.pictures.some((x) => x.id === 'w-door')}|${unv?.unverified}|${/unverified[\s\S]*mark it current, or render it again/.test(unv?.why ?? '')}`, 'false|true|true');
+  const reviewed = markReviewed(older, 'w-door', 5);
+  eq('…once the owner marks it current it’s shown, stamped with its own design’s key and the review recorded', `${presentationData(reviewed, plan).alternatives.find((x) => x.id === W)!.pictures.some((x) => x.id === 'w-door')}|${reviewed.render!.images.find((i) => i.id === 'w-door')!.design === key(W)}|${reviewed.render!.images.find((i) => i.id === 'w-door')!.reviewedAt}`, 'true|true|5');
+  eq('…and from then on it’s checked like any other: a change to its design holds it back again', presentationPictures({ ...switchAlt(reviewed, W), cabinets: switchAlt(reviewed, W).cabinets.map((c, i) => (i === 0 ? { ...c, width: c.width + 2 } : c)) }, { ...plan }).withheld.some((x) => x.id === 'w-door' && !x.unverified), true);
+  eq('…marking only applies to unverified model renderings (a keyed or AI picture is left alone)', `${markReviewed(p, 'a-door') === p}|${markReviewed(p, 'ai-a') === p}`, 'true|true');
 }
 
 /* ---------- Each picture checked against the design it shows (the photo render's stamp, 6.4) ---------- */
