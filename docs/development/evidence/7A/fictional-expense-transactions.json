@@ -1,0 +1,150 @@
+{
+ "start": "2026-09-01",
+ "end": "2026-10-31",
+ "count": 12,
+ "total": 1856.35,
+ "items": [
+  {
+   "id": "101",
+   "date": "2026-09-03",
+   "payee": "Example Lumber Supply",
+   "amount": 412.5,
+   "accounts": [
+    "Job Materials"
+   ],
+   "paidFrom": "Example Card 0000",
+   "type": "CreditCard",
+   "memo": null
+  },
+  {
+   "id": "102",
+   "date": "2026-09-17",
+   "payee": "Example Lumber Supply",
+   "amount": 288.1,
+   "accounts": [
+    "Job Materials"
+   ],
+   "paidFrom": "Example Card 0000",
+   "type": "CreditCard",
+   "memo": null
+  },
+  {
+   "id": "103",
+   "date": "2026-10-02",
+   "payee": "Example Lumber Supply",
+   "amount": 515,
+   "accounts": [
+    "Uncategorized Expense"
+   ],
+   "paidFrom": "Example Card 0000",
+   "type": "CreditCard",
+   "memo": "plywood"
+  },
+  {
+   "id": "104",
+   "date": "2026-09-10",
+   "payee": "Sample Hardware Co",
+   "amount": 64.2,
+   "accounts": [
+    "Shop Supplies"
+   ],
+   "paidFrom": "Example Card 0000",
+   "type": "CreditCard",
+   "memo": null
+  },
+  {
+   "id": "105",
+   "date": "2026-10-05",
+   "payee": "Sample Hardware Co",
+   "amount": 38.75,
+   "accounts": [
+    "Ask My Accountant"
+   ],
+   "paidFrom": "Example Card 0000",
+   "type": "CreditCard",
+   "memo": null
+  },
+  {
+   "id": "106",
+   "date": "2026-10-07",
+   "payee": "Demo Fuel Stop",
+   "amount": 71.4,
+   "accounts": [
+    "Uncategorized Expense"
+   ],
+   "paidFrom": "Example Card 0000",
+   "type": "CreditCard",
+   "memo": null
+  },
+  {
+   "id": "107",
+   "date": "2026-10-09",
+   "payee": "Demo Fuel Stop",
+   "amount": 71.4,
+   "accounts": [
+    "Uncategorized Expense"
+   ],
+   "paidFrom": "Example Card 0000",
+   "type": "CreditCard",
+   "memo": null
+  },
+  {
+   "id": "108",
+   "date": "2026-09-20",
+   "payee": "Test Mixed Supply",
+   "amount": 100,
+   "accounts": [
+    "Shop Supplies"
+   ],
+   "paidFrom": "Example Card 0000",
+   "type": "CreditCard",
+   "memo": null
+  },
+  {
+   "id": "109",
+   "date": "2026-09-22",
+   "payee": "Test Mixed Supply",
+   "amount": 120,
+   "accounts": [
+    "Job Materials"
+   ],
+   "paidFrom": "Example Card 0000",
+   "type": "CreditCard",
+   "memo": null
+  },
+  {
+   "id": "110",
+   "date": "2026-10-12",
+   "payee": "Test Mixed Supply",
+   "amount": 90,
+   "accounts": [
+    "Uncategorized Expense"
+   ],
+   "paidFrom": "Example Card 0000",
+   "type": "CreditCard",
+   "memo": null
+  },
+  {
+   "id": "111",
+   "date": "2026-10-14",
+   "payee": "Example Lumber Supply",
+   "amount": 60,
+   "accounts": [
+    "Items"
+   ],
+   "paidFrom": "Example Card 0000",
+   "type": "CreditCard",
+   "memo": null
+  },
+  {
+   "id": "112",
+   "date": "2026-10-20",
+   "payee": "Placeholder Vendor",
+   "amount": 25,
+   "accounts": [],
+   "paidFrom": "Example Card 0000",
+   "type": "CreditCard",
+   "memo": null
+  }
+ ]
+}

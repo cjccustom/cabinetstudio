@@ -2,7 +2,8 @@
 // CNC planned as scenarios, where the owner's hours go (and the CNC's), the sales pipeline, and
 // manufacturing-only orders. Nothing here writes to QuickBooks or changes a job's pricing.
 import { useEffect, useMemo, useState } from 'react';
-import { saveBaseline, saveOrder, saveOwner, saveRun, saveScenario, deleteOrder, deleteRun, deleteScenario, startShop, useShop, jobHours } from '../shop/shop';
+import { downloadText, saveExpenseReview, saveBaseline, saveOrder, saveOwner, saveRun, saveScenario, deleteOrder, deleteRun, deleteScenario, startShop, useShop, jobHours } from '../shop/shop';
+import { emptyReview, mergeImport, readExpenseJson, reconcile, reviewCsv, reviewQueue, type ReviewDecision } from '../model/expenseReview';
 import { accountClassLabel, accountsOf, baselineReport, monthsFrom, parsePlCsv, readBaselineJson, guessClass, type AccountClass, type Baseline, type PlByMonth } from '../model/finance';
 import { newScenario, runScenario, type Scenario } from '../model/expansion';
 import { activityKind, activityLabel, benchmarks, cncProjection, ownerHoursLeft, ownerOf, timeBreakdown, type OwnerActivity } from '../model/ownerTime';
@@ -20,7 +21,7 @@ const money = (v: number) => (Number.isFinite(v) ? `$${Math.round(v).toLocaleStr
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const today = () => new Date().toISOString().slice(0, 10);
 const num = (s: string) => { const v = parseFloat(s.replace(/[$,]/g, '')); return Number.isFinite(v) ? v : 0; };
-const PARTS = [['baseline', 'Financial baseline'], ['expansion', 'New shop and CNC'], ['time', 'Owner’s time and the CNC'], ['pipeline', 'Sales pipeline'], ['orders', 'Manufacturing orders']] as const;
+const PARTS = [['baseline', 'Financial baseline'], ['expenses', 'Expense review'], ['expansion', 'New shop and CNC'], ['time', 'Owner’s time and the CNC'], ['pipeline', 'Sales pipeline'], ['orders', 'Manufacturing orders']] as const;
 type Part = (typeof PARTS)[number][0];
 const PART_KEY = 'cabinet-studio.biz.part.v1';
 
@@ -73,8 +74,67 @@ export function BizMain() {
   return (
     <main className="stage job-stage dash-stage">
       <h2>{PARTS.find((x) => x[0] === part)?.[1]}</h2>
-      {part === 'baseline' ? <BaselinePart /> : part === 'expansion' ? <ExpansionPart /> : part === 'time' ? <TimePart /> : part === 'pipeline' ? <PipelinePart /> : <OrdersPart />}
+      {part === 'baseline' ? <BaselinePart /> : part === 'expenses' ? <ExpenseReviewPart /> : part === 'expansion' ? <ExpansionPart /> : part === 'time' ? <TimePart /> : part === 'pipeline' ? <PipelinePart /> : <OrdersPart />}
     </main>
+  );
+}
+
+/* ---------- Expense review (read-only: suggestions to act on by hand in QuickBooks) ---------- */
+
+const cents = (v: number) => `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+function ExpenseReviewPart() {
+  const rv = useShop((s) => s.expenseReview);
+  const [msg, setMsg] = useState('');
+  const queue = useMemo(() => (rv ? reviewQueue(rv) : []), [rv]);
+  const known = useMemo(() => [...new Set(Object.values(rv?.items ?? {}).flatMap((x) => x.accounts))].filter((a) => !/uncategori[sz]ed|ask my accountant|suspense/i.test(a) && a !== 'Items').sort(), [rv]);
+  const read = async (f: File) => {
+    try {
+      const r = readExpenseJson(await f.text());
+      const rc = reconcile(r);
+      const { review, imp } = mergeImport(rv ?? emptyReview(), r);
+      void saveExpenseReview(review);
+      setMsg(`${r.start} to ${r.end}: read ${rc.readCount} purchases, ${cents(rc.readTotal)}; the connector reported ${r.count}, ${cents(r.total)}: ${rc.countOk && rc.totalOk ? 'they agree' : 'THEY DON’T AGREE, so check the export before relying on it'}${rc.capped ? '; the connector returns at most 3,000, so pick a shorter period' : ''}. ${imp.added} new, ${imp.updated} changed in QuickBooks since, the rest already here.`);
+    } catch (e) { setMsg((e as Error).message); }
+  };
+  const decide = (id: string, d: ReviewDecision) => { if (rv) void saveExpenseReview({ ...rv, decisions: { ...rv.decisions, [id]: { ...d, at: Date.now() } } }); };
+  return (
+    <>
+      <Section title="Uncategorized purchases from QuickBooks">
+        <p className="hint">Ask the financial connector for <b>expense_transactions</b> over a period and save the result as a .json file, then open it here. These are <b>posted</b> purchases (expenses, checks, card charges) sitting in an uncategorized account. Bank-feed lines still <b>For review</b> in QuickBooks aren’t posted and aren’t available to the connector, so they aren’t here. Nothing here changes QuickBooks: recategorize by hand there.</p>
+        <input type="file" aria-label="Financial connector expense_transactions (JSON)" accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f); e.target.value = ''; }} />
+        {msg && <p className="hint">{msg}</p>}
+        {rv && <p className="hint">{Object.keys(rv.items).length} purchases kept from {rv.imports.length} import{rv.imports.length === 1 ? '' : 's'} ({rv.imports.map((i) => `${i.start} to ${i.end}`).join(', ')}). Transactions as posted, not an accrual or cash report; not the complete books, and not any job’s profit.</p>}
+      </Section>
+      {rv && (
+        <Section title={`To review: ${queue.filter((q) => q.decision.status === 'open').length} of ${queue.length}`}>
+          {queue.length ? (
+            <table className="doc-table">
+              <thead><tr><th>Date</th><th>Payee</th><th className="num">Amount</th><th>Now in</th><th>Suggested</th><th>Account to use in QuickBooks</th><th>QuickBooks id</th></tr></thead>
+              <tbody>{queue.map((q) => (
+                <tr key={q.item.sourceId}>
+                  <td>{q.item.date}</td>
+                  <td>{q.item.payee ?? '—'}{q.item.memo ? <div className="muted">{q.item.memo}</div> : null}{q.duplicates.length ? <div className="warn">Possible duplicate of {q.duplicates.join(', ')}</div> : null}</td>
+                  <td className="num">{cents(q.item.amount)}</td>
+                  <td>{q.item.accounts.join('; ') || 'No account'}</td>
+                  <td>{q.suggestion ? <><b>{q.suggestion.account}</b><div className="muted">{q.suggestion.basis}</div></> : <span className="muted">No history to go on</span>}</td>
+                  <td>
+                    <select aria-label={`Account for ${q.item.sourceId}`} value={q.decision.status === 'skip' ? '__skip' : q.decision.account ?? ''} onChange={(e) => decide(q.item.sourceId, e.target.value === '__skip' ? { status: 'skip' } : e.target.value ? { status: 'chosen', account: e.target.value } : { status: 'open' })}>
+                      <option value="">Not decided</option>
+                      {q.suggestion && !known.includes(q.suggestion.account) && <option value={q.suggestion.account}>{q.suggestion.account}</option>}
+                      {known.map((a) => <option key={a} value={a}>{a}{q.suggestion?.account === a ? ' (suggested)' : ''}</option>)}
+                      <option value="__skip">Leave it</option>
+                    </select>
+                  </td>
+                  <td className="muted">{q.item.sourceId}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          ) : <p className="hint">Nothing uncategorized in what’s been opened.</p>}
+          <p className="hint">A suggestion is the account the same payee’s other purchases were posted to; with no history, or a tie, there isn’t one. Decisions stay here as a worklist.</p>
+          <button className="mini" disabled={!queue.length} onClick={() => void downloadText(`expense review ${new Date().toISOString().slice(0, 10)}.csv`, reviewCsv(queue), 'text/csv')}>Save the worklist (CSV)</button>
+        </Section>
+      )}
+    </>
   );
 }
 
