@@ -28,7 +28,7 @@ export function PortalShowroom({ st, busy, run, keep }: { st: JobStatus; busy: b
     keep(await publishSelections(st.job_id, decisions.map((d) => ({ id: d.id, title: d.title, required: d.required, ...(d.deadline ? { deadline: d.deadline } : {}), ...(d.affects?.length ? { affects: d.affects } : {}), options: d.options.map((o) => ({ id: o.id, label: o.label, price_delta: o.priceDelta, ...(o.note ? { note: o.note } : {}) })) }))));
   });
   const sendInfo = () => run('Updating the client’s page…', async () => {
-    const alts = shownAlts.length > 1 ? presentationData({ ...project, clientAlts: shownAlts }, newPlan(project)).alternatives.map((a) => ({ id: a.id, name: a.name, total: a.price, highlights: [a.compare.Finish, a.compare.Doors, a.compare.Hardware].filter(Boolean).map(withoutAsides), current: a.id === (project.altId ?? 'alt-1') })) : [];
+    const alts = shownAlts.length > 1 ? presentationData({ ...project, clientAlts: shownAlts }, newPlan(project)).alternatives.map((a) => ({ id: a.id, name: a.name, ref: a.ref, total: a.price, highlights: [a.compare.Finish, a.compare.Doors, a.compare.Hardware].filter(Boolean).map(withoutAsides), current: a.id === (project.altId ?? 'alt-1') })) : [];
     const payload = { milestones: info.milestones ?? [], care: info.care ?? careFor(project).care, care_for: careFor(project).heading, warranty: info.warranty ?? DEFAULT_WARRANTY, alternatives: alts };
     if (!(await checked(payload))) return;
     keep(await updateProjectInfo(st.job_id, payload));

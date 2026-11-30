@@ -38,7 +38,7 @@ export interface Selection {
   /** Every earlier choice and every earlier value in force, oldest first: never removed. */
   history?: Choice[];
 }
-export interface AltCard { id: string; name: string; total: number; highlights: string[]; current?: boolean }
+export interface AltCard { id: string; name: string; total: number; highlights: string[]; current?: boolean; /** The design's reference (from its revision fingerprint), as the presentation and proposal show it. */ ref?: string }
 export interface ProjectInfo { milestones?: { label: string; date?: string; done?: boolean }[]; care?: string; warranty?: string; alternatives?: AltCard[]; /** What the care is for: "your cabinetry", "your furniture", "your cabinetry and furniture". */ careFor?: string }
 
 /** The approvals a job holds, its selections, its extra info (kept on the job). */
@@ -262,7 +262,7 @@ export function showroomHtml(j: Job, base: string, today = new Date().toISOStrin
   const parts: string[] = [];
   if (todo.length) parts.push(`<section class="card" id="todo"><h2>What’s next for you</h2><ul class="todo">${todo.map((t) => `<li${t.late ? ' class="late"' : ''}><a href="${t.href.startsWith('#') || t.href.startsWith('http') ? t.href : `${base}/${t.href}`}">${esc(t.text)}</a>${t.due ? ` <span class="muted">by ${esc(dateText(t.due))}${t.late ? ' (past due)' : ''}</span>` : ''}</li>`).join('')}</ul></section>`);
   const alts = s.info?.alternatives ?? [];
-  if (alts.length > 1) parts.push(`<section class="card"><h2>The designs we priced</h2><div class="alts">${alts.map((a) => `<div class="alt${a.current ? ' cur' : ''}"><h3>${esc(a.name)}${a.current ? ' <span class="muted">(this proposal)</span>' : ''}</h3><p class="big">${money(a.total)}</p><ul>${a.highlights.map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>`).join('')}</div><p class="muted">Prefer another design? Say so below and we’ll send you that proposal to sign.</p></section>`);
+  if (alts.length > 1) parts.push(`<section class="card"><h2>The designs we priced</h2><div class="alts">${alts.map((a) => `<div class="alt${a.current ? ' cur' : ''}"><h3>${esc(a.name)}${a.current ? ' <span class="muted">(this proposal)</span>' : ''}</h3>${a.ref ? `<p class="muted">Design reference ${esc(a.ref)}</p>` : ''}<p class="big">${money(a.total)}</p><ul>${a.highlights.map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>`).join('')}</div><p class="muted">Prefer another design? Say so below and we’ll send you that proposal to sign.</p></section>`);
   const sels = s.selections ?? [];
   const notIn = new Set(choicesNotInProposal(j).map((x) => x.id));
   const signed = signedJob(j);
