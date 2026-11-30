@@ -1,0 +1,184 @@
+# Cabinet Studio Mobile: data contracts
+
+Status: M0 proposal. These are the shapes shared by the iPhone, the iPad, the portal field-sync service and Cabinet Studio on the Mac. TypeScript notation, as in `src/model`; the Swift models mirror them field by field, and a check like `check:clock` will compare them (M3).
+
+**General rules:**
+- every id is a stable UUID string, chosen where the record is first made;
+- times are milliseconds since 1970 (UTC);
+- lengths are inches (doubles) unless a field says meters (raw capture data);
+- every record has `rev` (a counter) and `updatedAt`;
+- new fields are optional, so older files keep loading.
+
+## 1. Property, floors and rooms
+
+```ts
+interface Property {
+  id: string;                 // persistent: the customer's house
+  projectId: string;          // Cabinet Studio's project id (Project.projectId)
+  clientKey?: string;         // the client record it belongs to
+  label: string;              // "123 Sample Lane" or "Main house"
+  floors: Floor[];
+  rev: number; updatedAt: number;
+}
+interface Floor {
+  id: string; label: string;  // "First floor", "Basement"
+  level: number;              // 0 = entry level, -1 basement, 1 second floor
+  /** Floor-to-floor placement relative to level 0, once aligned (manual or measured); unset = not aligned. */
+  elevation?: { inches: number; source: 'manual' | 'estimated' };
+  rooms: Room[];
+}
+interface Room {
+  id: string;                 // persistent across rescans
+  label: string;              // "Kitchen"
+  /** The room's place on its floor: a 2D transform in the floor's plan (inches, degrees), and how it was set. */
+  placement?: { x: number; z: number; rotation: number; source: 'roomplan' | 'manual' | 'none' };
+  /** The capture this room currently shows; earlier ones stay in `captures`. */
+  currentCapture?: string;
+  captures: string[];         // Capture ids, oldest first
+  /** Rooms it opens into (shared openings or walls), from the structure or set by hand. */
+  adjacent?: { roomId: string; via: 'opening' | 'wall' | 'manual'; openingId?: string }[];
+  /** Cabinet Studio's design room this room became, once imported (Project room id). */
+  designRoomId?: string;
+}
+```
+
+## 2. Captures: original geometry, kept
+
+```ts
+interface Capture {
+  id: string; roomIds: string[];         // one room, or several from one multi-room session
+  floorId: string;
+  app: 'Cabinet Studio Mobile'; appVersion: string; device: { id: string; model: string; lidar: boolean };
+  capturedAt: number;
+  /** The original data, untouched: RoomPlan's CapturedRoom JSON (Codable, iOS 17), its CapturedRoomData when kept for reprocessing, and the USDZ. */
+  raw: { capturedRoom?: AssetRef; capturedRoomData?: AssetRef; structure?: AssetRef; usdz?: AssetRef };
+  /** Interruptions in the session (tracking lost, relocalized), so a reviewer knows where to look. */
+  events?: { at: number; kind: 'trackingLimited' | 'relocalized' | 'resumed' | 'stopped'; note?: string }[];
+  /** The simplified plan for Cabinet Studio, derived from raw: every wall and opening at full precision (no rounding). */
+  plan: PlanGeometry;
+  /** Where the plan departs from the raw geometry (merged short walls, a curve as segments, an approximated slope). Never empty when anything was approximated. */
+  approximations: { what: string; detail: string }[];
+  /** Replaces an earlier capture of the same room (selective rescan). */
+  supersedes?: string;
+  rev: number;
+}
+interface PlanGeometry {
+  units: 'inches';
+  walls: { id: string; start: [number, number]; end: [number, number]; height: number; curved?: boolean }[];
+  openings: { id: string; kind: 'door' | 'window' | 'opening'; wall?: string; center: [number, number, number]; width: number; height: number; sill: number }[];
+  objects?: { id: string; category: string; center: [number, number, number]; size: [number, number, number] }[]; // RoomPlan objects: appliances, cabinets, fixtures (obstructions)
+  corners: { walls: [string, string]; at: [number, number]; angle: number; outOver24: number }[];
+  ceiling: { min: number; max: number; sloped: boolean };
+}
+```
+
+**Rectangles are never silent.** When Cabinet Studio turns a capture into its rectangular design room, it:
+- keeps `designRoomId ↔ capture`;
+- writes the approximation list into the job, not only on the import screen;
+- leaves `raw` and `plan` unchanged.
+
+## 3. Measurements, with provenance
+
+```ts
+type Standing = 'estimated' | 'verified' | 'approved';
+interface Measurement {
+  id: string; projectId: string; propertyId?: string; roomId?: string;
+  /** What was measured: a wall, an opening, a utility, an item, or free text. */
+  subject: { kind: 'wall' | 'opening' | 'utility' | 'ceiling' | 'item' | 'other'; ref?: string; label: string };
+  inches: number;             // parsed; the text as entered is kept too
+  text?: string;
+  standing: Standing;
+  /** estimated: from a capture (id and revision); verified: tape, laser (and its model), or other. */
+  source: { kind: 'lidar'; captureId: string; captureRev: number } | { kind: 'tape' | 'laser' | 'other'; tool?: string };
+  by: { device: string; person?: string }; at: number;
+  /** Approved only in Cabinet Studio on the Mac, against a design revision (designFingerprint). */
+  approval?: { at: number; designFingerprint: string; releaseCheckId?: string };
+  supersedes?: string;        // the earlier value it replaces (kept)
+  note?: string;
+  rev: number;
+}
+```
+
+**Rules:**
+- `standing: 'estimated'` can't become `'approved'`. Approval needs a `'verified'` value, or a new verified entry referring to it.
+- The portal rejects an `approval` set from a device.
+- Cabinet Studio's release field checks accept only an approved value, which the owner gives in the release panel.
+
+## 4. The Visit, extended (not replaced)
+
+Today's `Visit` (`src/model/meeting.ts`) has `id`, `at`, `notes`, `site`, `utilities`, `sketches` (Dropbox paths), `summary` and `selections`. It gains optional fields; nothing is renamed or removed.
+
+```ts
+interface Visit {
+  // existing: id, at, notes, site, utilities, sketches, summary, selections
+  meetingId?: string;         // stable; replaces "today's visit" as the key (visitToday stays for old ones)
+  propertyId?: string; roomIds?: string[];
+  kind?: 'consultation' | 'site visit' | 'measure' | 'presentation';
+  attendees?: string[];
+  requirements?: { id: string; text: string; roomId?: string; priority?: 'must' | 'want' | 'maybe' }[];
+  /** Assets by id (photos, sketches, voice notes, inspiration), each with a caption and room. */
+  assets?: { id: string; asset: AssetRef; kind: 'photo' | 'sketch' | 'voice' | 'inspiration' | 'markup'; roomId?: string; caption?: string; customerVisible?: boolean }[];
+  measurementIds?: string[];
+  /** Notes split by who may see them: private stays in Working mode, customer-visible can be presented. */
+  customerNotes?: string;
+  followUps?: { id: string; text: string; who: 'shop' | 'customer'; due?: string; done?: boolean }[];
+  /** Where it came from, for the merge. */
+  origin?: { device: string; app: string; appVersion: string };
+  rev?: number; updatedAt?: number;
+}
+```
+
+- **Sketches:** existing `sketches` (Dropbox paths) are read as assets without an id. New ones use `assets`.
+- **Utilities:** each utility gains optional `roomId`, `captureId` and `position3d` (from a scan), and keeps `wall`, `offset` and `height`.
+
+## 5. Assets
+
+```ts
+interface AssetRef { id: string /* sha256 of the bytes, hex */; kind: string; bytes: number; mime: string; name?: string }
+```
+
+- **Ids:** the id is the content hash, so the same file always has the same id and is stored once.
+- **Upload:** `begin`, then `part`s, then `commit`, verified against the hash.
+- **On the device:** an asset is never deleted before the service has acknowledged it.
+
+## 6. Sync envelope
+
+```ts
+interface FieldOp {
+  opId: string; device: string; at: number;          // when it happened on the device
+  projectId: string;
+  record: 'visit' | 'measurement' | 'capture' | 'property' | 'annotation';
+  id: string; baseRev?: number;                      // the revision it edits (absent: a new record)
+  body: unknown;                                     // the record, as above
+}
+interface FieldAck { opId: string; ok: true; rev: number } | { opId: string; ok: false; conflict?: { current: unknown; rev: number }; error?: string }
+```
+
+- **Idempotent:** the same opId twice returns the first answer, as the Shop Clock does.
+- **Stale edits:** a stale `baseRev` returns the current record, and nothing is overwritten.
+
+## 7. Field snapshot (down, from the Mac)
+
+```ts
+interface FieldSnapshot {
+  projectId: string; code: string; publishedAt: number; designFingerprint: string;
+  client: { name: string; address?: string; phone?: string; email?: string };
+  property?: Property; visits: Visit[];
+  selections?: { id: string; title: string; options: { id: string; label: string; price?: number }[] }[];  // customer prices only
+  estimate?: { low: number; high: number; basis: string };                                                    // a range, never costs or rates
+  presentation?: { assets: AssetRef[]; pages: { title: string; asset?: AssetRef; text?: string }[] };         // customer-safe
+  /** Present only in the Working projection; never in Presenting. */
+  working?: { privateNotes?: string; measurements?: Measurement[]; rateCard?: unknown };
+}
+```
+
+- **Built by:** Cabinet Studio, through one filter shared with `presentation.ts` and `customerSafe.ts`.
+- **Never included:** costs, labor, hours, margins, markups, overhead, supplier prices, other customers, credentials.
+
+## 8. Compatibility with CJC Room Scan files
+
+| File | Read by | How |
+|---|---|---|
+| ScanFile v1 and v2 (`app: "CJC Room Scan"`) | Cabinet Studio (today, `roomScan.ts`); Mobile (import, M2) | Wrapped as a Capture: `plan` from the file; `raw` empty; `approximations` noted ("1/8" rounded at capture; rectangular room assumed"); typed `measurements` become Measurements with standing `verified`, source `tape`, and the size text parsed (`parseMeasure`), flagged when it can't be read |
+| A `.csproperty` package (M3) | Mobile, Cabinet Studio (M7) | `manifest.json` (Property, Captures, Measurements, Visits) plus assets by hash |
+| CapturedRoom JSON or USDZ alone | Mobile | As a raw capture, without a plan until processed |

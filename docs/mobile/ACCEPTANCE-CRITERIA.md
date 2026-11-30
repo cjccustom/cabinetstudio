@@ -1,0 +1,110 @@
+# Cabinet Studio Mobile: acceptance criteria
+
+Each package is accepted when every criterion holds and the evidence is recorded in PROGRESS.md.
+
+- **Device criteria** need a session on the owner's Mac and devices, and say so.
+- **Fictional data only** in tests, fixtures and screenshots.
+
+## Standing criteria (every package)
+
+- **S1. Data:** no credentials, private connector addresses, customer records or the owner's address in source, fixtures or review artifacts.
+- **S2. Shop Clock unchanged:** the clock service stays authoritative. Its pairing, offline queue, daily reconciliation, widgets, Live Activities, Siri and Shortcuts and APNs behave as before; `check:clock` passes.
+- **S3. Scoped credentials only:** no device holds `SHOP_KEY` or a Dropbox, QuickBooks or other administrative credential. Device tokens are scoped and revocable.
+- **S4. Measurement standing:** a LiDAR value never satisfies a production release check.
+- **S5. Original geometry:** never discarded; any approximation is recorded and shown.
+- **S6. Compatibility:** existing scan files (ScanFile v1 and v2) and existing project files and visits still load.
+- **S7. Process:** no merge, deploy or live backend change without the owner's explicit approval. Work is on a `mobile/…` branch.
+- **S8. Selling prices:** pricing standards and selling prices are unchanged by mobile work.
+
+## M0
+
+1. The seven documents exist in `docs/mobile/`: roadmap, architecture, data contracts, acceptance criteria, issue register, current sprint, progress.
+2. The existing code is reviewed (scanner, Shop Clock, importer, Meeting, ballpark, portal clock) and the findings registered, including the importer's measured and estimated ambiguity (MS-001).
+3. The architecture covers:
+   - the universal app and capability detection;
+   - Shop Clock integration and the bundle id;
+   - property scanning;
+   - measurement standing;
+   - the meeting workflow and the Visit extension;
+   - sync options with a recommendation and the backend changes;
+   - security;
+   - customer mode.
+4. Each of M1 to M8 has dependencies, acceptance criteria, source changes, testing and open decisions.
+5. Only `docs/mobile/` changes against `main`.
+
+## M1
+
+1. **Builds:** the app builds in Xcode for iPhone and iPad (device and simulator) with no warnings treated as errors left open. Each first-build fix is recorded against MS-008.
+2. **Installs over Shop Clock:** installed over an existing Shop Clock on the iPhone, it keeps its pairing (no new code) and its running timer.
+3. **The clock on the devices:**
+   - clock in, switch, break and out work online;
+   - offline, queued actions replay once with their original times, and the portal shows no duplicates;
+   - the Lock Screen widget and controls, the Live Activity and Dynamic Island, Siri ("clock in to …") and a Shortcut work;
+   - APNs push-to-start starts an activity.
+4. **The iPad:** runs the app. Scan is hidden there and the clock works.
+5. **Server address:** it comes from the build configuration, and the committed value isn't the live address (MS-007).
+
+## M2
+
+1. **Two-floor property:** a property of at least three rooms on two floors scans into one Property, with persistent room ids, room placement, and floors aligned by hand.
+2. **Raw data kept:** each capture keeps its CapturedRoom JSON and USDZ, plus CapturedRoomData if D3 says so.
+3. **Interruptions:** an interrupted session records its events and can be resumed or rescanned.
+4. **Selective rescan:** a rescan of one room supersedes its capture and keeps the old one.
+5. **Non-rectangular rooms:** they keep every wall in the plan, list their approximations, and are never shown as rectangles without saying so.
+6. **Precision:** values are stored at full precision and rounded only for display. The ceiling keeps its minimum and maximum.
+7. **Existing files:** ScanFile v1 and v2 files import as Captures, with approximations noted.
+8. **Plans and review:** room, floor and 3D views open on both iPhone and iPad.
+
+## M3
+
+1. **Token scopes:**
+   - a `field` token reaches only `/field/api/*` methods on the allow-list, and only for jobs published to the field;
+   - a `clock` token can't reach field methods;
+   - neither reaches admin or connector tools.
+2. **Revocation:** revoking a device refuses its next call and clears its field data.
+3. **Sync:**
+   - **Idempotence:** the same op twice is applied once.
+   - **Conflicts:** a stale edit returns a conflict and overwrites nothing.
+   - **Uploads:** they resume after interruption; a hash mismatch is refused; the same file uploaded twice is stored once.
+4. **Offline:** a full meeting held in airplane mode syncs later, complete and in order.
+5. **Nearby transfer:** iPhone to iPad works with no internet, and a later upload creates no duplicates.
+6. **Packages:** a `.csproperty` package round-trips between the devices and imports on the Mac.
+7. **Checks:** `check:field` passes (the Swift and TypeScript models agree).
+8. **Deployment:** the portal changes are tested locally; nothing is deployed without approval.
+
+## M4
+
+1. **Customers and meetings:** the iPad opens a customer and a meeting from the snapshot. A meeting has a stable `meetingId`, and two meetings on one day stay separate.
+2. **Scans:** scans sent from the iPhone appear in that meeting.
+3. **Recording:** requirements, the site checklist, utilities, notes (private and customer-visible) and follow-ups are recorded and synced.
+4. **The web Meeting:** it still loads every existing visit and shows the new fields it understands. Nothing is renamed or removed.
+
+## M5
+
+1. **Subjects:** a measurement is entered against a wall, opening, utility or item, parsed, and stored with standing, source, person, device and time.
+2. **Standing:** a LiDAR value can't be marked approved on a device, and the portal refuses an `approval` from a device.
+3. **Text:** unreadable text is flagged, never guessed.
+4. **Supersession:** a newer value supersedes and keeps the older one.
+5. **Assets:** photos, voice notes and Pencil markup are saved as assets with stable ids, a room, and their source.
+
+## M6
+
+1. **Presenting:** it shows no costs, labor, hours, margins, markups, rate card, private notes, other customers, admin settings or clock data. A test feeds it a snapshot containing all of them.
+2. **Leaving Presenting:** it needs Face ID or the passcode (D8).
+3. **Prices and budget:** selections show customer prices from the snapshot, and the preliminary budget shows a range.
+4. **Offline:** it works offline, with bundled fonts.
+
+## M7
+
+1. **The inbox:** Cabinet Studio shows the field inbox for a job and merges it. The merge is idempotent, and each merged item keeps its origin.
+2. **Imported scans:** they show as LiDAR estimated, not measured (MS-001). The design room links to its capture and keeps the approximation list (MS-002).
+3. **Release:** release field checks accept only values the owner approves, offered from verified measurements. A scan alone can never satisfy one, and a test proves it.
+4. **Compatibility and pricing:** existing projects, visits and scan files load unchanged. Selling prices of the benchmarks are identical.
+5. **Suites:** the full desktop suites pass at the integration gate.
+
+## M8
+
+1. **Rehearsal:** the workflow (iPad opens the meeting → iPhone scans → transfer → review → requirements and photos → verified dimensions → designs and budgets → complete and follow-ups → on the Mac) runs end to end on the owner's devices with fictional data, including one offline stretch.
+2. **Distribution:** a TestFlight build installs over Shop Clock, keeping its pairing.
+3. **App Store requirements:** the privacy manifest and usage strings are complete. Accessibility passes on the main paths.
+4. **Lost device:** the device can be revoked and wiped as documented.
