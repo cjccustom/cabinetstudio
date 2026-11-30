@@ -89,7 +89,7 @@ export function Present() {
           </div>
         ) : page === 'compare' ? (
           <div className="present-page">
-            <table className="present-cmp"><thead><tr><th />{data.alternatives.map((a) => <th key={a.id}>{a.name}</th>)}</tr></thead>
+            <table className="present-cmp"><thead><tr><th />{data.alternatives.map((a) => <th key={a.id}>{a.name}<br /><span className="muted">Design reference {a.ref}</span></th>)}</tr></thead>
               <tbody>{(['Finish', 'Doors', 'Hardware', 'Tops', 'Lighting'] as const).map((k) => <tr key={k}><th>{k}</th>{data.alternatives.map((a) => <td key={a.id}>{a.compare[k] || '—'}</td>)}</tr>)}
                 {plan.show.pricing && <tr><th>Price</th>{data.alternatives.map((a) => <td key={a.id}><b>${Math.round(a.price).toLocaleString('en-US')}</b></td>)}</tr>}</tbody></table>
             {data.pairs.map((pr) => <div key={pr.shot}><h3>{pr.shot}</h3><div className="present-pair">{pr.byAlt.map((x) => <figure key={x.altId}><img src={x.url} alt="" /><figcaption>{x.name}</figcaption></figure>)}</div></div>)}
@@ -98,7 +98,7 @@ export function Present() {
           </div>
         ) : page === 'pricing' ? (
           <div className="present-page">
-            {data.alternatives.map((a) => <div key={a.id} className="present-price"><h3>{data.alternatives.length > 1 ? a.name : 'Your project'}</h3><p className="big">${Math.round(a.price).toLocaleString('en-US')}</p><p className="muted">Deposit ${Math.round(a.deposit).toLocaleString('en-US')}</p></div>)}
+            {data.alternatives.map((a) => <div key={a.id} className="present-price"><h3>{data.alternatives.length > 1 ? a.name : 'Your project'}</h3><p className="muted">Design reference {a.ref}</p><p className="big">${Math.round(a.price).toLocaleString('en-US')}</p><p className="muted">Deposit ${Math.round(a.deposit).toLocaleString('en-US')}</p></div>)}
             {plan.show.options && data.options.length > 0 && <><h3>Optional upgrades</h3><table className="present-cmp"><tbody>{data.options.map((o) => <tr key={o.id}><th>{o.label}{o.items.length ? <div className="muted">{o.items.join('; ')}</div> : null}</th><td>add ${Math.round(o.price).toLocaleString('en-US')}</td></tr>)}</tbody></table></>}
             {data.notes.trim() && <div className="present-notes">{data.notes.split(/\n{2,}/).map((x, i) => <p key={i}>{x}</p>)}</div>}
             {data.disclaimers.map((x, i) => <p key={i} className="muted small">{x}</p>)}

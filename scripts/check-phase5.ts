@@ -1,6 +1,7 @@
 // Phase 5: rendering looks and presets, AI-picture provenance, presentations, the portal showroom,
 // furniture engineering and the sales record. Sample kitchen and fictional customers only.
 //   npm run check:phase5
+import { designKey } from '../src/model/rendering';
 import { AI_LABEL, composeShot, glassLook, grainVariation, kelvinToHex, metalLook, paintLook, presentablePictures, renderSize, sourceOf, stainLook } from '../src/model/renderLook';
 import { finishLook } from '../src/model/surfaces';
 import { sampleProject } from '../src/model/defaults';
@@ -73,7 +74,9 @@ export const later = (f: () => void | Promise<void>) => extra.push(f);
   p = { ...p, settings: { ...p.settings, finish: 'stain', woodSpecies: 'Walnut', pullFinish: 'unlacquered-brass' } };
   const A = altTabs(p).find((t) => t.id !== B)!.id;
   const img = (id: string, extra: Record<string, unknown>) => ({ id, kind: 'rendering' as const, name: id, note: id, url: `https://example.test/${id}.jpg`, at: 1, ...extra });
-  p = { ...p, render: { ...(p.render ?? {}), images: [img('a-front', { source: 'model', shotId: 's1', altId: A, altName: 'Design A', design: 'x' }), img('b-front', { source: 'model', shotId: 's1', altId: B, altName: 'Stained walnut', design: 'y' }), img('day', { source: 'model', shotId: 's2', mood: 'day', design: 'z' }), img('eve', { source: 'model', shotId: 's2', mood: 'evening', design: 'z' }), img('gem', { source: 'ai' })], shots: [{ id: 's1', name: 'From the doorway', pos: [0, 0, 0], quat: [0, 0, 0, 1], fov: 45, aspect: 1.5 }, { id: 's2', name: 'The island', pos: [0, 0, 0], quat: [0, 0, 0, 1], fov: 45, aspect: 1.5 }] } as never };
+  // Each picture carries the design key of the design it shows (as the renderer stamps it): 6.4 holds back pictures of an earlier version
+  const kA = designKey(switchAlt(p, A)), kB = designKey(p);
+  p = { ...p, render: { ...(p.render ?? {}), images: [img('a-front', { source: 'model', shotId: 's1', altId: A, altName: 'Design A', design: kA }), img('b-front', { source: 'model', shotId: 's1', altId: B, altName: 'Stained walnut', design: kB }), img('day', { source: 'model', shotId: 's2', mood: 'day', design: kB }), img('eve', { source: 'model', shotId: 's2', mood: 'evening', design: kB }), img('gem', { source: 'ai' })], shots: [{ id: 's1', name: 'From the doorway', pos: [0, 0, 0], quat: [0, 0, 0, 1], fov: 45, aspect: 1.5 }, { id: 's2', name: 'The island', pos: [0, 0, 0], quat: [0, 0, 0, 1], fov: 45, aspect: 1.5 }] } as never };
   const plan = newPlan(p);
   eq('with alternatives, none is shown until the owner clears it for the client', presentationData(p, plan).alternatives.length, 0);
   p = { ...p, clientAlts: [A, B] };
