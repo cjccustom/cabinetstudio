@@ -56,6 +56,15 @@ Each package is accepted when every criterion holds and the evidence is recorded
 
 See [the commissioning report](M1B-COMMISSIONING.md) for observed outcomes, signing inventory, and the owner’s runbook.
 
+## M1c · Physical-device installation
+
+- **Provisioning:** reuse compatible Apple Development assets wherever possible. Verify the demo app and widget identifiers, their shared demo App Group and compatible Keychain access groups, the app’s development push entitlement, and both registered devices. Restrict new resources to Debug commissioning.
+- **Installation evidence:** record the selected Debug scheme/configuration, successful signed installation, and the visible **Demo · fictional labor records** banner on each physical device. Confirm the device model and OS before recording a pass.
+- **Physical runtime:** report the M1b checklist separately for iPhone and iPad, including both outcomes for LiDAR gating and supported widget, Live Activity and intent behavior. Record **Pass**, **Fail**, **Untested** or a specific hardware or OS exclusion for each check.
+- **Open investigations:** measure physical iPad cold-launch behavior for MS-023, and reproduce MS-024 by selecting a fictional daily entry, checking Confirm and Assign, and verifying the result after reopening Today. Simulator observations establish preflight evidence. Physical acceptance requires observations on the devices.
+
+See [the M1c commissioning report](M1C-COMMISSIONING.md) for current results and the owner handoff.
+
 ## M2
 
 1. **Two-floor property:** a property of at least three rooms on two floors scans into one Property, with persistent room ids, room placement, and floors aligned by hand.

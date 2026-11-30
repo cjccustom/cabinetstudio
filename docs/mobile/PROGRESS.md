@@ -36,3 +36,10 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 - Native Xcode and Device Hub provided simulator access while the Codex-shell CoreSimulator CLI still failed on service connection and log permissions. The iPhone demo launched and exercised fictional pairing, navigation, selection, timer transitions and offline recovery. The iPad simulator booted and installed the app, but the app window remained white. The iPhone daily view displayed entries, while confirm and assign remained unverified. See the commissioning report for the exact interaction outcomes and pending checks.
 - Recorded the Debug identifiers, signing prerequisites, the existing-assets inspection and the owner-assisted installation procedure. No signing assets or Apple Developer resources were created or modified.
 - Updated acceptance criteria and MS-008 and MS-021 through MS-024. App source, desktop branches and production configuration were untouched. The next owner step is to establish matching Debug signing and run the physical-device acceptance checklist.
+
+## M1c · Physical-device installation · November 29, 2026 Eastern
+
+- Verified application baseline `b33cc6592241b574eb9a54184c01df7395661f79` and M1b documentation checkpoint `fe626fa9d3438bfce630c4c81fbfd350b7a5d9c3`.
+- Xcode showed the saved developer team with an Admin role and a certificate record. The shell found zero valid local code-signing identities. Device Hub listed the physical iPhone 15 Pro but its connection timed out. The physical iPad did not appear. No signed install or physical runtime test was performed.
+- On the unchanged demo, the iPad simulator eventually rendered the regular-width sidebar and pairing form with Scan absent. The iPhone simulator showed the local timer Live Activity in Dynamic Island. MS-023 physical cold launch and MS-024 reconciliation remain open. No app defect was confirmed for a source change.
+- Recorded the owner connection and trust handoff. See [the M1c commissioning report](M1C-COMMISSIONING.md). Application source and production resources were untouched.
