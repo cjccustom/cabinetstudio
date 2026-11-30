@@ -21,7 +21,7 @@ import { deflateSync, crc32 } from 'node:zlib';
 import { normalize } from '../src/store';
 import { sampleProject } from '../src/model/defaults';
 import { addAlt, altTabs, switchAlt } from '../src/model/alternatives';
-import { designKey } from '../src/model/rendering';
+import { designKey, designKeyFor, outOfDate } from '../src/model/rendering';
 import { designFingerprint } from '../src/model/revisions';
 import { designRef, logPresentation, newPlan, packageHtml, presentationData, presentationJson, presentationPictures, privateFields, shownRecord, withAlt, PRESENTATION_SCHEMA, type PresentationPlan } from '../src/model/presentation';
 import { presentationDrawings } from '../src/drawings/presentationDrawings';
@@ -95,6 +95,20 @@ const d = presentationData(p, plan, new Date(2026, 10, 30));
   eq('…nor the package (as pictures or names)', /a-door|Painted, styled/.test(strip(html)) || html.includes(images['a-door']), false);
   const older = { ...p, render: { ...p.render!, images: p.render!.images.map((i) => (i.id === 'w-door' ? { ...i, design: undefined } : i)) } };
   eq('an older picture with no design key on it is still shown (it can’t be checked; nothing is taken away)', presentationData(older, plan).alternatives.find((x) => x.id === W)!.pictures.some((x) => x.id === 'w-door'), true);
+}
+
+/* ---------- Each picture checked against the design it shows (the photo render's stamp, 6.4) ---------- */
+{
+  eq('a picture’s design key is its own alternative’s, whichever design is on screen', `${designKeyFor(p, W) === designKey(switchAlt(p, W))}|${designKeyFor(switchAlt(p, W), A) === designKey(p)}|${designKeyFor(p) === designKey(p)}|${designKeyFor(p, 'gone') === designKey(p)}`, 'true|true|true|true');
+  eq('out of date on the Rendering tab: none while every design is as rendered (each alternative checked against its own design)', outOfDate(p).length, 0);
+  const otherOnScreen = switchAlt(p, W);
+  eq('…the same with another design on screen (it was flagging other designs’ pictures before)', outOfDate(otherOnScreen).length, 0);
+  const wMoved = switchAlt({ ...otherOnScreen, cabinets: otherOnScreen.cabinets.map((c, i) => (i === 0 ? { ...c, width: c.width + 3 } : c)) }, A);
+  eq('…and a change to the walnut design flags only the walnut pictures', outOfDate(wMoved).map((i) => i.id).sort().join(), 'w-door,w-range');
+  // A walnut picture stamped with the painted design's key, as the photo render did before 6.4
+  const misStamped = { ...p, render: { ...p.render!, images: p.render!.images.map((i) => (i.id === 'w-door' ? { ...i, design: key(A) } : i)) } } as Project;
+  const w = presentationPictures(misStamped, plan).withheld.find((x) => x.id === 'w-door');
+  eq('a picture stamped with another design’s key (the earlier photo render) is held back, saying it can’t be checked and to render it again', `${!!w}|${/another design[\s\S]*render it again/.test(w?.why ?? '')}`, 'true|true');
 }
 
 /* ---------- The cover ---------- */

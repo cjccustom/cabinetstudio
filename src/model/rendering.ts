@@ -5,6 +5,7 @@ import type { Project } from './types';
 import { scopeLine } from './quote';
 import { styleById } from './eagle';
 import { baseLabel } from './cabinetBase';
+import { activeAltId, altTabs, switchAlt } from './alternatives';
 
 export interface RenderImage {
   id: string;
@@ -205,8 +206,18 @@ export function designKey(p: Project): string {
   return (a >>> 0).toString(36) + (b >>> 0).toString(36);
 }
 
-/** Photo renders made from an earlier version of the design. */
+/**
+ * The design key of the design a picture shows: its own alternative's, when it was rendered for one that
+ * still exists (that alternative put on screen), else the design on screen.
+ */
+export function designKeyFor(p: Project, altId?: string): string {
+  if (!altId || altId === activeAltId(p) || !altTabs(p).some((t) => t.id === altId)) return designKey(p);
+  return designKey(switchAlt(p, altId));
+}
+
+/** Photo renders made from an earlier version of the design they show (each alternative's against its own design). */
 export const outOfDate = (p: Project): RenderImage[] => {
-  const k = designKey(p);
-  return renderOf(p).images.filter((i) => i.kind === 'rendering' && i.design && i.design !== k);
+  const keys = new Map<string, string>();
+  const key = (altId?: string) => { const k = altId ?? ''; if (!keys.has(k)) keys.set(k, designKeyFor(p, altId)); return keys.get(k)!; };
+  return renderOf(p).images.filter((i) => i.kind === 'rendering' && i.design && i.design !== key(i.altId));
 };

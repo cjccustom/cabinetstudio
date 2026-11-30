@@ -7,7 +7,7 @@ import { photoRender, type Mood } from '../three/photoRender';
 import { cleanRender } from '../three/cleanRender';
 import { createPortal } from 'react-dom';
 import { useStore } from '../store';
-import { designKey, designRenderPrompt, finishRenderPrompt, geminiModels, outOfDate, renderOf, type RenderImage, type Shot } from '../model/rendering';
+import { designKeyFor, designRenderPrompt, finishRenderPrompt, geminiModels, outOfDate, renderOf, type RenderImage, type Shot } from '../model/rendering';
 import { uid } from '../model/defaults';
 import { base64ToBlob, blobToDataUrl, shrinkImage, type Assets, type Mcp, urlBlob } from '../runtime';
 import { renderSize, shotKinds, type RenderPreset } from '../model/renderLook';
@@ -203,7 +203,7 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
       if (!poses.length) return 'Turn the 3D view the way you want it (or save views) first.';
       return altTabs(project).flatMap((t) => poses.map((x) => ({ ...x, mood, note: `${t.name}: ${x.label}`, altId: t.id, altName: t.name, replace: r.images.find((i) => i.altId === t.id && i.mood === mood && (x.shotId ? i.shotId === x.shotId : false)) })));
     }
-    return stale.map((i) => ({ label: i.note || 'Picture', pose: i.pose!, shotId: i.shotId, mood: i.mood ?? 'day', note: i.note, replace: i }));
+    return stale.map((i) => ({ label: i.note || 'Picture', pose: i.pose!, shotId: i.shotId, mood: i.mood ?? 'day', note: i.note, replace: i, ...(i.altId && altTabs(project).some((t) => t.id === i.altId) ? { altId: i.altId, altName: i.altName } : {}) }));
   };
 
   const renderOne = async (job: Job, Q: (typeof qualities)[number], k: number, n: number): Promise<Blob> => {
@@ -235,7 +235,7 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
   /** Keep a picture with the job: in place of the one it replaces (keeping its note and its place with the quote), or added. */
   const keep = async (blob: Blob, job: Job): Promise<RenderImage> => {
     const img = await storeImage(blob, 'rendering', assets, 'Photo render');
-    const made: RenderImage = { ...img, source: 'model', note: job.note || `Photo render, ${job.mood}`, design: designKey(useStore.getState().project), ...(job.direct ? {} : { pose: job.pose }), shotId: job.shotId, mood: job.mood, ...(job.altId ? { altId: job.altId, altName: job.altName } : {}) };
+    const made: RenderImage = { ...img, source: 'model', note: job.note || `Photo render, ${job.mood}`, design: designKeyFor(useStore.getState().project, job.altId), ...(job.direct ? {} : { pose: job.pose }), shotId: job.shotId, mood: job.mood, ...(job.altId ? { altId: job.altId, altName: job.altName } : {}) };
     const old = job.replace;
     if (old) {
       if (old.assetId && assets) await assets.delete(old.assetId).catch(() => undefined);

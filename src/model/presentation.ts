@@ -106,11 +106,17 @@ export function presentationPictures(p: Project, plan: PresentationPlan) {
   // A picture made before alternatives were kept apart belongs to the design on screen
   const altOf = (i: { altId?: string }) => i.altId ?? (tabs.length < 2 ? (ids[0] ?? activeAltId(p)) : activeAltId(p));
   const ofShown = (i: (typeof all)[number]) => ids.includes(altOf(i));
-  const keys = new Map(ids.map((id) => [id, designKey(withAlt(p, id))]));
+  const keys = new Map(tabs.map((t) => [t.id, designKey(withAlt(p, t.id))]));
+  if (!tabs.length) keys.set(activeAltId(p), designKey(p));
   const withheld: WithheldPicture[] = [];
   const current = all.filter(ofShown).filter((i) => {
     // A model rendering of an earlier version of its design isn't what the customer would get
-    if (i.design && sourceOf(i) !== 'ai' && i.design !== keys.get(altOf(i))) { withheld.push({ id: i.id, name: i.note?.trim() || i.name, why: 'rendered before the design changed: render it again' }); return false; }
+    if (i.design && sourceOf(i) !== 'ai' && i.design !== keys.get(altOf(i))) {
+      // Before 6.4 the photo render stamped an alternative's picture with the design on screen's key, so it can't be checked: rendered again, it can
+      const other = [...keys.entries()].some(([id, k]) => id !== altOf(i) && k === i.design);
+      withheld.push({ id: i.id, name: i.note?.trim() || i.name, why: other ? 'its design record names another design (an earlier version of Photo render), so it can’t be checked: render it again' : 'rendered before the design changed: render it again' });
+      return false;
+    }
     return true;
   });
   // An AI picture only beside its model rendering: one whose rendering is held back goes too
