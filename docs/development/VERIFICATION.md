@@ -153,3 +153,37 @@ Base 418c2fc; code:
 **Limits:**
 - benchmark overhead is not set (no rate is invented), so profit after overhead equals gross profit and says so; `check:costs` exercises a $20/h rate;
 - engineering hours cover joinery, milling and fitting only, so the furniture comparison is labelled not like for like.
+
+## Implementer run, sprint/customer-presentation (work package 6.4, 2026-11-30)
+
+Base 19cbdd8 (the synchronization checkpoint; 74a9e14..19cbdd8 is one documentation commit). Code commits:
+- 6339807: CS-610 and CS-622, presentation;
+- 50cf387: portal reference;
+- a6b9a37: `check:presentation`;
+- 6fd8419: drawings and layout;
+- fc0ff3c: review renders and packages;
+- ec7fc6e: CS-622, the photo render's stamp;
+- 52a8588: CS-610, no repeated pictures, side-by-side in the same light, one-design wording.
+
+| Check | Result |
+|---|---|
+| `npm run check:presentation` (new) | 59 passed, 0 failed: references, current pictures, the stamp per alternative, no picture repeated, side-by-side in the same light, one-design wording, cover, layout, internal design absent, data contract, P5-01/-02/-06/-07/-08 in the output, portal reference and signed design, PDF (footer, page fit, text), offline, phone and desktop |
+| `npm run check:browser-present` (built app) | 25 passed |
+| `check:phase5` | 76 passed. Fixture picture keys made real (they were placeholders), documented |
+| `check:phase6` / `check:portal5` / `check:portal` (type check) | 54 / 46 / clean |
+| `test`, `check:phase4` 93, `check:drawings` 43, `check:design` 72, `check:audit` 100, `check:release` 41, `check:pricing-version` 41, `check:business` 97, `check:failures` 22, `check:costs` 42, `check:engineering` 35, `check:construction` 56, `check:furniture` 40, `check:clock` 92 | All passed |
+| `verify-cabinetry.py` / `verify-construction.py` / `verify-furniture.py` / `verify-benchmarks.py` / `verify-costs.py` on the regenerated benchmarks | 0 / 0 / 0 failures / pass / 10 checked, 0 failures |
+| Selling estimates of all ten benchmarks against the 6.3 delivery (74a9e14) | Identical: every field of `estimate.json` except dates (selling prices 2,860 to 47,390, unchanged) |
+| `review:renders` (built app, software WebGL, Quick quality) | Ellery: 3 designs × 2 views × day and evening = 12. Novak: 2 views × 2 = 4 |
+| `review:package` | Both presentations made with no picture held back. Ellery prints to 15 Letter pages, Novak to 4, each page after the cover footed with the presentation reference and page. HTML, JSON and PDF text clean (`customerFindings`), no metadata, nothing loaded online (all requests blocked), no internal design |
+| `npx tsc --noEmit -p .` | Clean |
+
+**Found and fixed in this run (CS-622):** the first Ellery render set was refused by `review:package`, because every alternative's pictures carried the painted design's key. That was the photo render's stamp bug, fixed in ec7fc6e, and Ellery was rendered again with the fixed build.
+
+**Found and fixed reviewing the rendered fixtures (52a8588):** pictures repeated between the pictures section and the comparisons (Ellery had printed 17 pages); side-by-side rows mixing a design's evening and daytime pictures; "Design A" (the app's tab name) on a one-design job; captions repeating the design's name; a design heading stranded at a page foot.
+
+**Not run:** `review:check`, `rehearsal`, a physical print, and a hardware-GPU render.
+
+**Limits:**
+- The renders are Quick quality from software WebGL: representative of the app's output, but not presentation-grade path-traced pictures, and not evidence of real GPU performance.
+- The app's "straight on" composition crops the Ellery base cabinets at the bottom. It's kept as the app made it.

@@ -171,3 +171,46 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **Next action:**
   - once GitHub is reconnected, push `phase-6` (fast-forward) and the five sprint branches without force, and verify the remote hashes;
   - then the independent verification of 6.3.
+
+## 2026-11-30 — work package 6.4 (CS-610; CS-622 found and fixed; P5 output acceptance; presentation contract)
+
+- **Base:** 19cbdd8. The change from 74a9e14 is one PROGRESS.md entry, recorded in CURRENT-SPRINT.md.
+- **Branch:** `sprint/customer-presentation`. Local only: not pushed (it goes to GitHub only when you instruct), not merged, not deployed.
+- **GitHub synchronization (owner-instructed, during 6.4):**
+  - `phase-6` 132cd4a, `sprint/release-integrity` 0e0151f, `sprint/furniture-components` 41a9eb1, `sprint/furniture-construction` 1ee3063, `sprint/engineering-verification` 418c2fc and `sprint/cost-reconciliation` 19cbdd8 were pushed atomically, with no force.
+  - Before the push: GitHub's `phase-6` (2e2417e) was confirmed an ancestor, `git fsck` was clean and the bundle verified.
+  - Afterwards, each remote hash was confirmed equal to the local one.
+  - Mobile and 6.4 branches were not pushed.
+- **Commits:**
+  - 0819198 6.4: CURRENT-SPRINT.md (customer-facing quality), with the change record 74a9e14..19cbdd8
+  - 6339807 CS-610, approved visuals: cover picture, design and presentation references, current pictures only, denser layout
+  - 50cf387 Portal: the priced designs carry the design reference the presentation shows
+  - a6b9a37 check:presentation (49): provenance, current pictures, cover, layout, data contract, P5 output checks, portal reference, PDF/offline/phone
+  - 6fd8419 CS-610: every room's walls in the presentation's drawings; the fine print before the drawings (no near-empty last page)
+  - fc0ff3c Review: real model renderings for the representative presentations (review:renders); packages with drawings, data, PDF pages and screenshots; presentation contract; CS-610 and CS-622 in the register
+  - ec7fc6e CS-622: each picture stamped with the design it shows; out-of-date checked per alternative
+  - 52a8588 CS-610: no picture shown twice, side-by-side in the same light, 'Your design' for one design, captions name the design once, headings kept with their scope
+  - The commit that records this entry is the last safe commit.
+- **Changed files:**
+  - `src/model/presentation.ts` (references, current pictures, cover, layout, JSON, log);
+  - `src/drawings/presentationDrawings.ts` (new);
+  - `src/model/rendering.ts` (`designKeyFor`, out-of-date per alternative);
+  - `src/ui/DesignRender.tsx` (the stamp, re-render with alternative);
+  - `src/ui/PresentationPlan.tsx` (cover picker, held-back note, log);
+  - `src/ui/Present.tsx` (references);
+  - `src/ui/PortalShowroom.tsx`, `portal/src/showroom.ts`, `portal/src/worker.ts` (portal reference);
+  - `scripts/check-presentation.ts` (new), `scripts/check-phase5.ts` (fixture keys), `scripts/review/renders.ts` (new), `scripts/review/package.ts`, `scripts/review/build.ts`;
+  - `package.json`, `.gitignore` (review-renders/);
+  - `docs/development/PRESENTATION-CONTRACT.md` (new), CURRENT-SPRINT.md, ISSUE-REGISTER.md, VERIFICATION.md, this file.
+- **Tests:**
+  - `check:presentation` 59, `check:browser-present` 25;
+  - `check:phase5` 76, `check:phase6` 54, `check:portal5` 46, `check:portal` clean;
+  - `test`, phase 4, drawings, design, audit, release, pricing-version, business, failures, costs, engineering, construction, furniture and clock all passed;
+  - the five Python verifiers pass;
+  - the ten benchmarks' selling estimates are identical to 6.3;
+  - `tsc` clean.
+- **Owner decisions and notes:**
+  - **CS-622 migration:** alternative pictures made by earlier versions are held back from customer presentations until rendered again (Photo render, "Every alternative"). Existing jobs with alternative pictures need that once.
+  - **Cover picture:** the presentation set-up has a cover picker. The default is the first model rendering.
+  - **Physical print:** a print on paper and presentation-grade (path-traced) renders on a real GPU remain to be checked (6.7).
+- **Next action:** independent verification of 6.4 (CS-610, CS-622, P5 output acceptance). Push `sprint/customer-presentation` only when instructed.

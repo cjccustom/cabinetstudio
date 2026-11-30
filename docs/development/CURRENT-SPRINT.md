@@ -1,6 +1,6 @@
 # Current work package — 6.4: Customer-facing quality
 
-Status: in progress, assigned by the owner 2026-11-30.
+Status: complete 2026-11-30, pending independent verification (see PROGRESS.md and VERIFICATION.md).
 
 - **Base:** 19cbdd8, the synchronization checkpoint on `sprint/cost-reconciliation`. 6.3 (CS-605, CS-607, CS-613 and the CS-612 amendment) awaits independent verification.
 - **Branch:** `sprint/customer-presentation`.
