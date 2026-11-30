@@ -56,3 +56,7 @@ Is the categorization backlog **posted** (purchases in Uncategorized Expense or 
 - **Untried:** live data.
 
 Preserved: CS-623 to CS-626 and the drawing and furniture items. The stable release is still deferred.
+
+## Owner answer (2026-11-30)
+
+"Uncategorized or pending": both. Posted uncategorized purchases are covered here. Pending bank-feed lines are not reachable by the connector. A read-only bank or card statement import is a possible next increment, awaiting assignment.

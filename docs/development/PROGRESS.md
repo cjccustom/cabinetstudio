@@ -318,3 +318,11 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - `evidence/7A/`.
 - **Tests:** `check:expense-review` 40, `check:browser-expenses` 9 (after `build:preview`), `check:business` 97, `tsc`.
 - **Next action:** owner answers whether the backlog is posted or unposted. Then independent review. No further bookkeeping UI until then.
+
+## 2026-11-30 — Owner answer to the 7A question
+
+- **Answer:** "Uncategorized or pending". The backlog is both posted purchases in uncategorized accounts and unposted bank-feed lines ("For review").
+- **Posted uncategorized:** covered by CS-636.
+- **Pending bank-feed lines:** not reachable through the QuickBooks API the connector reads.
+- **Possible path, unverified:** the bank's or card's own statement export, imported read-only and matched against posted purchases. This is new scope and needs a coordination assignment.
+- **Nothing built.** The last safe commit is unchanged apart from this note.
