@@ -1,91 +1,98 @@
-// Work package 6.6b: materials and grain by component, on a mixed-material table, a bench with a cross-grain
-// seat, and a case piece with fronts of another species and cross-grain sides. Expected quantities and costs
-// are worked here from the inputs and the documented allowances (rough board feet: +2" length and +1" width on
-// the top, ×1.35; legs (length+2) × (size+½)², aprons 2(L+W) × (apron+½) × 7/8", ×1.3; a case's solid parts
-// (L+1)(W+½)(T+¼)/144 … as caseEstimate documents them), not taken from the code under test. Nothing set:
-// every output is exactly as before.   npm run check:components
+// Work package 6.6b (and its closeout): materials and grain by component. Expected quantities are worked here from the
+// canonical manufacturing components (the table's engineering, the case piece's construction schedule) and the documented
+// allowances, not from the estimate under test. Nothing set: every output exactly as before (and against the prior commit
+// 31966b9 itself: docs/development/evidence/6.6b/baseline-no-choices.md). A grain choice alone changes no physical size,
+// quantity or price.   npm run check:components
 import { normalize } from '../src/store';
 import { sampleProject } from '../src/model/defaults';
-import { newTable, newBench, tableEstimate, tableChecks, topMovement, movementCoef, type DiningTable } from '../src/model/furniture';
+import { newTable, newBench, tableEstimate, tableChecks, tableScope, topMovement, movementCoef, type DiningTable } from '../src/model/furniture';
 import { tableParts } from '../src/model/tableParts';
-import { newCase, caseParts, caseEstimate, caseChecks, type CasePiece } from '../src/model/casePiece';
+import { newCase, caseParts, caseEstimate, caseChecks, caseScope, type CasePiece } from '../src/model/casePiece';
 import { caseConstruction } from '../src/model/pieceConstruction';
 import { engineer } from '../src/model/joinery';
-import { amPerBF, roughQuarters } from '../src/model/faceframe';
-import { grainRotation, hasComponentChoices } from '../src/model/componentMaterial';
+import { engineerCase } from '../src/model/pieceEngineering';
+import { amPerBF } from '../src/model/faceframe';
+import { calcOf } from '../src/model/quote';
+import { cutSize, grainRotation, hasComponentChoices } from '../src/model/componentMaterial';
+import type { Project } from '../src/model/types';
 
 let failed = 0, passed = 0;
 const eq = (what: string, got: unknown, want: unknown) => { if (got !== want) { failed++; console.log(`FAIL ${what}: got ${String(got)}, want ${String(want)}`); } else { passed++; console.log(`ok   ${what}`); } };
-const near = (a: number, b: number, tol = 0.01) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
+const near = (a: number, b: number, tol = 0.005) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
+const J = (x: unknown) => JSON.stringify(x);
 const p = normalize(sampleProject());
+const physical = (parts: ReturnType<typeof tableParts>) => J(parts.map((x) => [x.name, x.qty, x.length, x.width, x.thick, x.boxes]));
+const stainDresser = { ...newCase('dresser'), grade: 'stain', species: 'Cherry', pricePerBF: 0 } as CasePiece;
+const mapleTable = { ...newTable(), length: 84, width: 40, height: 30, top: 1.125, species: 'Walnut', pricePerBF: 18, base: 'legs', leg: 'square', legSize: 2.5, apron: 4, stretchers: 'h', shelf: 'slats', breadboard: false, lip: false, leaves: 0 } as DiningTable;
 
 /* ---------- Nothing set: exactly as before ---------- */
 {
-  const t: DiningTable = { ...newTable(), species: 'Walnut', base: 'legs', leg: 'square' } as DiningTable;
-  eq('no choices: the parts are exactly as before (same objects’ content, no material fields added)', JSON.stringify(tableParts({ ...t, components: {} })), JSON.stringify(tableParts(t)));
-  eq('…and the estimate, checks and movement too', `${JSON.stringify(tableEstimate({ ...t, components: {} }, p)) === JSON.stringify(tableEstimate(t, p))}|${JSON.stringify(tableChecks({ ...t, components: {} })) === JSON.stringify(tableChecks(t))}|${topMovement({ ...t, components: {} }) === topMovement(t)}`, 'true|true|true');
-  eq('a blank species with the grain along is no choice (an older job, or one set back to default)', hasComponentChoices({ top: { species: ' ', grain: 'length' } }), false);
-  const c: CasePiece = { ...newCase('dresser'), grade: 'stain', species: 'Cherry' } as CasePiece;
-  eq('no choices on a case piece: parts, estimate, construction exactly as before', `${JSON.stringify(caseParts({ ...c, components: {} })) === JSON.stringify(caseParts(c))}|${JSON.stringify(caseEstimate({ ...c, components: {} }, p)) === JSON.stringify(caseEstimate(c, p))}|${JSON.stringify(caseConstruction({ ...c, components: {} })) === JSON.stringify(caseConstruction(c))}`, 'true|true|true');
+  eq('no choices: table parts, estimate, checks, movement as without the field', `${J(tableParts({ ...mapleTable, components: {} })) === J(tableParts(mapleTable))}|${J(tableEstimate({ ...mapleTable, components: {} }, p)) === J(tableEstimate(mapleTable, p))}|${J(tableChecks({ ...mapleTable, components: {} })) === J(tableChecks(mapleTable))}|${topMovement({ ...mapleTable, components: {} }) === topMovement(mapleTable)}`, 'true|true|true|true');
+  eq('no choices: case parts, estimate, construction as without the field', `${J(caseParts({ ...stainDresser, components: {} })) === J(caseParts(stainDresser))}|${J(caseEstimate({ ...stainDresser, components: {} }, p)) === J(caseEstimate(stainDresser, p))}|${J(caseConstruction({ ...stainDresser, components: {} })) === J(caseConstruction(stainDresser))}`, 'true|true|true');
+  eq('a blank species with the grain along is no choice', hasComponentChoices({ top: { species: ' ', grain: 'length' } }), false);
 }
 
-/* ---------- A walnut table on a hard maple base ---------- */
+/* ---------- A grain choice alone: no physical size, quantity or price changes ---------- */
 {
-  const t: DiningTable = { ...newTable(), length: 84, width: 40, height: 30, top: 1.125, species: 'Walnut', pricePerBF: 18, base: 'legs', leg: 'square', legSize: 2.5, apron: 4, breadboard: false, lip: false, leaves: 0, metal: undefined } as DiningTable;
-  const mixed: DiningTable = { ...t, components: { leg: { species: 'Hard maple' }, apron: { species: 'Hard maple' } } };
-  const parts = tableParts(mixed);
-  eq('parts carry their component, species and stock: walnut top, maple legs and aprons, all solid', [...new Set(parts.filter((x) => x.component).map((x) => `${x.component}:${x.species}:${x.stock}`))].sort().join(' '), [...new Set(parts.filter((x) => x.component).map((x) => `${x.component}:${x.component === 'leg' || x.component === 'apron' ? 'Hard maple' : 'Walnut'}:solid`))].sort().join(' '));
-  eq('…the geometry is the same as the all-walnut table (canonical boxes unchanged)', JSON.stringify(parts.map((x) => x.boxes)), JSON.stringify(tableParts(t).map((x) => x.boxes)));
-  // Board feet by hand from the documented allowances
-  const q = (fin: number) => roughQuarters(fin) / 4;
-  const topBF = ((84 + 2) * (40 + 1) * q(1.125)) / 144 * 1.35;
-  const legsBF = (4 * ((30 - 1.125 + 2) * 3 * 3)) / 144 * 1.3;
-  const apronsBF = ((2 * (84 + 40)) * (4 + 0.5) * q(0.875)) / 144 * 1.3;
+  const g: CasePiece = { ...stainDresser, components: { drawerFronts: { grain: 'width' }, sides: { grain: 'width' }, top: { grain: 'width' } } };
+  const a = caseParts(stainDresser), b = caseParts(g);
+  eq('case, grain only: every part’s physical sizes and boxes unchanged', physical(b), physical(a));
+  eq('…drawer boxes and slides, hinges and every other material line unchanged (the estimate is the same)', J(caseEstimate(g, p)), J(caseEstimate(stainDresser, p)));
+  const k0 = caseConstruction(stainDresser), k1 = caseConstruction(g);
+  eq('…the construction: sizes and machining unchanged, only the grain said', `${J(k1.components.map((x) => [x.name, x.qty, x.l, x.w, x.t, x.machining])) === J(k0.components.map((x) => [x.name, x.qty, x.l, x.w, x.t, x.machining]))}|${k1.components.filter((x) => x.name === 'Case side').every((x) => /across the part/.test(x.grain))}`, 'true|true');
+  eq('…joinery unchanged', J(engineerCase(g, p).joints), J(engineerCase(stainDresser, p).joints));
+  const side = b.find((x) => x.name === 'Case side')!;
+  eq('…a cross-grain part: physical length kept, cut size turned (with the grain), noted', `${side.length === a.find((x) => x.name === 'Case side')!.length}|${cutSize(side).length === side.width}|${/grain across/.test(side.note ?? '')}`, 'true|true|true');
+  const tg: DiningTable = { ...mapleTable, components: { leg: { grain: 'width' } } };
+  eq('table, grain only: parts’ physical sizes, joinery and the estimate unchanged', `${physical(tableParts(tg)) === physical(tableParts(mapleTable))}|${J(engineer(tg).joints) === J(engineer(mapleTable).joints)}|${J(tableEstimate(tg, p)) === J(tableEstimate(mapleTable, p))}`, 'true|true|true');
+  eq('…a solid leg with its grain across: short grain, said', tableChecks(tg).some((x) => /Legs: solid with the grain across is short-grained/.test(x)), true);
+  const legC = engineer(tg).components.find((x) => x.role === 'leg')!, legP = tableParts(tg).find((x) => x.role === 'leg')!;
+  eq('…its engineering cut list gives its size with the grain (length = its physical width)', `${legC.finished.l === legP.width}|${/across the part/.test(legC.grain)}`, 'true|true');
+  const bench: DiningTable = { ...newBench(), length: 60, width: 14, species: 'White oak', components: { top: { grain: 'width' } } } as DiningTable;
+  const seat = tableParts(bench).find((x) => x.role === 'top')!;
+  eq('a cross-grain bench seat: physical 60" long, cut 14" with the grain; it moves along its 60"', `${seat.length}|${cutSize(seat).length}|${near(topMovement(bench), 60 * movementCoef('White oak') * 4)}|${tableChecks(bench).some((x) => /along its 60" length/.test(x))}`, '60|14|true|true');
+  eq('the 3D texture turns a quarter for grain across, none along', `${grainRotation('width').toFixed(4)}|${grainRotation('length')}`, `${(Math.PI / 2).toFixed(4)}|0`);
+}
+
+/* ---------- Species by component: a table, from its canonical components ---------- */
+{
+  const mixed: DiningTable = { ...mapleTable, components: { leg: { species: 'Hard maple' }, apron: { species: 'Hard maple' }, stretcher: { species: 'Hard maple' }, slat: { species: 'Hard maple' }, shelf: { species: 'Hard maple' } } };
+  const eng = engineer(mixed), waste = eng.bf.withWaste / eng.bf.rough;
+  const bfOf = (sp: string) => eng.components.filter((c) => c.bfEach > 0 && (c.species ?? 'Walnut') === sp).reduce((s, c) => s + c.bfEach * c.qty, 0) * waste;
   const e = tableEstimate(mixed, p);
-  const wal = e.materials.find((m) => m.label === 'Walnut lumber'), map = e.materials.find((m) => m.label === 'Hard maple lumber');
-  const maplePrice = amPerBF('Hard maple')!.perBF;
-  eq('lumber by species: walnut (the top) at the table’s own $18/BF; maple (legs and aprons) at the A&M list', `${!!wal && near(wal.cost, topBF * 18)}|${!!map && near(map.cost, (legsBF + apronsBF) * maplePrice)}`, 'true|true');
-  const plain = tableEstimate(t, p);
-  eq('…the total board feet are the same as all-walnut (the same lumps, split by part), and equal the hand-worked top + legs + aprons', `${near(e.bf, plain.bf)}|${near(topBF + legsBF + apronsBF, plain.bf)}`, 'true|true');
-  eq('…hours are unchanged (materials don’t change the work)', JSON.stringify(e.hours) === JSON.stringify(plain.hours), true);
-  const eng = engineer(mixed);
-  eq('engineering components: the legs say hard maple, the top doesn’t repeat the table’s walnut', `${eng.components.filter((x) => x.role === 'leg').every((x) => /Hard maple/.test(x.grain))}|${eng.components.filter((x) => x.role === 'top').every((x) => !/Walnut/.test(x.grain))}`, 'true|true');
-  eq('no price missing: both species are priced', e.materials.some((m) => m.missing), false);
-  const unpriced = tableEstimate({ ...mixed, components: { leg: { species: 'Purpleheart' } } }, p);
-  eq('a species with no price: its lumber line says it’s missing (never $0 as if free)', unpriced.materials.find((m) => m.label === 'Purpleheart lumber')?.missing, 'Enter a $/BF for purpleheart');
+  const wal = e.materials.find((m) => m.label === 'Walnut lumber')!, map = e.materials.find((m) => m.label === 'Hard maple lumber')!;
+  eq('table, walnut top on hard maple: lumber by species from the engineering components (top in walnut at $18; base in maple at A&M)', `${near(wal.cost, bfOf('Walnut') * 18)}|${near(map.cost, bfOf('Hard maple') * amPerBF('Hard maple')!.perBF)}`, 'true|true');
+  eq('…every part it’s built from is in it: stretchers and the slatted shelf too (none left out)', ['stretcher', 'Slat', 'Shelf rail', 'Leg', 'Apron'].every((n) => new RegExp(n, 'i').test(map.detail)), true);
+  const legsAndAprons = eng.components.filter((c) => c.role === 'leg' || c.role === 'apron').reduce((s, c) => s + c.bfEach * c.qty, 0) * waste;
+  eq('…(today’s calculation without choices prices only legs and aprons for the base: CS-632)', bfOf('Hard maple') > legsAndAprons + 1, true);
+  eq('a species with no price: marked missing, never free', tableEstimate({ ...mixed, components: { leg: { species: 'Purpleheart' } } }, p).materials.find((m) => m.label === 'Purpleheart lumber')?.missing, 'Enter a $/BF for purpleheart');
+  eq('customer wording: the table says what’s in another species', tableScope(mixed).includes('legs, aprons, stretchers, slats and shelf in hard maple') || /legs[^;]*in hard maple/.test(tableScope(mixed)), true);
 }
 
-/* ---------- Grain: a cross-grain bench seat, and a cross-grain leg ---------- */
+/* ---------- Species by component: a case piece, from its construction (each component once) ---------- */
 {
-  const b: DiningTable = { ...newBench(), length: 60, width: 14, species: 'White oak', components: { top: { grain: 'width' } } } as DiningTable;
-  const seat = tableParts(b).find((x) => x.component === 'top')!;
-  eq('a seat with its grain across: its length and width given with the grain (14" along it, 60" across), noted, the geometry unchanged', `${seat.length}|${seat.width}|${/grain across/.test(seat.note ?? '')}|${JSON.stringify(seat.boxes) === JSON.stringify(tableParts({ ...b, components: undefined }).find((x) => x.role === 'top')!.boxes)}`, '14|60|true|true');
-  eq('…it moves along its 60" length, not its 14" depth', near(topMovement(b), 60 * movementCoef('White oak') * 4), true);
-  eq('…and the checks say so (fasten it to move that way)', tableChecks(b).some((x) => /moves about [\d.]+" along its 60" length/.test(x)), true);
-  const legs: DiningTable = { ...newTable(), species: 'Cherry', base: 'legs', components: { leg: { grain: 'width' } } } as DiningTable;
-  eq('a solid leg with its grain across: short grain, said', tableChecks(legs).some((x) => /Legs: solid with the grain across is short-grained/.test(x)), true);
-  eq('the 3D texture turns a quarter for grain across, none along', `${grainRotation('width').toFixed(4)}|${grainRotation('length')}|${grainRotation(undefined)}`, `${(Math.PI / 2).toFixed(4)}|0|0`);
-}
-
-/* ---------- A cherry case with walnut drawer fronts and cross-grain plywood sides ---------- */
-{
-  const c: CasePiece = { ...newCase('dresser'), grade: 'stain', species: 'Cherry', pricePerBF: 0 } as CasePiece;
-  const mixed: CasePiece = { ...c, components: { drawerFronts: { species: 'Walnut' }, sides: { grain: 'width' } } };
-  const parts = caseParts(mixed);
-  const fronts = parts.filter((x) => x.component === 'drawerFronts'), sides = parts.filter((x) => x.component === 'sides');
-  eq('drawer fronts: walnut, solid; sides: cherry veneer plywood with the grain across (length and width swapped)', `${fronts.every((x) => x.species === 'Walnut' && x.stock === 'solid')}|${sides.every((x) => x.species === 'Cherry' && x.stock === 'sheet' && x.grain === 'width')}|${sides[0].length === caseParts(c).find((x) => x.name === 'Case side')!.width}`, 'true|true|true');
-  eq('cross-grain plywood is no short-grain problem (its face veneer is only how it looks)', caseChecks(mixed).some((x) => /short-grained/.test(x)), false);
-  // Each part counted once, by its stock: plywood area by sheet material, lumber by species
-  const e = caseEstimate(mixed, p);
-  const sheetArea = parts.filter((x) => x.qty > 0 && x.stock === 'sheet' && x.thick === 0.75).reduce((s, x) => s + x.qty * x.length * x.width, 0) * 1.25;
-  const ply = e.materials.find((m) => m.label === 'Plywood (cherry plywood)');
-  eq('plywood: cherry, by the area of the plywood parts (each once), ×1.25, in whole sheets', ply?.detail.startsWith(`${Math.max(1, Math.ceil(sheetArea / (48 * 96)))} sheet`), true);
-  const walnutBF = fronts.reduce((s, x) => s + (x.qty * x.length * x.width * Math.max(1, x.thick + 0.25)) / 144, 0) * 1.35;
-  const walLine = e.materials.find((m) => m.label === 'Walnut lumber');
-  eq('walnut lumber: the drawer fronts’ board feet at the A&M walnut price', !!walLine && near(walLine.cost, walnutBF * amPerBF('Walnut')!.perBF), true);
-  eq('cherry lumber: the rest of the solid parts (top, legs or plinth…), never the fronts', /drawerFronts/.test(e.materials.find((m) => m.label === 'Cherry lumber')?.detail ?? ''), false);
+  const mixed: CasePiece = { ...stainDresser, components: { drawerFronts: { species: 'Walnut' } } };
+  const priced = { ...p, sheetPrices: { ...(p.sheetPrices ?? {}), '3/4" cherry veneer plywood': 140 } } as Project;
   const k = caseConstruction(mixed);
-  eq('the construction schedule: drawer fronts in walnut, sides with the grain across', `${k.components.filter((x) => x.name === 'Drawer front').every((x) => /^Walnut \(solid\)/.test(x.material))}|${k.components.filter((x) => x.name === 'Case side').every((x) => /across the part/.test(x.grain))}`, 'true|true');
+  const m = caseEstimate(mixed, priced).materials;
+  const sheets = k.components.filter((x) => x.stock === 'sheet' && x.qty > 0), solids = k.components.filter((x) => x.stock === 'solid' && x.qty > 0);
+  const area = (mat: string) => sheets.filter((x) => x.material.replace(/,.*$/, '').trim() === mat).reduce((s, x) => s + x.qty * x.l * x.w, 0) * 1.25;
+  eq('plywood by sheet material and thickness, the 1/4" back included, in whole sheets of its own area', `${m.find((x) => x.label === 'Plywood (3/4" cherry veneer plywood)')?.detail.startsWith(`${Math.max(1, Math.ceil(area('3/4" cherry veneer plywood') / 4608))} sheet`)}|${!!m.find((x) => x.label === 'Plywood (1/4" cherry veneer plywood)')}`, 'true|true');
+  eq('…an unpriced sheet (the 1/4" back here) is marked missing, never free', m.find((x) => x.label === 'Plywood (1/4" cherry veneer plywood)')?.missing?.startsWith('Enter a price for 1/4" cherry veneer plywood'), true);
+  const bf = (sp: string) => solids.filter((x) => x.material.replace(/ \(.*$/, '').replace(/,.*$/, '').trim() === sp).reduce((s, x) => s + (x.qty * (x.l + 1) * (x.w + 0.5) * Math.max(1, x.t + 0.25)) / 144 * 1.35, 0);
+  const banded = k.components.filter((x) => /edge banded/.test(x.material) && x.qty > 0).reduce((s, x) => s + x.qty * x.l, 0) * 0.1 / 12;
+  eq('lumber by species from the construction: walnut fronts; cherry the rest with the edge banding; poplar secondary', `${near(m.find((x) => x.label === 'Walnut lumber')!.cost, bf('Walnut') * amPerBF('Walnut')!.perBF)}|${near(m.find((x) => x.label === 'Cherry lumber')!.cost, (bf('Cherry') + banded) * amPerBF('Cherry')!.perBF)}|${!!m.find((x) => x.label === 'Poplar lumber')}`, 'true|true|true');
+  eq('each component once: no drawer front in the plywood, every construction component in exactly one line', `${sheets.some((x) => x.name === 'Drawer front')}|${new Set([...sheets, ...solids].map((x) => x.name)).size > 0 && [...sheets, ...solids].every((x) => (x.stock === 'sheet') !== solids.includes(x))}`, 'false|true');
+  eq('drawer boxes, slides and hinges: the same lines as the all-cherry piece (sizes unchanged)', J(m.filter((x) => /Drawer boxes|hinges/i.test(x.label))), J(caseEstimate(stainDresser, priced).materials.filter((x) => /Drawer boxes|hinges/i.test(x.label))));
+  eq('customer wording: the drawer fronts in walnut', caseScope(mixed).includes('drawer fronts in walnut'), true);
+}
+
+/* ---------- CS-631: the corrected calculation is a version, the default unchanged ---------- */
+{
+  eq('a job reads case-materials calculation 1 (as today) until the owner approves 2', calcOf(normalize(sampleProject()), 'caseMaterials'), 1);
+  const v2 = { ...p, quote: { ...(p.quote ?? {}), calc: { ...(p.quote?.calc ?? {}), caseMaterials: 2 } } } as Project;
+  const e1 = caseEstimate(stainDresser, p), e2 = caseEstimate(stainDresser, v2);
+  eq('calculation 2 on a piece without choices: materials from the construction (fronts once, the 1/4" back as a sheet); calculation 1 unchanged', `${!!e2.materials.find((x) => x.label === 'Plywood (1/4" cherry veneer plywood)')}|${!!e1.materials.find((x) => x.label === 'Plywood (cherry plywood)')}|${J(e1.hours) === J(e2.hours)}`, 'true|true|true');
 }
 
 console.log(failed ? `${failed} of ${failed + passed} component checks FAILED` : `All ${passed} component checks passed`);

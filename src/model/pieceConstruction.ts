@@ -278,7 +278,8 @@ export function caseConstruction(c: CasePiece, std?: FurnitureStd): Construction
     if (!ch || pc.stock === 'purchased' || /secondary/i.test(pc.material)) return pc;
     const sp2 = ch.species?.trim();
     const material = sp2 ? (pc.stock === 'solid' ? `${sp2} (solid)` : `${pc.t <= 0.25 ? '1/4"' : '3/4"'} ${sp2.toLowerCase()} veneer plywood`) : pc.material;
-    return ch.grain === 'width' ? { ...pc, l: pc.w, w: pc.l, material, grain: `across the part (chosen)${pc.stock === 'sheet' ? ': face veneer' : ''}` } : { ...pc, material };
+    // A grain choice changes the grain only, never the sizes (machining, joinery and hardware read them)
+    return ch.grain === 'width' ? { ...pc, material, grain: `across the part (chosen)${pc.stock === 'sheet' ? ': face veneer' : ''}` } : { ...pc, material };
   }) : pieces;
   return { components: collect('C', chosen), assemblies: [...assemblies.values()], notDetailed, checks: [...new Set(checks)], ...(slideUse.pairs ? { slides: slideUse } : {}) };
 }

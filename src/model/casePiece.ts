@@ -17,7 +17,8 @@ import type { TableFinish } from './furniture';
 import { movementCoef, tableFinishLabel } from './furniture';
 import { fmt } from '../units';
 import { applyEdits, editHours } from './pieceEdits';
-import { annotateParts, caseComponent, caseDefaultSpecies, caseStock, grainChecks, hasComponentChoices } from './componentMaterial';
+import { annotateParts, caseComponent, caseDefaultSpecies, caseStock, grainChecks, hasComponentChoices, hasSpeciesChoices, mixedMaterialWords } from './componentMaterial';
+import { caseConstruction } from './pieceConstruction';
 
 export type CaseKind = 'nightstand' | 'dresser' | 'chest' | 'sideboard' | 'media';
 export interface CaseRow {
@@ -372,26 +373,12 @@ export function caseEstimate(c: CasePiece, p: Project): { hours: { label: string
   const solidBF = solid.reduce((t, x) => t + (x.qty * x.length * x.width * Math.max(1, x.thick + 0.25)) / 144, 0) * 1.35 + (cd * 2 + cw) * 0.1 / 12; // plus edge banding stock
   const sp = c.grade === 'paint' ? 'Poplar' : c.species;
   const perBF = c.pricePerBF || amPerBF(sp)?.perBF || 0;
-  // Materials by component (6.6b): each part once, by its own stock and species; plywood by sheet material, lumber by species
-  const byComponent = hasComponentChoices(c.components) ? (() => {
-    const lines: { label: string; cost: number; detail: string; missing?: string }[] = [];
-    const sheetParts = parts.filter((x) => x.qty > 0 && x.stock === 'sheet' && x.thick === PLY);
-    const mats = [...new Set(sheetParts.map((x) => `3/4" ${(x.species ?? '').toLowerCase()} plywood`))];
-    mats.forEach((mat, i) => {
-      const area = sheetParts.filter((x) => `3/4" ${(x.species ?? '').toLowerCase()} plywood` === mat).reduce((t, x) => t + x.qty * x.length * x.width, 0) * 1.25;
-      const n = Math.max(1, Math.ceil(area / (48 * 96))), price = p.sheetPrices?.[mat] ?? p.cutlist?.stock.find((x) => x.material === mat)?.price ?? 0;
-      lines.push({ label: `Plywood (${mat.replace(/^3\/4" /, '')})`, cost: n * price + (i === 0 ? 45 : 0), detail: `${n} sheet${n > 1 ? 's' : ''}${i === 0 ? ', plus a 1/4" back' : ''}`, ...(price ? {} : { missing: `Enter a price for ${mat} (price book or Sheet cutlist)` }) });
-    });
-    const solidParts = parts.filter((x) => x.qty > 0 && x.stock === 'solid');
-    const sideSp = parts.find((x) => x.component === 'sides')?.species ?? sp;
-    for (const s2 of [...new Set(solidParts.map((x) => x.species ?? sp))]) {
-      const mine = solidParts.filter((x) => (x.species ?? sp) === s2);
-      const b = mine.reduce((t, x) => t + (x.qty * x.length * x.width * Math.max(1, x.thick + 0.25)) / 144, 0) * 1.35 + (s2 === sideSp ? (cd * 2 + cw) * 0.1 / 12 : 0);
-      const per = (s2 === c.species && c.pricePerBF) || amPerBF(s2)?.perBF || 0;
-      lines.push({ label: `${s2} lumber`, cost: b * per, detail: `about ${Math.ceil(b)} BF (${[...new Set(mine.map((x) => x.component))].join(', ')})${per ? ` at $${per.toFixed(2)}/BF` : ''}`, ...(per ? {} : { missing: `Enter a $/BF for ${s2.toLowerCase()}` }) });
-    }
-    return lines;
-  })() : null;
+  // From the construction (6.6b closeout, CS-631): every manufactured component once, by its own stock and material, as the
+  // construction schedule builds it: plywood by sheet material and thickness (backs and panels included), lumber by species
+  // (secondary poplar too), edge banding where a sheet edge is banded. Used with component choices, or when the job's
+  // caseMaterials calculation is 2 (the proposed correction, owner-approved); else the estimate is as it always was.
+  // (A grain choice alone changes no quantities: the calculation stays as it was)
+  const byComponent = hasSpeciesChoices(c.components) || p.quote?.calc?.caseMaterials === 2 ? caseMaterialsBuilt(c, p, sp) : null;
   const materials: { label: string; cost: number; detail: string; missing?: string }[] = [
     ...(byComponent ?? []),
     ...(byComponent ? [] : [{ label: `Plywood (${sheetMat.replace(/^3\/4" /, '')})`, cost: sheets * sheetPrice + 45, detail: `${sheets} sheet${sheets > 1 ? 's' : ''}, plus a 1/4" back`, ...(sheetPrice ? {} : { missing: `Enter a price for ${sheetMat} (price book or Sheet cutlist)` }) },
@@ -433,6 +420,7 @@ export function caseScope(c: CasePiece): string {
   return [
     `${c.name}: ${n > 1 ? `(${n}) matching custom ${kinds}, each` : `custom ${kind},`} approx ${fmt(c.width)}W x ${fmt(c.depth)}D x ${fmt(c.height)}H`,
     c.grade === 'paint' ? 'paint grade' : c.grade === 'solid' ? `solid ${c.species.toLowerCase()} throughout` : `${c.species.toLowerCase()}`,
+    ...(mixedMaterialWords(c.components, c.grade === 'paint' ? 'Poplar' : c.species) ? [mixedMaterialWords(c.components, c.grade === 'paint' ? 'Poplar' : c.species)] : []),
     faceWords(c),
     `${c.frontStyle === 'shaker' ? 'five-piece' : 'slab'} ${c.fronts} fronts${c.rows.some((r) => r.type === 'drawer') ? ', dovetailed drawer boxes on full-extension soft-close slides' : ''}`,
     `solid ${c.grade === 'paint' ? '' : `${c.species.toLowerCase()} `}top`.replace('  ', ' '),
@@ -441,4 +429,38 @@ export function caseScope(c: CasePiece): string {
     c.finish === 'painter' ? 'finish by others' : finishWords(c, tableFinishLabel[c.finish].replace(' (shop)', '').toLowerCase() + ' finish'),
     'delivered and set in place',
   ].filter(Boolean).join('; ');
+}
+
+/** A construction material's sheet stock ("3/4\" cherry veneer plywood") or species ("Walnut (solid)" → Walnut). */
+const sheetKey = (m: string) => m.replace(/,.*$/, '').trim();
+const speciesKey = (m: string) => m.replace(/ \(.*$/, '').replace(/,.*$/, '').trim();
+
+/**
+ * A case piece's plywood and lumber from its construction (CS-631 correction, and every piece with component
+ * choices): each manufactured component counted once. Solid: rough board feet ((L+1)(W+½)(T+¼)/144, ×1.35) by species;
+ * sheet: area ×1.25 by sheet material, whole sheets of 4×8; edge banding: a tenth of a board foot a foot of banded
+ * edge, in the piece's show species. Purchased parts (drawer boxes, hardware) are priced by their own lines.
+ */
+export function caseMaterialsBuilt(c: CasePiece, p: Project, showSp: string): { label: string; cost: number; detail: string; missing?: string }[] {
+  const k = caseConstruction(c);
+  const lines: { label: string; cost: number; detail: string; missing?: string }[] = [];
+  const sheets = k.components.filter((x) => x.stock === 'sheet' && x.qty > 0);
+  for (const mat of [...new Set(sheets.map((x) => sheetKey(x.material)))]) {
+    const mine = sheets.filter((x) => sheetKey(x.material) === mat);
+    const area = mine.reduce((t, x) => t + x.qty * x.l * x.w, 0) * 1.25;
+    const n = Math.max(1, Math.ceil(area / (48 * 96)));
+    const price = p.sheetPrices?.[mat] ?? p.cutlist?.stock.find((x) => x.material === mat)?.price ?? 0;
+    lines.push({ label: `Plywood (${mat})`, cost: n * price, detail: `${n} sheet${n > 1 ? 's' : ''} (${[...new Set(mine.map((x) => x.name))].join(', ')})`, ...(price ? {} : { missing: `Enter a price for ${mat} (price book or Sheet cutlist)` }) });
+  }
+  const solids = k.components.filter((x) => x.stock === 'solid' && x.qty > 0);
+  const bfBy = new Map<string, { bf: number; names: Set<string> }>();
+  const add = (sp2: string, bf: number, name: string) => { const g = bfBy.get(sp2) ?? { bf: 0, names: new Set<string>() }; g.bf += bf; g.names.add(name); bfBy.set(sp2, g); };
+  for (const x of solids) add(speciesKey(x.material), (x.qty * (x.l + 1) * (x.w + 0.5) * Math.max(1, x.t + 0.25)) / 144 * 1.35, x.name);
+  const banded = k.components.filter((x) => /edge banded/.test(x.material) && x.qty > 0).reduce((t, x) => t + x.qty * x.l, 0);
+  if (banded) add(showSp, (banded * 0.1) / 12, 'edge banding');
+  for (const [sp2, g] of bfBy) {
+    const per = (sp2 === c.species && c.pricePerBF) || amPerBF(sp2)?.perBF || 0;
+    lines.push({ label: `${sp2} lumber`, cost: g.bf * per, detail: `about ${Math.ceil(g.bf)} BF (${[...g.names].join(', ')})${per ? ` at $${per.toFixed(2)}/BF` : ''}`, ...(per ? {} : { missing: `Enter a $/BF for ${sp2.toLowerCase()}` }) });
+  }
+  return lines;
 }

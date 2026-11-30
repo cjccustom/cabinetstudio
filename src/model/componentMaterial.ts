@@ -63,14 +63,20 @@ export function caseDefaultSpecies(stock: Stock, grade: 'paint' | 'stain' | 'sol
   return grade === 'stain' ? species : 'Paint-grade birch';
 }
 
+/** A species chosen for any component (what changes material quantities by species; a grain choice alone doesn't). */
+export function hasSpeciesChoices(m: ComponentMaterials | undefined): boolean {
+  return !!m && Object.values(m).some((x) => !!x?.species?.trim());
+}
+
 /** Any component set to something other than its default (a species, or grain across)? */
 export function hasComponentChoices(m: ComponentMaterials | undefined): boolean {
   return !!m && Object.values(m).some((x) => !!x && (!!x.species?.trim() || x.grain === 'width'));
 }
 
 /**
- * The parts with their component, stock, species and grain. A part whose grain runs across has its length and
- * width swapped (length is always with the grain) and says so; its boxes (the geometry) are unchanged.
+ * The parts with their component, stock, species and grain. Physical sizes are never changed by a grain choice
+ * (6.6b closeout: drawer boxes, hardware and joinery read them); a part whose grain runs across says so, and
+ * `cutSize` gives its length and width with the grain, as a cut list or schedule reads them.
  */
 export function annotateParts(parts: TablePart[], o: { component: (p: TablePart) => string | null; stock: (p: TablePart) => Stock | null; species: (p: TablePart, stock: Stock) => string; choices?: ComponentMaterials }): TablePart[] {
   return parts.map((p) => {
@@ -80,10 +86,13 @@ export function annotateParts(parts: TablePart[], o: { component: (p: TablePart)
     const choice = o.choices?.[component];
     const species = choice?.species?.trim() || o.species(p, stock);
     const grain: Grain = choice?.grain ?? 'length';
-    const swapped = grain === 'width' ? { length: p.width, width: p.length, note: `${p.note ? `${p.note}; ` : ''}grain across` } : {};
-    return { ...p, ...swapped, component, stock, species, grain };
+    const noted = grain === 'width' ? { note: `${p.note ? `${p.note}; ` : ''}grain across` } : {};
+    return { ...p, ...noted, component, stock, species, grain };
   });
 }
+
+/** A part's length and width with the grain (a cut list's sizes): across-grain parts turned; physical sizes stay on the part. */
+export const cutSize = (p: { length: number; width: number; grain?: Grain }) => (p.grain === 'width' ? { length: p.width, width: p.length } : { length: p.length, width: p.width });
 
 /** Board feet of a part, rough: one more quarter of thickness for milling, an inch on length and a half on width. */
 export const roughBF = (p: TablePart) => (p.qty * (p.length + 1) * (p.width + 0.5) * Math.max(1, p.thick + 0.25)) / 144;
@@ -101,11 +110,12 @@ export function grainChecks(parts: TablePart[], movementCoef: (species: string) 
   for (const p of parts) {
     if (p.stock !== 'solid' || p.grain !== 'width' || !p.component || seen.has(p.component)) continue;
     seen.add(p.component);
-    // With the grain across, `length` is now the short side along the grain and `width` the long side across it
-    if (STRUCTURAL.has(p.component) && p.width > p.length * 1.5) out.push(`${componentLabels[p.component] ?? p.component}: solid with the grain across is short-grained (${p.width.toFixed(1)}" across the grain, ${p.length.toFixed(1)}" along it) and can snap. Keep the grain along the part, or make it from plywood.`);
+    // With the grain across: along the grain is the part's width, across it its length
+    const along = cutSize(p).length, across = cutSize(p).width;
+    if (STRUCTURAL.has(p.component) && across > along * 1.5) out.push(`${componentLabels[p.component] ?? p.component}: solid with the grain across is short-grained (${across.toFixed(1)}" across the grain, ${along.toFixed(1)}" along it) and can snap. Keep the grain along the part, or make it from plywood.`);
     else if (p.component === 'top' || p.component === 'shelf' || p.component === 'shelves') {
-      const moves = p.width * movementCoef(p.species ?? '') * 4;
-      out.push(`${componentLabels[p.component] ?? p.component}: with the grain across, the ${(p.species ?? '').toLowerCase()} moves about ${moves.toFixed(2)}" along its ${p.width.toFixed(0)}" length through the year. Fasten it so it can move that way (slots across the length), and keep breadboard ends off it.`);
+      const moves = across * movementCoef(p.species ?? '') * 4;
+      out.push(`${componentLabels[p.component] ?? p.component}: with the grain across, the ${(p.species ?? '').toLowerCase()} moves about ${moves.toFixed(2)}" along its ${across.toFixed(0)}" length through the year. Fasten it so it can move that way (slots across the length), and keep breadboard ends off it.`);
     }
   }
   return out;
@@ -113,3 +123,19 @@ export function grainChecks(parts: TablePart[], movementCoef: (species: string) 
 
 /** How far to turn a part's wood texture: none along the grain, a quarter turn across it. */
 export const grainRotation = (g: Grain | undefined) => (g === 'width' ? Math.PI / 2 : 0);
+
+/**
+ * For the customer's scope (6.6b closeout): the components in another species than the piece, said plainly
+ * ("legs and aprons in hard maple; drawer fronts in walnut"), or nothing when all are the piece's own.
+ */
+export function mixedMaterialWords(choices: ComponentMaterials | undefined, base: string): string {
+  if (!choices) return '';
+  const by = new Map<string, string[]>();
+  for (const [k, ch] of Object.entries(choices)) {
+    const sp = ch?.species?.trim();
+    if (!sp || sp.toLowerCase() === base.toLowerCase()) continue;
+    by.set(sp, [...(by.get(sp) ?? []), (componentLabels[k] ?? k).toLowerCase()]);
+  }
+  const join = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  return [...by.entries()].map(([sp, ks]) => `${join(ks)} in ${/sapele/i.test(sp) ? 'sapele mahogany' : sp.toLowerCase()}`).join('; ');
+}

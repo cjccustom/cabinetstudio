@@ -7,7 +7,7 @@ import { editHours } from './pieceEdits';
 import type { Project } from './types';
 import { uid } from './defaults';
 import { amPerBF, roughQuarters } from './faceframe';
-import { grainChecks, hasComponentChoices } from './componentMaterial';
+import { grainChecks, hasComponentChoices, hasSpeciesChoices, mixedMaterialWords } from './componentMaterial';
 import { tableParts, tableStock } from './tableParts';
 import { edgeLabel } from './edgeProfiles';
 
@@ -302,20 +302,19 @@ export function tableEstimate(t: DiningTable, p: Project): { hours: TableLine[];
     : (t.base === 'trestle' ? 16 + (t.length / 12) * 1.5 : t.base === 'pedestal' ? 22 : 36) * 1.2;
   const lipBF = t.lip ? bf(perimeter(t) + 8, lipStock(t).h + 0.5, lipStock(t).w) * 1.25 : 0;
   const total = topBF + baseBF + lipBF;
-  // Materials by component (6.6b): the same board feet, split by the component each lump is, priced by its species
-  const byComponent = hasComponentChoices(t.components) ? (() => {
-    const bbBF = t.breadboard ? 2 * bf(t.width + 2, 4, t.top) * 1.35 : 0;
-    const legsBF = !t.metal && t.base === 'legs' ? (4 * ((legLen + 2) * (t.legSize + 0.5) * (t.legSize + 0.5)) / 144) * 1.3 : 0;
-    const lumps: { component: string; bf: number }[] = [
-      { component: 'top', bf: topBF - bbBF }, { component: 'breadboard', bf: bbBF },
-      { component: 'leg', bf: legsBF }, { component: t.base === 'legs' ? 'apron' : 'post', bf: baseBF - legsBF }, { component: 'lip', bf: lipBF },
-    ].filter((x) => x.bf > 0);
-    const spOf = (c: string) => t.components?.[c]?.species?.trim() || t.species;
-    // As a table is priced: its own $/BF (its main species), else A&M's list (worked back to $/BF), else the job's species price
+  // Materials by component (6.6b closeout): from the canonical manufacturing components (the engineering's, every part the
+  // table is built from: top, legs, aprons, stretchers, shelf, slats, feet, columns…), rough board feet with the engineering
+  // waste allowance, by each component's species. (The calculation without choices keeps its documented lumps; see CS-632.)
+  // (A grain choice alone changes no quantities: the calculation stays as it was)
+  const byComponent = hasSpeciesChoices(t.components) && !t.metal ? (() => {
+    const eng = engineer(t);
+    const waste = eng.bf.rough ? eng.bf.withWaste / eng.bf.rough : 1.15;
     const priceOf = (sp: string) => (sp === t.species && t.pricePerBF) || amPerBF(sp)?.perBF || p.speciesPrices?.[sp] || 0;
-    return [...new Set(lumps.map((l) => spOf(l.component)))].map((sp): TableMaterial => {
-      const mine = lumps.filter((l) => spOf(l.component) === sp), b = mine.reduce((x, l) => x + l.bf, 0), price = priceOf(sp);
-      return { label: `${sp} lumber`, cost: b * price, detail: `${Math.ceil(b)} BF rough (${mine.map((l) => `${l.component} ${Math.ceil(l.bf)}`).join(', ')})${price ? ` at $${price.toFixed(2)}/BF` : ' — enter a $/BF price'}`, ...(price ? {} : { missing: `Enter a $/BF for ${sp.toLowerCase()}` }) };
+    const solids = eng.components.filter((c) => c.bfEach > 0 && c.role !== 'metal' && c.role !== 'cushion');
+    return [...new Set(solids.map((c) => c.species ?? t.species))].map((sp): TableMaterial => {
+      const mine = solids.filter((c) => (c.species ?? t.species) === sp);
+      const b = mine.reduce((x, c) => x + c.bfEach * c.qty, 0) * waste, price = priceOf(sp);
+      return { label: `${sp} lumber`, cost: b * price, detail: `${Math.ceil(b)} BF rough with waste (${[...new Set(mine.map((c) => c.name))].join(', ')})${price ? ` at $${price.toFixed(2)}/BF` : ' — enter a $/BF price'}`, ...(price ? {} : { missing: `Enter a $/BF for ${sp.toLowerCase()}` }) };
     });
   })() : null;
   // A&M's surfaced boards by the lineal foot, part by part, unless a $/BF price is typed for the table
@@ -358,6 +357,7 @@ export function tableScope(t: DiningTable): string {
   if (isBench(t)) return [
     `${t.name}: solid ${/sapele/i.test(t.species) ? 'sapele mahogany' : t.species.toLowerCase()} ${t.use || 'bench'}, approx ${fmt(t.length)}L x ${fmt(t.width)}D x ${fmt(seatHeight(t))} seat height`,
     `${fmt(t.top)} thick seat${t.edge === 'profile' ? `, ${edgeLabel(t.edgeProfile ?? 'round14').toLowerCase()} edge` : ''}`,
+    ...(mixedMaterialWords(t.components, t.species) ? [mixedMaterialWords(t.components, t.species)] : []),
     t.metal ? metalWords(t.metal) : `${legWord(t.leg)} legs with ${t.apronArch ? 'arched ' : ''}aprons${stretcherWords(t)}`,
     ...(!t.metal && t.shelf && t.shelf !== 'none' ? [`${t.shelf === 'slats' ? 'slatted' : 'solid'} lower shelf for shoes`] : []),
     ...(t.cushion ? [`upholstered ${fmt(t.cushionThick ?? 2)} seat cushion (fabric to be selected)`] : []),
@@ -366,6 +366,7 @@ export function tableScope(t: DiningTable): string {
   ].join('; ');
   const bits = [
     `${t.name}: solid ${/sapele/i.test(t.species) ? "sapele mahogany" : t.species.toLowerCase()} ${shapeWord(t)}${t.use || 'dining table'}, approx ${t.shape === 'round' ? `${fmt(t.length)} diameter` : `${fmt(t.length)}L x ${fmt(t.width)}W`} x ${fmt(t.height)}H`,
+    ...(mixedMaterialWords(t.components, t.species) ? [mixedMaterialWords(t.components, t.species)] : []),
     `${fmt(t.top)} thick top${t.breadboard ? ' with breadboard ends' : ''}${t.edge === 'profile' ? `, ${edgeLabel(t.edgeProfile ?? 'round14').toLowerCase()} edge` : t.edge === 'live' ? ', live edge' : ''}`,
     ...(t.lip ? [`raised ${fmt(t.lipHeight ?? 0.75)} lip around the perimeter${t.lipStyle === 'onTop' ? '' : ' (applied to the edge of the top)'}, mitered corners`] : []),
     t.metal ? metalWords(t.metal) : t.base === 'legs' ? `${legWord(t.leg)} legs with ${t.apronArch ? 'arched ' : ''}aprons${stretcherWords(t)}${t.shelf && t.shelf !== 'none' ? `, ${t.shelf === 'slats' ? 'slatted' : 'solid'} lower shelf` : ''}` : tableBaseLabel[t.base].toLowerCase() + ' base',

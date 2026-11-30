@@ -8,6 +8,7 @@
 //
 // The checks are geometry and rules of thumb (tenon proportions, wall thickness, leg slenderness,
 // clearances). They are not an engineering rating: nothing here says a piece is strong enough.
+import { cutSize } from './componentMaterial';
 import type { DiningTable } from './furniture';
 import { isBench, movementCoef, stretchersOf, tableStandards } from './furniture';
 import { APRON_T, tableParts, type TablePart } from './tableParts';
@@ -26,6 +27,8 @@ export interface Component {
   finished: { l: number; w: number; t: number };
   rough: { l: number; w: number; t: number; nominal: string; laminations: number };
   bfEach: number; grain: string; joints: string[]; note?: string;
+  /** The part's species when it has its own (6.6b). */
+  species?: string;
 }
 export interface Fastener { name: string; qty: number; spec: string; for: string }
 export interface Engineering {
@@ -139,10 +142,12 @@ export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance
   fasteners.push({ name: 'Felt or nylon glides', qty: t.base === 'legs' ? 4 : t.base === 'trestle' ? 4 : t.base === 'pedestal' ? 4 : 8, spec: 'nail-in or screw-in', for: 'Feet' });
   // Components: finished and rough
   const components: Component[] = parts.filter((p) => p.role !== 'leaf' || t.leaves).map((p) => {
-    const thin = Math.min(p.width, p.thick), wide = Math.max(p.width, p.thick);
+    // Sizes with the grain (a cross-grain part turned, 6.6b), for the cut list; the part's physical sizes are unchanged
+    const cut = cutSize(p);
+    const thin = Math.min(cut.width, p.thick), wide = Math.max(cut.width, p.thick);
     const rt = roughThickness(thin);
-    const rough = { l: p.length + allowance.length, w: wide + allowance.width, t: rt.t, nominal: rt.nominal, laminations: rt.laminations };
-    return { name: p.name, role: p.role, qty: p.qty, finished: { l: p.length, w: wide, t: thin }, rough, bfEach: Math.round((rough.l * rough.w * rough.t) / 144 * 100) / 100, grain: `${p.species && p.species !== t.species ? `${p.species}; ` : ''}${p.grain === 'width' ? 'across the part (chosen)' : p.role === 'top' || p.role === 'leaf' ? 'Along the top’s length; boards edge-glued, growth rings alternated' : 'Along the length'}`, joints: jointsOf.get(p.name) ?? [], ...(p.note ? { note: p.note } : {}) };
+    const rough = { l: cut.length + allowance.length, w: wide + allowance.width, t: rt.t, nominal: rt.nominal, laminations: rt.laminations };
+    return { name: p.name, role: p.role, qty: p.qty, ...(p.species ? { species: p.species } : {}), finished: { l: cut.length, w: wide, t: thin }, rough, bfEach: Math.round((rough.l * rough.w * rough.t) / 144 * 100) / 100, grain: `${p.species && p.species !== t.species ? `${p.species}; ` : ''}${p.grain === 'width' ? 'across the part (chosen)' : p.role === 'top' || p.role === 'leaf' ? 'Along the top’s length; boards edge-glued, growth rings alternated' : 'Along the length'}`, joints: jointsOf.get(p.name) ?? [], ...(p.note ? { note: p.note } : {}) };
   });
   const bfFinished = parts.reduce((s, p) => s + (p.length * p.width * p.thick) / 144 * p.qty, 0);
   const bfRough = components.reduce((s, c) => s + c.bfEach * c.qty, 0);
