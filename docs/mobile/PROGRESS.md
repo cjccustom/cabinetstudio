@@ -29,3 +29,10 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 - **Regression:** all 92 existing Clock contract checks and 11 native smoke assertions passed. Browser Clock regression could not start Chromium because the macOS session denied Mach port registration. The unchanged npm lockfile failed `npm ci` on its existing local `xatlas-web` dependency; verification installed dependencies with `npm install --no-package-lock`.
 - **Runtime acceptance:** iPhone and iPad simulator launch was blocked by CoreSimulator service access. Screenshots, runtime navigation, and hardware capability checks are pending. Physical devices, signing, app upgrade continuity, widgets, Siri, system controls, and APNs remain pending.
 - **Review:** MS-015 through MS-020 are documented for later work. Owner steps are in [ios/README.md](../../ios/README.md). Changes are local for independent review.
+
+## M1b · Device commissioning · November 29, 2026 Eastern
+
+- Confirmed application baseline `b33cc6592241b574eb9a54184c01df7395661f79`. The independently accepted M1 builds remain the source baseline.
+- Native Xcode and Device Hub provided simulator access while the Codex-shell CoreSimulator CLI still failed on service connection and log permissions. The iPhone demo launched and exercised fictional pairing, navigation, selection, timer transitions and offline recovery. The iPad simulator booted and installed the app, but the app window remained white. The iPhone daily view displayed entries, while confirm and assign remained unverified. See the commissioning report for the exact interaction outcomes and pending checks.
+- Recorded the Debug identifiers, signing prerequisites, the existing-assets inspection and the owner-assisted installation procedure. No signing assets or Apple Developer resources were created or modified.
+- Updated acceptance criteria and MS-008 and MS-021 through MS-024. App source, desktop branches and production configuration were untouched. The next owner step is to establish matching Debug signing and run the physical-device acceptance checklist.

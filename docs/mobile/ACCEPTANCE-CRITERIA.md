@@ -45,6 +45,17 @@ Each package is accepted when every criterion holds and the evidence is recorded
 5. **Server address:** Release reads a local build setting. Debug uses separate identifiers and runs the fictional Clock without network requests (MS-007).
 6. **Independent review:** record build outcomes, simulator runs and screenshots if available. Keep device-only migration, widgets, permissions, notifications, and APNs open until verified on physical hardware.
 
+## M1b · Device commissioning
+
+- **Simulator access:** record a paired comparison of Codex-shell `simctl` and native Xcode/Device Hub. Distinguish runtime boot, build, installation, launch and an interactive app screen.
+- **Debug signing:** confirm a valid Apple Development identity and matching development profiles for the demo app and widget. Verify the shared App Group and Keychain entitlements, the app’s development push entitlement, and both device registrations. Record asset changes only after owner authorization.
+- **Physical iPhone and iPad:** install and launch the Debug demo on both. Confirm the iPhone compact layout and the iPad regular-width sidebar and compact layout. Scan should appear as planned on a RoomPlan-supported device and be absent on unsupported devices. Verify the demo banner and pair with `DEMO2026`.
+- **Clock behavior:** on each device, verify project and activity selection, start/pause/resume/stop, simulated offline queue and recovery, and confirmation or reassignment of a fictional daily entry. Record each result separately.
+- **System integration:** check the Home Screen widget and its refresh, the Lock Screen widget, local Live Activities, Dynamic Island on supporting iPhone hardware, and executing an App Intent from Shortcuts. Record hardware or OS exclusions separately.
+- **Production gate:** retain the original installation and credential identifiers. Verify a signed in-place upgrade and queue replay against a separately authorized fictional service before considering a live connection. Test APNs with the matching signing lane only under separate authorization.
+
+See [the commissioning report](M1B-COMMISSIONING.md) for observed outcomes, signing inventory, and the owner’s runbook.
+
 ## M2
 
 1. **Two-floor property:** a property of at least three rooms on two floors scans into one Property, with persistent room ids, room placement, and floors aligned by hand.
