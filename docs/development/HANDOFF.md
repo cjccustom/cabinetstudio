@@ -1,41 +1,47 @@
-# Desktop handoff — work package 6.5 (usability)
+# Desktop handoff — work package 6.6a (render cancellation and camera framing)
 
-- **Branch:** `sprint/usability`.
-- **Base:** f814eb3 (6.4, also on GitHub as `sprint/customer-presentation`).
-- **Head:** the commit that adds this file; see `git log`.
+- **Branch:** `sprint/render-quality`.
+- **Base:** 1d33f19 (6.5).
+- **Head:** the commit that adds this file.
 - **Not merged, not deployed.**
 
 ## Done
 
-- **CS-627 (usability):** controls are at least 24 px, and 40 px on touch screens. Five fields that had no label now have one, and a room can be removed with the keyboard. `check:usability` (new) runs the built app on all 13 tabs at desktop and iPad landscape and portrait. It found 625 small controls and 5 unlabelled fields before, and 0 findings now. The scan also confirms no sideways scrolling, the save status in sight, and every tab reachable.
-- **CS-628 (pictures):** a model rendering with no design key is unverified. It's held back from customers until the owner marks it current, which stamps its design's key, or renders it again.
-- **Registered:**
-  - **CS-623 to CS-626:** actual-cost completeness, frozen against current estimate baselines, structured cost categories, unconfigured overhead. They're the next free IDs (CS-622 stays render provenance) and are scheduled before final integration.
-  - **CS-629, retained:** pagination, drawing scale, camera framing.
+- **CS-630, stopping a render:**
+  - **Before:**
+    - "Stop after this one" also cut the current picture short and saved it over the good one;
+    - a stop took up to 4 passes to be seen;
+    - nothing stopped a late or stale result.
+  - **Now:**
+    - "Stop after this one" finishes and keeps the current picture, then stops;
+    - "Cancel now" stops the current picture and discards it (earlier picture kept);
+    - runs are numbered, so late results are ignored;
+    - a design change mid-render means the picture isn't kept;
+    - the renderer yields every pass;
+    - the WebGL context is released.
+- **CS-629, framing part:**
+  - composed views fit top to bottom as well as across (a straight-on view at mid-height);
+  - furniture is framed;
+  - "part is cut off" is said when even 70° can't fit;
+  - kept views are untouched.
 
 ## Tests actually run
 
 | Test | Result |
 |---|---|
-| `check:usability` | 0 findings in 39 views |
-| `check:presentation` | 62 |
-| `check:browser-present` | 25 |
-| `check:phase5` | 76 |
-| `check:phase6` | 54 |
-| `test` | passed |
+| `check:render` | 25 |
 | `tsc` | clean |
 
-- **Not rerun:** other suites (unchanged code), the Python verifiers and benchmarks (no calculation changed).
+Nothing else was run, as instructed.
 
 ## Evidence
 
-- `docs/development/VERIFICATION.md` (6.5 entry);
-- `docs/development/ISSUE-REGISTER.md` (CS-623 to CS-629);
-- `docs/development/evidence/6.5/` (iPad portrait screenshots, fictional data);
-- `scripts/check-usability.ts`.
+- `scripts/check-render.ts`;
+- `docs/development/evidence/6.6a/` (3 composed-view screenshots, fictional);
+- VERIFICATION.md and ISSUE-REGISTER.md (CS-629, CS-630).
 
 ## Limits
 
-- No physical iPad, screen reader or print test.
-- Touch sizes rely on `pointer: coarse`, confirmed in emulation only.
-- No financial corrections and no mobile or clock work, per the assignment.
+- Software WebGL only.
+- The walk-in pantry sample can't be framed whole, and says so.
+- Pagination and drawing scale (CS-629) remain open, as does the rest of 6.6.

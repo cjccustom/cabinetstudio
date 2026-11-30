@@ -209,3 +209,22 @@ Base 19cbdd8 (the synchronization checkpoint; 74a9e14..19cbdd8 is one documentat
 **Not run:** the other suites (unchanged code), the Python verifiers and benchmark regeneration (no calculation changed), and `review:package`.
 
 **Not verified:** a physical iPad, a screen reader, a physical print.
+
+## Implementer run, sprint/render-quality (work package 6.6a, 2026-11-30)
+
+- **Base:** 1d33f19 (6.5).
+- **Changed:** `src/model/renderLook.ts` (composeShot), `src/three/navigation.ts` (composeView), `src/three/Scene.tsx` (furniture group), `src/three/cleanRender.ts` and `photoRender.ts` (yield, context release), `src/ui/DesignRender.tsx` (stopping), `scripts/check-render.ts` (new).
+
+| Check | Result |
+|---|---|
+| `npm run build:preview && npm run check:render` (new; built app, software WebGL, Quick quality) | 25 passed. Framing: 11 geometry cases, plus the kitchen and pantry in a multi-room job and a furniture job in the app. Stopping: cancel in a batch (earlier picture unchanged, dialog restored, context released), restart, undo mid-render (not kept), single cancel and keep; kept views untouched; no script errors |
+| `npx tsc --noEmit -p .` | Clean |
+
+**Screenshots:** `docs/development/evidence/6.6a/`, composed views (live 3D, not renders) of the kitchen, the pantry (another room, with the cut-off warning) and furniture.
+
+**Not run (instructed):** presentation packages, unrelated suites.
+
+**Limits:**
+- Software WebGL only. Cancel latency on a real GPU isn't measured.
+- The sample pantry, a 72"×60" walk-in, can't be framed whole straight on, and the app says so.
+- In a near-square 3D view (a narrow window) a wide run is cut at the sides, and the app says so.

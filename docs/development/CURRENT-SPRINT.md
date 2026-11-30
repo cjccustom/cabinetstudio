@@ -1,33 +1,28 @@
-# Current work package — 6.5: Usability
+# Current work package — 6.6a: Render cancellation and camera framing
 
 Status: complete 2026-11-30, for independent review on GitHub.
 
-- **Base:** f814eb3, the end of 6.4, provisionally accepted and pushed to `sprint/customer-presentation`.
-- **Branch:** `sprint/usability`.
-- **Assignment:** owner-started; `docs/coordination/NEXT-ASSIGNMENTS.md` on the coordination branch.
-- **Limits:**
-  - **No financial corrections in this sprint.** They're registered and scheduled before final integration.
-  - **Mobile:** none, and no clock-integrity work (that's Codex's).
-  - **Calculations, prices and agreements:** unchanged.
-  - **Integration:** no merge and no deploy.
-
-## Scope
-
-1. **Usability findings on the built app.** `check:usability` (new) runs the built app at desktop (1440×900) and iPad landscape and portrait (1180×820, 820×1180), on every workspace tab, with a fictional multi-room job. It measures:
-   - the page scrolling sideways;
-   - controls too small to hit (under 24 px, WCAG 2.5.8) or touch;
-   - buttons with no name and fields with no label;
-   - pictures with no text;
-   - whether the save status is in sight;
-   - whether every workspace tab can be reached.
-
-   Confirmed findings are corrected (CS-627).
-2. **Legacy presentation pictures (CS-628):** a model rendering with no design key is unverified. It's held back from customers until the owner reviews it and marks it current, or renders it again.
-3. **Issue IDs reconciled:** CS-622 stays the render-provenance finding of 6.4. The cost findings get the next free IDs (CS-623 to CS-626) and are scheduled before final integration, not in this sprint.
-4. **Retained for targeted refinement or integration (CS-629):** presentation pagination, drawing scale, and render camera framing.
+- **Base:** 1d33f19 (6.5, provisionally accepted).
+- **Branch:** `sprint/render-quality`.
+- **Assignment:** `docs/coordination/NEXT-ASSIGNMENTS.md`, coordination branch ff62ed1.
+- **Scope:** only active render cancellation and automatic camera framing (CS-629's framing part).
+- **Out of scope, retained:**
+  - the rest of CS-629 (pagination, drawing scale);
+  - the remaining 6.6 backlog;
+  - CS-623 to CS-626.
+- **Not done:** no presentation packages regenerated and no unrelated suites run, as instructed.
 
 ## Acceptance
 
-- `check:usability`: no findings across the 39 tab views. Before the fixes: 625 small controls, 5 unlabelled fields, and one control unreachable by keyboard.
-- `check:presentation`, `check:browser-present` and `check:phase5` pass. The `tsc` and portal type checks are clean.
-- Calculations aren't touched (CSS, labels and the presentation picture rule only), so the benchmark estimates aren't regenerated. 6.4's evidence stands.
+- **Cancelling:**
+  - work in progress stops within one render pass;
+  - an unfinished or late result is discarded, and the WebGL context is released;
+  - the dialog comes back, and earlier good pictures are kept;
+  - a picture whose design changed while it rendered isn't kept.
+- **Restarting after a cancel:** it renders and replaces correctly, with nothing late from the cancelled run.
+- **Composed views:**
+  - they fit their subject across and top to bottom: base and wall cabinets, tall runs, wall cabinets alone, furniture;
+  - they frame the room on screen in a multi-room job;
+  - where even the widest lens can't fit it, they say part is cut off;
+  - kept (manual) views are never moved.
+- **Evidence:** `check:render`, plus a few synthetic screenshots.

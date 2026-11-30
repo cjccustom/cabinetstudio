@@ -233,3 +233,14 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - **Older pictures:** model renderings with no design key are now held back from customer presentations until you mark them "Checked: it matches the design" or render them again.
   - **Cost findings:** CS-623 to CS-626 are scheduled before final integration.
 - **Next action:** independent review of 6.5 on GitHub. 6.6 starts only when you approve it.
+
+## 2026-11-30 — work package 6.6a (render cancellation and camera framing: CS-630; CS-629 framing)
+
+- **Base:** 1d33f19.
+- **Branch:** `sprint/render-quality`, pushed for review. Not merged, not deployed.
+- **Commits:** the code commit and the documentation commit. The last is the last safe commit.
+- **Tests:** `check:render` 25, `tsc` clean. No other suites, as instructed; the changed code is the render dialog, the renderers and the composer.
+- **Owner notes:**
+  - **Stopping a render:** "Cancel now" discards the picture in progress, and "Stop after this one" finishes it and skips the rest.
+  - **Shallow rooms:** a room too shallow for a whole straight-on view now says so.
+- **Next action:** independent review. The proposed next 6.6 tasks start only when you start them.
