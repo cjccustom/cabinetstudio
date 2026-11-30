@@ -1,3 +1,7 @@
+# Current work package — 7A closeout (financial import safety)
+
+On `sprint/bookkeeping-review` from e7dc2ab: the CS-636 import gate, stricter suggestions and split review, one company per review, private local storage, and safe CSV. See HANDOFF.md.
+
 # Current work package — 7A (QuickBooks read-only bookkeeping foundation)
 
 On `sprint/bookkeeping-review` from e46d798: CS-636, a read-only review of uncategorized posted purchases with suggested accounts, built on the existing financial connector. Drawings and furniture are unchanged. See ISSUE-REGISTER.md and HANDOFF.md.

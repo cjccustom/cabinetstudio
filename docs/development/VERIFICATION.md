@@ -291,3 +291,13 @@ Base 19cbdd8 (the synchronization checkpoint; 74a9e14..19cbdd8 is one documentat
 | `tsc` | Clean |
 
 **Not run:** live QuickBooks (synthetic only, by assignment), a browser pass of the new panel, the broad regression.
+
+## Implementer run, 7A closeout (f1bebf5, 2026-11-30)
+
+| Check | Result |
+|---|---|
+| `npm run check:expense-review` | 40 passed. **Refused whole, review identical:** total, count, repeated id, Infinity (1e999) and text amounts, 2026-02-30, backwards period, out-of-period row, non-day period, unconfirmed company, another company. **Cap:** warning kept after a JSON round trip. **Changes:** held unless chosen; a chosen change clears the decision, other decisions kept. **Suggestions:** earlier purchases only (a later categorized fuel purchase isn't used); ties give none. **Split:** no suggestion, single-account decision refused. **Storage:** own key, lost update refused and the newer revision loaded, refusing storage shown, unreadable data reported and left alone, delete; nothing in shop.ts. **CSV:** = + - @ neutralized, CR/LF quoted. **Connector:** stubbed, GET only. |
+| `npm run build:preview && npm run check:browser-expenses` | 9 passed in Chromium on the built app, fictional fixture: open the file only after confirming the company; queue of 7; reconciled; split asks for line review; tampered file refused with its reason and the queue unchanged; confirmation cleared per file; reload keeps the review and decision; no request carried any of it; delete clears the screen and storage. Screenshot `evidence/7A/expense-review-smoke.png`. |
+| `check:business` 97, `tsc` | Passed, clean |
+
+**Not run:** real books (by assignment), the broad regression.

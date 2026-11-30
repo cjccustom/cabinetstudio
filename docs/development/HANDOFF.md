@@ -1,50 +1,58 @@
-# Desktop handoff — 7A (QuickBooks read-only bookkeeping foundation)
+# Desktop handoff — 7A closeout (financial import safety)
 
 - **Branch:** `sprint/bookkeeping-review`.
-- **Base:** e46d798.
-- **Code:** f0b8c65.
+- **Base:** e7dc2ab.
+- **Code:** f1bebf5.
 - **Head:** the commit that adds this file.
-- **Not merged, not deployed.** The portal and connector are unchanged: nothing to deploy, no new credentials.
+- **Not merged, not deployed.** No portal changes, credentials, writes or real data. No new functionality beyond the safety gate.
 
-## The data path, as found
+## Done
 
-| Path | What it is | Used here |
-|---|---|---|
-| CJC Finance connector (`portal/src/fin.ts`, `/fin/<token>`) | Read-only MCP for ChatGPT or Claude. Only GETs of listed reports, and single SELECTs of Purchase, Bill, Account and Vendor. Includes `expense_transactions`. | Yes: its JSON output is the input. |
-| Cabinet Studio desktop | No QuickBooks access of its own. The financial baseline is imported from a QuickBooks CSV or the connector's JSON. | The same pattern. |
-| The shop connector's QuickBooks tools (invoices, items) | Invoicing. | No. |
-| Bank feeds ("For review"), receipts | Not in the QuickBooks API the connector reads. | **Not available.** |
+1. **Import integrity:** a file is checked whole before anything is kept, and refused with its reasons, leaving the review exactly as it was, for:
+   - a count or total that disagrees with what the connector reported;
+   - repeated ids;
+   - a non-finite or non-numeric amount;
+   - a date that isn't a real day;
+   - a backwards or invalid period;
+   - any purchase outside the period.
 
-## Done (CS-636): Business tab → Expense review
-
-1. The owner asks the connector for `expense_transactions` for a period, saves the result as .json, and opens it here.
-2. **Reconciled:** the purchases read are checked against the connector's own count and total. A mismatch, or the 3,000 cap, is said plainly.
-3. **The queue:** posted purchases in Uncategorized Expense, Ask My Accountant or suspense, or with no account. Each shows its QuickBooks id, date, payee, amount, memo and current account.
-4. **Suggestions:** an account taken from the same payee's posted history, with the purchases it came from. With no history or a tie, there is no suggestion.
-5. **Possible duplicates:** the same payee and amount within 3 days are flagged and never merged.
-6. **Manual review:** the owner picks the account or leaves it; a CSV worklist goes to QuickBooks by hand. Nothing is categorized or posted automatically, and nothing is written to QuickBooks.
-7. **Duplicate prevention:** purchases are keyed by QuickBooks id. A re-import adds only new ones and keeps decisions, and one recategorized in QuickBooks drops off the queue.
-8. **Wording:** the panel says these are transactions as posted, not an accrual or cash report, not the complete books, and not any job's profit.
-
-## Gaps (stated in the app and the register)
-
-- **Bank feeds:** unposted "For review" lines can't be seen.
-- **Split purchases:** shown with all their accounts. The connector gives account names, not per-line amounts or account ids.
-- **Not covered:** bills, deposits and journal entries; receipt data.
-- **Live books:** not tried. The evidence is synthetic (`evidence/7A/fictional-expense-transactions.json`, produced by the real connector code with QuickBooks stubbed).
+   Other protections:
+   - **The cap:** a file at the connector's 3,000 limit is kept with a warning, saved with the import, so it shows again after a restart.
+   - **Older files:** a file that would change purchases already here may be older (the connector gives no export time), so they're kept as they were unless the owner chooses the file's version.
+2. **Suggestions and decisions:**
+   - Suggestions come only from the same payee's earlier, single-account, categorized purchases.
+   - A split purchase gets no suggestion and can't be given one account; it says to review its lines in QuickBooks.
+   - A purchase that changes loses its decision.
+3. **One company per review:**
+   - The owner names the company when starting a review and confirms each file is from it; the confirmation covers one file.
+   - A file that names its company fixes the review to it, and another company's file is refused.
+4. **Privacy:**
+   - **Where it's kept:** in this browser only, under its own key. It's never in the shop's shared database, its synced local data or backups, and is never uploaded; the 7A shared-storage hookup was removed.
+   - **Saves:** failed saves are shown, and the screen keeps what was saved last.
+   - **Two windows:** a save based on an older revision is refused and the newer one loaded, so no update is lost silently.
+   - **Controls:** delete from this computer; CSV worklist export.
+   - **The CSV:** cells starting = + - @ tab or CR are made text, and CR/LF are quoted.
 
 ## Tests actually run
 
 | Test | Result |
 |---|---|
-| `check:expense-review` | 20 |
+| `check:expense-review` | 40 |
+| `check:browser-expenses` | 9 (built preview, Chromium, fictional fixture; screenshot in `evidence/7A/`) |
 | `check:business` | 97 |
 | `tsc` | clean |
 
-**Not run:** a browser pass of the panel, or the broad regression.
+## Owner question (gates any further bookkeeping work)
 
-## Safe next step
+Is the categorization backlog **posted** (purchases in Uncategorized Expense or Ask My Accountant, which this review covers) or **unposted** (bank-feed lines waiting "For review" in QuickBooks, which the connector can't see)?
 
-The owner runs it once on a real export, kept off GitHub. If per-line amounts are wanted, extend the connector's read-only output; that is a portal deploy, needing approval.
+## Retained limitations
 
-Preserved: CS-623 to CS-626, the furniture issues and the drawing limitations. The stable desktop release is still deferred.
+- **Bank feeds:** unposted lines aren't visible.
+- **Splits:** per-line amounts and account ids aren't in the connector output.
+- **Not covered:** bills, deposits and journals; receipts.
+- **Company scope:** owner-confirmed, since the connector's file doesn't name the company.
+- **Storage:** browser storage can be cleared by the browser; the review is a worklist, not a record.
+- **Untried:** live data.
+
+Preserved: CS-623 to CS-626 and the drawing and furniture items. The stable release is still deferred.

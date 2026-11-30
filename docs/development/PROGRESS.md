@@ -304,3 +304,17 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - `evidence/7A/fictional-expense-transactions.json`, docs.
 - **Tests:** `check:expense-review` 20, `check:business` 97, `tsc`.
 - **Next action:** independent review. Then the owner tries it with one real export, kept off GitHub. Nothing further without approval.
+
+## 2026-11-30 — 7A closeout (financial import safety)
+
+- **Base:** e7dc2ab. **Branch:** `sprint/bookkeeping-review`.
+- **Commits:** f1bebf5 (code), then the documentation commit, which is the last safe commit.
+- **Changed:**
+  - `src/model/expenseReview.ts`;
+  - `src/shop/expenseStore.ts` (new, private local);
+  - `src/shop/shop.ts` (reverted to the pre-7A version: no shared storage);
+  - `src/ui/Business.tsx`;
+  - `scripts/check-expense-review.ts`, `scripts/browser-expenses.ts` (new), `package.json`;
+  - `evidence/7A/`.
+- **Tests:** `check:expense-review` 40, `check:browser-expenses` 9 (after `build:preview`), `check:business` 97, `tsc`.
+- **Next action:** owner answers whether the backlog is posted or unposted. Then independent review. No further bookkeeping UI until then.
