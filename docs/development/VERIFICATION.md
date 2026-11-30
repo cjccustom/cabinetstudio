@@ -228,3 +228,22 @@ Base 19cbdd8 (the synchronization checkpoint; 74a9e14..19cbdd8 is one documentat
 - Software WebGL only. Cancel latency on a real GPU isn't measured.
 - The sample pantry, a 72"×60" walk-in, can't be framed whole straight on, and the app says so.
 - In a near-square 3D view (a narrow window) a wide run is cut at the sides, and the app says so.
+
+## Implementer run, sprint/component-materials (6.6a closeout f9846f7, be12ff6; 6.6b 0938754; 2026-11-30)
+
+| Check | Result |
+|---|---|
+| `npm run build:preview && npm run check:render` | 37 passed: framing projected (three.js), save sequence (6), stop-after-current over two pictures, cancel, restart, undo mid-render, single cancel and keep, multi-room and furniture composing |
+| `npm run check:components` (new) | 23 passed. With no choices: parts, estimate, checks, movement and construction identical. Mixed table: board feet by species against hand-worked lumps, same total, own and A&M prices, unpriced species marked missing. Cross-grain seat: dimensions with the grain, movement along the length, check. Short-grain leg. Texture rotation. Case piece: walnut fronts, cross-grain veneer sides (no short-grain warning), plywood by area once, walnut lumber, construction schedule |
+| `check:furniture` 40, `check:construction` 56, `check:engineering` 35, `check:costs` 42, `check:pricing-version` 41, `check:phase6` 54, `test` | All passed |
+| `npx tsc --noEmit -p .` | Clean |
+
+**Not run:**
+- **Benchmark regeneration:** no benchmark has component choices, and the no-choice path is shown identical by `check:components`.
+- **Other suites:** they cover unchanged code.
+
+**Limits:**
+- **Beds:** they keep one species.
+- **A table with choices:** priced by A&M's $/BF (or your own and the job's prices), not A&M's lineal-foot board lines.
+- **Grain rendering:** the 3D grain turns relative to the texture's default direction.
+- **Software WebGL:** the renders ran on software WebGL only.

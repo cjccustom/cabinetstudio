@@ -1,28 +1,41 @@
-# Current work package — 6.6a: Render cancellation and camera framing
+# Current work package — 6.6a closeout and 6.6b: component materials and grain
 
 Status: complete 2026-11-30, for independent review on GitHub.
 
-- **Base:** 1d33f19 (6.5, provisionally accepted).
-- **Branch:** `sprint/render-quality`.
-- **Assignment:** `docs/coordination/NEXT-ASSIGNMENTS.md`, coordination branch ff62ed1.
-- **Scope:** only active render cancellation and automatic camera framing (CS-629's framing part).
-- **Out of scope, retained:**
-  - the rest of CS-629 (pagination, drawing scale);
-  - the remaining 6.6 backlog;
-  - CS-623 to CS-626.
-- **Not done:** no presentation packages regenerated and no unrelated suites run, as instructed.
+- **Base:** 31966b9 (6.6a, provisionally accepted).
+- **Branch:** `sprint/component-materials`.
+- **Assignment:** `docs/coordination/NEXT-ASSIGNMENTS.md`, coordination branch 49a4ab6.
+- **Deferred, as instructed:**
+  - a general standalone component library, parametric connections, expanded drawing templates, and lighting and photo alignment;
+  - CS-623 to CS-626 (still due before integration);
+  - pagination and drawing scale;
+  - real-GPU and physical print checks.
 
-## Acceptance
+## 6.6a closeout (its own commit, f9846f7, be12ff6)
 
-- **Cancelling:**
-  - work in progress stops within one render pass;
-  - an unfinished or late result is discarded, and the WebGL context is released;
-  - the dialog comes back, and earlier good pictures are kept;
-  - a picture whose design changed while it rendered isn't kept.
-- **Restarting after a cancel:** it renders and replaces correctly, with nothing late from the cancelled run.
-- **Composed views:**
-  - they fit their subject across and top to bottom: base and wall cabinets, tall runs, wall cabinets alone, furniture;
-  - they frame the room on screen in a multi-room job;
-  - where even the widest lens can't fit it, they say part is cut off;
-  - kept (manual) views are never moved.
-- **Evidence:** `check:render`, plus a few synthetic screenshots.
+- **Saving a finished picture:** `keepRendered` stores it, then checks immediately before committing: the run still active and not cancelled, the same job, the alternative still present, the same design revision. The old picture keeps its file until the replacement is committed; a stored file that isn't used is removed.
+- **Framing by projection:** a composed view is checked by projecting the subject's eight corners (each end, floor and top, at the wall and at its front) from where the camera stands, so corner and oblique views are tested like straight ones. The lens widens up to 70°, and "part is cut off" is said otherwise. Manual views are untouched.
+- **What the projection showed:**
+  - a level camera can't see the floor at a free-standing table's near edge, so furniture is now framed from as far back as the room allows, above the piece and looking down at its middle;
+  - an island in view made a wall run's subject too deep, so cabinetry is checked at the run's own depth, up to 26".
+- **Tests:** stop-after-current over two pictures, the save sequence (cancel, design change, commit failure, store failure), and projected corner framing.
+
+## 6.6b (component materials and grain, 0938754)
+
+- **The data:** `components` on a table or case piece holds a species and grain per component. The component id is stable: a table part's role, or a named case component (top, sides, bottom, back, face frame, dividers, drawer fronts, doors, shelves, legs, plinth). With nothing set, every output is exactly as before.
+- **Through every output:**
+  - **Parts:** they carry component, stock (solid or sheet), species and grain. A part with its grain across gives its length and width with the grain; its geometry is unchanged.
+  - **Engineering and construction schedules:** they show species and grain.
+  - **The 3D texture:** each part takes its own species and turns with its grain.
+  - **Board feet and cost:**
+    - a table's existing lumps are split by component, so total board feet are unchanged, and priced per species;
+    - a case piece counts each part once, by its stock: plywood by sheet material, lumber by species;
+    - a species with no price is marked missing, never shown as free.
+  - **Solid wood:** a solid structural part with its grain across is short grain, and a cross-grain top moves along its length. Veneer plywood carries no such limit.
+- **Fixtures:**
+  - a walnut table on a hard maple base;
+  - a bench with a cross-grain seat, and a cross-grain leg;
+  - a cherry stain-grade dresser with walnut drawer fronts and cross-grain sides.
+
+  Expected board feet and costs are worked from the documented allowances.
+- **Not covered:** beds keep one species. Signed prices and calculation versions are unchanged.

@@ -1,47 +1,41 @@
-# Desktop handoff — work package 6.6a (render cancellation and camera framing)
+# Desktop handoff — 6.6a closeout and 6.6b (component materials and grain)
 
-- **Branch:** `sprint/render-quality`.
-- **Base:** 1d33f19 (6.5).
+- **Branch:** `sprint/component-materials`.
+- **Base:** 31966b9 (6.6a).
 - **Head:** the commit that adds this file.
 - **Not merged, not deployed.**
 
-## Done
+## 6.6a closeout (f9846f7, be12ff6, separate commit)
 
-- **CS-630, stopping a render:**
-  - **Before:**
-    - "Stop after this one" also cut the current picture short and saved it over the good one;
-    - a stop took up to 4 passes to be seen;
-    - nothing stopped a late or stale result.
-  - **Now:**
-    - "Stop after this one" finishes and keeps the current picture, then stops;
-    - "Cancel now" stops the current picture and discards it (earlier picture kept);
-    - runs are numbered, so late results are ignored;
-    - a design change mid-render means the picture isn't kept;
-    - the renderer yields every pass;
-    - the WebGL context is released.
-- **CS-629, framing part:**
-  - composed views fit top to bottom as well as across (a straight-on view at mid-height);
-  - furniture is framed;
-  - "part is cut off" is said when even 70° can't fit;
-  - kept views are untouched.
+- **`keepRendered`:** store, then guard (run, cancel, job, alternative, design revision) immediately before commit. The old file is kept until the new picture is committed; an unused new file is removed.
+- **Framing:** checked by projecting all eight subject corners, so oblique and corner views are verified, not assumed. The lens widens or the crop is said; manual views are untouched. Furniture is framed from farther back, looking down; wall runs are checked at their own depth.
+- **Tests:** stop-after-current over two pictures, six save-sequence cases, projected corner fits.
+
+## 6.6b (0938754)
+
+- **Data:** per-component species and grain on tables, benches and case pieces, keyed by stable component ids. Nothing set means identical output.
+- **Carried through:** parts and cut-list dimensions with the grain; engineering and construction schedules; 3D texture species and rotation; board feet and cost by species; short-grain and movement checks; solid versus sheet/veneer.
+- **Editor:** "Materials by part" in the table and case editors.
+- **Registered:** CS-631, double-counted fronts in the default case estimate, for your decision.
 
 ## Tests actually run
 
 | Test | Result |
 |---|---|
-| `check:render` | 25 |
+| `check:render` | 37 |
+| `check:components` | 23 |
+| `check:furniture` | 40 |
+| `check:construction` | 56 |
+| `check:engineering` | 35 |
+| `check:costs` | 42 |
+| `check:pricing-version` | 41 |
+| `check:phase6` | 54 |
+| `test` | passed |
 | `tsc` | clean |
-
-Nothing else was run, as instructed.
-
-## Evidence
-
-- `scripts/check-render.ts`;
-- `docs/development/evidence/6.6a/` (3 composed-view screenshots, fictional);
-- VERIFICATION.md and ISSUE-REGISTER.md (CS-629, CS-630).
 
 ## Limits
 
-- Software WebGL only.
-- The walk-in pantry sample can't be framed whole, and says so.
-- Pagination and drawing scale (CS-629) remain open, as does the rest of 6.6.
+- **Beds:** one species.
+- **Tables with choices:** priced by $/BF (own, then A&M, then the job's), not A&M lineal-foot lines.
+- **Benchmarks:** not regenerated; the no-choice identity is tested instead.
+- **Rendering:** software WebGL only.

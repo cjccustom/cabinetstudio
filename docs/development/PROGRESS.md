@@ -244,3 +244,15 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - **Stopping a render:** "Cancel now" discards the picture in progress, and "Stop after this one" finishes it and skips the rest.
   - **Shallow rooms:** a room too shallow for a whole straight-on view now says so.
 - **Next action:** independent review. The proposed next 6.6 tasks start only when you start them.
+
+## 2026-11-30 — 6.6a closeout (f9846f7, be12ff6) and 6.6b component materials and grain (0938754)
+
+- **Base:** 31966b9.
+- **Branch:** `sprint/component-materials`, pushed for review. Not merged, not deployed.
+- **Commits:** the 6.6a closeout (its own commit), 6.6b, then documentation. The last is the last safe commit.
+- **Tests:** `check:render` 37, `check:components` 23, `check:furniture` 40, `check:construction` 56, `check:engineering` 35, `check:costs` 42, `check:pricing-version` 41, `check:phase6` 54, `test`, `tsc` clean.
+- **Owner notes:**
+  - **New editor section:** "Materials by part" in the table and case editors.
+  - **CS-631:** the double-counted case fronts in the default estimate is for your decision.
+  - **Beds:** still one species.
+- **Next action:** independent review. No next assignment without you.
