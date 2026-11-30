@@ -16,3 +16,12 @@ These outputs were produced at the prior commit, 31966b9 (6.6a, before 6.6b), in
 2. Bundle the same script against each tree and run it.
 3. `cmp` the two outputs.
 4. Remove the worktree.
+
+## Final closeout (6eed2e3) against the previous checkpoint 06eb96c
+
+The same script and fixtures were compared with 06eb96c in a temporary worktree.
+
+**Everything is byte-identical,** including all estimates and the quote totals, except the deliberate release gate on the older solid sideboard, which has no construction method chosen:
+- its checks gain "Choose how this solid piece is built";
+- its construction's `notDetailed` gains "The solid-wood construction method isn’t chosen";
+- its engineering `ready` goes from true to false.

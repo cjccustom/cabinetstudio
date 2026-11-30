@@ -1,51 +1,63 @@
-# Desktop handoff — 6.6b closeout
+# Desktop handoff — 6.6b final closeout
 
 - **Branch:** `sprint/component-materials`.
-- **Base:** c2bd6e1.
-- **Code:** 3912f0d.
+- **Base:** 06eb96c.
+- **Code:** 6eed2e3.
 - **Head:** the commit that adds this file.
 - **Not merged, not deployed.**
 
-## Corrected (CS-632)
+## Done
 
-- **Grain never changes physical sizes.** Drawer boxes and their pricing, hardware and joinery are unaffected. `cutSize` gives sizes with the grain for cut lists and engineering. A grain choice alone changes no quantity or price.
-- **Species estimates come from the canonical components:**
-  - **Tables:** from the engineering components, with stretchers, shelves, slats, feet and columns included.
-  - **Case pieces:** from the construction schedule, each component once. Sheet materials are by thickness (1/4" backs and panels), lumber by species (secondary poplar), edge banding where banded, and missing prices are marked.
-- **Customer scope:** names the components in another species.
+### CS-634: solid-wood construction, chosen per piece (owner-approved)
 
-## Investigated (CS-631): a decision for you
+| Method | What it builds |
+|---|---|
+| Hybrid | Visible solid wood. Plywood bottom, sub-top, back and dividers. Solid web frames, which their joinery needs. Dado-rabbet case. |
+| Traditional | Solid case, bottom, sub-top, shiplapped 1/2" back and dividers. Dovetailed. |
 
-The evidence is `docs/development/evidence/6.6b/CS-631-analysis.md`. Today's case estimate:
-- **double counts** paint- and stain-grade drawer fronts;
-- **omits** web frames and corner blocks;
-- **prices some solid parts as plywood:** plinths, and a solid piece's bottom, sub-top and dividers.
+- **One definition throughout:** the parts (geometry, render, cut lists), construction, classification, customer wording and calculation 2 all follow the choice.
+- **The editor:** labels the methods and shows what each builds.
+- **New solid pieces:** default to hybrid (proposed).
+- **Older solid pieces:** keep their history. They're built and priced as before and flagged until a method is chosen; nothing is migrated.
 
-That last point comes from a disagreement inside the model: the solid grade is described as plywood for the back, bottom and web frames, while the construction builds them solid.
+### CS-631 and CS-633: corrected estimates, implemented as calculation version 2
 
-**Proposed:** calculation version 2, construction-based, for new estimates. Version 1 stays the default and keeps issued and signed estimates as they are.
+| Calculation | What version 2 does |
+|---|---|
+| `caseMaterials` | Each manufactured component once, from the construction of the method chosen. |
+| `tableMaterials` | Every engineering component, a metal base's wooden top included. |
 
-**Impact on the fictional fixtures:**
+- **Also in place:** sheet price-key aliases, backs and edge banding, and missing prices marked.
+- **The default:** every job reads version 1. Issued and signed estimates and selling standards are unchanged.
 
-| Piece | Materials | Job selling price |
-|---|---|---|
-| Paint-grade dresser | +$50 | +$90 |
-| Stain-grade cherry dresser | +$514 | +$1,010 |
-| Stain-grade white oak nightstand | +$231 | +$450 |
-| Solid walnut sideboard | +$1,483 | +$2,920 |
+## Decisions for you (impacts: `docs/development/evidence/6.6b/CS-631-analysis.md`)
 
-## Registered
+1. **Approve calculation 2 as the default for new estimates?** For case pieces (CS-631) and tables (CS-633). Job selling price on the fictional fixtures:
 
-**CS-633:** today's table lumber omits stretchers, shelves, slats and feet. A versioned correction is proposed, for your approval.
+   | Piece | Change |
+   |---|---|
+   | Paint-grade dresser | +$90 |
+   | Stain-grade cherry dresser | +$190 |
+   | Stain-grade white oak nightstand | +$160 |
+   | Hybrid solid sideboard | +$620 |
+   | Traditional solid sideboard | +$2,920 |
+   | Square-leg table | +$30 |
+   | H-stretcher table with a slatted shelf | +$980 |
+   | Trestle table | +$1,180 |
+   | Metal-base table | −$40 |
+   | Bench | −$370 |
+
+2. **Confirm hybrid as the default for new solid pieces.**
+3. **Choose a method for existing solid pieces.** They're flagged until you do.
 
 ## Tests actually run
 
 | Test | Result |
 |---|---|
-| `check:components` | 26 |
-| Outputs without choices against 31966b9 | byte-identical |
-| `check:furniture` | 40 |
+| `check:components` | 39 |
+| Comparison with 06eb96c | identical except the flag |
 | `check:construction` | 56 |
+| `check:furniture` | 40 |
 | `check:engineering` | 35 |
 | `check:costs` | 42 |
 | `check:pricing-version` | 41 |
@@ -56,5 +68,6 @@ That last point comes from a disagreement inside the model: the solid grade is d
 ## Limits
 
 - **Beds:** remain open.
-- **Deferred:** the general library, parametric connections, drawings, and lighting and photo perspective.
-- **CS-623 to CS-626:** still due before integration.
+- **Deferred:** the library, parametric connections, drawings, lighting and photo, and 6.6c.
+- **Benchmarks:** not regenerated.
+- **CS-623 to CS-626:** due before integration.

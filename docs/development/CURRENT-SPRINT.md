@@ -1,3 +1,7 @@
+# Current work package — 6.6b final closeout (selectable solid-wood construction and material reconciliation)
+
+On `sprint/component-materials` from 06eb96c: CS-634 (construction method per piece), with CS-631 and CS-633 implemented as calculation version 2 and the defaults unchanged pending your approval. See ISSUE-REGISTER.md and HANDOFF.md.
+
 # Current work package — 6.6b closeout (component materials and grain)
 
 The closeout (3912f0d, on `sprint/component-materials` from c2bd6e1) corrects 6.6b per the review (CS-632), investigates CS-631 with a versioned correction proposed, and registers CS-633. See ISSUE-REGISTER.md and HANDOFF.md.

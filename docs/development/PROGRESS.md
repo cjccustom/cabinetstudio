@@ -268,3 +268,15 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - **CS-633:** the table lumber omissions.
 - **Beds:** still open.
 - **Next action:** independent review. No next work package without you.
+
+## 2026-11-30 — 6.6b final closeout (CS-634; CS-631 and CS-633 as calculation version 2)
+
+- **Base:** 06eb96c.
+- **Commits:** 6eed2e3 (code), then the documentation commit, which is the last safe commit.
+- **Tests:** `check:components` 39, comparison with 06eb96c (identical except the intended flag), `check:construction` 56, `check:furniture` 40, `check:engineering` 35, `check:costs` 42, `check:pricing-version` 41, `check:phase6` 54, `test`, `tsc`.
+- **Owner decisions:**
+  - approve calculation 2 as the default for new estimates, for case materials (CS-631) and table materials (CS-633), with the impacts in the analysis;
+  - confirm hybrid as the default for new solid pieces;
+  - choose methods for existing solid pieces.
+- **Beds:** still open.
+- **Next action:** independent review. Nothing further without you.

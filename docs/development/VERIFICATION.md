@@ -258,3 +258,14 @@ Base 19cbdd8 (the synchronization checkpoint; 74a9e14..19cbdd8 is one documentat
 | `check:furniture` 40, `check:construction` 56, `check:engineering` 35, `check:costs` 42, `check:pricing-version` 41, `check:phase6` 54, `test`, `tsc` | All passed or clean |
 
 **Not run:** unrelated suites, rendering (unchanged), benchmark regeneration (the prior-commit comparison covers outputs without choices).
+
+## Implementer run, 6.6b final closeout (6eed2e3, 2026-11-30)
+
+| Check | Result |
+|---|---|
+| `npm run check:components` | 39 passed. **Both methods (matched sideboard fixtures):** stock of the bottom, sub-top, back, dividers, sides and web frames; the case joint; the parts list's back thickness and notes; parts list and construction in agreement; wording; calculation 2 by method, with alias-priced birch and no plywood for traditional; calculation 1 unchanged by the method. **Older piece:** built as before, flagged, not ready, not migrated on save and reload. **Tables:** calculation 1 by default and unchanged; calculation 2 covers every component, and a metal base's wooden top. Plus the 26 earlier checks (grain invariance, missing prices…) |
+| Outputs without choices against 06eb96c (worktree) | Byte-identical except the older solid piece's flag: its checks, construction `notDetailed`, and engineering `ready` |
+| `scripts/review/cs631.ts` | CS-631, CS-633 and CS-634 impacts (`evidence/6.6b/CS-631-analysis.md`) |
+| `check:construction` 56 (benchmark 09's fixture records traditional), `check:furniture` 40, `check:engineering` 35, `check:costs` 42, `check:pricing-version` 41, `check:phase6` 54, `test`, `tsc` | All passed or clean |
+
+**Not run:** benchmark regeneration (benchmark 09's data gains `solidMethod: traditional`; its outputs are unchanged by construction), unrelated suites.
