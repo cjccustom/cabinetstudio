@@ -3,7 +3,8 @@
 // here against an in-memory store, a controllable clock and a stand-in for Apple's push service.
 // Synthetic projects only.   npm run check:clock
 import worker from '../portal/src/worker';
-import { Clock, SHOP_JOB, alerts, defaultSettings, startOfDay, type Entry, type Store } from '../portal/src/clockCore';
+import { Clock, SHOP_JOB, alerts, defaultSettings, startOfDay, type Entry } from '../portal/src/clockCore';
+import { clockFixtureStore as mem } from './clock-fixture-store';
 import { ShopClock } from '../portal/src/clockDO';
 import { livePayload } from '../portal/src/apns';
 import { readFileSync } from 'node:fs';
@@ -16,16 +17,6 @@ let failed = 0, passed = 0;
 const eq = (what: string, got: unknown, want: unknown) => { if (got !== want) { failed++; console.log(`FAIL ${what}: got ${String(got)}, want ${String(want)}`); } else passed++; };
 const throwsWith = async (what: string, f: () => Promise<unknown>, re: RegExp) => { try { await f(); eq(what, 'no error', String(re)); } catch (e) { eq(what, re.test((e as Error).message) ? 'ok' : (e as Error).message, 'ok'); } };
 
-const mem = (): Store & { m: Map<string, unknown> } => {
-  const m = new Map<string, unknown>();
-  return {
-    m,
-    async get<T>(k: string) { const v = m.get(k); return v === undefined ? undefined : (structuredClone(v) as T); },
-    async put<T>(k: string, v: T) { m.set(k, structuredClone(v)); },
-    async delete(k: string) { return m.delete(k); },
-    async list<T>({ prefix }: { prefix: string }) { return new Map([...m.entries()].filter(([k]) => k.startsWith(prefix)).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, structuredClone(v) as T])); },
-  };
-};
 const T0 = new Date('2026-11-30T09:00:00-05:00').getTime();
 const MIN = 60e3, H = 36e5;
 let NOW = T0;
@@ -202,6 +193,60 @@ const label = (e: Entry) => `${e.phase}@${e.jobId}:${Math.round((e.start - T0) /
     eq('…every entry has a start before its end and an activity', all.every((e) => e.end > e.start && e.phase), true);
   }
 
+  /* ---------- M1e: rejected late changes and interrupted ledger transactions ---------- */
+  {
+    NOW = T0 + 90 * MIN;
+    let failKey: string | undefined;
+    let attempted: string[] = [];
+    const store = mem(undefined, undefined, (key) => {
+      attempted.push(key);
+      if (key === failKey) throw new Error('synthetic storage interruption');
+    });
+    const clock = new ShopClock({ storage: store }, undefined, clockNow);
+    const call = async (method: string, args: Record<string, unknown>) => {
+      const r = await clock.fetch(new Request('https://clock/rpc', { method: 'POST', body: JSON.stringify({ method, args }) }));
+      return { status: r.status, ...(await r.json() as Record<string, any>) };
+    };
+    const snapshot = () => JSON.stringify([...store.m]);
+    await call('syncJobs', { jobs: [{ id: 'jobA', name: 'Fictional Kitchen', status: 'active' }] });
+    await call('op', { opId: 'base-start', op: 'start', jobId: 'jobA', activity: 'Casework', at: T0 });
+    await call('op', { opId: 'base-stop', op: 'stop', at: T0 + 60 * MIN });
+    const original = snapshot();
+    const late = { opId: 'late-good', op: 'switchActivity', activity: 'Finishing', at: T0 + 20 * MIN };
+    const invalid = [
+      { ...late, opId: 'late-bad-activity', activity: 'Removed fictional activity' },
+      { ...late, opId: 'late-bad-project', jobId: 'missing' },
+      { ...late, opId: 'late-bad-op', op: 'unknown' },
+      { ...late, opId: 'late-bad-time', at: 'invalid' },
+    ];
+    attempted = [];
+    const rejected = await call('sync', { ops: invalid });
+    eq('all four invalid late events were rejected before any store write', rejected.status === 200 && rejected.result.results.length === 4 && rejected.result.results.every((r: { ok: boolean }) => !r.ok) && attempted.length === 0, true);
+    eq('rejected replays leave ledger, timer, index, transitions and receipts unchanged', snapshot(), original);
+
+    failKey = 'o:late-good';
+    const interrupted = await call('op', late);
+    eq('a failing receipt write rolls back earlier entry and meta writes', interrupted.status === 500 && attempted.some((k) => k.startsWith('e:')) && attempted.includes('meta') && snapshot() === original, true);
+    failKey = undefined;
+    eq('the same late ID can be retried after a rollback', (await call('op', late)).status, 200);
+    const corrected = snapshot();
+    eq('valid late correction splits the old interval without overlap', (await new Clock(store, clockNow).entries(T0, NOW)).map(label).join(' '), 'Casework@jobA:0-20 Finishing@jobA:20-60');
+    eq('replaying the committed ID again returns success without writing', (await call('op', late)).status === 200 && snapshot() === corrected, true);
+
+    const offlineStart = { opId: 'batch-start', op: 'start', activity: 'Finishing', jobId: 'jobA', at: T0 + 70 * MIN };
+    const offlineStop = { opId: 'batch-stop', op: 'stop', at: T0 + 80 * MIN };
+    failKey = 'o:batch-stop';
+    const batch = { ops: [offlineStop, invalid[3], offlineStart] };
+    const partial = await call('sync', batch);
+    eq('partial batch returns retryable 500 and preserves only the committed earlier operation', partial.status === 500 && !partial.result && store.m.has('o:batch-start') && !store.m.has('o:batch-stop'), true);
+    failKey = undefined;
+    const recovered = await call('sync', batch);
+    eq('retrying the shuffled batch acknowledges both original IDs in timestamp order', recovered.result.results.map((r: { opId: string; ok: boolean }) => r.opId + ':' + r.ok).join(' '), 'late-bad-time:false batch-start:true batch-stop:true');
+    const recoveredSnapshot = snapshot();
+    await call('sync', batch);
+    eq('continued replay does not change the recovered ledger', snapshot(), recoveredSnapshot);
+  }
+
   /* ---------- The worker: kiosk page, pairing, device scope, Live Activity pushes ---------- */
   {
     NOW = Date.now();
@@ -213,12 +258,17 @@ const label = (e: Entry) => `${e.phase}@${e.jobId}:${Math.round((e.start - T0) /
       async delete(k: string) { kv.delete(k); },
       async list({ prefix }: { prefix: string }) { return { keys: [...kv.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
     };
-    const dobj = new ShopClock({ storage: mem() });
+    let stopPairWrite = false;
+    const store = mem(undefined, undefined, (key) => {
+      if (stopPairWrite && key.startsWith('device:')) throw new Error('synthetic pairing interruption');
+    });
+    const env: Record<string, unknown> = { PORTAL: KV, SHOP_KEY: 'clock-test-key' };
+    const dobj = new ShopClock({ storage: store }, env as never, clockNow);
     const CLOCK = { idFromName: () => 'owner', get: () => ({ fetch: (u: string, init?: RequestInit) => dobj.fetch(new Request(u, init)) }) };
+    env.CLOCK = CLOCK;
     // An Apple key made here (P-256), as a .p8 would hold it
     const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']) as CryptoKeyPair;
     const p8 = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey('pkcs8', kp.privateKey))))}\n-----END PRIVATE KEY-----`;
-    const env: Record<string, unknown> = { PORTAL: KV, SHOP_KEY: 'clock-test-key', CLOCK };
     const pushes: { url: string; headers: Record<string, string>; body: any }[] = []; // eslint-disable-line @typescript-eslint/no-explicit-any
     const realFetch = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -227,7 +277,7 @@ const label = (e: Entry) => `${e.phase}@${e.jobId}:${Math.round((e.start - T0) /
       throw new Error(`Unexpected request: ${u}`);
     }) as typeof fetch;
     const req = (path: string, init?: RequestInit) => worker.fetch(new Request(`https://portal.test${path}`, init), env as never);
-    const api = async (m: string, token: string | null, body?: unknown) => { const r = await req(`/clock/api/${m}`, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }); return { status: r.status, j: await r.json() as any }; }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const api = async (m: string, token: string | null, body?: unknown, ip = '192.0.2.1') => { const r = await req(`/clock/api/${m}`, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', 'CF-Connecting-IP': ip, ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }); return { status: r.status, j: await r.json() as any }; }; // eslint-disable-line @typescript-eslint/no-explicit-any
     const enc = new TextEncoder();
     const shopCode = [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('cjc-portal-connector:clock-test-key')))].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 40);
     const tool = async (name: string, args: Record<string, unknown> = {}) => { const r = await req(`/${shopCode}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) }); const j = await r.json() as any; return j.result?.structuredContent ?? { error: j.result?.content?.[0]?.text }; }; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -239,11 +289,25 @@ const label = (e: Entry) => `${e.phase}@${e.jobId}:${Math.round((e.start - T0) /
     eq('the SHOP_KEY isn’t a device token', (await api('state', 'clock-test-key-clock-test-key-clock-test-key')).status, 401);
     const pairing = (await tool('clock_devices', { pair: true, label: 'Shop tablet' })).pairing as { code: string };
     eq('Cabinet Studio makes a pairing code', /^[A-Z2-9]{8}$/.test(pairing.code), true);
-    const p1 = await api('pair', null, { code: pairing.code.toLowerCase(), kind: 'kiosk' });
-    const p2 = await api('pair', null, { code: pairing.code, kind: 'kiosk' });
-    eq('the code pairs once (typed in either case), then it’s spent', `${p1.status}|${typeof p1.j.token}|${p2.status}`, '200|string|401');
-    const kiosk = p1.j.token as string;
-    eq('the device token isn’t stored, only its hash', [...kv.entries()].some(([k, v]) => k.includes(kiosk) || v.includes(kiosk)), false);
+    eq('pairing codes are POST-only', (await api('pair', null)).status, 405);
+    eq('pairing code is stored only as a digest', [...store.m].some(([k, v]) => k.includes(pairing.code) || JSON.stringify(v).includes(pairing.code)), false);
+    stopPairWrite = true;
+    eq('failure after code consumption rolls back the pairing transaction', (await api('pair', null, { code: pairing.code, kind: 'kiosk' })).status, 500);
+    stopPairWrite = false;
+    const concurrent = await Promise.all([
+      api('pair', null, { code: pairing.code.toLowerCase(), kind: 'kiosk' }),
+      api('pair', null, { code: pairing.code, kind: 'kiosk' }),
+    ]);
+    eq('a pairing code produces one token even with simultaneous requests', concurrent.map((r) => r.status).sort().join(' '), '200 401');
+    const kiosk = concurrent.find((r) => r.status === 200)!.j.token as string;
+    eq('a consumed code remains spent', (await api('pair', null, { code: pairing.code })).status, 401);
+    const expired = (await tool('clock_devices', { pair: true })).pairing as { code: string };
+    NOW += 15 * MIN;
+    eq('a code expires at fifteen minutes', (await api('pair', null, { code: expired.code })).status, 401);
+    for (let i = 0; i < 8; i++) await api('pair', null, { code: 'invalid' }, '192.0.2.2');
+    const fresh = (await tool('clock_devices', { pair: true, label: 'Limited test' })).pairing as { code: string };
+    eq('a source over the failed-attempt limit cannot consume a fresh code', (await api('pair', null, { code: fresh.code }, '192.0.2.2')).status, 429);
+    eq('the device token isn’t stored, only its hash', [...kv, ...store.m].some(([k, v]) => k.includes(kiosk) || JSON.stringify(v).includes(kiosk)), false);
     await tool('clock_sync_jobs', { jobs: [{ id: 'jobA', name: 'Synthetic Kitchen', client: 'Test Client', status: 'active' }] });
     const s1 = await api('state', kiosk);
     eq('a paired kiosk reads the clock: projects without prices', `${s1.status}|${s1.j.result.jobs[0].name}|${/"(total|amount|soldTotal)"/.test(JSON.stringify(s1.j.result))}|${JSON.stringify(s1.j.result).includes('price')}`, '200|Synthetic Kitchen|false|false');
@@ -265,6 +329,20 @@ const label = (e: Entry) => `${e.phase}@${e.jobId}:${Math.round((e.start - T0) /
     const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, kp.publicKey, Uint8Array.from(atob(jwt[2].replace(/-/g, '+').replace(/_/g, '/') + '=='.slice(0, (4 - jwt[2].length % 4) % 4)), (c) => c.charCodeAt(0)), enc.encode(`${jwt[0]}.${jwt[1]}`));
     eq('…signed with the Apple key (ES256)', `${ok}|${JSON.parse(atob(jwt[0])).kid}|${JSON.parse(atob(jwt[1].replace(/-/g, '+').replace(/_/g, '/'))).iss}`, 'true|KEY1234567|TEAM123456');
     await api('apns', phone, { kind: 'activity', token: 'cd'.repeat(32), activityId: 'act-1', sandbox: true });
+    const secondPhone = (await api('pair', null, { code: ((await tool('clock_devices', { pair: true, label: 'Second phone' })).pairing as { code: string }).code, kind: 'ios' })).j.token as string;
+    await api('apns', secondPhone, { kind: 'start', token: 'ef'.repeat(32), sandbox: false });
+    let sentBefore = pushes.length;
+    await api('op', kiosk, { opId: 'op-k-3', op: 'switchActivity', activity: 'Casework' });
+    const twoPhones = pushes.slice(sentBefore);
+    eq('one paired phone can update while another paired phone starts', twoPhones.map((p) => p.body.aps.event).sort().join(' '), 'start update');
+    eq('the second phone uses its own registered APNs environment', twoPhones.some((p) => p.url.includes('api.push.apple.com/3/device/efef') && p.body.aps.event === 'start'), true);
+    sentBefore = pushes.length;
+    await api('op', kiosk, { opId: 'op-k-4', op: 'switchActivity', activity: 'Finishing' });
+    eq('another timer change does not send the second phone a duplicate push-to-start', pushes.slice(sentBefore).map((p) => p.body.aps.event).join(' '), 'update');
+    const secondId = ((await tool('clock_devices')).devices as { id: string; label: string }[]).find((d) => d.label === 'Second phone')!.id;
+    await tool('clock_devices', { revoke: secondId });
+    eq('a revoked phone cannot register an APNs token', (await api('apns', secondPhone, { kind: 'start', token: 'ef'.repeat(32) })).status, 401);
+    eq('revocation removes the durable registration', [...store.m].some(([key]) => key.startsWith('push:' + secondId)), false);
     await api('op', phone, { opId: 'op-p-1', op: 'pause', source: 'widget' });
     eq('once the Live Activity is running, changes update it (paused)', `${pushes.at(-1)!.url.includes('cdcd')}|${pushes.at(-1)!.body.aps.event}|${pushes.at(-1)!.body.aps['content-state'].running}`, 'true|update|false');
     await api('op', phone, { opId: 'op-p-2', op: 'stop' });
@@ -275,6 +353,13 @@ const label = (e: Entry) => `${e.phase}@${e.jobId}:${Math.round((e.start - T0) /
     eq('devices listed, with their kind', devs.map((d) => `${d.label}:${d.kind}`).sort().join(' '), 'Shop tablet:kiosk iPhone:ios');
     await tool('clock_devices', { revoke: devs.find((d) => d.kind === 'kiosk')!.id });
     eq('a revoked device is shut out at once; the other still works', `${(await api('state', kiosk)).status}|${(await api('state', phone)).status}`, '401|200');
+    const legacy = 'synthetic-expired-legacy-auth-token';
+    const legacyHash = await crypto.subtle.digest('SHA-256', enc.encode('cjc-clock:' + legacy));
+    const legacyKey = 'clockdev:' + [...new Uint8Array(legacyHash)].map((x) => x.toString(16).padStart(2, '0')).join('');
+    await KV.put(legacyKey, JSON.stringify({ label: 'Legacy synthetic device', kind: 'ios', createdAt: NOW }));
+    eq('a stale legacy KV device record cannot bypass durable authorization', (await api('state', legacy)).status, 401);
+    await tool('clock_devices', { revoke: 'all' });
+    eq('revoke all removes credentials, tokens and outstanding codes', (await api('state', phone)).status === 401 && (await api('pair', null, { code: fresh.code })).status === 401 && (await tool('clock_devices')).devices instanceof Array && (await tool('clock_devices')).devices.length === 0 && ![...store.m.keys()].some((key) => key.startsWith('push:')), true);
     const noDo = { PORTAL: KV, SHOP_KEY: 'clock-test-key' };
     const r = await worker.fetch(new Request(`https://portal.test/${shopCode}`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'clock_state', arguments: {} } }) }), noDo as never);
     eq('before the clock is set up on the portal: a plain answer saying so', /isn’t set up on the portal/.test(JSON.stringify(await r.json())), true);

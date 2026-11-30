@@ -6,6 +6,7 @@ import http from 'node:http';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import worker from '../portal/src/worker';
+import { clockFixtureStore } from './clock-fixture-store';
 import { ShopClock } from '../portal/src/clockDO';
 
 let failed = 0, passed = 0;
@@ -19,13 +20,7 @@ const KV = {
   async delete(k: string) { kv.delete(k); },
   async list({ prefix }: { prefix: string }) { return { keys: [...kv.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
 };
-const m = new Map<string, unknown>();
-const store = {
-  async get<T>(k: string) { const v = m.get(k); return v === undefined ? undefined : (structuredClone(v) as T); },
-  async put<T>(k: string, v: T) { m.set(k, structuredClone(v)); },
-  async delete(k: string) { return m.delete(k); },
-  async list<T>({ prefix }: { prefix: string }) { return new Map([...m.entries()].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k, structuredClone(v) as T])); },
-};
+const store = clockFixtureStore();
 const dobj = new ShopClock({ storage: store });
 const env = { PORTAL: KV, SHOP_KEY: 'kiosk-test-key', CLOCK: { idFromName: () => 'owner', get: () => ({ fetch: (u: string, init?: RequestInit) => dobj.fetch(new Request(u, init)) }) } };
 let down = false;

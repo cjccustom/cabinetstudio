@@ -3,6 +3,7 @@
 // the client's pages it draws. Nothing leaves the browser: calls to QuickBooks, Dropbox, email or any
 // other outside service are refused here and the worker carries on as it does when they're down.
 import worker from '../../portal/src/worker';
+import { clockFixtureStore } from '../clock-fixture-store';
 import { ShopClock } from '../../portal/src/clockDO';
 
 export const ORIGIN = 'https://portal.review.example';
@@ -37,13 +38,13 @@ export function makeEnv(prefix: string, seed: { kv: Record<string, Stored>; cloc
     async list({ prefix: p = '' }: { prefix?: string } = {}) { return { keys: [...m.keys()].filter((k) => k.startsWith(p)).map((name) => ({ name, metadata: m.get(name)?.meta })), list_complete: true }; },
   };
   const c = persisted(`${prefix}.clock`, seed.clock as Record<string, Stored>);
-  const store = {
-    async get<T>(k: string) { const e = c.m.get(k); return e === undefined ? undefined : (structuredClone(e.v) as T); },
-    async put<T>(k: string, v: T) { c.m.set(k, { v: structuredClone(v) as never }); c.save(); },
-    async delete(k: string) { const had = c.m.delete(k); c.save(); return had; },
-    async list<T>({ prefix: p = '' }: { prefix?: string } = {}) { return new Map([...c.m.entries()].filter(([k]) => k.startsWith(p)).map(([k, e]) => [k, structuredClone(e.v) as T])); },
-  };
-  const dobj = new ShopClock({ storage: store } as never);
+  const rows = new Map([...c.m].map(([key, entry]) => [key, entry.v] as [string, unknown]));
+  const store = clockFixtureStore(rows, () => {
+    c.m.clear();
+    for (const [key, value] of rows) c.m.set(key, { v: value as never });
+    c.save();
+  });
+  const dobj = new ShopClock({ storage: store });
   return { PORTAL: KV, SHOP_KEY, CLOCK: { idFromName: () => 'owner', get: () => ({ fetch: (u: string, init?: RequestInit) => dobj.fetch(new Request(u, init)) }) } };
 }
 

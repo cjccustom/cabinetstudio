@@ -107,6 +107,7 @@ export const defaultSettings = (): Settings => ({
 });
 
 export type OpName = 'start' | 'switchActivity' | 'switchJob' | 'pause' | 'break' | 'resume' | 'resumeLast' | 'stop';
+const TIMER_OPS = new Set<OpName>(['start', 'switchActivity', 'switchJob', 'pause', 'break', 'resume', 'resumeLast', 'stop']);
 export interface Op { opId: string; op: OpName; jobId?: string; activity?: string; at?: number; device?: string; source?: Source; note?: string }
 
 interface Transition { at: number; op: OpName; jobId?: string; activity?: string; opId: string }
@@ -170,7 +171,7 @@ export class Clock {
 
   /** Run an operation once: the same opId returns what it returned the first time. */
   async once<T>(opId: string | undefined, run: () => Promise<T>): Promise<T> {
-    if (!opId || !/^[A-Za-z0-9_.:-]{6,80}$/.test(opId)) throw new ClockError('Each change needs an opId (6 to 80 letters, digits, - _ . :).');
+    if (typeof opId !== 'string' || !/^[A-Za-z0-9_.:-]{6,80}$/.test(opId)) throw new ClockError('Each change needs an opId (6 to 80 letters, digits, - _ . :).');
     const done = await this.s.get<{ at: number; result: T }>(`o:${opId}`);
     if (done) return done.result;
     const result = await run();
@@ -213,6 +214,9 @@ export class Clock {
   /** Start, switch, pause, take a break, resume, stop. */
   async apply(op: Op) {
     return this.once(op.opId, async () => {
+      if (!TIMER_OPS.has(op.op)) throw new ClockError('Unknown timer operation.');
+      if (op.at !== undefined && !Number.isFinite(op.at)) throw new ClockError('Invalid timer timestamp.');
+      if ((op.activity !== undefined && typeof op.activity !== 'string') || (op.jobId !== undefined && typeof op.jobId !== 'string')) throw new ClockError('Invalid project or activity.');
       const now = this.now();
       const m = await this.meta();
       let at = Math.min(op.at ?? now, now);
@@ -268,19 +272,24 @@ export class Clock {
     const note = `Changed afterwards by ${op.device ?? op.source ?? 'a device'} (offline): ${op.op}${op.activity ? ` ${op.activity}` : ''}`;
     // What was being done just before: the stretch this one splits
     const before = (await this.entries(at - 1, at + 1)).find((e) => e.start < at && e.end > at && e.timer) ?? (await this.entries(at - 864e5, at)).filter((e) => e.timer && e.end <= at + 1000).pop();
+    let target: { jobId: string; phase: string } | undefined;
+    if (op.op !== 'stop' && op.op !== 'pause' && op.op !== 'break') {
+      const resume = op.op === 'resume' || op.op === 'resumeLast';
+      const a = await this.activity(op.activity ?? before?.phase ?? (resume || op.op === 'switchJob' ? m.last?.activity : undefined));
+      const carriesProject = op.op === 'switchActivity' || resume;
+      if (op.op === 'switchJob' && !a.project && op.jobId !== SHOP_JOB) throw new ClockError('Pick an activity for this project.');
+      target = {
+        jobId: a.project ? await this.job(op.jobId ?? before?.jobId ?? (carriesProject ? m.last?.jobId : undefined), a) : SHOP_JOB,
+        phase: a.id,
+      };
+    }
     const covered = (await this.entries(at, next)).filter((e) => e.timer);
     for (const e of covered) {
       if (e.start < at) await this.putEntry({ ...e, end: at, review: note, updatedAt: this.now() });
       if (e.end > next) await this.putEntry({ ...e, id: e.start < at ? uid('e') : e.id, start: next, review: note, updatedAt: this.now() });
       else if (e.start >= at) await this.dropEntry(e.id);
     }
-    let added = 0;
-    if (op.op !== 'stop' && op.op !== 'pause' && op.op !== 'break') {
-      const a = await this.activity(op.op === 'switchJob' || op.op === 'resume' || op.op === 'resumeLast' ? op.activity ?? before?.phase ?? m.last?.activity : op.activity ?? before?.phase);
-      const jobId = op.op === 'switchActivity' || op.op === 'resume' || op.op === 'resumeLast' ? (a.project ? op.jobId ?? before?.jobId ?? m.last?.jobId : SHOP_JOB) : a.project ? op.jobId ?? before?.jobId : SHOP_JOB;
-      if (!jobId) throw new ClockError('Pick a project for this activity.');
-      added = await this.fill({ id: uid('e'), jobId, phase: a.id, start: at, end: next, source: op.source, device: op.device, status: 'confirmed', timer: true, createdAt: this.now() }, note);
-    }
+    const added = target ? await this.fill({ id: uid('e'), ...target, start: at, end: next, source: op.source, device: op.device, status: 'confirmed', timer: true, createdAt: this.now() }, note) : 0;
     m.transitions.push({ at, op: op.op, jobId: op.jobId, activity: op.activity, opId: op.opId });
     m.transitions.sort((a, b) => a.at - b.at);
     await this.bump(m, at);
@@ -288,11 +297,16 @@ export class Clock {
   }
 
   /** Several operations from a device that was offline, oldest first. Each is applied once (by its opId). */
-  async sync(ops: Op[]) {
+  async sync(ops: Op[], apply: (op: Op) => Promise<unknown> = (op) => this.apply(op)) {
     const results: { opId: string; ok: boolean; error?: string }[] = [];
-    for (const op of [...ops].sort((a, b) => (a.at ?? 0) - (b.at ?? 0))) {
-      try { await this.apply(op); results.push({ opId: op.opId, ok: true }); }
-      catch (e) { results.push({ opId: op.opId, ok: false, error: (e as Error).message }); }
+    const timestamp = (op: Op) => Number.isFinite(op.at) ? (op.at ?? 0) : 0;
+    for (const op of [...ops].sort((a, b) => timestamp(a) - timestamp(b))) {
+      try { await apply(op); results.push({ opId: op.opId, ok: true }); }
+      catch (e) {
+        // A storage failure is retryable. The client must keep its queue and replay any already committed IDs.
+        if (!(e instanceof ClockError) || e.status >= 500) throw e;
+        results.push({ opId: op.opId, ok: false, error: e.message });
+      }
     }
     return { results, state: await this.state() };
   }

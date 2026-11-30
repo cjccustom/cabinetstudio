@@ -4,11 +4,11 @@
 // (APNS_KEY_P8, APNS_KEY_ID, APNS_TEAM_ID, APNS_TOPIC = the app's bundle id). The clock itself never
 // depends on it: if a push fails or iOS doesn't show the Live Activity, the labor records are the same.
 //
-// Tokens the app registers (kept in KV `clockapns`): a push-to-start token (iOS 17.2 and later, to start
+// Tokens the app registers (kept in the clock's Durable Object): a push-to-start token (iOS 17.2 and later, to start
 // a Live Activity from the server), and each running Live Activity's update token.
 import type { Env } from './store';
 
-export interface ApnsToken { kind: 'start' | 'activity'; token: string; activityId?: string; sandbox: boolean; device: string; updatedAt: number }
+export interface ApnsToken { kind: 'start' | 'activity'; token: string; activityId?: string; sandbox: boolean; device: string; updatedAt: number; startedSession?: number }
 export interface LiveState { project: string; activity: string; startedAt: number; running: boolean; pausedAt?: number; dayStart: number }
 
 export const apnsReady = (env: Env) => !!(env.APNS_KEY_P8 && env.APNS_KEY_ID && env.APNS_TEAM_ID && env.APNS_TOPIC);
@@ -34,13 +34,6 @@ export async function apnsJwt(env: Env, now = Date.now()): Promise<string> {
   return jwt;
 }
 
-export const getTokens = async (env: Env) => ((await env.PORTAL.get('clockapns', 'json')) as ApnsToken[] | null) ?? [];
-export async function putToken(env: Env, t: ApnsToken) {
-  const list = (await getTokens(env)).filter((x) => !(x.device === t.device && x.kind === t.kind && (t.kind === 'start' || x.activityId === t.activityId)));
-  await env.PORTAL.put('clockapns', JSON.stringify([...list, t].slice(-20)));
-}
-export async function dropTokens(env: Env, pred: (t: ApnsToken) => boolean) { await env.PORTAL.put('clockapns', JSON.stringify((await getTokens(env)).filter((t) => !pred(t)))); }
-
 /** The Live Activity push for the clock's state now: start it, update it, or end it. */
 export function livePayload(event: 'start' | 'update' | 'end', st: LiveState | null, now = Date.now()) {
   const ts = Math.floor(now / 1000);
@@ -51,27 +44,43 @@ export function livePayload(event: 'start' | 'update' | 'end', st: LiveState | n
   return { aps };
 }
 
-/** Send the clock's state to every registered Live Activity (or start one). Failures are logged, never thrown. */
-export async function pushLive(env: Env, st: LiveState | null, now = Date.now()) {
-  if (!apnsReady(env)) return { sent: 0, skipped: 'not set up' };
-  const tokens = await getTokens(env);
-  const acts = tokens.filter((t) => t.kind === 'activity');
-  const jobs: { t: ApnsToken; event: 'start' | 'update' | 'end' }[] = acts.length ? acts.map((t) => ({ t, event: st ? 'update' : 'end' })) : st?.running ? tokens.filter((t) => t.kind === 'start').map((t) => ({ t, event: 'start' })) : [];
-  let sent = 0;
+type Delivery = { key: string; token: ApnsToken; event: 'start' | 'update' | 'end' };
+
+export function liveDeliveries(tokens: Map<string, ApnsToken>, state: LiveState | null, session: number | undefined): Delivery[] {
+  const active = new Set([...tokens.values()].filter((t) => t.kind === 'activity').map((t) => t.device));
+  return [...tokens].flatMap(([key, token]): Delivery[] => {
+    if (token.kind === 'activity') return [{ key, token, event: state ? 'update' : 'end' }];
+    if (state?.running && session !== undefined && !active.has(token.device) && token.startedSession !== session) {
+      return [{ key, token, event: 'start' }];
+    }
+    return [];
+  });
+}
+
+/** Send registered devices the clock state. Delivery never changes the labor record. */
+export async function pushLive(env: Env, state: LiveState | null, session: number | undefined, tokens: Map<string, ApnsToken>, finish: (key: string, token: ApnsToken, result: 'remove' | number) => Promise<void>, now = Date.now()) {
+  const deliveries = liveDeliveries(tokens, state, session);
+  if (!apnsReady(env) || !deliveries.length) return;
   const jwt = await apnsJwt(env, now);
-  for (const { t, event } of jobs) {
+  await Promise.all(deliveries.map(async ({ key, token, event }) => {
     try {
-      const res = await fetch(`https://${t.sandbox ? 'api.sandbox.push.apple.com' : 'api.push.apple.com'}/3/device/${t.token}`, {
+      const res = await fetch(`https://${token.sandbox ? 'api.sandbox.push.apple.com' : 'api.push.apple.com'}/3/device/${token.token}`, {
         method: 'POST',
         headers: { authorization: `bearer ${jwt}`, 'apns-push-type': 'liveactivity', 'apns-topic': `${env.APNS_TOPIC}.push-type.liveactivity`, 'apns-priority': '10', 'content-type': 'application/json' },
-        body: JSON.stringify(livePayload(event, st, now)),
+        body: JSON.stringify(livePayload(event, state, now)),
+        signal: AbortSignal.timeout(3000),
       });
-      if (res.ok) { sent++; if (event === 'end') await dropTokens(env, (x) => x.token === t.token); }
-      else if (res.status === 410 || res.status === 400) await dropTokens(env, (x) => x.token === t.token); // gone, or a bad token: forget it
-      else await logApns(env, `${res.status} ${await res.text().catch(() => '')}`);
-    } catch (e) { await logApns(env, String((e as Error).message || e)); }
-  }
-  return { sent };
+      if ((event === 'end' && res.ok) || res.status === 410) await finish(key, token, 'remove');
+      else if (res.ok && event === 'start' && session !== undefined) await finish(key, token, session);
+      else if (!res.ok) {
+        const failure = await res.json().catch(() => null) as { reason?: string } | null;
+        if (res.status === 400 && failure?.reason === 'BadDeviceToken') await finish(key, token, 'remove');
+        else await logApns(env, `APNs rejected delivery (HTTP ${res.status})`);
+      }
+    } catch {
+      await logApns(env, 'APNs delivery did not complete');
+    }
+  }));
 }
 async function logApns(env: Env, msg: string) {
   const log = ((await env.PORTAL.get('apnslog', 'json')) as { at: number; msg: string }[] | null) ?? [];
