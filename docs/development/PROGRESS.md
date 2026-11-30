@@ -214,3 +214,22 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - **Cover picture:** the presentation set-up has a cover picker. The default is the first model rendering.
   - **Physical print:** a print on paper and presentation-grade (path-traced) renders on a real GPU remain to be checked (6.7).
 - **Next action:** independent verification of 6.4 (CS-610, CS-622, P5 output acceptance). Push `sprint/customer-presentation` only when instructed.
+
+## 2026-11-30 — work package 6.5 (usability: CS-627, CS-628; CS-623 to CS-626 and CS-629 registered)
+
+- **6.4 synchronized first:** `sprint/customer-presentation` was pushed at f814eb3 as a new branch with an explicit ref and no force. The remote hash was confirmed.
+- **Base:** f814eb3.
+- **Branch:** `sprint/usability`, pushed for review. Not merged, not deployed.
+- **Commits:**
+  - d7eb851 CS-627 and `check:usability`;
+  - e9cd98a CS-628;
+  - the documentation and handoff commit, the last safe commit.
+- **Changed files:**
+  - `src/styles.css`, `src/ui/Business.tsx`, `Clients.tsx`, `Cutlist.tsx`, `Drawings.tsx`, `RoomTabs.tsx`, `scripts/check-usability.ts` (new), `package.json` (CS-627);
+  - `src/model/presentation.ts`, `src/model/rendering.ts`, `src/ui/PresentationPlan.tsx`, `scripts/check-presentation.ts`, `scripts/browser-present.ts` (CS-628);
+  - documents: CURRENT-SPRINT.md, ISSUE-REGISTER.md, VERIFICATION.md, this file, HANDOFF.md, `evidence/6.5/`.
+- **Tests:** `check:usability` 0 findings in 39 views, `check:presentation` 62, `check:browser-present` 25, `check:phase5` 76, `check:phase6` 54, `test`, `tsc` clean.
+- **Owner notes:**
+  - **Older pictures:** model renderings with no design key are now held back from customer presentations until you mark them "Checked: it matches the design" or render them again.
+  - **Cost findings:** CS-623 to CS-626 are scheduled before final integration.
+- **Next action:** independent review of 6.5 on GitHub. 6.6 starts only when you approve it.

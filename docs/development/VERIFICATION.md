@@ -187,3 +187,25 @@ Base 19cbdd8 (the synchronization checkpoint; 74a9e14..19cbdd8 is one documentat
 **Limits:**
 - The renders are Quick quality from software WebGL: representative of the app's output, but not presentation-grade path-traced pictures, and not evidence of real GPU performance.
 - The app's "straight on" composition crops the Ellery base cabinets at the bottom. It's kept as the app made it.
+
+## Implementer run, sprint/usability (work package 6.5, 2026-11-30)
+
+- **Base:** f814eb3 (6.4, provisionally accepted, pushed).
+- **Commits:**
+  - d7eb851: CS-627;
+  - e9cd98a: CS-628.
+- **Scope:** CSS minimums, labels, keyboard handling and the presentation picture rule. No calculation changed, so the benchmark estimates weren't regenerated; 6.4's evidence stands.
+
+| Check | Result |
+|---|---|
+| `npm run build:preview && npm run check:usability` (new) | No findings across 39 tab views: 13 tabs at desktop 1440×900, iPad landscape 1180×820 and iPad portrait 820×1180 (touch). Before: 625 small controls, 5 unlabelled fields, 0 sideways scrolling; the room-remove control unreachable by keyboard (not measured by the scan; found in source) |
+| `check:presentation` | 62 passed (4 new for CS-628) |
+| `check:browser-present` (the built app) | 25 passed. Fixture pictures now carry their design keys |
+| `check:phase5` / `check:phase6` / `test` | 76 / 54 / passed |
+| `npx tsc --noEmit -p .` | Clean |
+
+**Screenshots:** `docs/development/evidence/6.5/` (iPad portrait with touch emulation; `pointer: coarse` confirmed true).
+
+**Not run:** the other suites (unchanged code), the Python verifiers and benchmark regeneration (no calculation changed), and `review:package`.
+
+**Not verified:** a physical iPad, a screen reader, a physical print.

@@ -1,52 +1,33 @@
-# Current work package — 6.4: Customer-facing quality
+# Current work package — 6.5: Usability
 
-Status: complete 2026-11-30, pending independent verification (see PROGRESS.md and VERIFICATION.md).
+Status: complete 2026-11-30, for independent review on GitHub.
 
-- **Base:** 19cbdd8, the synchronization checkpoint on `sprint/cost-reconciliation`. 6.3 (CS-605, CS-607, CS-613 and the CS-612 amendment) awaits independent verification.
-- **Branch:** `sprint/customer-presentation`.
+- **Base:** f814eb3, the end of 6.4, provisionally accepted and pushed to `sprint/customer-presentation`.
+- **Branch:** `sprint/usability`.
+- **Assignment:** owner-started; `docs/coordination/NEXT-ASSIGNMENTS.md` on the coordination branch.
 - **Limits:**
-  - no merge, deploy or GitHub synchronization until instructed;
-  - selling-price standards, signed agreements and production-release safeguards preserved;
-  - no native mobile functionality. The presentation data is kept reusable by Cabinet Studio Mobile, without widening scope.
+  - **No financial corrections in this sprint.** They're registered and scheduled before final integration.
+  - **Mobile:** none, and no clock-integrity work (that's Codex's).
+  - **Calculations, prices and agreements:** unchanged.
+  - **Integration:** no merge and no deploy.
 
-## Changes between the reviewed commit 74a9e14 and the checkpoint 19cbdd8
+## Scope
 
-| Commit | Files | Change |
-|---|---|---|
-| 19cbdd8 | `docs/development/PROGRESS.md` (+14 lines) | The GitHub synchronization checkpoint: GitHub blocked (403, authentication), local history verified linear, the bundle exported, the next action |
+1. **Usability findings on the built app.** `check:usability` (new) runs the built app at desktop (1440×900) and iPad landscape and portrait (1180×820, 820×1180), on every workspace tab, with a fictional multi-room job. It measures:
+   - the page scrolling sideways;
+   - controls too small to hit (under 24 px, WCAG 2.5.8) or touch;
+   - buttons with no name and fields with no label;
+   - pictures with no text;
+   - whether the save status is in sight;
+   - whether every workspace tab can be reached.
 
-There's exactly one commit, and it's documentation only. No source, test, fixture, price or release code changed, so 6.3's verification evidence still applies as delivered. Check with `git diff --stat 74a9e14 19cbdd8`.
-
-## Scope (BACKLOG 6.4: CS-610, P5-01–08 acceptance, approved visuals and alternative revision provenance; gate: PDF, offline and portal version tests)
-
-1. **CS-610: professional presentation output**
-   - **Cover:** a featured picture of the project (chosen by the owner, or the first model rendering of the first design shown).
-   - **Layout:** page density and visual hierarchy improved. Each design's scope and materials sit side by side, the comparison carries each design's picture, and elevations go two to a page. Nothing is split across pages.
-   - **Representative fixtures:** the Ellery and Novak sample packages, made with real model renderings from the app's own renderer in a test browser, as HTML and PDF.
-2. **Alternative and revision provenance**
-   - **The design reference:** every design shown carries one. It's a short, readable form of the revision fingerprint used by approvals and releases, and appears on the cover, the design's pages and the fine print. A presentation has its own reference and issue date.
-   - **The portal:** its priced designs carry the same reference.
-3. **Approved visuals**
-   - **Current pictures only:** a picture rendered from an earlier version of a design is left out of what the customer sees, and the owner is told which and why. AI pictures still appear only beside their model rendering.
-   - **The record:** the presentation log records exactly what was shown (designs, their references, pictures).
-4. **P5-01 to P5-08 acceptance:** checked at output level, in the generated presentation, proposal and portal text, not only in unit tests.
-5. **Privacy, offline and PDF**
-   - **Privacy:** no costs, labor, margins, markups, manufacturing instructions, suppliers, credentials or internal alternatives. The check covers HTML, PDF text, SVG, image metadata and free text.
-   - **Offline:** nothing is fetched.
-   - **PDF:** Letter, with nothing clipped or split.
-   - **Phone and desktop layouts.**
-6. **A reusable contract:** the customer presentation data (`CustomerPresentation`) is a versioned, serializable, customer-safe structure, and a JSON copy goes with the package, so the iPad's Presenting mode can later reuse it. It's documented; no mobile code.
-
-**Out:**
-- new presentation features (interactive 3D in the package, new comparison kinds);
-- navigation changes (6.5);
-- rendering engine changes;
-- proposal and agreement wording;
-- price changes.
+   Confirmed findings are corrected (CS-627).
+2. **Legacy presentation pictures (CS-628):** a model rendering with no design key is unverified. It's held back from customers until the owner reviews it and marks it current, or renders it again.
+3. **Issue IDs reconciled:** CS-622 stays the render-provenance finding of 6.4. The cost findings get the next free IDs (CS-623 to CS-626) and are scheduled before final integration, not in this sprint.
+4. **Retained for targeted refinement or integration (CS-629):** presentation pagination, drawing scale, and render camera framing.
 
 ## Acceptance
 
-- **Fixtures:** the representative HTML and PDF fixtures have a cover picture, model renderings, design references and denser pages. The PDF pages are reviewed as images.
-- **Visuals:** a stale picture never reaches a customer document, and an internal alternative never does either (name, picture, price, reference).
-- **Checks:** `check:presentation` (new) covers the items above. `check:browser-present`, `check:phase5`, `check:phase6`, `check:portal5` and `check:portal` still pass. The selling estimates of the ten benchmarks are unchanged.
-- **Documents:** the registers, PROGRESS.md and the delivery ZIP (HTML and PDF presentations, screenshots, sanitized source, an incremental bundle, patches and evidence).
+- `check:usability`: no findings across the 39 tab views. Before the fixes: 625 small controls, 5 unlabelled fields, and one control unreachable by keyboard.
+- `check:presentation`, `check:browser-present` and `check:phase5` pass. The `tsc` and portal type checks are clean.
+- Calculations aren't touched (CSS, labels and the presentation picture rule only), so the benchmark estimates aren't regenerated. 6.4's evidence stands.
