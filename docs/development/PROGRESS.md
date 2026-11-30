@@ -256,3 +256,15 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - **CS-631:** the double-counted case fronts in the default estimate is for your decision.
   - **Beds:** still one species.
 - **Next action:** independent review. No next assignment without you.
+
+## 2026-11-30 — 6.6b closeout (CS-632 fixed; CS-631 investigated; CS-633 registered)
+
+- **Base:** c2bd6e1.
+- **Branch:** `sprint/component-materials`.
+- **Commits:** 3912f0d (code), then the documentation commit, which is the last safe commit.
+- **Tests:** `check:components` 26, prior-commit comparison byte-identical, `check:furniture` 40, `check:construction` 56, `check:engineering` 35, `check:costs` 42, `check:pricing-version` 41, `check:phase6` 54, `test`, `tsc`.
+- **Owner decisions:**
+  - **CS-631:** approve calculation 2 for new estimates (impact in the analysis), and say which description of the solid grade is intended.
+  - **CS-633:** the table lumber omissions.
+- **Beds:** still open.
+- **Next action:** independent review. No next work package without you.

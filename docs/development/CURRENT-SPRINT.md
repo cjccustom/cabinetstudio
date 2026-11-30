@@ -1,4 +1,8 @@
-# Current work package — 6.6a closeout and 6.6b: component materials and grain
+# Current work package — 6.6b closeout (component materials and grain)
+
+The closeout (3912f0d, on `sprint/component-materials` from c2bd6e1) corrects 6.6b per the review (CS-632), investigates CS-631 with a versioned correction proposed, and registers CS-633. See ISSUE-REGISTER.md and HANDOFF.md.
+
+# Previously — 6.6a closeout and 6.6b: component materials and grain
 
 Status: complete 2026-11-30, for independent review on GitHub.
 

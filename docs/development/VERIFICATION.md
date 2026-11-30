@@ -247,3 +247,14 @@ Base 19cbdd8 (the synchronization checkpoint; 74a9e14..19cbdd8 is one documentat
 - **A table with choices:** priced by A&M's $/BF (or your own and the job's prices), not A&M's lineal-foot board lines.
 - **Grain rendering:** the 3D grain turns relative to the texture's default direction.
 - **Software WebGL:** the renders ran on software WebGL only.
+
+## Implementer run, 6.6b closeout (3912f0d, 2026-11-30)
+
+| Check | Result |
+|---|---|
+| `npm run check:components` | 26 passed. Grain only: physical sizes, drawer boxes, hinges, joinery, construction sizes and machining, and the estimate all unchanged; cut sizes with the grain; short grain and cross-grain movement. Species: table lumber from engineering components (stretchers and slats included) against hand-summed board feet and prices; case lumber and plywood from the construction (each component once, 1/4" back, edge banding, missing prices); unchanged drawer-box and hinge lines; customer wording. CS-631: calculation 1 by default, 2 from the construction |
+| Outputs without choices against the prior commit 31966b9 (worktree) | Byte-identical: parts, estimates, checks, scope, engineering, construction and quote totals (`evidence/6.6b/baseline-no-choices.md`) |
+| `scripts/review/cs631.ts` | CS-631 analysis written (`evidence/6.6b/CS-631-analysis.md`) |
+| `check:furniture` 40, `check:construction` 56, `check:engineering` 35, `check:costs` 42, `check:pricing-version` 41, `check:phase6` 54, `test`, `tsc` | All passed or clean |
+
+**Not run:** unrelated suites, rendering (unchanged), benchmark regeneration (the prior-commit comparison covers outputs without choices).

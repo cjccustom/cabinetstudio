@@ -1,29 +1,49 @@
-# Desktop handoff — 6.6a closeout and 6.6b (component materials and grain)
+# Desktop handoff — 6.6b closeout
 
 - **Branch:** `sprint/component-materials`.
-- **Base:** 31966b9 (6.6a).
+- **Base:** c2bd6e1.
+- **Code:** 3912f0d.
 - **Head:** the commit that adds this file.
 - **Not merged, not deployed.**
 
-## 6.6a closeout (f9846f7, be12ff6, separate commit)
+## Corrected (CS-632)
 
-- **`keepRendered`:** store, then guard (run, cancel, job, alternative, design revision) immediately before commit. The old file is kept until the new picture is committed; an unused new file is removed.
-- **Framing:** checked by projecting all eight subject corners, so oblique and corner views are verified, not assumed. The lens widens or the crop is said; manual views are untouched. Furniture is framed from farther back, looking down; wall runs are checked at their own depth.
-- **Tests:** stop-after-current over two pictures, six save-sequence cases, projected corner fits.
+- **Grain never changes physical sizes.** Drawer boxes and their pricing, hardware and joinery are unaffected. `cutSize` gives sizes with the grain for cut lists and engineering. A grain choice alone changes no quantity or price.
+- **Species estimates come from the canonical components:**
+  - **Tables:** from the engineering components, with stretchers, shelves, slats, feet and columns included.
+  - **Case pieces:** from the construction schedule, each component once. Sheet materials are by thickness (1/4" backs and panels), lumber by species (secondary poplar), edge banding where banded, and missing prices are marked.
+- **Customer scope:** names the components in another species.
 
-## 6.6b (0938754)
+## Investigated (CS-631): a decision for you
 
-- **Data:** per-component species and grain on tables, benches and case pieces, keyed by stable component ids. Nothing set means identical output.
-- **Carried through:** parts and cut-list dimensions with the grain; engineering and construction schedules; 3D texture species and rotation; board feet and cost by species; short-grain and movement checks; solid versus sheet/veneer.
-- **Editor:** "Materials by part" in the table and case editors.
-- **Registered:** CS-631, double-counted fronts in the default case estimate, for your decision.
+The evidence is `docs/development/evidence/6.6b/CS-631-analysis.md`. Today's case estimate:
+- **double counts** paint- and stain-grade drawer fronts;
+- **omits** web frames and corner blocks;
+- **prices some solid parts as plywood:** plinths, and a solid piece's bottom, sub-top and dividers.
+
+That last point comes from a disagreement inside the model: the solid grade is described as plywood for the back, bottom and web frames, while the construction builds them solid.
+
+**Proposed:** calculation version 2, construction-based, for new estimates. Version 1 stays the default and keeps issued and signed estimates as they are.
+
+**Impact on the fictional fixtures:**
+
+| Piece | Materials | Job selling price |
+|---|---|---|
+| Paint-grade dresser | +$50 | +$90 |
+| Stain-grade cherry dresser | +$514 | +$1,010 |
+| Stain-grade white oak nightstand | +$231 | +$450 |
+| Solid walnut sideboard | +$1,483 | +$2,920 |
+
+## Registered
+
+**CS-633:** today's table lumber omits stretchers, shelves, slats and feet. A versioned correction is proposed, for your approval.
 
 ## Tests actually run
 
 | Test | Result |
 |---|---|
-| `check:render` | 37 |
-| `check:components` | 23 |
+| `check:components` | 26 |
+| Outputs without choices against 31966b9 | byte-identical |
 | `check:furniture` | 40 |
 | `check:construction` | 56 |
 | `check:engineering` | 35 |
@@ -35,7 +55,6 @@
 
 ## Limits
 
-- **Beds:** one species.
-- **Tables with choices:** priced by $/BF (own, then A&M, then the job's), not A&M lineal-foot lines.
-- **Benchmarks:** not regenerated; the no-choice identity is tested instead.
-- **Rendering:** software WebGL only.
+- **Beds:** remain open.
+- **Deferred:** the general library, parametric connections, drawings, and lighting and photo perspective.
+- **CS-623 to CS-626:** still due before integration.
