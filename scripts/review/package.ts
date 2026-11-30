@@ -81,7 +81,7 @@ function presentation(p: Project, title: string, notes: string) {
     const found = customerFindings(text);
     if (found.length) throw new Error(`${it.file}.pdf: ${found.map((f) => f.text).join(' | ')}`);
     const pages = (readFileSync(pdfFile).toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length;
-    summary.push(`| ${it.file} | ${it.d.alternatives.map((a) => `${a.name} (${a.ref})`).join(', ')} | ${it.d.reference} | ${it.d.alternatives.reduce((n, a) => n + a.pictures.length, 0)} | ${pages} |`);
+    summary.push(`| ${it.file} | ${it.d.alternatives.map((a) => `${it.d.alternatives.length > 1 ? a.name : 'Your design'} (${a.ref})`).join(', ')} | ${it.d.reference} | ${it.d.alternatives.reduce((n, a) => n + a.pictures.length, 0)} | ${pages} |`);
   }
   await browser.close();
   writeFileSync(join(pres, 'README.md'), `# Representative presentation packages

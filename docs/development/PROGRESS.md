@@ -190,7 +190,7 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - fc0ff3c Review: real model renderings for the representative presentations (review:renders); packages with drawings, data, PDF pages and screenshots; presentation contract; CS-610 and CS-622 in the register
   - ec7fc6e CS-622: each picture stamped with the design it shows; out-of-date checked per alternative
   - 52a8588 CS-610: no picture shown twice, side-by-side in the same light, 'Your design' for one design, captions name the design once, headings kept with their scope
-  - The commit that records this entry is the last safe commit.
+  - The last commit on the branch (the review README's one-design wording and this line) is the last safe commit.
 - **Changed files:**
   - `src/model/presentation.ts` (references, current pictures, cover, layout, JSON, log);
   - `src/drawings/presentationDrawings.ts` (new);
