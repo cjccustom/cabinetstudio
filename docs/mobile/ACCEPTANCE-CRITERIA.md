@@ -94,6 +94,14 @@ See [M1e handoff](M1E-HANDOFF.md) for integration details and evidence.
 
 See [M1f handoff](M1F-HANDOFF.md) for results, cutover gates and owner actions.
 
+## M1g · Physical iPhone commissioning
+
+- **Hosted fictional service pass.** Dedicated Cloudflare resources, remote APNs disabled, fictional catalog only, authenticated pairing and revocation, hosted timer operations, and replay without extra labor intervals were verified.
+- **Physical signed Release pending.** Verify eligible local signing, a safe install or in-place test upgrade, normal online use and local Live Activity, offline relaunch, re-pairing with original queued IDs, rejected-event visibility and reconciliation against the authoritative ledger.
+- **Deferred.** Remote APNs, a second test device, physical iPad and TestFlight. Production activation remains an explicit approval gate after the physical checks.
+
+See [M1g handoff](M1G-HANDOFF.md) for evidence, current blockers, and cutover steps.
+
 ## M2
 
 1. **Two-floor property:** a property of at least three rooms on two floors scans into one Property, with persistent room ids, room placement, and floors aligned by hand.

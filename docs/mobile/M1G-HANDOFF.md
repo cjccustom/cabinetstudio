@@ -1,0 +1,38 @@
+# M1g · Physical iPhone commissioning
+
+November 30, 2026 Eastern
+
+| Checkpoint | Git commit |
+| --- | --- |
+| Coordination assignment | `49a4ab64255e8bcafa95644b9525797c487a3ecb` |
+| M1f baseline used for isolated service and Release preflight | `01d09976883c41aeeddf4aea7d65bf9aedeb2da3` |
+| Shared durable ledger and device authorization | `ea8c6301ab1bc072d02ea1cfaffd2d1032df6902` |
+| Shared notification isolation | `b34fc75cfc7b51716368736516b5e9f32fce844b` |
+
+The service is ready for the signed fictional trial. Physical acceptance is open. This checkpoint changes commissioning documentation only.
+
+## Observed results
+
+| Check | Result |
+| --- | --- |
+| Isolated hosting | Wrangler authenticated and verified the dedicated Worker and KV names were unused. Created a dedicated KV namespace and a new SQLite-backed Durable Object namespace for the HTTPS Worker `cabinet-studio-mobile-m1g-fictional`. The new Worker had no custom routes and no APNs provider configuration. Its authenticated export was empty before loading the fictional catalog. The app's ignored Release override points to this isolated hostname. |
+| Hosted auth, catalog, and clock | Anonymous state returned 401. A temporary device paired, read the single fictional project, and was revoked. A second temporary probe ran start, pause, resume, and stop. The hosted authoritative ledger had two 20-second fictional intervals with the pause gap intact. Replaying the four original IDs in reverse request order returned the original ordered receipts and left the two intervals unchanged. The probe was revoked, its state request returned 401, and the timer was stopped. |
+| Signing and device access | Native Xcode and Device Hub listed the iPhone 15 Pro on iOS 18.7.8. Device Hub reported that mirroring requires iOS 27 or later. The Release build stopped at signing for the app and widget because Xcode could not access an Apple account or suitable development profiles. The native Apple Accounts pane showed **Sign In…**. An existing development signing identity is visible locally. |
+| Physical launch, online timer and local Live Activity | Untested on the signed isolated Release. The earlier owner-observed demo evidence remains valid for that demo. |
+| Offline relaunch, re-pairing and rejected-event reconciliation | Untested on the phone. Hosted replay is server evidence and the M1f isolated fixture supplies transaction interruption and rejected-event evidence. |
+| In-place signed migration | Outstanding. No prior isolated signed Release was found in the local Xcode archive and build locations checked. No existing device installation was changed. |
+| Remote APNs, second test device, physical iPad and TestFlight | Deferred. |
+
+No regression suite was rerun. The hosted checks exercised the deployed fictional Worker over HTTPS. The two fictional probe intervals are retained as a known starting total for the phone trial. Production was outside the trial.
+
+## Owner action and phone rehearsal
+
+1. In **Xcode → Settings → Apple Accounts**, sign in to the existing developer team and complete any two-factor prompt. Connect and unlock the iPhone, accept Trust if prompted, and leave Developer Mode enabled. Native Xcode can then obtain the approved Apple Development profiles for the app `com.cjccustomcarpentry.shopclock` and widget `com.cjccustomcarpentry.shopclock.widgets`. Confirm both profiles cover the test iPhone and the shared App Group and prefixed Keychain group. Keep the established Release identifiers. [Apple device and signing setup](https://developer.apple.com/documentation/Xcode/running-your-app-on-simulated-or-physical-devices)
+2. Confirm the phone is safe for the isolated install. If it carries a production Release or pending real events, keep that installation and use a clean test installation for the rehearsal. If no previous isolated Release exists, first install a development-signed prior build against the same fictional host. Queue fictional events offline. Compare both app and widget signing prefixes, App Group, and Keychain group before installing the matching candidate over it. Record prior-to-candidate continuity separately from migration from a previously distributed build.
+3. On the phone, pair with the fictional Worker and exercise project and activity selection, start, pause, resume, stop, and the local Live Activity. Force-quit and relaunch while offline with fictional events waiting. Revoke the isolated credential, reconnect, observe the refusal and then pair with a fresh code. Leave **Unpair this device** unused while events are waiting because it clears the queue. Compare the original event IDs and timestamps with the service receipts and the ledger. Check that deliberately refused fictional input appears in the UI and can be reconciled in Today's Time. Record direct phone observations separately from server results.
+
+## Cutover and rollback
+
+- Close the physical signed, offline and reconciliation gates before seeking explicit production activation approval. Require a change window, an authoritative ledger and timer checkpoint, a known pending count on each affected installation, and a plan to drain or preserve queued IDs before credentials are rotated. Keep remote APNs disabled for initial activation.
+- If any gate fails, pause the cutover, preserve the authoritative ledger and device queues, and leave installed apps and their data in place. Rehearse recovery on the isolated service. Prefer an approved rollback that keeps the M1e authorization and atomic receipts. Restore neither legacy credential acceptance nor an old data snapshot without a separately reviewed recovery plan that reconciles intervening records.
+- Integrate the two shared backend commits through the desktop coordination workflow after review. M1f verified ordered application on the desktop snapshot it reviewed. This checkpoint made no desktop changes.

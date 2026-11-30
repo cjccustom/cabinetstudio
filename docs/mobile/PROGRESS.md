@@ -73,3 +73,8 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 - Local Workers verification passed for SQLite rollback, replay after restart, re-pairing at the API level, and rejected-event reconciliation using fictional entries.
 - Confirmed and fixed MS-029. Device revocation and clock operations completed during delayed mock APNs delivery. Verified both shared backend commits apply cleanly to the current desktop snapshot.
 - Signed upgrade, iPhone offline verification, isolated HTTPS and Apple push delivery require the resources listed in the [M1f handoff](M1F-HANDOFF.md). Physical iPad commissioning remains deferred.
+
+## M1g · Physical iPhone commissioning · November 30, 2026 Eastern
+
+- Provisioned the dedicated fictional HTTPS Worker and verified hosted pairing, revocation, online timer operations and duplicate-free replay with remote APNs off.
+- Release signing reached provisioning and stopped at the Apple Account and missing profiles. Native Device Hub recognized the phone but cannot mirror its current iOS version. No physical check or upgrade was completed. See the [M1g handoff](M1G-HANDOFF.md).

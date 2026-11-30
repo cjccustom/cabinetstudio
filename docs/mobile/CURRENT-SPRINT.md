@@ -1,7 +1,7 @@
-# Current sprint · M1f isolated commissioning
+# Current sprint · M1g physical iPhone commissioning
 
-The branch `mobile/m1f-isolated-commissioning` starts at reviewed M1e checkpoint `f9a500e06a73e2ae6376143b259fae0e4b3dfb60`.
+`mobile/m1g-iphone-commissioning` starts at the reviewed M1f commit `01d09976883c41aeeddf4aea7d65bf9aedeb2da3`.
 
-- Local Workers verification passed for replay and reconciliation, and for notification delay and revocation after the MS-029 fix.
-- The signed Release upgrade, physical offline and re-pairing checks, and Apple push delivery remain pending. See the [M1f handoff](M1F-HANDOFF.md) for the exact owner actions and cutover gates.
-- Physical iPad commissioning remains deferred. Production activation, deployment and M2 require owner approval.
+- Isolated hosted fictional service and timer replay passed. Xcode Apple Account sign-in and safe device preparation are required before the signed Release install and physical checks.
+- See the [M1g handoff](M1G-HANDOFF.md) for evidence, the migration rehearsal, and production cutover and rollback gates.
+- Remote APNs, a second test device, physical iPad and TestFlight are deferred.
