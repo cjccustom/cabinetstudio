@@ -1,3 +1,7 @@
+# Current work package — 7A (QuickBooks read-only bookkeeping foundation)
+
+On `sprint/bookkeeping-review` from e46d798: CS-636, a read-only review of uncategorized posted purchases with suggested accounts, built on the existing financial connector. Drawings and furniture are unchanged. See ISSUE-REGISTER.md and HANDOFF.md.
+
 # Current work package — 6.6c-A (cabinet shop drawings, first bounded package)
 
 On `sprint/cabinet-shop-drawings` from 5acabe7: CS-635, a front elevation sheet in each cabinet's shop drawing. Furniture is deferred and unchanged. See ISSUE-REGISTER.md and HANDOFF.md.

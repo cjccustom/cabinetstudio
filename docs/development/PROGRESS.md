@@ -291,3 +291,16 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - docs and `evidence/6.6c-A/`.
 - **Tests:** `check:shop-drawing` 33, `npm test`, `check:drawings` 43, `tsc`.
 - **Next action:** independent review. Then, per the coordination branch, QuickBooks read-only integration. Nothing further without approval.
+
+## 2026-11-30 — 7A (read-only expense review, CS-636)
+
+- **Base:** e46d798. **Branch:** `sprint/bookkeeping-review`.
+- **Commits:** f0b8c65 (code), then the documentation commit, which is the last safe commit.
+- **Changed:**
+  - `src/model/expenseReview.ts` (new);
+  - `src/shop/shop.ts` (`expenseReview`, saved like the baseline);
+  - `src/ui/Business.tsx` (Expense review part);
+  - `scripts/check-expense-review.ts`, `package.json`;
+  - `evidence/7A/fictional-expense-transactions.json`, docs.
+- **Tests:** `check:expense-review` 20, `check:business` 97, `tsc`.
+- **Next action:** independent review. Then the owner tries it with one real export, kept off GitHub. Nothing further without approval.

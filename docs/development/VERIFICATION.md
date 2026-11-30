@@ -281,3 +281,13 @@ Base 19cbdd8 (the synchronization checkpoint; 74a9e14..19cbdd8 is one documentat
 | Sample PDF and PNGs (`evidence/6.6c-A/`) | Printed through `setDocument` on tabloid with headless Chromium; fictional title block |
 
 **Not run:** the broad regression, furniture suites (no furniture code changed), benchmarks, and a physical print.
+
+## Implementer run, 7A (f0b8c65, 2026-11-30)
+
+| Check | Result |
+|---|---|
+| `npm run check:expense-review` | 20 passed. **Connector:** fictional Purchase records go through the real `expense_transactions` tool (fin.ts) with QuickBooks stubbed; every call is a GET of a single Purchase SELECT, and its guard refuses writes. **Reconciliation:** 12 purchases, $1,856.35, agree; a wrong total, a missing item and a repeated id are each caught; the baseline's JSON is refused. **Queue:** uncategorized, ask-my-accountant and no-account purchases only; item lines count as categorized. **Suggestions:** from the payee's history, with ids; none with no history or a tie. **Duplicates:** flagged both ways, never merged. **Decisions:** never change the purchase. **Re-imports:** nothing doubled; a purchase recategorized in QuickBooks leaves the queue. **Worklist:** the CSV. **Model:** makes no calls. |
+| `check:business` | 97 passed |
+| `tsc` | Clean |
+
+**Not run:** live QuickBooks (synthetic only, by assignment), a browser pass of the new panel, the broad regression.
