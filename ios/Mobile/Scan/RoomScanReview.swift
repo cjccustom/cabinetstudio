@@ -1,0 +1,69 @@
+import SwiftUI
+
+struct RoomScanReview: View {
+    let revision: RoomScanRevision
+
+    private var scan: LegacyRoomScan { revision.scan }
+    private var unresolved: Set<String> { Set(scan.openingsNeedingWallReview) }
+
+    var body: some View {
+        List {
+            Section {
+                Text("Estimated · field verification required").foregroundStyle(.orange)
+                Text("Original Room Scan file retained").foregroundStyle(.secondary)
+            }
+            Section("Plan") {
+                Canvas { context, size in
+                    guard let layout = RoomScanPlanLayout(scan: scan, size: size) else { return }
+                    var walls = Path()
+                    for wall in scan.walls {
+                        walls.move(to: layout.point(x: wall.start[0], z: wall.start[1]))
+                        walls.addLine(to: layout.point(x: wall.end[0], z: wall.end[1]))
+                    }
+                    context.stroke(walls, with: .foreground, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    let unresolved = self.unresolved
+                    for opening in scan.openings {
+                        let center = layout.point(x: opening.center[0], z: opening.center[2])
+                        let marker = CGRect(x: center.x - 4, y: center.y - 4, width: 8, height: 8)
+                        if unresolved.contains(opening.id) {
+                            context.stroke(Path(marker), with: .color(.orange), lineWidth: 2)
+                        } else {
+                            context.fill(Path(ellipseIn: marker), with: .color(.accentColor))
+                        }
+                    }
+                }
+                .frame(height: 220)
+                .accessibilityLabel("Scan plan, \(scan.walls.count) wall segments, \(scan.openings.count) openings, \(unresolved.count) unresolved wall links")
+                Text("Ceiling maximum reported by scan: \(scan.ceilingHeight.formatted()) in")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if !scan.openings.isEmpty {
+                Section("Openings") {
+                    ForEach(scan.openings, id: \.id) { opening in
+                        VStack(alignment: .leading) {
+                            Text(opening.kind.rawValue.capitalized)
+                            Text("\(opening.width.formatted()) × \(opening.height.formatted()) in")
+                                .foregroundStyle(.secondary)
+                            if unresolved.contains(opening.id) {
+                                Text("Wall link needs review").foregroundStyle(.orange)
+                            }
+                        }
+                    }
+                }
+            }
+            if let measurements = scan.measurements, !measurements.isEmpty {
+                Section("Measurements to verify") {
+                    ForEach(Array(measurements.enumerated()), id: \.offset) { _, measurement in
+                        VStack(alignment: .leading) {
+                            Text(measurement.what)
+                            Text(measurement.size).foregroundStyle(.secondary)
+                            if let note = measurement.note, !note.isEmpty { Text(note).font(.caption) }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Revision \(revision.revision)")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

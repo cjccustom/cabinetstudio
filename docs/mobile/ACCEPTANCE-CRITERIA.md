@@ -121,6 +121,15 @@ See [M1g handoff](M1G-HANDOFF.md) for evidence, current blockers, and cutover st
 
 See [M2-A handoff](M2A-HANDOFF.md) for the archive design and evidence.
 
+### M2-B · Native import and review
+
+- **Location and revision.** Create and explicitly select a property, floor and room. The catalog retains its stable IDs across restart and refuses mismatched membership. Select an imported revision independently of its location.
+- **Legacy review.** Import v1/v2 JSON through Files. Preserve the original bytes and review supplied wall segments, unassigned openings, and entered measurement text. Show estimated status and retain incomplete plans as supplied.
+- **Recovery.** Report an unreadable catalog or damaged revision. Offer the valid revision prefix and block new imports where recovery is required.
+- Room Scans is available on devices without LiDAR for import and review. Physical capture and the existing M1g device gates remain separate.
+
+See [M2-B handoff](M2B-HANDOFF.md) for evidence and remaining coverage.
+
 ## M3
 
 1. **Token scopes:**

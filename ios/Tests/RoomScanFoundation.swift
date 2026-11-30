@@ -72,7 +72,63 @@ struct RoomScanFoundationCheck {
             _ = try await restarted.importLegacy(irregular, into: location)
             fail("damaged history should block appending")
         } catch RoomScanImportError.damagedHistory { }
+        try await checkLibrary(fixture: fixture, root: root.appendingPathComponent("library"), secondFile: irregular)
         print("PASS Room Scan v1/v2 geometry, measurement provenance, stable IDs, byte retention, restart recovery, immutable revision and corruption checks")
+    }
+
+    static func checkLibrary(fixture: URL, root: URL, secondFile: Data) async throws {
+        let exported = try Data(contentsOf: fixture.appendingPathComponent("scanner-export-v2.json"))
+        let library = RoomScanLibrary(root: root)
+        let p = try await library.addProperty(named: "Fictional house")
+        let f = try await library.addFloor(named: "Main floor", propertyID: p)
+        let r = try await library.addRoom(named: "Kitchen", propertyID: p, floorID: f)
+        let otherProperty = try await library.addProperty(named: "Fictional house")
+        let otherFloor = try await library.addFloor(named: "Main floor", propertyID: otherProperty)
+        let otherRoom = try await library.addRoom(named: "Kitchen", propertyID: otherProperty, floorID: otherFloor)
+        let location = RoomScanLocation(propertyID: p, floorID: f, roomID: r)
+        let incorrect = RoomScanLocation(propertyID: otherProperty, floorID: otherFloor, roomID: r)
+        let other = RoomScanLocation(propertyID: otherProperty, floorID: otherFloor, roomID: otherRoom)
+        let first = try await library.importLegacy(exported, into: location)
+        let second = try await library.importLegacy(secondFile, into: location)
+        require(first.originalFile == exported && first.scan.walls.count == 2, "actual legacy encoder shape preserves incomplete geometry")
+        require(first.scan.openings.first?.wall == nil, "respect omitted optional parent in scanner export")
+        require(first.scan.measurements?.first?.standing == .needsVerification, "scanner-entered tape value is not verified by import")
+        let reopened = RoomScanLibrary(root: root)
+        let catalog = try await reopened.catalog()
+        require(catalog.contains(location) && catalog.contains(other) && !catalog.contains(incorrect), "catalog reload retains distinct stable IDs even with identical labels")
+        let correctHistory = try await reopened.history(in: location)
+        let unrelatedHistory = try await reopened.history(in: other)
+        require(correctHistory.revisions.map(\.id) == [first.id, second.id] && unrelatedHistory.revisions.isEmpty, "revisions remain explicit and scoped to the correct room")
+        do {
+            _ = try await reopened.importLegacy(exported, into: incorrect)
+            fail("cross-property room ID must be refused")
+        } catch RoomScanLibraryError.locationUnavailable { }
+        do {
+            _ = try await reopened.history(in: incorrect)
+            fail("cross-property history must be refused")
+        } catch RoomScanLibraryError.locationUnavailable { }
+
+        let scan = second.scan
+        let projected = RoomScanPlanLayout(scan: scan, size: CGSize(width: 320, height: 220))!
+        let a = projected.point(x: 120.03125, z: 0)
+        let b = projected.point(x: 147, z: 38)
+        let scaleX = (b.x - a.x) / (147 - 120.03125)
+        let scaleZ = (b.y - a.y) / 38
+        require(scaleX > 0 && scaleZ > 0 && abs(scaleX - scaleZ) < 1e-9, "display projection preserves the oblique angle")
+        let inset = projected.point(x: 60, z: 72)
+        let corner = projected.point(x: 0, z: 96)
+        require(inset.x > corner.x && inset.y < corner.y, "inset remains a distinct vertex")
+
+        let catalogFile = root.appendingPathComponent("catalog.json")
+        let corrupt = Data("unfinished catalog".utf8)
+        try corrupt.write(to: catalogFile)
+        do {
+            _ = try await reopened.addProperty(named: "Must not replace damage")
+            fail("damaged catalog should block saving")
+        } catch RoomScanLibraryError.damagedCatalog { }
+        let retained = try Data(contentsOf: catalogFile)
+        require(retained == corrupt, "damaged catalog stays available for recovery")
+        print("PASS Room Scan library persistence, isolated locations, scanner export compatibility and irregular plan projection")
     }
 
     static func require(_ condition: Bool, _ message: String) {

@@ -83,3 +83,8 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 - Preserved the M1g commissioning gate separately and started a phone-independent branch from its recorded checkpoint.
 - Added a native legacy scan parser and local immutable revisions with recovery and provenance. Fictional geometry and recovery fixtures and the iOS 17 arm64 type check passed. See the [M2-A handoff](M2A-HANDOFF.md).
+
+## M2-B · Native scan import and review · November 30, 2026 Eastern
+
+- Added phone-independent Room Scans navigation, a persistent location catalog and legacy file import and plan review using the M2-A archive.
+- Focused scanner-export, location-guard and geometry fixtures passed. A simulator build passed. See the [M2-B handoff](M2B-HANDOFF.md) for runtime coverage and the remaining Files picker check.

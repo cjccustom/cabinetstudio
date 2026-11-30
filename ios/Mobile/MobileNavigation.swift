@@ -8,7 +8,7 @@ enum MobileModule: String, Identifiable {
     var title: String {
         switch self {
         case .clock: "Clock"
-        case .scan: "Scan"
+        case .scan: "Room Scans"
         case .meeting: "Meeting"
         case .fieldwork: "Fieldwork"
         case .present: "Present"
@@ -32,10 +32,9 @@ struct MobileNavigation: View {
     @EnvironmentObject private var clock: ClockModel
     @Environment(\.horizontalSizeClass) private var width
     @State private var selection: MobileModule? = .clock
-    private let capabilities = DeviceCapabilities()
 
     private var modules: [MobileModule] {
-        [.clock] + (capabilities.roomCapture ? [.scan] : []) + [.meeting, .fieldwork, .present, .sync]
+        [.clock, .scan, .meeting, .fieldwork, .present, .sync]
     }
 
     var body: some View {
@@ -46,7 +45,7 @@ struct MobileNavigation: View {
                         Label {
                             VStack(alignment: .leading) {
                                 Text(module.title)
-                                if module != .clock { Text("Planned").font(.caption).foregroundStyle(.secondary) }
+                                if module != .clock && module != .scan { Text("Planned").font(.caption).foregroundStyle(.secondary) }
                             }
                         } icon: {
                             Image(systemName: module.icon)
@@ -85,6 +84,8 @@ struct MobileNavigation: View {
     @ViewBuilder private func content(_ module: MobileModule) -> some View {
         if module == .clock {
             RootView()
+        } else if module == .scan {
+            NavigationStack { RoomScanLibraryView() }
         } else {
             NavigationStack { ModuleAvailability(module: module) }
         }
@@ -98,12 +99,16 @@ private struct WorkspaceModules: View {
         NavigationStack {
             List(modules) { module in
                 NavigationLink {
-                    ModuleAvailability(module: module)
+                    if module == .scan {
+                        RoomScanLibraryView()
+                    } else {
+                        ModuleAvailability(module: module)
+                    }
                 } label: {
                     Label {
                         VStack(alignment: .leading) {
                             Text(module.title)
-                            Text("Planned").font(.caption).foregroundStyle(.secondary)
+                            if module != .scan { Text("Planned").font(.caption).foregroundStyle(.secondary) }
                         }
                     } icon: {
                         Image(systemName: module.icon)

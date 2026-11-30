@@ -208,3 +208,10 @@ interface FieldSnapshot {
 - Legacy wall endpoints stay in their original x/z coordinates and openings retain their x/y/z centers and original wall references. Incomplete walls stay incomplete. Missing opening parents are marked for review. A legacy ceiling value supplies only the reported maximum. Camera alignment, minimum height and slope require a separate observation. The old export already rounds geometry, so preserving its values cannot recover the original precision.
 - Automatically derived values carry `estimated` standing. Entered legacy text is retained with `needsVerification` for review, including text that may not parse. A field-verified successor needs an identified observer or device, method and time. Manufacturing approval is a separate desktop release action against a specific design revision.
 - The local schema is private to the iOS archive. A future RoomPlan adapter will retain the original `CapturedRoom` JSON and USDZ assets separately from its derived plan. A shared property or capture interchange format still needs contract review before desktop or portal adoption. [Apple CapturedRoom documentation](https://developer.apple.com/documentation/roomplan/capturedroom)
+
+
+### M2-B local room catalog
+
+The iOS app saves the property, floor and room labels and their UUIDs in its private Application Support catalog. Imports and revision reads require an exact property/floor/room membership match. Review uses the plan decoded from the original archived bytes. The viewport applies translation and uniform scale to those coordinates. Missing opening links stay unresolved, and offline imports stay estimated.
+
+Catalog publication is atomic. A damaged catalog is surfaced and preserved. The archive still lacks an independent manifest for detecting a missing final revision, authenticated metadata, cleanup of abandoned staging files, and limits for large inputs. Both formats are local. A future interchange schema needs shared review before desktop or portal use.

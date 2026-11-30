@@ -1,0 +1,72 @@
+{
+  "app" : "CJC Room Scan",
+  "ceilingHeight" : 96,
+  "corners" : [
+    {
+      "angle" : 128.7,
+      "at" : [
+        96,
+        0
+      ],
+      "outOver24" : 19.25,
+      "walls" : [
+        "E088088D-960D-4AB2-8F90-08A6E6432901",
+        "E088088D-960D-4AB2-8F90-08A6E6432902"
+      ]
+    }
+  ],
+  "measurements" : [
+    {
+      "id" : "E088088D-960D-4AB2-8F90-08A6E6432921",
+      "note" : "Recheck onsite",
+      "size" : "95 7\/8",
+      "what" : "Fictional wall"
+    }
+  ],
+  "name" : "Fictional scanner export",
+  "openings" : [
+    {
+      "center" : [
+        42.125,
+        66,
+        0
+      ],
+      "height" : 38,
+      "id" : "E088088D-960D-4AB2-8F90-08A6E6432911",
+      "kind" : "window",
+      "sill" : 47,
+      "width" : 31.125
+    }
+  ],
+  "scannedAt" : "2026-11-30T15:00:00Z",
+  "units" : "inches",
+  "version" : 2,
+  "walls" : [
+    {
+      "end" : [
+        96,
+        0
+      ],
+      "height" : 96,
+      "id" : "E088088D-960D-4AB2-8F90-08A6E6432901",
+      "length" : 96,
+      "start" : [
+        0,
+        0
+      ]
+    },
+    {
+      "end" : [
+        120,
+        30
+      ],
+      "height" : 95.875,
+      "id" : "E088088D-960D-4AB2-8F90-08A6E6432902",
+      "length" : 38.375,
+      "start" : [
+        96,
+        0
+      ]
+    }
+  ]
+}
