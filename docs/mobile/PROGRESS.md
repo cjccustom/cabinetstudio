@@ -49,3 +49,8 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 - USB restored iPhone access. Native Xcode completed the Debug build and signed installation and reported ShopClock running on the physical iPhone 15 Pro.
 - Selected automatic signing for the two Debug targets in the generated project. Release settings remained untouched. Both products have a blank portal hostname and demo mode.
 - Device Hub screen sharing was unavailable for the phone’s iOS version. Banner and runtime interaction evidence is pending. The physical iPad remained unavailable. No application source changed.
+
+### M1c owner acceptance and Lock Screen retest
+
+- The owner reported 13 of 16 checks passed on the signed iPhone 15 Pro demo, including daily reconciliation, Dynamic Island timer, widget availability and LiDAR capability detection. Marked MS-024 as not reproduced on the physical iPhone. Offline operation and recovery were untested.
+- Registered MS-025 for the initially missing Lock Screen card despite enabled permissions. The unchanged build rendered its Lock Screen view on the iOS 27.0 simulator, and the owner then confirmed it works on the installed iPhone build. No root cause was isolated. No app code, signing or installation changed during this investigation.

@@ -61,9 +61,12 @@ See [the commissioning report](M1B-COMMISSIONING.md) for observed outcomes, sign
 - **Provisioning:** reuse compatible Apple Development assets wherever possible. Verify the demo app and widget identifiers, their shared demo App Group and compatible Keychain access groups, the app’s development push entitlement, and both registered devices. Restrict new resources to Debug commissioning.
 - **Installation evidence:** record the selected Debug scheme/configuration, successful signed installation, and the visible **Demo · fictional labor records** banner on each physical device. Confirm the device model and OS before recording a pass.
 - **Physical runtime:** report the M1b checklist separately for iPhone and iPad, including both outcomes for LiDAR gating and supported widget, Live Activity and intent behavior. Record **Pass**, **Fail**, **Untested** or a specific hardware or OS exclusion for each check.
-- **Open investigations:** measure physical iPad cold-launch behavior for MS-023, and reproduce MS-024 by selecting a fictional daily entry, checking Confirm and Assign, and verifying the result after reopening Today. Simulator observations establish preflight evidence. Physical acceptance requires observations on the devices.
+- **Daily reconciliation and iPad cold launch:** the owner confirmed iPhone reconciliation works (MS-024). Measure physical iPad cold-launch behavior for MS-023 and verify reconciliation on that device.
 
-The iPhone signed installation and process launch were observed in Xcode. Visual banner and interaction checks, and all physical iPad checks, remain open. See [the M1c commissioning report](M1C-COMMISSIONING.md) for current results and the owner handoff.
+- **Lock Screen Live Activity (MS-025):** a running fictional timer should show the project, activity and elapsed time on the locked iPhone. Verify pause/resume, clock out and opening the activity picker individually while preserving Dynamic Island behavior. The owner confirmed the card appeared on retest. Individual actions were not reported as tested.
+- **Remaining physical checks:** iPhone offline operation and recovery are untested. Physical iPad installation and acceptance remain open.
+
+See [the M1c commissioning report](M1C-COMMISSIONING.md) for evidence and the owner handoff.
 
 ## M2
 

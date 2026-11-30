@@ -48,3 +48,9 @@ After the iPhone 15 Pro (iOS 18.7.8) was connected by USB, Device Hub could comm
 **Physical iPad result:** No physical iPad was available. Build, install, launch and runtime checks remain pending. The iPad A16 simulator is separate evidence.
 
 **Next observation:** On the iPhone, open **Cabinet Studio Mobile** and confirm **Demo · fictional labor records**. Use `DEMO2026` to pair and the fictional projects for runtime testing. Connect the physical iPad by USB, unlock it and confirm Trust if prompted. MS-023, MS-024 and the remaining physical runtime checks stay open. No production endpoint was used.
+
+## Owner acceptance · iPhone Lock Screen retest
+
+The owner reported 13 of 16 physical iPhone checks passed, including daily reconciliation, Dynamic Island timer, widget availability and LiDAR capability detection. Offline operation and recovery were untested. MS-024 was not reproduced on the physical iPhone.
+
+For MS-025, the owner initially reported that the Lock Screen card was absent on iOS 18.7.8 with applicable permissions enabled. The review confirmed that the embedded widget bundle registers Shop Clock's `ActivityConfiguration`, with separate closures for the Lock Screen and Dynamic Island. The Debug demo uses its existing identifiers, shared groups and local ActivityKit requests without push tokens. The existing controls use App Intents. The unchanged iOS 27.0 simulator rendered the Lock Screen card with the project, activity, timer and action buttons, and showed the Live Activity authorization prompt. The owner then reported that the card worked on the installed physical iPhone build. This verifies that the presentation can appear on the affected device. The initial cause and individual Lock Screen actions remain unverified. No source correction or repeat installation was needed for the observed retest.
