@@ -47,9 +47,11 @@ export function caseComponent(p: TablePart): string | null {
 }
 
 /** Whether a case part is lumber or plywood, by the piece's grade (as caseEstimate prices it). */
-export function caseStock(p: TablePart, grade: 'paint' | 'stain' | 'solid', ply: number): Stock | null {
+export function caseStock(p: TablePart, grade: 'paint' | 'stain' | 'solid', ply: number, method?: 'hybrid' | 'traditional'): Stock | null {
   const k = caseComponent(p);
   if (!k) return null;
+  // Traditional solid wood: the back, bottom and dividers are lumber too (as the construction builds them)
+  if (grade === 'solid' && method === 'traditional' && (k === 'back' || k === 'bottom' || k === 'dividers')) return 'solid';
   if (k === 'back' || k === 'bottom') return 'sheet';
   if (k === 'sides' || k === 'shelves' || k === 'plinth') return grade === 'solid' ? 'solid' : 'sheet';
   if (k === 'dividers' || k === 'faceFrame') return p.thick === ply ? 'sheet' : 'solid';

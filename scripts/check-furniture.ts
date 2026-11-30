@@ -28,7 +28,7 @@ const fresh: Project = { ...p0, portal: undefined, contract: undefined, dropbox:
 
 // ---- Benchmark 09: the solid walnut dresser (60 × 20 × 34, plinth 3.5, top 7/8, overhang 3/4, a 7" row split in two over three equal rows) ----
 {
-  const d: CasePiece = { ...newCase('dresser'), id: 'case-bm9', name: 'Walnut dresser', grade: 'solid', species: 'Walnut', finish: 'oil' };
+  const d: CasePiece = { ...newCase('dresser'), id: 'case-bm9', name: 'Walnut dresser', grade: 'solid', species: 'Walnut', finish: 'oil', solidMethod: 'traditional' };
   // Case 60 − 2 × 0.75 = 58.5 wide; face 3.5 to 34 − 0.875 = 33.125, so 29.625 tall; the three equal rows (29.625 − 7) / 3 = 7.541667
   // Fronts are the opening less a 1/8" gap: top row 58.5 / 2 − 0.125 = 29.125 × 7 − 0.125 = 6.875; full rows 58.375 × 7.416667
   const parts = caseParts(d);

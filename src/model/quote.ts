@@ -700,7 +700,7 @@ export function priceWentOut(p: Project): boolean {
  * components (2). normalize() writes this onto the job when it's opened, so it doesn't change afterwards:
  * not when the proposal is published, signed, moved into production, or changed by a change order.
  */
-export type CalcKey = 'paint' | 'caseFinish' | 'furniture' | 'caseMaterials';
+export type CalcKey = 'paint' | 'caseFinish' | 'furniture' | 'caseMaterials' | 'tableMaterials';
 export const CASE_FINISH_AT = Date.UTC(2026, 10, 22, 1, 15);
 /**
  * How a job with no version written yet is read, the first time it's opened. paint and caseFinish keep
@@ -714,6 +714,8 @@ const firstRead: Record<CalcKey, (p: Project) => 1 | 2> = {
   // CS-631 (6.6b closeout): the corrected case-piece materials (each manufactured component once) are version 2,
   // proposed for new estimates; until the owner approves changing the default, every job reads as 1 (as today)
   caseMaterials: () => 1,
+  // CS-633: a table's lumber from all its engineering components (stretchers, shelves, slats, feet) is version 2, proposed; every job reads 1
+  tableMaterials: () => 1,
 };
 export const calcOf = (p: Project, k: CalcKey): 1 | 2 => p.quote?.calc?.[k] ?? firstRead[k](p);
 /** The job with every calculation version written onto it (those already written are kept). */

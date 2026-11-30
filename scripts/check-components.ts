@@ -13,6 +13,7 @@ import { engineer } from '../src/model/joinery';
 import { engineerCase } from '../src/model/pieceEngineering';
 import { amPerBF } from '../src/model/faceframe';
 import { calcOf } from '../src/model/quote';
+import { newMetalBase } from '../src/model/metalBase';
 import { cutSize, grainRotation, hasComponentChoices } from '../src/model/componentMaterial';
 import type { Project } from '../src/model/types';
 
@@ -93,6 +94,40 @@ const mapleTable = { ...newTable(), length: 84, width: 40, height: 30, top: 1.12
   const v2 = { ...p, quote: { ...(p.quote ?? {}), calc: { ...(p.quote?.calc ?? {}), caseMaterials: 2 } } } as Project;
   const e1 = caseEstimate(stainDresser, p), e2 = caseEstimate(stainDresser, v2);
   eq('calculation 2 on a piece without choices: materials from the construction (fronts once, the 1/4" back as a sheet); calculation 1 unchanged', `${!!e2.materials.find((x) => x.label === 'Plywood (1/4" cherry veneer plywood)')}|${!!e1.materials.find((x) => x.label === 'Plywood (cherry plywood)')}|${J(e1.hours) === J(e2.hours)}`, 'true|true|true');
+}
+
+/* ---------- Solid wood, built one of two ways (owner-approved, per piece) ---------- */
+{
+  const sb = (m?: 'hybrid' | 'traditional') => ({ ...newCase('sideboard'), grade: 'solid', species: 'Walnut', ...(m ? { solidMethod: m } : {}) } as CasePiece);
+  const hy = caseConstruction(sb('hybrid')), tr = caseConstruction(sb('traditional')), old = caseConstruction(sb());
+  const st = (k: ReturnType<typeof caseConstruction>, n: RegExp) => [...new Set(k.components.filter((x) => n.test(x.name)).map((x) => x.stock))].join();
+  eq('hybrid: plywood bottom, sub-top, back and dividers; solid sides, top, web frames (their joinery needs lumber)', `${st(hy, /^(Case bottom|Sub-top)$/)}|${st(hy, /^Back/)}|${st(hy, /^Divider between openings/)}|${st(hy, /^Case side$/)}|${st(hy, /^Web frame/)}`, 'sheet|sheet|sheet|solid|solid');
+  eq('traditional: solid bottom, sub-top, shiplapped back and dividers', `${st(tr, /^(Case bottom|Sub-top)$/)}|${st(tr, /^Back/)}|${st(tr, /^Divider between openings/)}`, 'solid|solid|solid');
+  eq('…the case joint follows: dovetailed for traditional, dado and rabbet for a plywood bottom', `${tr.components.find((x) => x.name === 'Case bottom')!.machining.some((w) => /dovetail/i.test(w))}|${hy.components.find((x) => x.name === 'Case bottom')!.machining.some((w) => /dovetail/i.test(w))}`, 'true|false');
+  eq('an older solid piece (no method): built as it always was (traditional), flagged in its checks and not manufacturing-ready until chosen', `${J(old.components) === J(tr.components)}|${old.notDetailed.some((x) => /construction method isn’t chosen/.test(x))}|${caseChecks(sb()).some((x) => /Choose how this solid piece is built/.test(x))}|${hy.notDetailed.some((x) => /method/.test(x))}`, 'true|true|true|false');
+  const pt = caseParts(sb('traditional')), ph = caseParts(sb('hybrid')), po = caseParts(sb());
+  eq('the parts (geometry, render, cut list) follow the method: traditional’s back is 1/2" shiplapped solid, hybrid’s 1/4" plywood; an older piece’s parts as before', `${pt.find((x) => x.name === 'Back')!.thick}|${ph.find((x) => x.name === 'Back')!.thick}|${J(po) === J(ph)}|${/solid walnut/.test(pt.find((x) => x.name === 'Case bottom and sub-top')!.note ?? '')}`, '0.5|0.25|true|true');
+  // One definition: every parts-list component's stock (by the classification) agrees with what the construction builds
+  const agree = (c: CasePiece) => { const k = caseConstruction(c); return caseParts({ ...c, components: { top: { grain: 'length', species: c.species } } }).filter((x) => x.component && ['bottom', 'back', 'sides'].includes(x.component)).every((x) => { const names = x.component === 'bottom' ? /^(Case bottom|Sub-top)$/ : x.component === 'back' ? /^Back/ : /^Case side$/; return st(k, names) === x.stock; }); };
+  eq('one definition: the parts list’s stock for the sides, bottom and back matches the construction, for both methods', `${agree(sb('hybrid'))}|${agree(sb('traditional'))}`, 'true|true');
+  eq('customer wording says how it’s built', `${/where it shows[^;]*; plywood case bottom and back/.test(caseScope(sb('hybrid')))}|${/traditional solid walnut construction/.test(caseScope(sb('traditional')))}|${/solid walnut throughout/.test(caseScope(sb()))}`, 'true|true|true');
+  const v2 = (c: CasePiece) => caseEstimate(c, { ...p, sheetPrices: { ...(p.sheetPrices ?? {}), '3/4" paint-grade birch plywood': 70, '1/4" paint-grade birch plywood': 40 }, quote: { ...(p.quote ?? {}), calc: { ...(p.quote?.calc ?? {}), caseMaterials: 2 } } } as Project).materials;
+  const mh = v2(sb('hybrid')), mt = v2(sb('traditional'));
+  eq('calculation 2 prices what each method builds: hybrid buys birch plywood (priced through the price-book name) and less walnut; traditional no 3/4" plywood', `${!!mh.find((x) => x.label === 'Plywood (3/4" paint-grade birch plywood)' && !x.missing)}|${!!mh.find((x) => x.label === 'Plywood (1/4" birch plywood)' && !x.missing)}|${mt.some((x) => /^Plywood \(3\/4/.test(x.label))}|${mh.find((x) => x.label === 'Walnut lumber')!.cost < mt.find((x) => x.label === 'Walnut lumber')!.cost}`, 'true|true|false|true');
+  eq('calculation 1 (the default) is unchanged by the method: the same estimate for all three', `${J(caseEstimate(sb('hybrid'), p).materials) === J(caseEstimate(sb(), p).materials)}|${J(caseEstimate(sb('traditional'), p).materials) === J(caseEstimate(sb(), p).materials)}`, 'true|true');
+  eq('saved and opened again (older JSON, no method): nothing added, nothing migrated', normalize(JSON.parse(JSON.stringify({ ...p, cases: [sb()] }))).cases?.[0]?.solidMethod, undefined);
+}
+
+/* ---------- Tables: the proposed calculation 2 (CS-633), and a metal base's wooden top ---------- */
+{
+  const v = (k: 1 | 2) => ({ ...p, quote: { ...(p.quote ?? {}), calc: { ...(p.quote?.calc ?? {}), tableMaterials: k } } } as Project);
+  const h = { ...newTable(), species: 'White oak', base: 'legs', leg: 'tapered', stretchers: 'h', shelf: 'slats' } as DiningTable;
+  eq('a job reads table calculation 1 until the owner approves 2; 1 is today’s estimate', `${calcOf(normalize(sampleProject()), 'tableMaterials')}|${J(tableEstimate(h, v(1))) === J(tableEstimate(h, p))}`, '1|true');
+  const lum2 = tableEstimate(h, v(2)).materials.find((m) => m.label === 'White oak lumber')!;
+  eq('calculation 2: every component, stretchers and the slatted shelf included', ['Stretcher', 'Shelf rail', 'Shelf slat', 'Leg', 'Apron', 'Top'].every((n) => lum2.detail.includes(n)), true);
+  const mt = { ...newTable(), species: 'Walnut', base: 'legs', metal: { ...newMetalBase(), price: 1200 }, components: { top: { species: 'Walnut' } } } as DiningTable;
+  const tops = tableEstimate(mt, p).materials.filter((m) => /lumber/.test(m.label));
+  eq('a metal base’s wooden top is priced from its own components (and the base by the fabricator’s line)', `${tops.length === 1 && /Top/.test(tops[0].detail)}|${tableEstimate(mt, p).materials.some((m) => /Metal base/.test(m.label))}`, 'true|true');
 }
 
 console.log(failed ? `${failed} of ${failed + passed} component checks FAILED` : `All ${passed} component checks passed`);

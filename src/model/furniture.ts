@@ -306,7 +306,8 @@ export function tableEstimate(t: DiningTable, p: Project): { hours: TableLine[];
   // table is built from: top, legs, aprons, stretchers, shelf, slats, feet, columns…), rough board feet with the engineering
   // waste allowance, by each component's species. (The calculation without choices keeps its documented lumps; see CS-632.)
   // (A grain choice alone changes no quantities: the calculation stays as it was)
-  const byComponent = hasSpeciesChoices(t.components) && !t.metal ? (() => {
+  // Version 2 of the table's lumber (CS-633, owner-approved per job) uses the same components; a metal base's wooden top is priced from its parts too
+  const byComponent = hasSpeciesChoices(t.components) || p.quote?.calc?.tableMaterials === 2 ? (() => {
     const eng = engineer(t);
     const waste = eng.bf.rough ? eng.bf.withWaste / eng.bf.rough : 1.15;
     const priceOf = (sp: string) => (sp === t.species && t.pricePerBF) || amPerBF(sp)?.perBF || p.speciesPrices?.[sp] || 0;

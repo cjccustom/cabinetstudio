@@ -65,6 +65,12 @@ export interface CasePiece {
   components?: import('./componentMaterial').ComponentMaterials;
   /** paint: birch plywood and poplar. stain: veneer plywood and the species. solid: the species for everything you see; plywood only for the back, bottom and web frames. */
   grade: 'paint' | 'stain' | 'solid';
+  /**
+   * A solid piece's construction (6.6b final closeout, owner-approved; chosen per piece): hybrid = visible solid wood with plywood
+   * bottom, sub-top, back and dividers (solid web frames where their joinery needs lumber); traditional = solid case, bottom, sub-top,
+   * shiplapped back and dividers. Unset on an older solid piece: built as it always was (traditional) and flagged until chosen.
+   */
+  solidMethod?: 'hybrid' | 'traditional';
   /** How the case is joined, and the drawer boxes (pieceEngineering.ts). Unset: dados and rabbets (dovetails when solid); dovetailed drawers. */
   caseJoinery?: import('./pieceEngineering').CaseJoinery;
   drawerJoinery?: import('./pieceEngineering').DrawerJoinery;
@@ -98,7 +104,12 @@ const base = (): Omit<CasePiece, 'kind' | 'name' | 'width' | 'depth' | 'height' 
 });
 
 /** Each kind starts at sizes and a face that suit it. */
+/** A new case piece: a solid one is built hybrid unless the owner chooses traditional (6.6b final closeout; older pieces untouched). */
 export function newCase(kind: CaseKind): CasePiece {
+  const made = newCaseOf(kind);
+  return made.grade === 'solid' && !made.solidMethod ? { ...made, solidMethod: 'hybrid' } : made;
+}
+function newCaseOf(kind: CaseKind): CasePiece {
   switch (kind) {
     case 'dresser': return { ...base(), kind, name: 'Dresser', width: 60, depth: 20, height: 34, base: 'plinth', baseH: 3.5, rows: [row('drawer', 7, 2), row('drawer', null), row('drawer', null), row('drawer', null)] };
     case 'chest': return { ...base(), kind, name: 'Chest of drawers', width: 36, depth: 20, height: 50, base: 'plinth', baseH: 3.5, rows: [row('drawer', 6.5, 2), row('drawer', 7.5), row('drawer', 8.5), row('drawer', 9.5), row('drawer', null)] };
@@ -187,12 +198,15 @@ export function caseParts(c: CasePiece): TablePart[] {
   const caseFront = faceZ - FRONT_T;
   const sheet = c.grade === 'paint' ? 'paint-grade birch' : c.grade === 'solid' ? 'birch' : `${c.species.toLowerCase()}`;
   const solidNote = `solid ${c.species.toLowerCase()}, glued up from boards`;
+  // Traditional solid wood (chosen): a solid bottom and sub-top and a 1/2" shiplapped back; hybrid and unset: as always (plywood)
+  const trad = c.grade === 'solid' && c.solidMethod === 'traditional';
+  const backT = trad ? 0.5 : BACK;
   // Top: solid, glued up, overhanging the case
   out.push({ role: 'top', name: 'Top', qty: 1, length: c.width, width: c.depth, thick: c.topT, note: 'glued up from boards about 5" wide; fastened with figure-8s or buttons so it can move', boxes: [box(-c.width / 2, y1, -c.depth / 2, c.width / 2, c.height, c.depth / 2)] });
   // Case: sides, bottom, sub-top, back
   out.push({ role: 'apron', name: 'Case side', qty: 2, length: cd - FRONT_T, width: y1 - y0, thick: PLY, note: c.grade === 'solid' ? solidNote : `3/4" ${sheet} plywood, front edge banded solid`, boxes: [box(-hw, y0, back, -hw + PLY, y1, caseFront), box(hw - PLY, y0, back, hw, y1, caseFront)] });
-  out.push({ role: 'apron', name: 'Case bottom and sub-top', qty: 2, length: cw - 2 * PLY, width: cd - FRONT_T - BACK, thick: PLY, note: `3/4" ${sheet} plywood, dadoed into the sides`, boxes: [box(-hw + PLY, y0, back + BACK, hw - PLY, y0 + PLY, caseFront), box(-hw + PLY, y1 - PLY, back + BACK, hw - PLY, y1, caseFront)] });
-  out.push({ role: 'apron', name: 'Back', qty: 1, length: cw - 2 * PLY, width: y1 - y0, thick: BACK, note: '1/4" plywood in a rabbet', boxes: [box(-hw + PLY, y0, back, hw - PLY, y1, back + BACK)] });
+  out.push({ role: 'apron', name: 'Case bottom and sub-top', qty: 2, length: cw - 2 * PLY, width: cd - FRONT_T - backT, thick: PLY, note: trad ? `${solidNote}, dovetailed to the sides` : `3/4" ${sheet} plywood, dadoed into the sides`, boxes: [box(-hw + PLY, y0, back + backT, hw - PLY, y0 + PLY, caseFront), box(-hw + PLY, y1 - PLY, back + backT, hw - PLY, y1, caseFront)] });
+  out.push({ role: 'apron', name: 'Back', qty: 1, length: cw - 2 * PLY, width: y1 - y0, thick: backT, note: trad ? `shiplapped solid ${c.species.toLowerCase()} boards in a rabbet` : '1/4" plywood in a rabbet', boxes: [box(-hw + PLY, y0, back, hw - PLY, y1, back + backT)] });
   if (inset) {
     // Face frame: stiles full height, rails at the top, bottom and between rows
     out.push({ role: 'stretcher', name: 'Face frame stile', qty: 2, length: y1 - y0, width: FF, thick: FRONT_T, note: 'solid, glued to the case front', boxes: [box(-hw, y0, caseFront, -hw + FF, y1, faceZ), box(hw - FF, y0, caseFront, hw, y1, faceZ)] });
@@ -254,7 +268,7 @@ export function caseParts(c: CasePiece): TablePart[] {
   }
   const parts = applyEdits(out, c);
   // Materials by component (6.6b): only on a piece with choices, so every other piece's parts are exactly as before
-  return hasComponentChoices(c.components) ? annotateParts(parts, { component: caseComponent, stock: (x) => caseStock(x, c.grade, PLY), species: (_x, st) => caseDefaultSpecies(st, c.grade, c.species), choices: c.components }) : parts;
+  return hasComponentChoices(c.components) ? annotateParts(parts, { component: caseComponent, stock: (x) => caseStock(x, c.grade, PLY, c.solidMethod), species: (_x, st) => caseDefaultSpecies(st, c.grade, c.species), choices: c.components }) : parts;
 }
 
 /** The piece's drawer slides and box sides, as chosen or by default (CS-612). */
@@ -281,6 +295,7 @@ export function caseChecks(c: CasePiece): string[] {
   if (c.depth < 14 && ops.some((o) => o.type === 'drawer')) out.push(`A ${fmt(c.depth)} deep case takes a ${slideLength(c)}" slide; drawers that short hold little.`);
   if (c.base === 'legs' && c.baseH > 0 && c.width > 48 && c.legSize < 2) out.push('A case this wide on four slim legs: go to 2" legs, or add a fifth and sixth leg under the middle.');
   if (c.kind === 'chest' || c.height > 40) out.push('Tall and narrow: anchor it to the wall with a furniture strap so it can’t tip with drawers open.');
+  if (c.grade === 'solid' && !c.solidMethod) out.push('Choose how this solid piece is built: visible solid wood with plywood secondary parts (hybrid), or traditional solid wood. It’s needed before release; until then the construction schedule shows traditional.');
   // Grain choices by component (6.6b): short grain, and which way a cross-grain top or shelf moves
   if (hasComponentChoices(c.components)) out.push(...grainChecks(caseParts(c), movementCoef));
   return out;
@@ -419,7 +434,7 @@ export function caseScope(c: CasePiece): string {
   const kinds = { nightstand: 'nightstands', dresser: 'dressers', chest: 'chests of drawers', sideboard: 'sideboards', media: 'media consoles' }[c.kind];
   return [
     `${c.name}: ${n > 1 ? `(${n}) matching custom ${kinds}, each` : `custom ${kind},`} approx ${fmt(c.width)}W x ${fmt(c.depth)}D x ${fmt(c.height)}H`,
-    c.grade === 'paint' ? 'paint grade' : c.grade === 'solid' ? `solid ${c.species.toLowerCase()} throughout` : `${c.species.toLowerCase()}`,
+    c.grade === 'paint' ? 'paint grade' : c.grade === 'solid' ? (c.solidMethod === 'hybrid' ? `solid ${c.species.toLowerCase()} where it shows (top, sides, fronts); plywood case bottom and back` : c.solidMethod === 'traditional' ? `traditional solid ${c.species.toLowerCase()} construction, solid case bottom and shiplapped back` : `solid ${c.species.toLowerCase()} throughout`) : `${c.species.toLowerCase()}`,
     ...(mixedMaterialWords(c.components, c.grade === 'paint' ? 'Poplar' : c.species) ? [mixedMaterialWords(c.components, c.grade === 'paint' ? 'Poplar' : c.species)] : []),
     faceWords(c),
     `${c.frontStyle === 'shaker' ? 'five-piece' : 'slab'} ${c.fronts} fronts${c.rows.some((r) => r.type === 'drawer') ? ', dovetailed drawer boxes on full-extension soft-close slides' : ''}`,
@@ -429,6 +444,17 @@ export function caseScope(c: CasePiece): string {
     c.finish === 'painter' ? 'finish by others' : finishWords(c, tableFinishLabel[c.finish].replace(' (shop)', '').toLowerCase() + ' finish'),
     'delivered and set in place',
   ].filter(Boolean).join('; ');
+}
+
+/**
+ * A sheet's price, by its name or the name the price book and today's estimate use for the same sheet
+ * ("3/4\" cherry veneer plywood" is "3/4\" cherry plywood"; birch plywood for a solid piece's secondary parts is the
+ * paint-grade birch the shop buys).
+ */
+export function sheetPriceOf(p: Project, mat: string): number {
+  const names = [mat, mat.replace(/ veneer plywood$/, ' plywood'), mat.replace(/(\d)" (?!paint-grade)(\w[\w ]*?) plywood$/, '$1" $2 veneer plywood'), mat.replace(/(\d+\/\d+)" birch plywood$/, '$1" paint-grade birch plywood')];
+  for (const n of [...new Set(names)]) { const v = p.sheetPrices?.[n] ?? p.cutlist?.stock.find((x) => x.material === n)?.price; if (v) return v; }
+  return 0;
 }
 
 /** A construction material's sheet stock ("3/4\" cherry veneer plywood") or species ("Walnut (solid)" → Walnut). */
@@ -449,7 +475,7 @@ export function caseMaterialsBuilt(c: CasePiece, p: Project, showSp: string): { 
     const mine = sheets.filter((x) => sheetKey(x.material) === mat);
     const area = mine.reduce((t, x) => t + x.qty * x.l * x.w, 0) * 1.25;
     const n = Math.max(1, Math.ceil(area / (48 * 96)));
-    const price = p.sheetPrices?.[mat] ?? p.cutlist?.stock.find((x) => x.material === mat)?.price ?? 0;
+    const price = sheetPriceOf(p, mat);
     lines.push({ label: `Plywood (${mat})`, cost: n * price, detail: `${n} sheet${n > 1 ? 's' : ''} (${[...new Set(mine.map((x) => x.name))].join(', ')})`, ...(price ? {} : { missing: `Enter a price for ${mat} (price book or Sheet cutlist)` }) });
   }
   const solids = k.components.filter((x) => x.stock === 'solid' && x.qty > 0);

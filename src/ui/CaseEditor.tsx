@@ -10,6 +10,7 @@ import { caseChecks, caseEstimate, caseParts, rowHeights, slideLength, type Case
 import { StainFields } from './StainFields';
 import { Field, LengthInput } from './fields';
 import { ComponentMaterialsEditor } from './ComponentMaterials';
+import { caseConstruction } from '../model/pieceConstruction';
 import { caseComponent } from '../model/componentMaterial';
 import { fmt } from '../units';
 
@@ -114,10 +115,10 @@ export function CaseEditor({ c, put }: { c: CasePiece; put: (p: Partial<CasePiec
       <h3>Wood and finish</h3>
       <div className="grid3">
         <Field label="Grade" htmlFor={id('gr')}>
-          <select id={id('gr')} value={c.grade} onChange={(e) => { const grade = e.target.value as CasePiece['grade']; put({ grade, ...(grade === 'paint' ? { species: 'Poplar', finish: 'paint' as TableFinish } : c.species === 'Poplar' ? { species: 'White oak', finish: 'clear' as TableFinish } : {}) }); }}>
+          <select id={id('gr')} value={c.grade} onChange={(e) => { const grade = e.target.value as CasePiece['grade']; put({ grade, ...(grade === 'solid' && !c.solidMethod ? { solidMethod: 'hybrid' as const } : {}), ...(grade === 'paint' ? { species: 'Poplar', finish: 'paint' as TableFinish } : c.species === 'Poplar' ? { species: 'White oak', finish: 'clear' as TableFinish } : {}) }); }}>
             <option value="paint">Paint grade (birch plywood, poplar)</option>
             <option value="stain">Stain grade (veneer plywood and solid wood)</option>
-            <option value="solid">Solid wood (plywood only for the back, bottom and web frames)</option>
+            <option value="solid">Solid wood (choose how it's built below)</option>
           </select>
         </Field>
         {c.grade !== 'paint' && (
@@ -125,6 +126,7 @@ export function CaseEditor({ c, put }: { c: CasePiece; put: (p: Partial<CasePiec
             <select id={id('sp')} value={c.species} onChange={(e) => put({ species: e.target.value })}>{tableSpecies.filter((x) => x.name !== 'Poplar').map((x) => <option key={x.name} value={x.name}>{x.label}</option>)}</select>
           </Field>
         )}
+        {c.grade === 'solid' && <SolidMethod c={c} put={put} id={id('sm')} />}
         <ComponentMaterialsEditor id={`cm-${c.id}`} parts={caseParts({ ...c, components: undefined })} component={caseComponent} value={c.components} put={(v) => put({ components: v })} />
         <Field label="Finish" htmlFor={id('fin')}>
           <select id={id('fin')} value={c.finish} onChange={(e) => put({ finish: e.target.value as TableFinish })}>{Object.entries(tableFinishLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
@@ -154,6 +156,27 @@ export function CaseEditor({ c, put }: { c: CasePiece; put: (p: Partial<CasePiec
           </tbody>
         </table>
       </details>
+    </div>
+  );
+}
+
+/** How a solid piece is built (6.6b final closeout, owner-approved, per piece): the choice, and what each means, from the construction itself. */
+function SolidMethod({ c, put, id }: { c: CasePiece; put: (p: Partial<CasePiece>) => void; id: string }) {
+  const summary = (m: 'hybrid' | 'traditional') => {
+    const k = caseConstruction({ ...c, solidMethod: m });
+    const of = (re: RegExp) => [...new Set(k.components.filter((x) => re.test(x.name)).map((x) => x.material.replace(/,.*$/, '')))].join(' / ') || '—';
+    const joint = k.components.find((x) => x.name === 'Case bottom')?.machining.find((w) => /dovetail|dado/i.test(w)) ?? '';
+    return `Bottom and sub-top: ${of(/^(Case bottom|Sub-top)$/)}. Back: ${of(/^Back/)}. Web frames: ${of(/^Web frame/)}. Case joint: ${joint || 'as set'}. ${m === 'traditional' ? 'Solid bottom and back move with the seasons: they’re housed in sliding dovetails and shiplapped so they can.' : 'Plywood bottom and back don’t move; the solid sides and top do (the top is fastened to let it).'}`;
+  };
+  return (
+    <div className="field" style={{ gridColumn: '1 / -1' }}>
+      <label htmlFor={id}>Solid-wood construction</label>
+      <select id={id} value={c.solidMethod ?? ''} onChange={(e) => put({ solidMethod: (e.target.value || undefined) as CasePiece['solidMethod'] })}>
+        {!c.solidMethod && <option value="">Not chosen yet (needed before release)</option>}
+        <option value="hybrid">Visible solid wood, plywood secondary parts (hybrid)</option>
+        <option value="traditional">Traditional solid wood (solid case, bottom and back)</option>
+      </select>
+      <p className={c.solidMethod ? 'hint' : 'warn'}>{c.solidMethod ? summary(c.solidMethod) : 'This piece was made before the choice existed: it’s built as traditional solid wood until you choose.'}</p>
     </div>
   );
 }

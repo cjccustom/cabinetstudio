@@ -83,7 +83,7 @@ const has = (k: Construction, name: string, text: RegExp) => k.components.filter
 // ---------- CS-604: case pieces ----------
 {
   // Dresser: case 58.5 wide, sides 3/4 (inside 57), 19.25 deep less the 3/4 front: sides 18.5; face 29.625
-  const d: CasePiece = { ...newCase('dresser'), id: 'case-bm9', name: 'Walnut dresser', grade: 'solid', species: 'Walnut', finish: 'oil' };
+  const d: CasePiece = { ...newCase('dresser'), id: 'case-bm9', name: 'Walnut dresser', grade: 'solid', species: 'Walnut', finish: 'oil', solidMethod: 'traditional' };
   const byJoint = (how: CasePiece['caseJoinery']) => caseConstruction({ ...d, caseJoinery: how });
   // Solid: shiplapped back 1/2 thick, so the bottom is 18.5 − 1/2 = 18 deep
   eq('CS-604 dovetailed case: sub-top through the sides (58.5), bottom in sliding dovetails (57 + 2 × 3/8)', `${of(byJoint('dovetail'), 'Sub-top')} | ${of(byJoint('dovetail'), 'Case bottom')}`, '1×58.5×18×0.75 | 1×57.75×18×0.75');

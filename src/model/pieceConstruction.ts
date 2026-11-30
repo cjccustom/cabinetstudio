@@ -96,12 +96,16 @@ export function caseConstruction(c: CasePiece, std?: FurnitureStd): Construction
   const { cw, cd, y0, y1, faceZ } = caseSize(c);
   const H = y1 - y0, hw = cw / 2, inner = cw - 2 * PLY;
   const solid = c.grade === 'solid', inset = c.fronts === 'inset', sp = c.species;
+  // Solid wood, built one of two ways (6.6b final closeout, owner-approved): traditional (solid case, bottom, sub-top, shiplapped back,
+  // dividers) or hybrid (visible solid wood; plywood bottom, sub-top, back and dividers; solid web frames, which their joinery needs).
+  // A piece with no method chosen is built as it always was (traditional) and is flagged until one is chosen.
+  const trad = solid && (c.solidMethod ?? 'traditional') === 'traditional', hybrid = solid && c.solidMethod === 'hybrid';
   const show = c.grade === 'paint' ? 'Poplar' : sp;
   const sheet = c.grade === 'paint' ? '3/4" paint-grade birch plywood' : `3/4" ${sp.toLowerCase()} veneer plywood`;
-  const how = c.caseJoinery ?? (solid ? 'dovetail' : 'dado-rabbet');
+  const how = c.caseJoinery ?? (trad ? 'dovetail' : 'dado-rabbet');
   const drawerHow = c.drawerJoinery ?? 'dovetail';
   const mt = c.grade !== 'paint';
-  const backT = solid ? 0.5 : BACK, backRabbet = solid ? 0.5 : 0.375;
+  const backT = trad ? 0.5 : BACK, backRabbet = trad ? 0.5 : 0.375;
   const depthIn = cd - FRONT_T - backT;
   const pieces: Piece[] = [];
   const checks: string[] = [];
@@ -128,7 +132,7 @@ export function caseConstruction(c: CasePiece, std?: FurnitureStd): Construction
   const sideWork = [
     ...(how === 'dado-rabbet' ? ['1/4" × 3/4" dados for the bottom and sub-top'] : how === 'dovetail' ? ['through-dovetail pins at the top for the sub-top', `stopped sliding-dovetail socket ${fi(SLIDING_DT)} deep for the bottom`] : how === 'loose-tenon' ? [`${2 * k(depthIn, 6)} × 10 mm loose-tenon mortises (bottom and sub-top)`] : how === 'dowel' ? [`${2 * k(depthIn, 4)} × 3/8" dowel holes (bottom and sub-top)`] : []),
     ...(rowsY.length ? [`${rowsY.length} × 1/4" dado${rowsY.length > 1 ? 's' : ''} for the ${solid ? 'web frames' : 'dividers'}${inDados ? '' : ' (or the same joint as the bottom)'}`] : []),
-    `${fi(backRabbet)} × ${fi(solid ? 0.375 : 0.25)} rabbet along the back edge for the back`,
+    `${fi(backRabbet)} × ${fi(trad ? 0.375 : 0.25)} rabbet along the back edge for the back`,
     ...(shelved ? ['5 mm shelf-pin holes at 32 mm in the shelved bays'] : []),
   ];
   for (const hand of ['left', 'right'] as const) pieces.push({ name: 'Case side', assembly: 'Case', l: H, w: cd - FRONT_T, t: PLY, material: solid ? `${sp} (solid, glued up)` : `${sheet}, front edge banded ${show.toLowerCase()}`, stock: solid ? 'solid' : 'sheet', grain: 'vertical (up the side)', hand, machining: sideWork, join: 'Case side' });
@@ -137,13 +141,13 @@ export function caseConstruction(c: CasePiece, std?: FurnitureStd): Construction
   const figure8 = solid || c.grade === 'stain' ? Math.max(4, Math.ceil(c.width / 10)) : 0;
   const subTopL = how === 'dovetail' ? cw : inner + (how === 'dado-rabbet' ? 2 * DADO : 0);
   const bottomL = how === 'dovetail' ? inner + 2 * SLIDING_DT : inner + (how === 'dado-rabbet' ? 2 * DADO : 0);
-  const caseMat = solid ? `${sp} (solid, glued up)` : sheet;
-  pieces.push({ name: 'Sub-top', assembly: 'Case', l: subTopL, w: depthIn, t: PLY, material: caseMat, stock: solid ? 'solid' : 'sheet', grain: 'along the width', machining: [...(how === 'dovetail' ? ['through-dovetail tails both ends'] : jointWork('')), ...divDados(y1), ...(figure8 ? [`${figure8} figure-8 recesses along the front and back edges`] : ['screw holes up into the top, slotted across the grain'])], join: 'Case bottom and sub-top' });
-  pieces.push({ name: 'Case bottom', assembly: 'Case', l: bottomL, w: depthIn, t: PLY, material: caseMat, stock: solid ? 'solid' : 'sheet', grain: 'along the width', machining: [...(how === 'dovetail' ? [`sliding-dovetail tails both ends, stopped ${fi(FRONT_T)} from the front`] : jointWork('')), ...divDados(y0), ...(c.base === 'plinth' ? ['slotted screw holes to the plinth, across the grain'] : [])], join: 'Case bottom and sub-top' });
+  const caseMat = trad ? `${sp} (solid, glued up)` : hybrid ? '3/4" paint-grade birch plywood' : sheet;
+  pieces.push({ name: 'Sub-top', assembly: 'Case', l: subTopL, w: depthIn, t: PLY, material: caseMat, stock: trad ? 'solid' : 'sheet', grain: 'along the width', machining: [...(how === 'dovetail' ? ['through-dovetail tails both ends'] : jointWork('')), ...divDados(y1), ...(figure8 ? [`${figure8} figure-8 recesses along the front and back edges`] : ['screw holes up into the top, slotted across the grain'])], join: 'Case bottom and sub-top' });
+  pieces.push({ name: 'Case bottom', assembly: 'Case', l: bottomL, w: depthIn, t: PLY, material: caseMat, stock: trad ? 'solid' : 'sheet', grain: 'along the width', machining: [...(how === 'dovetail' ? [`sliding-dovetail tails both ends, stopped ${fi(FRONT_T)} from the front`] : jointWork('')), ...divDados(y0), ...(c.base === 'plinth' ? ['slotted screw holes to the plinth, across the grain'] : [])], join: 'Case bottom and sub-top' });
 
   // Back: a plywood panel in the rabbets, or shiplapped boards (solid): end and middle boards machined differently
   const backW = inner + 2 * backRabbet;
-  if (!solid) pieces.push({ name: 'Back', assembly: 'Back', l: H, w: backW, t: BACK, material: `1/4" ${c.grade === 'stain' ? `${sp.toLowerCase()} veneer` : 'birch'} plywood`, stock: 'sheet', grain: 'vertical', machining: [], join: 'Back' });
+  if (!trad) pieces.push({ name: 'Back', assembly: 'Back', l: H, w: backW, t: BACK, material: `1/4" ${c.grade === 'stain' ? `${sp.toLowerCase()} veneer` : 'birch'} plywood`, stock: 'sheet', grain: 'vertical', machining: [], join: 'Back' });
   else {
     const lap = 0.375, gap = 1 / 16, n = Math.max(2, Math.ceil(backW / 5.5)), bw = (backW + (n - 1) * (lap - gap)) / n;
     asm(`Back: ${n} shiplapped boards`);
@@ -164,7 +168,7 @@ export function caseConstruction(c: CasePiece, std?: FurnitureStd): Construction
     } else pieces.push({ name: 'Divider between rows', assembly: 'Case', l: frameL, w: depthIn, t: PLY, material: `${sheet}, front edge banded`, stock: 'sheet', grain: 'along the width', machining: [...(inDados ? ['ends fit the side dados'] : jointWork('')), ...divDados(y)], join: 'Web frame' });
   }
   // Within split rows: vertical dividers, each at its own row's height
-  for (const o of ops.filter((x) => x.col > 0)) pieces.push({ name: 'Divider between openings', assembly: 'Case', l: o.y1 - o.y0 - PLY + (inDados ? 2 * DADO : 0), w: depthIn, t: PLY, material: solid ? `${show} (solid)` : `${sheet}, front edge banded`, stock: solid ? 'solid' : 'sheet', grain: 'vertical', machining: [inDados ? 'ends fit 1/4" dados in the frame or panel above and below' : 'screwed through the frames above and below'], join: 'Divider' });
+  for (const o of ops.filter((x) => x.col > 0)) pieces.push({ name: 'Divider between openings', assembly: 'Case', l: o.y1 - o.y0 - PLY + (inDados ? 2 * DADO : 0), w: depthIn, t: PLY, material: trad ? `${show} (solid)` : `${sheet}, front edge banded`, stock: trad ? 'solid' : 'sheet', grain: 'vertical', machining: [inDados ? 'ends fit 1/4" dados in the frame or panel above and below' : 'screwed through the frames above and below'], join: 'Divider' });
 
   // Face frame (inset fronts): stiles, top and bottom rails, a rail at each row, a mid stile at each split
   if (inset) {
@@ -271,6 +275,8 @@ export function caseConstruction(c: CasePiece, std?: FurnitureStd): Construction
   }
 
   const notDetailed = handChanges(c);
+  // A solid piece must have its construction method chosen before it's released (an older piece isn't migrated silently)
+  if (solid && !c.solidMethod) notDetailed.push('The solid-wood construction method isn’t chosen: visible solid wood with plywood secondary parts (hybrid), or traditional solid wood. Choose it in the piece’s editor before release; until then it’s built as traditional solid wood.');
   // Materials by component (6.6b): a chosen species or grain carried onto each piece of that component
   const chosen = hasComponentChoices(c.components) ? pieces.map((pc) => {
     const k = constructionComponent(pc.name, pc.assembly);
