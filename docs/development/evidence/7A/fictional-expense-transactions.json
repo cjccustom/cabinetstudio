@@ -1,8 +1,8 @@
 {
  "start": "2026-09-01",
  "end": "2026-10-31",
- "count": 12,
- "total": 1856.35,
+ "count": 14,
+ "total": 1981.35,
  "items": [
   {
    "id": "101",
@@ -142,6 +142,31 @@
    "payee": "Placeholder Vendor",
    "amount": 25,
    "accounts": [],
+   "paidFrom": "Example Card 0000",
+   "type": "CreditCard",
+   "memo": null
+  },
+  {
+   "id": "114",
+   "date": "2026-10-25",
+   "payee": "Demo Fuel Stop",
+   "amount": 45,
+   "accounts": [
+    "Vehicle: Fuel"
+   ],
+   "paidFrom": "Example Card 0000",
+   "type": "CreditCard",
+   "memo": null
+  },
+  {
+   "id": "115",
+   "date": "2026-10-26",
+   "payee": "Sample Hardware Co",
+   "amount": 80,
+   "accounts": [
+    "Shop Supplies",
+    "Uncategorized Expense"
+   ],
    "paidFrom": "Example Card 0000",
    "type": "CreditCard",
    "memo": null

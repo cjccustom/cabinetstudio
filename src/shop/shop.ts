@@ -111,13 +111,11 @@ interface ShopState {
   owner: Partial<import('../model/ownerTime').OwnerSettings> | null;
   /** The financial baseline from QuickBooks (model/finance.ts). */
   baseline: import('../model/finance').Baseline | null;
-  /** Uncategorized posted purchases under review, from the financial connector (model/expenseReview.ts). */
-  expenseReview: import('../model/expenseReview').ExpenseReview | null;
   /** Where the clock lives: this artifact's database (as before) or the portal, shared with the kiosk and the iPhone. */
   clock: { authority: 'local' | 'portal'; available?: boolean; state?: import('../portal').ClockState; error?: string; notice?: string; checkedAt?: number; presence?: import('../portal').Presence[] };
 }
 
-export const useShop = create<ShopState>(() => ({ mode: 'loading', jobs: {}, entries: {}, todos: {}, timer: null, rate: 75, prices: {}, parts: {}, furniture: {}, cabinets: {}, templates: {}, offcuts: {}, error: null, canExport: false, sent: null, machine: null, height: null, expected: {}, purchases: {}, expenses: {}, summaries: {}, plans: {}, costs: null, capacity: null, runs: {}, orders: {}, scenarios: {}, owner: null, baseline: null, expenseReview: null, clock: { authority: 'local' } }));
+export const useShop = create<ShopState>(() => ({ mode: 'loading', jobs: {}, entries: {}, todos: {}, timer: null, rate: 75, prices: {}, parts: {}, furniture: {}, cabinets: {}, templates: {}, offcuts: {}, error: null, canExport: false, sent: null, machine: null, height: null, expected: {}, purchases: {}, expenses: {}, summaries: {}, plans: {}, costs: null, capacity: null, runs: {}, orders: {}, scenarios: {}, owner: null, baseline: null, clock: { authority: 'local' } }));
 
 type Db = {
   doc(path: string): { set(d: Record<string, unknown>): Promise<void>; delete(): Promise<void>; onSnapshot(n: (s: { exists: boolean; data(): Record<string, unknown> | undefined }) => void, e?: (err: { code: string }) => void): () => void };
@@ -132,12 +130,12 @@ const LKEY = 'cabinet-studio.shop.v1';
 
 function saveLocal() {
   const s = useShop.getState();
-  try { localStorage.setItem(LKEY, JSON.stringify({ jobs: s.jobs, entries: s.entries, todos: s.todos, timer: s.timer, rate: s.rate, prices: s.prices, parts: s.parts, furniture: s.furniture, cabinets: s.cabinets, templates: s.templates, offcuts: s.offcuts, machine: s.machine, height: s.height, expected: s.expected, purchases: s.purchases, expenses: s.expenses, summaries: s.summaries, plans: s.plans, costs: s.costs, capacity: s.capacity, runs: s.runs, orders: s.orders, scenarios: s.scenarios, owner: s.owner, baseline: s.baseline, expenseReview: s.expenseReview })); } catch { /* storage blocked */ }
+  try { localStorage.setItem(LKEY, JSON.stringify({ jobs: s.jobs, entries: s.entries, todos: s.todos, timer: s.timer, rate: s.rate, prices: s.prices, parts: s.parts, furniture: s.furniture, cabinets: s.cabinets, templates: s.templates, offcuts: s.offcuts, machine: s.machine, height: s.height, expected: s.expected, purchases: s.purchases, expenses: s.expenses, summaries: s.summaries, plans: s.plans, costs: s.costs, capacity: s.capacity, runs: s.runs, orders: s.orders, scenarios: s.scenarios, owner: s.owner, baseline: s.baseline })); } catch { /* storage blocked */ }
 }
 function loadLocal() {
   try {
     const d = JSON.parse(localStorage.getItem(LKEY) || 'null');
-    if (d) useShop.setState({ jobs: d.jobs ?? {}, entries: d.entries ?? {}, todos: d.todos ?? {}, timer: d.timer ?? null, rate: d.rate ?? 75, prices: d.prices ?? {}, parts: d.parts ?? {}, furniture: d.furniture ?? {}, cabinets: d.cabinets ?? {}, templates: d.templates ?? {}, offcuts: d.offcuts ?? {}, machine: d.machine ?? null, height: d.height ?? null, expected: d.expected ?? {}, purchases: d.purchases ?? {}, expenses: d.expenses ?? {}, summaries: d.summaries ?? {}, plans: d.plans ?? {}, costs: d.costs ?? null, capacity: d.capacity ?? null, runs: d.runs ?? {}, orders: d.orders ?? {}, scenarios: d.scenarios ?? {}, owner: d.owner ?? null, baseline: d.baseline ?? null, expenseReview: d.expenseReview ?? null });
+    if (d) useShop.setState({ jobs: d.jobs ?? {}, entries: d.entries ?? {}, todos: d.todos ?? {}, timer: d.timer ?? null, rate: d.rate ?? 75, prices: d.prices ?? {}, parts: d.parts ?? {}, furniture: d.furniture ?? {}, cabinets: d.cabinets ?? {}, templates: d.templates ?? {}, offcuts: d.offcuts ?? {}, machine: d.machine ?? null, height: d.height ?? null, expected: d.expected ?? {}, purchases: d.purchases ?? {}, expenses: d.expenses ?? {}, summaries: d.summaries ?? {}, plans: d.plans ?? {}, costs: d.costs ?? null, capacity: d.capacity ?? null, runs: d.runs ?? {}, orders: d.orders ?? {}, scenarios: d.scenarios ?? {}, owner: d.owner ?? null, baseline: d.baseline ?? null });
     setShopHeight(d.height);
   } catch { /* storage blocked */ }
 }
@@ -186,7 +184,6 @@ export async function startShop() {
   db.doc('settings/clock').onSnapshot((d) => { if (d.exists && d.data()?.authority === 'portal') { useShop.setState((x) => ({ clock: { ...x.clock, authority: 'portal' } })); void import('./clockSync').then((c) => c.startPortalClock()); } }, () => {});
   db.doc('settings/owner').onSnapshot((d) => useShop.setState({ owner: d.exists ? (d.data() as Partial<import('../model/ownerTime').OwnerSettings>) : null }), () => {});
   db.doc('settings/baseline').onSnapshot((d) => { const v = d.exists ? d.data() : undefined; try { useShop.setState({ baseline: v && typeof v.json === 'string' ? (JSON.parse(v.json) as import('../model/finance').Baseline) : null }); } catch { useShop.setState({ baseline: null }); } }, () => {});
-  db.doc('settings/expenseReview').onSnapshot((d) => { const v = d.exists ? d.data() : undefined; try { useShop.setState({ expenseReview: v && typeof v.json === 'string' ? (JSON.parse(v.json) as import('../model/expenseReview').ExpenseReview) : null }); } catch { useShop.setState({ expenseReview: null }); } }, () => {});
   db.doc('settings/costs').onSnapshot((d) => useShop.setState({ costs: d.exists ? (d.data() as Partial<import('../model/ledger').CostSettings>) : null }), () => {});
   db.doc('settings/capacity').onSnapshot((d) => useShop.setState({ capacity: d.exists ? (d.data() as Partial<import('../model/capacity').Capacity>) : null }), () => {});
   db.doc('timer/active').onSnapshot((d) => {
@@ -473,13 +470,6 @@ export const deleteOrder = (id: string) => write('orders', id, null);
 export const saveScenario = (x: import('../model/expansion').Scenario) => write('scenarios', x.id, x as unknown as Record<string, unknown>);
 export const deleteScenario = (id: string) => write('scenarios', id, null);
 /** The baseline is one document (kept as JSON text: its months are many nested numbers). */
-/** The expense review (decisions only ever kept here: nothing goes back to QuickBooks). */
-export async function saveExpenseReview(r: import('../model/expenseReview').ExpenseReview | null) {
-  useShop.setState({ expenseReview: r });
-  if (!db) { saveLocal(); return; }
-  try { if (r) await db.doc('settings/expenseReview').set({ json: JSON.stringify(r), at: Date.now() }); else await db.doc('settings/expenseReview').delete(); }
-  catch { useShop.setState({ error: 'Couldn’t save the expense review. Check the connection and try again.' }); }
-}
 export async function saveBaseline(b: import('../model/finance').Baseline | null) {
   useShop.setState({ baseline: b });
   if (!db) { saveLocal(); return; }
