@@ -2,3 +2,4 @@ node_modules
 dist
 dist-preview
 review-build
+review-renders
