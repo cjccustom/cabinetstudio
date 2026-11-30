@@ -85,6 +85,15 @@ See [M1d commissioning](M1D-COMMISSIONING.md) for the evidence, safeguards and o
 
 See [M1e handoff](M1E-HANDOFF.md) for integration details and evidence.
 
+## M1f · Isolated commissioning and cutover readiness
+
+- **Local Workers runtime pass.** Verify SQLite transaction rollback and replay after restart, unchanged revision on duplicate replay, service behavior across re-pairing, rejected-event reconciliation, and clock responsiveness and revocation during delayed mock APNs delivery.
+- **Physical signed Release pending.** On a clean test iPhone against an approved fictional HTTPS service, verify the in-place signed upgrade, offline relaunch and reconnection, queue retention across re-pairing, and the visible reconciliation workflow.
+- **Real APNs pending.** Verify independent delivery and revocation across two eligible test devices on the matching Apple lane. Physical iPad verification remains deferred.
+- **Cutover approval pending.** Verify queue and ledger continuity and rehearse rollback before the owner considers production activation.
+
+See [M1f handoff](M1F-HANDOFF.md) for results, cutover gates and owner actions.
+
 ## M2
 
 1. **Two-floor property:** a property of at least three rooms on two floors scans into one Property, with persistent room ids, room placement, and floors aligned by hand.

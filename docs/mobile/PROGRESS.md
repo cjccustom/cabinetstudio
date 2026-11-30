@@ -67,3 +67,9 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 - Started from the reviewed M1d checkpoint on `mobile/m1e-clock-integrity`. Compared the shared clock backend and its route calls with the current desktop branch.
 - Corrected MS-027 and MS-028 in the existing Shop Clock service. Strict portal type checking and all 114 clock checks passed using synthetic storage and mock push delivery.
 - Physical iPhone offline testing, the isolated service trial, signed release checks and actual APNs verification remain open. Physical iPad commissioning remains deferred. See [M1e handoff](M1E-HANDOFF.md).
+
+## M1f · Isolated commissioning · November 30, 2026 Eastern
+
+- Local Workers verification passed for SQLite rollback, replay after restart, re-pairing at the API level, and rejected-event reconciliation using fictional entries.
+- Confirmed and fixed MS-029. Device revocation and clock operations completed during delayed mock APNs delivery. Verified both shared backend commits apply cleanly to the current desktop snapshot.
+- Signed upgrade, iPhone offline verification, isolated HTTPS and Apple push delivery require the resources listed in the [M1f handoff](M1F-HANDOFF.md). Physical iPad commissioning remains deferred.
