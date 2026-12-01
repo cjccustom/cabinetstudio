@@ -390,3 +390,17 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - the fireplace clearances (needs the insert's installation manual);
   - a visual check of the new costs controls in the browser.
 - **Next action:** owner review. No merge or deployment.
+
+## 2026-12-01 — Phase 7B, first increment (bookkeeping automation)
+
+- **Base:** 5f1397c. **Branch:** `sprint/bookkeeping-automation`.
+- **Added:**
+  - `portal/src/recat.ts`;
+  - connector tools and the `/fin/review` page (`fin.ts`, `worker.ts`);
+  - `src/model/categoryRules.ts`;
+  - `scripts/check-bookkeeping.ts` (27);
+  - `evidence/7B/FEASIBILITY.md`.
+- **Tests:** `check:bookkeeping` 27, `check:expense-review` 40, `check:portal`, `tsc`.
+- **Not deployed;** no live QuickBooks calls; synthetic data only.
+- **Carried open:** CS-637A; the fireplace clearances (installation manual); the visual check of the job-costing controls.
+- **Next action:** the owner's actions in HANDOFF.md.

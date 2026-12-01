@@ -1,31 +1,37 @@
-# Desktop handoff — CS-638, CS-637B, CS-639, job-costing closeout
+# Desktop handoff — Phase 7B (QuickBooks bookkeeping automation), first increment
 
-- **Branch:** `sprint/job-costing`.
-- **Base:** 196e4e2.
-- **Not merged, not deployed.** Issued prices, customer designs (read only, privately) and the consultation materials are untouched. Real jobs appear only as neutral letters.
+- **Branch:** `sprint/bookkeeping-automation`.
+- **Base:** 5f1397c.
+- **Not deployed, not merged.** No live QuickBooks writes, no permission changes, no real financial data, no credentials in git.
 
-| Item | Result |
-|---|---|
-| CS-638, soffit and framing | **The rule is in the model:** the soffit frame hangs 1/4" below the picture moulding; its front edge is in line with the moulding's back; layer 2 is full 2x4s. Tests cover it. **Rev 2** framing drawings delivered privately, with rev 1 stamped SUPERSEDED. The opening and power were checked against the insert's spec. Clearances to combustibles need the installation manual. |
-| CS-637B, case top | Cut list, 3D, side layout, section and order of work agree. Fixed: the top joint is read from geometry, and a differing right side is described. |
-| CS-637A, front gap | Open: the sides' as-cut depth still to be measured. |
-| CS-639, Job W | Audit complete. Prices, cut sizes, customer and install sets, and furniture unchanged. The shop set gains a front elevation sheet per cabinet group. The five wall cabinets' tops move to flush rabbets with a 13/16" rail lap; visually reviewed. |
-| Job-costing closeout | Category selectors; legacy $0 overhead confirmation; issued-proposal estimates as the baseline until signing; each missing-cost warning acknowledged before the actual profit is final. |
+See `evidence/7B/FEASIBILITY.md` (CS-641).
+
+## Built (synthetic, tested)
+
+- **Posted purchases:** proposal → owner approval (`/fin/review`) → apply once. Covered by stale protection, `requestid` idempotency, verification and an audit log. The guard allows only an update of a Purchase, never a create.
+- **The connector:** the propose, list and apply-approved tools appear only for an address given propose access. An AI can't approve.
+- **Desktop rules:** classification (financing, transfers, payments, rules, history), bulk approval, proposals and bank-rule rows.
 
 ## Tests
 
 | Test | Result |
 |---|---|
-| `npm test` | passed |
-| `check:drawings` | 43 |
-| `check:construction` | 56 |
-| `check:shop-drawing` | 33 |
-| `check:job-costing` | 30 |
-| `check:costs` | 43 |
-| `check:phase4` | 93 |
-| `check:business` | 97 |
-| `check:pricing-version` | 41 |
+| `check:bookkeeping` | 27 |
+| `check:expense-review` | 40 |
+| `check:portal` | clean |
 | `tsc` | clean |
-| `build:preview` and `check:browser-expenses` | 9 |
 
-**Not run:** the broad regression, and a visual pass of the new costs controls.
+## Actions for the owner
+
+1. **Docs access:** allow `developer.intuit.com` and `quickbooks.intuit.com` for the sessions, so the API points can be checked against Intuit's documentation. They're blocked now.
+2. **Sandbox:**
+   - Create a QuickBooks sandbox company (developer.intuit.com → your app → Sandbox).
+   - Approve a separate test deployment of the portal with `QB_ENV=sandbox` and the app's development keys, entered in Cloudflare and never in chat or git.
+   - The live sandbox test runs after that.
+3. **Bank rules:** export your current rules once (Banking → Rules → Export), kept private, so the generated rule file matches QuickBooks' exact columns.
+4. **Later decisions:**
+   - make a propose-access connector address for Claude and/or ChatGPT;
+   - when ready, set `RECAT_WRITES=on` for the real company;
+   - whether rule matches may be approved automatically.
+
+Still open from before: CS-637A; the fireplace clearances (insert installation manual); the visual check of the job-costing controls.

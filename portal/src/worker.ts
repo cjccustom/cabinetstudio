@@ -18,7 +18,7 @@ import { agreementPage, changeOrderPage, receiptPage, clientName, drawingsPage, 
 import { canCancel, cancelDeadline, easternYmd } from './cancel';
 import { calendar, deleteAppt, feedCode, listAppts, saveAppt, apptLabel, type Appointment } from './calendar';
 import { dbxChunk, dbxConnectUrl, dbxDisconnect, dbxFinish, dbxFindFolders, dbxReadRevision, dbxReady, dbxRedirect, dbxRevisions, dbxSaveText, dbxUpload, dbxWhere, getDbx } from './dbx';
-import { finAdmin, finConnector } from './fin';
+import { finAdmin, finConnector, recatReview } from './fin';
 import { approveDrawings, changeOrderOutdated, choicesNotInProposal, choose, linkChangeOrder, outstanding, putSelections, reconcile, settleAtSigning, settleChangeOrder, sr } from './showroom';
 import { ShopClock, clockApi, clockCall, listDevices, pairCode, revokeDevice } from './clockDO';
 import { kioskIcon, kioskManifest, kioskPage, kioskSw } from './kiosk';
@@ -94,6 +94,10 @@ export default {
     const ck = path.match(/^\/clock\/api\/([a-zA-Z]+)$/);
     if (ck) return clockApi(request, env, ck[1], ctx ? (p) => ctx.waitUntil(p) : undefined);
     // The read-only financial reports connector, apart from this one (portal/src/fin.ts)
+    if (path === '/fin/review') {
+      const pg = await recatReview(request, env, async (pasted) => !!pasted && keys.length > 0 && (await Promise.all(keys.map(shopCode))).includes(await shopCode(pasted)));
+      return setupPage(pg.title, pg.body);
+    }
     const fin = path.match(/^\/fin\/([A-Za-z0-9_-]+)$/);
     if (fin) return finConnector(request, env, fin[1]);
     if (path === '/fin') {
