@@ -22,7 +22,7 @@ ${cats.map((c) => `| ${c.label}${c.incomplete ? ` (${c.incomplete} unpriced)` : 
 | Allocated overhead | ${$(R.overhead.amount)} | ${R.overhead.basis}. ${R.definitions.overhead} |
 | **Customer selling price** | **${$(R.price)}** | ${R.definitions.price} |
 | Estimated gross profit${R.complete ? '' : ' (at most)'} | ${$(R.grossProfit)} (${pct(R.grossMargin)}) | ${R.definitions.grossProfit} |
-| Estimated profit after allocated overhead${R.complete ? '' : ' (at most)'} | ${$(R.profitAfterOverhead)} (${pct(R.marginAfterOverhead)}) | ${R.definitions.profitAfterOverhead} |
+| Estimated profit after allocated overhead${R.complete ? '' : ' (at most)'} | ${R.profitAfterOverhead == null ? 'Not available: no overhead rate set' : `${$(R.profitAfterOverhead)} (${pct(R.marginAfterOverhead ?? 0)})`} | ${R.definitions.profitAfterOverhead} |
 
 **Ties:**
 - **Quote engine:** the direct cost is the quote engine's own cost (\`estimate.json\` manufacturingCost ${$(R.ties.quoteCost)}): ${R.ties.matchesQuote ? 'it matches' : 'it DOES NOT match'}.

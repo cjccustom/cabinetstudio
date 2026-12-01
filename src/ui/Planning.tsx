@@ -36,7 +36,7 @@ function CostSettings() {
     <Section title="Labor costs">
       <div className="grid2">
         <label>Direct labor, $ an hour <input inputMode="decimal" defaultValue={c.directLaborRate} onBlur={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v) && v >= 0) void saveCosts({ ...costs, directLaborRate: v }); }} /></label>
-        <label>Overhead, $ an hour <input inputMode="decimal" defaultValue={c.overheadPerHour} onBlur={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v) && v >= 0) void saveCosts({ ...costs, overheadPerHour: v }); }} /></label>
+        <label>Overhead, $ an hour <input inputMode="decimal" placeholder="Not set" defaultValue={c.overheadPerHour ?? ''} onBlur={(e) => { const t = e.target.value.trim(); const v = parseFloat(t); if (!t) void saveCosts({ ...costs, overheadPerHour: null }); else if (Number.isFinite(v) && v >= 0) void saveCosts({ ...costs, overheadPerHour: v }); }} /></label>
       </div>
       <p className="hint">What an hour costs the shop (wages with taxes and insurance, then rent, tools and the rest spread over the hours), for each job’s actual profit. Separate from the billing rate on the Quote tab, which customers pay.</p>
     </Section>

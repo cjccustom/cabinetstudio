@@ -33,6 +33,8 @@ export interface PurchaseItem {
 }
 export interface Purchase {
   id: string;
+  /** Where it belongs in the cost reconciliation's categories (CS-625); unset: shown as not assigned. */
+  category?: import('./costReconciliation').CostCategory;
   /** The job: its stable key (the client folder's Dropbox id, else the design's own id). */
   jobKey: string;
   jobName: string;

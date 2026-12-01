@@ -106,9 +106,10 @@ const statusOfLine = (R: ReturnType<typeof reconcile>, re: RegExp) => R.items.fi
 {
   const q = quoteOf(base), r = priceQuote(base);
   const hours = r.shopHours + r.installHours;
-  const R = reconcile(base, { directLaborRate: q.laborCost, overheadPerHour: 0 });
+  const R = reconcile(base, { directLaborRate: q.laborCost, overheadPerHour: null });
   eq('labor: costed at the labor cost, the bill rate shown apart', `${c2(R.billing.atCost)} ${c2(R.billing.billed)}`, `${c2(hours * q.laborCost)} ${c2(hours * q.billRate)}`);
   eq('…overhead not set: none allocated, and said', `${R.overhead.amount} ${R.overhead.set} ${/No overhead rate set/.test(R.overhead.basis)}`, '0 false true');
+  eq('…and no profit after overhead at all (CS-626), not the gross profit again; 0 entered on purpose is a rate', `${R.profitAfterOverhead} ${R.marginAfterOverhead} ${reconcile(base, { directLaborRate: q.laborCost, overheadPerHour: 0 }).profitAfterOverhead === R.grossProfit}`, 'null null true');
   // Overhead at $20/h: hours × 20, off the gross profit only, never in the direct cost
   const O = reconcile(base, { directLaborRate: q.laborCost, overheadPerHour: 20 });
   eq('overhead: every labor hour at the rate', c2(O.overhead.amount), c2(hours * 20));

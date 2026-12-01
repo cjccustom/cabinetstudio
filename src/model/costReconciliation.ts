@@ -11,7 +11,7 @@
 import type { Project } from './types';
 import { costStatusOf as statusOf, extraHours, extraMaterials, painterCost, paintModeOf, priceQuote, quoteOf, type CostStatus } from './quote';
 export type { CostStatus } from './quote';
-import { defaultCosts, type CostSettings } from './ledger';
+import { defaultCosts, overheadRate, overheadSet, type CostSettings } from './ledger';
 import { bedsOf, bedEstimate } from './bed';
 import { caseEstimate, casesOf } from './casePiece';
 import { engineerBed, engineerCase } from './pieceEngineering';
@@ -65,10 +65,11 @@ export interface Reconciliation {
   categories: { id: CostCategory; label: string; includes: string; amount: number; items: number; incomplete: number }[];
   /** Total estimated direct project cost: every category; excludes overhead and profit. */
   directCost: number;
-  overhead: { rate: number; hours: number; amount: number; set: boolean; basis: string };
+  overhead: { rate: number | null; hours: number; amount: number; set: boolean; basis: string };
   price: number;
   grossProfit: number; grossMargin: number;
-  profitAfterOverhead: number; marginAfterOverhead: number;
+  /** null while no overhead rate is set (CS-626): not the gross profit under another name. */
+  profitAfterOverhead: number | null; marginAfterOverhead: number | null;
   /** Labor billed at the bill rate, for comparison: what method B prices labor at, not a cost. */
   billing: { hours: number; billRate: number; billed: number; laborCost: number; atCost: number };
   /** No unknown or partly priced item: the costs and profit are complete. */
@@ -125,9 +126,10 @@ export function reconcile(p: Project, costs: CostSettings = defaultCosts(p)): Re
 
   const directCost = items.reduce((t, x) => t + x.amount, 0);
   const allHours = shopH + instH + delH + exH;
-  const overhead = { rate: costs.overheadPerHour, hours: allHours, amount: allHours * costs.overheadPerHour, set: costs.overheadPerHour > 0, basis: costs.overheadPerHour > 0 ? `${r2(allHours)} h at $${costs.overheadPerHour}/h` : 'No overhead rate set (Job & clock: Costs): none allocated' };
+  const ohSet = overheadSet(costs), oh = overheadRate(costs);
+  const overhead = { rate: costs.overheadPerHour, hours: allHours, amount: allHours * oh, set: ohSet, basis: ohSet ? `${r2(allHours)} h at $${oh}/h` : 'No overhead rate set (Job & clock: Costs): none allocated' };
   const price = r.total;
-  const grossProfit = price - directCost, profitAfterOverhead = grossProfit - overhead.amount;
+  const grossProfit = price - directCost, profitAfterOverhead = ohSet ? grossProfit - overhead.amount : null;
   const incomplete = items.filter((x) => x.status === 'unknown' || x.status === 'partial').map((x) => ({ label: x.label, note: x.note ?? '' }));
   const complete = !incomplete.length;
   const categories = ORDER.map((id) => {
@@ -135,11 +137,11 @@ export function reconcile(p: Project, costs: CostSettings = defaultCosts(p)): Re
     return { id, ...categoryInfo[id], amount: mine.reduce((t, x) => t + x.amount, 0), items: mine.length, incomplete: mine.filter((x) => x.status === 'unknown' || x.status === 'partial').length };
   });
   // Ties: the quote engine's own cost, and the ledger's estimate at the same rates (direct labor = the quote's labor cost)
-  const ledgerEstimate = r.materialCost + (paint + (q.electrician ?? 0)) + q.extras.reduce((t, e) => t + e.amount + extraMaterials(e) * (1 + tax), 0) + allHours * costs.directLaborRate + allHours * costs.overheadPerHour;
+  const ledgerEstimate = r.materialCost + (paint + (q.electrician ?? 0)) + q.extras.reduce((t, e) => t + e.amount + extraMaterials(e) * (1 + tax), 0) + allHours * costs.directLaborRate + allHours * oh;
   const ties = { quoteCost: r.cost, matchesQuote: Math.abs(r.cost - directCost) < 0.005, ledgerEstimate, matchesLedger: Math.abs(ledgerEstimate - (directCost + overhead.amount) - allHours * (costs.directLaborRate - rate)) < 0.005 };
   return {
     items, categories, directCost, overhead, price,
-    grossProfit, grossMargin: price ? grossProfit / price : 0, profitAfterOverhead, marginAfterOverhead: price ? profitAfterOverhead / price : 0,
+    grossProfit, grossMargin: price ? grossProfit / price : 0, profitAfterOverhead, marginAfterOverhead: profitAfterOverhead == null ? null : price ? profitAfterOverhead / price : 0,
     billing: { hours: allHours, billRate: q.billRate, billed: allHours * q.billRate, laborCost: rate, atCost: allHours * rate },
     complete, incomplete,
     caveat: complete ? '' : `Incomplete: ${incomplete.length} item${incomplete.length > 1 ? 's have' : ' has'} no price (or only part of one). Every cost total is the known subtotal, and the gross profit and profit after overhead are at most the figures shown.`,

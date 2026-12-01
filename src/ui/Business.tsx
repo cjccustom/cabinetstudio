@@ -10,7 +10,7 @@ import { newScenario, runScenario, type Scenario } from '../model/expansion';
 import { activityKind, activityLabel, benchmarks, cncProjection, ownerHoursLeft, ownerOf, timeBreakdown, type OwnerActivity } from '../model/ownerTime';
 import { LOST_REASONS, PROJECT_TYPES, pipelineReport, presentationEffect, type Lead, type LeadRow } from '../model/pipeline';
 import { advance, newItem, newOrder, orderKindLabel, orderLead, orderStatusLabel, priceOrder, repeatOrder, type OrderKind, type ProductionOrder } from '../model/production';
-import { defaultCosts } from '../model/ledger';
+import { defaultCosts, overheadRate, overheadSet } from '../model/ledger';
 import { uid } from '../model/defaults';
 import { Section } from './fields';
 import { DayCheck } from './DayCheck';
@@ -444,7 +444,7 @@ export function useLeadRows(): LeadRow[] {
     const rows: LeadRow[] = Object.values(shop.summaries).filter((s) => s.lead).map((s) => {
       const j = s.shopJobId ? shop.jobs[s.shopJobId] : Object.values(shop.jobs).find((x) => x.jobKey === s.jobKey);
       const h = j ? jobHours(j.id, shop).total : 0;
-      const profit = j?.status === 'done' && j.costingDone ? (s.soldTotal ?? j.quote) - j.materials - h * (costs.directLaborRate + costs.overheadPerHour) : undefined;
+      const profit = j?.status === 'done' && j.costingDone ? (s.soldTotal ?? j.quote) - j.materials - h * (costs.directLaborRate + overheadRate(costs)) : undefined;
       return { key: s.jobKey, name: s.client || s.name, ...s.lead!, ...(profit != null ? { profit } : {}), inBacklog: s.sales === 'signed' && s.exec !== 'complete', hoursLeft: j ? Math.max(0, j.estHours - h) : s.estHours };
     });
     for (const o of Object.values(shop.orders)) rows.push({ ...orderLead(o), hoursLeft: ['ordered', 'cutting', 'ready'].includes(o.status) ? priceOrder(o).ownerHours : 0 });
@@ -479,7 +479,7 @@ function PipelinePart() {
       <PresentationEffect rows={rows} />
       <Section title="By lead source">
         <table className="doc-table">
-          <thead><tr><th>Source</th><th className="num">Inquiries</th><th className="num">Quoted</th><th className="num">Sold</th><th className="num">Close rate</th><th className="num">Revenue</th><th className="num">Profit</th></tr></thead>
+          <thead><tr><th>Source</th><th className="num">Inquiries</th><th className="num">Quoted</th><th className="num">Sold</th><th className="num">Close rate</th><th className="num">Revenue</th><th className="num">{overheadSet({ ...defaultCosts(), ...shop.costs }) ? 'Profit after overhead' : 'Gross profit (no overhead set)'}</th></tr></thead>
           <tbody>{r.bySource.map((s) => <tr key={s.source}><td>{s.source}</td><td className="num">{s.inquiries}</td><td className="num">{s.quoted}</td><td className="num">{s.sold}</td><td className="num">{pct(s.closeRate)}</td><td className="num">{money(s.revenue)}</td><td className="num">{s.profitKnown ? `${money(s.profit)}${s.profitKnown < s.sold ? ` (${s.profitKnown} of ${s.sold})` : ''}` : '—'}</td></tr>)}</tbody>
         </table>
         <p className="hint">Profit counts finished jobs with every cost recorded: the price less materials and the clock’s hours at the labor cost and overhead.</p>

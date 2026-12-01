@@ -11,14 +11,23 @@ import type { Project } from './types';
 import { extraHours, extraMaterials, painterCost, priceQuote, quoteOf, unpricedItems } from './quote';
 import { purchaseCost, type Purchase } from './procurement';
 import { uid } from './defaults';
+import { categoryInfo, reconcile, type CostCategory } from './costReconciliation';
 
 export interface CostSettings {
   /** What an hour of shop labor costs the shop (wages and burden), not what's billed. */
   directLaborRate: number;
-  /** Overhead (rent, insurance, tools, vehicles...) spread over each labor hour. */
-  overheadPerHour: number;
+  /**
+   * Overhead (rent, insurance, tools, vehicles...) spread over each labor hour. null: not set up yet
+   * (CS-626), and then no profit "after overhead" is shown at all, rather than one equal to gross profit.
+   * 0 entered on purpose is a rate of nothing and counts as set.
+   */
+  overheadPerHour: number | null;
 }
-export const defaultCosts = (p?: Project): CostSettings => ({ directLaborRate: p ? quoteOf(p).laborCost : 45, overheadPerHour: 0 });
+export const defaultCosts = (p?: Project): CostSettings => ({ directLaborRate: p ? quoteOf(p).laborCost : 45, overheadPerHour: null });
+/** Whether an overhead rate has been set up (CS-626). */
+export const overheadSet = (c: CostSettings) => typeof c.overheadPerHour === 'number' && Number.isFinite(c.overheadPerHour) && c.overheadPerHour >= 0;
+/** The overhead rate to multiply by: nothing when not set (the result is then reported as not available). */
+export const overheadRate = (c: CostSettings) => (overheadSet(c) ? c.overheadPerHour! : 0);
 
 /** An expense: material bought outside a purchase record, a subcontractor's bill, anything else; negative for a refund or credit. */
 export interface Expense {
@@ -33,9 +42,17 @@ export interface Expense {
   note?: string;
   /** The purchase it pays for: then that purchase's cost isn't counted again. */
   purchaseId?: string;
+  /** Where it belongs in the cost reconciliation's categories (CS-625); unset: shown as not assigned. */
+  category?: CostCategory;
   createdAt: number;
 }
 export const newExpense = (jobKey: string, patch: Partial<Expense> = {}): Expense => ({ id: uid('exp'), jobKey, kind: 'material', amount: 0, createdAt: Date.now(), ...patch });
+
+/** Labor categories: hours, costed at the shop's direct labor rate when compared. */
+export const LABOR_CATEGORIES = ['shopLabor', 'installLabor', 'delivery'] as const;
+type LaborCategory = (typeof LABOR_CATEGORIES)[number];
+/** The estimate's cost by reconciliation category (CS-625): amounts for everything but labor, and hours for labor. */
+export interface EstimateCategories { amounts: Partial<Record<CostCategory, number>>; hours: Record<LaborCategory, number> }
 
 /** The estimate as the quote engine has it, split by kind. Its parts add up to the quote's own cost. */
 export interface Estimate {
@@ -57,6 +74,19 @@ export interface Estimate {
   quoteLabor: number;
   /** What has no price yet (CS-613): with any, the estimated cost is a known subtotal and the profit is at most what's shown. Unset on an estimate frozen before 6.3. */
   unpriced?: string[];
+  /** By reconciliation category (CS-625). Unset on an estimate frozen before it: then the categories read as not recorded at sale. */
+  categories?: EstimateCategories;
+}
+function categoriesOf(p: Project): EstimateCategories {
+  const R = reconcile(p, { directLaborRate: quoteOf(p).laborCost, overheadPerHour: 0 });
+  const amounts: Partial<Record<CostCategory, number>> = {};
+  const hours: Record<LaborCategory, number> = { shopLabor: 0, installLabor: 0, delivery: 0 };
+  const rate = quoteOf(p).laborCost;
+  for (const c of R.categories) {
+    if ((LABOR_CATEGORIES as readonly string[]).includes(c.id)) hours[c.id as LaborCategory] = rate ? c.amount / rate : 0;
+    else if (c.amount) amounts[c.id] = c.amount;
+  }
+  return { amounts, hours };
 }
 export function estimateOf(p: Project, source: Estimate['source'] = 'current', at = Date.now()): Estimate {
   const r = priceQuote(p);
@@ -73,27 +103,54 @@ export function estimateOf(p: Project, source: Estimate['source'] = 'current', a
     hours, shopHours: r.shopHours, installHours: r.installHours + extraH,
     quoteLabor: hours * q.laborCost,
     unpriced: unpricedItems(p, r),
+    categories: categoriesOf(p),
   };
 }
 /** Keep the estimate as it stood when the job was sold, once: later changes to the design don't touch it. */
 export const freezeEstimate = (p: Project, source: 'signed' | 'contract', at = Date.now()): Project => (p.estimate ? p : { ...p, estimate: estimateOf(p, source, at) });
 
 export interface Revenue { contract: number; changes: number; received: number; source: 'portal' | 'contract' | 'none' }
+
+/** Why the actual costs aren't final yet (CS-623). Blocking gaps keep the actual profit from being shown as final, even with costs marked complete. */
+export interface CostGap { kind: 'clockOpen' | 'timerRunning' | 'pendingLabor' | 'openOrders' | 'unpaidBills' | 'notMarked' | 'noMaterials' | 'noSubs' | 'noHours'; text: string; blocking: boolean }
+
+/** Which estimate the comparison uses (CS-624): the one frozen when the job was sold, or, with none, the current design's. */
+export interface Baseline { kind: 'frozen' | 'current'; source: Estimate['source']; at: number; label: string }
+
+export interface LedgerCategory { id: CostCategory; label: string; estimated: number | null; committed: number; actual: number }
+
 export interface Ledger {
+  /** The current design's estimate. */
   estimate: Estimate;
+  /** The estimate frozen at sale, if any. */
   frozen?: Estimate;
+  /** The one the comparison uses, said plainly. */
+  baseline: Baseline;
+  /** Current minus frozen, when both exist: how far the design has moved since it was sold. Not applied to anything. */
+  drift: { price: number; materials: number; subs: number; extras: number; hours: number } | null;
   costs: CostSettings;
+  /** Whether an overhead rate is set (CS-626): without one, overhead amounts are 0 and every profit after overhead is null. */
+  overheadSet: boolean;
   est: { materials: number; subs: number; extras: number; labor: number; overhead: number; total: number };
-  committed: { materials: number; subs: number };
+  committed: { materials: number; subs: number; other: number };
   actual: { materials: number; subs: number; other: number; hours: number; labor: number; overhead: number; total: number };
   revenue: Revenue & { adjusted: number };
-  profit: { estimated: number; projected: number; actual: number | null };
-  margin: { estimated: number; projected: number; actual: number | null };
+  /** Revenue less direct costs (materials, subcontractors, extras, labor), before any overhead. */
+  gross: { estimated: number; projected: number; actual: number | null };
+  /** After overhead: null throughout while no overhead rate is set; actual null until the costs are final. */
+  profit: { estimated: number | null; projected: number | null; actual: number | null };
+  margin: { estimated: number | null; projected: number | null; actual: number | null };
   perHour: { revenue: number | null; profit: number | null };
   variance: { materials: number; subs: number; hours: number; total: number };
-  /** Everything recorded and the job finished: the actual profit is final. */
+  /** By reconciliation category (CS-625): estimated from the baseline (null when it wasn't recorded), committed and actual from records that carry a category. */
+  categories: LedgerCategory[];
+  /** Spending with no category yet (and clock labor, which isn't split by category). */
+  unassigned: { committed: number; actual: number };
+  /** Every cost recorded, nothing blocking, the job finished: the actual profit is final. */
   complete: boolean;
-  /** What's missing before the actual costs can be trusted. */
+  /** The gaps in the actual costs, structured. */
+  gaps: CostGap[];
+  /** What's missing before the actual costs can be trusted, as sentences (blocking gaps, and warnings that remain after completion). */
   missing: string[];
   /** The estimated cost has every price (CS-613); when false, the estimated and projected profit are at most what's shown. */
   estimateComplete: boolean;
@@ -101,23 +158,43 @@ export interface Ledger {
   unpriced: string[];
 }
 
-/** A job's ledger from its design, purchases, expenses, hours and revenue. */
-export function jobLedger(a: { p: Project; purchases: Purchase[]; expenses: Expense[]; hours: number; revenue: Revenue; costs?: CostSettings; done?: boolean; costingDone?: boolean }): Ledger {
+const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * A job's ledger from its design, purchases, expenses, hours and revenue. `pendingHours`: hours on the
+ * clock not yet confirmed (provisional, estimated or under review); `timerRunning`: a clock still running
+ * on the job. Either keeps the labor, and so the actual profit, from being final (CS-623).
+ */
+export function jobLedger(a: { p: Project; purchases: Purchase[]; expenses: Expense[]; hours: number; revenue: Revenue; costs?: CostSettings; done?: boolean; costingDone?: boolean; pendingHours?: number; timerRunning?: boolean }): Ledger {
   const costs = a.costs ?? defaultCosts(a.p);
+  const ohSet = overheadSet(costs);
+  const oh = overheadRate(costs);
   const estimate = estimateOf(a.p);
   const base = a.p.estimate ?? estimate;
-  const rate = costs.directLaborRate + costs.overheadPerHour;
-  const est = { materials: base.materials, subs: base.subs, extras: base.extras, labor: base.hours * costs.directLaborRate, overhead: base.hours * costs.overheadPerHour, total: 0 };
+  const baseline: Baseline = a.p.estimate
+    ? { kind: 'frozen', source: a.p.estimate.source, at: a.p.estimate.at, label: `As sold: frozen when the ${a.p.estimate.source === 'signed' ? 'proposal was signed' : 'contract was entered'}, ${dayOf(a.p.estimate.at)}` }
+    : { kind: 'current', source: 'current', at: estimate.at, label: 'The current design: no estimate was frozen at sale, so this moves with the design' };
+  const drift = a.p.estimate ? { price: estimate.price - base.price, materials: estimate.materials - base.materials, subs: estimate.subs - base.subs, extras: estimate.extras - base.extras, hours: estimate.hours - base.hours } : null;
+  const rate = costs.directLaborRate + oh;
+  const est = { materials: base.materials, subs: base.subs, extras: base.extras, labor: base.hours * costs.directLaborRate, overhead: base.hours * oh, total: 0 };
   est.total = est.materials + est.subs + est.extras + est.labor + est.overhead;
   // Actual: expenses as entered; a purchase's own actual cost only when no expense pays it (never both)
   const live = a.purchases.filter((x) => x.status !== 'cancelled');
   const paidFor = new Set(a.expenses.filter((e) => e.purchaseId && e.date).map((e) => e.purchaseId));
   const paid = a.expenses.filter((e) => e.date);
-  const actualMat = paid.filter((e) => e.kind === 'material').reduce((t, e) => t + e.amount, 0) + live.filter((x) => x.actualCost != null && !paidFor.has(x.id)).reduce((t, x) => t + x.actualCost!, 0);
-  const actual = { materials: actualMat, subs: paid.filter((e) => e.kind === 'subcontract').reduce((t, e) => t + e.amount, 0), other: paid.filter((e) => e.kind === 'other').reduce((t, e) => t + e.amount, 0), hours: a.hours, labor: a.hours * costs.directLaborRate, overhead: a.hours * costs.overheadPerHour, total: 0 };
+  const owed = a.expenses.filter((e) => !e.date && e.due);
+  const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((t, x) => t + f(x), 0);
+  const priced = live.filter((x) => x.actualCost != null && !paidFor.has(x.id));
+  const open = live.filter((x) => x.status !== 'draft' && x.actualCost == null && !paidFor.has(x.id));
+  const actualMat = sum(paid.filter((e) => e.kind === 'material'), (e) => e.amount) + sum(priced, (x) => x.actualCost!);
+  const actual = { materials: actualMat, subs: sum(paid.filter((e) => e.kind === 'subcontract'), (e) => e.amount), other: sum(paid.filter((e) => e.kind === 'other'), (e) => e.amount), hours: a.hours, labor: a.hours * costs.directLaborRate, overhead: a.hours * oh, total: 0 };
   actual.total = actual.materials + actual.subs + actual.other + actual.labor + actual.overhead;
-  // Committed: ordered, not yet paid for or given an actual cost
-  const committed = { materials: live.filter((x) => x.status !== 'draft' && x.actualCost == null && !paidFor.has(x.id)).reduce((t, x) => t + purchaseCost(x).amount, 0), subs: a.expenses.filter((e) => !e.date && e.due && e.kind === 'subcontract').reduce((t, e) => t + e.amount, 0) };
+  // Committed: ordered and not yet paid for or given an actual cost, and every bill owed (material and other bills too)
+  const committed = {
+    materials: sum(open, (x) => purchaseCost(x).amount) + sum(owed.filter((e) => e.kind === 'material' && !(e.purchaseId && open.some((x) => x.id === e.purchaseId))), (e) => e.amount),
+    subs: sum(owed.filter((e) => e.kind === 'subcontract'), (e) => e.amount),
+    other: sum(owed.filter((e) => e.kind === 'other'), (e) => e.amount),
+  };
   const adjusted = a.revenue.contract + a.revenue.changes;
   // Projected: what's spent and committed, plus what the estimate still expects (never less than the estimate's own share left)
   const left = {
@@ -125,29 +202,72 @@ export function jobLedger(a: { p: Project; purchases: Purchase[]; expenses: Expe
     subs: Math.max(0, est.subs - actual.subs - committed.subs),
     hours: Math.max(0, base.hours - actual.hours),
   };
-  const projectedCost = actual.total + committed.materials + committed.subs + left.materials + left.subs + left.hours * rate;
-  const missing: string[] = [];
+  const projectedCost = actual.total + committed.materials + committed.subs + committed.other + left.materials + left.subs + left.hours * rate;
+  // What keeps the actual costs from being final (CS-623)
+  const gaps: CostGap[] = [];
+  const gap = (kind: CostGap['kind'], text: string, blocking: boolean) => gaps.push({ kind, text, blocking });
+  if (!a.done) gap('clockOpen', 'The job isn’t finished on the shop clock', true);
+  if (a.timerRunning) gap('timerRunning', 'A clock is still running on this job', true);
+  if ((a.pendingHours ?? 0) > 0) gap('pendingLabor', `${Math.round(a.pendingHours! * 10) / 10} h on the clock aren’t confirmed yet (provisional, estimated or under review)`, true);
+  if (open.length) gap('openOrders', `${open.length} order${open.length > 1 ? 's' : ''} without ${open.length > 1 ? 'their' : 'its'} final cost`, true);
+  if (owed.length) gap('unpaidBills', `${owed.length} bill${owed.length > 1 ? 's' : ''} owed and not yet paid`, true);
+  if (!a.costingDone) gap('notMarked', 'Costs not marked complete', true);
+  if (est.materials > 0 && actual.materials <= 0) gap('noMaterials', 'No material costs recorded', false);
+  if (est.subs > 0 && actual.subs <= 0) gap('noSubs', 'No finisher or electrician bill recorded', false);
+  if (base.hours > 0 && actual.hours <= 0) gap('noHours', 'No hours on the clock', false);
+  const complete = !gaps.some((g) => g.blocking);
   // An estimate with unpriced items can't give a complete profit (CS-613): the estimate it uses (frozen, or else the current one)
   const unpriced = base.unpriced ?? estimate.unpriced ?? [];
-  if (unpriced.length) missing.push(`The estimate has ${unpriced.length} item${unpriced.length > 1 ? 's' : ''} without a price (${unpriced.join('; ')}): its cost is a known subtotal, and the estimated and projected profit are at most what's shown`);
-  if (!a.done) missing.push('The job isn’t finished on the shop clock');
-  if (est.materials > 0 && actual.materials <= 0) missing.push('No material costs recorded');
-  if (est.subs > 0 && actual.subs <= 0) missing.push('No finisher or electrician bill recorded');
-  if (base.hours > 0 && actual.hours <= 0) missing.push('No hours on the clock');
-  if (live.some((x) => x.status !== 'draft' && x.actualCost == null && !paidFor.has(x.id))) missing.push('Orders without their final cost');
-  if (!a.costingDone) missing.push('Costs not marked complete');
-  const complete = a.done === true && a.costingDone === true;
-  const pct = (v: number) => (adjusted ? v / adjusted : 0);
-  const profit = { estimated: adjusted - est.total, projected: adjusted - projectedCost, actual: complete ? adjusted - actual.total : null };
+  const missing = [
+    ...(unpriced.length ? [`The estimate has ${unpriced.length} item${unpriced.length > 1 ? 's' : ''} without a price (${unpriced.join('; ')}): its cost is a known subtotal, and the estimated and projected profit are at most what's shown`] : []),
+    // Once final, the warnings that were acknowledged stay listed (a job can have no material bills of its own), the blocking ones are gone
+    ...gaps.filter((g) => !complete || !g.blocking).map((g) => g.text),
+  ];
+  const pct = (v: number | null) => (v == null || !adjusted ? (v == null ? null : 0) : v / adjusted);
+  const direct = { est: est.total - est.overhead, projected: projectedCost - (actual.overhead + left.hours * oh), actual: actual.total - actual.overhead };
+  const gross = { estimated: adjusted - direct.est, projected: adjusted - direct.projected, actual: complete ? adjusted - direct.actual : null };
+  const profit = ohSet
+    ? { estimated: adjusted - est.total, projected: adjusted - projectedCost, actual: complete ? adjusted - actual.total : null }
+    : { estimated: null, projected: null, actual: null };
+  // By category: the baseline's estimate (labor at the direct rate), and records carrying a category
+  const bc = base.categories;
+  const categories: LedgerCategory[] = (Object.keys(categoryInfo) as CostCategory[]).map((id) => ({
+    id, label: categoryInfo[id].label,
+    estimated: !bc ? null : (LABOR_CATEGORIES as readonly string[]).includes(id) ? bc.hours[id as LaborCategory] * costs.directLaborRate : bc.amounts[id] ?? 0,
+    committed: sum(open.filter((x) => x.category === id), (x) => purchaseCost(x).amount) + sum(owed.filter((e) => e.category === id), (e) => e.amount),
+    actual: sum(paid.filter((e) => e.category === id), (e) => e.amount) + sum(priced.filter((x) => x.category === id), (x) => x.actualCost!),
+  }));
+  const assigned = { committed: sum(categories, (c) => c.committed), actual: sum(categories, (c) => c.actual) };
   return {
-    estimate, frozen: a.p.estimate, costs, est, committed, actual,
+    estimate, frozen: a.p.estimate, baseline, drift, costs, overheadSet: ohSet, est, committed, actual,
     revenue: { ...a.revenue, adjusted },
-    profit,
-    margin: { estimated: pct(profit.estimated), projected: pct(profit.projected), actual: profit.actual == null ? null : pct(profit.actual) },
+    gross, profit,
+    margin: { estimated: pct(profit.estimated), projected: pct(profit.projected), actual: pct(profit.actual) },
     perHour: { revenue: actual.hours ? adjusted / actual.hours : null, profit: actual.hours && profit.actual != null ? profit.actual / actual.hours : null },
     variance: { materials: actual.materials - est.materials - est.extras, subs: actual.subs - est.subs, hours: actual.hours - base.hours, total: actual.total - est.total },
-    complete, missing: complete && !unpriced.length ? [] : missing,
+    categories,
+    unassigned: { committed: committed.materials + committed.subs + committed.other - assigned.committed, actual: actual.materials + actual.subs + actual.other + actual.labor - assigned.actual },
+    complete, gaps, missing,
     estimateComplete: !unpriced.length, unpriced,
+  };
+}
+
+/** The ledger as structured data for export (CS-625): category ids, the baseline, completeness and overhead status, never labels alone. */
+export function ledgerExport(L: Ledger, job: { key: string; name?: string }, at = Date.now()) {
+  const r2 = (v: number | null) => (v == null ? null : Math.round(v * 100) / 100);
+  return {
+    schema: 'cabinet-studio.job-costs/1', exportedAt: new Date(at).toISOString(), job,
+    baseline: L.baseline, drift: L.drift,
+    overhead: { set: L.overheadSet, ratePerHour: L.overheadSet ? L.costs.overheadPerHour : null },
+    directLaborRate: L.costs.directLaborRate,
+    categories: L.categories.map((c) => ({ id: c.id, label: c.label, estimated: r2(c.estimated), committed: r2(c.committed), actual: r2(c.actual) })),
+    unassigned: { committed: r2(L.unassigned.committed), actual: r2(L.unassigned.actual) },
+    totals: { estimated: r2(L.est.total), committedMaterials: r2(L.committed.materials), committedSubs: r2(L.committed.subs), committedOther: r2(L.committed.other), actual: r2(L.actual.total), hours: r2(L.actual.hours) },
+    revenue: { contract: r2(L.revenue.contract), changes: r2(L.revenue.changes), received: r2(L.revenue.received), adjusted: r2(L.revenue.adjusted) },
+    gross: { estimated: r2(L.gross.estimated), projected: r2(L.gross.projected), actual: r2(L.gross.actual) },
+    profitAfterOverhead: { estimated: r2(L.profit.estimated), projected: r2(L.profit.projected), actual: r2(L.profit.actual) },
+    complete: L.complete, estimateComplete: L.estimateComplete,
+    gaps: L.gaps.map((g) => ({ kind: g.kind, blocking: g.blocking, text: g.text })),
   };
 }
 

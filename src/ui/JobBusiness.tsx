@@ -8,10 +8,10 @@ import { useStore } from '../store';
 import { execLabel, execStatusOf, logActivity, salesLabel, salesStatusOf, type ExecStatus, type SalesStatus } from '../model/dashboard';
 import { choose, decisionState, newDecision, type Decision } from '../model/decisions';
 import { designFingerprint } from '../model/revisions';
-import { jobLedger, newExpense, defaultCosts, type Expense } from '../model/ledger';
+import { jobLedger, ledgerExport, newExpense, defaultCosts, type Expense } from '../model/ledger';
 import { backorders, jobKeyOf, purchaseCost, purchaseStatusLabel, receive, requirements, type Purchase, type PurchaseStatus } from '../model/procurement';
 import { contractTotal, received as contractReceived } from '../model/contract';
-import { deleteExpense, saveExpense, saveJob, savePurchase, startShop, useShop } from '../shop/shop';
+import { deleteExpense, downloadText, saveExpense, saveJob, savePurchase, startShop, useShop } from '../shop/shop';
 
 const money = (v: number) => `${v < 0 ? '−' : ''}$${Math.abs(Math.round(v)).toLocaleString('en-US')}`;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -111,11 +111,14 @@ function CostsSection() {
   const expenses = useMemo(() => Object.values(shop.expenses).filter((x) => x.jobKey === key), [shop.expenses, key]);
   const job = project.shopJobId ? shop.jobs[project.shopJobId] : undefined;
   const hours = useMemo(() => Object.values(shop.entries).filter((e) => e.jobId === project.shopJobId).reduce((t, e) => t + (e.end - e.start) / 3600e3, 0), [shop.entries, project.shopJobId]);
+  // Labor not yet final (CS-623): clock entries that aren't confirmed, and a clock still running on the job
+  const pendingHours = useMemo(() => Object.values(shop.entries).filter((e) => e.jobId === project.shopJobId && (e.status === 'provisional' || e.status === 'estimated' || !!e.review)).reduce((t, e) => t + (e.end - e.start) / 3600e3, 0), [shop.entries, project.shopJobId]);
+  const timerRunning = !!project.shopJobId && shop.timer?.jobId === project.shopJobId;
   const st = project.portal?.status;
   const revenue = st?.signed && !st.cancelled
     ? { contract: st.signed.total ?? 0, changes: (st.change_orders ?? []).filter((c) => c.approved && !c.voided).reduce((t, c) => t + c.amount, 0), received: (st.invoices ?? []).reduce((t, i) => t + i.amount - i.balance, 0), source: 'portal' as const }
     : project.contract ? { contract: contractTotal(project.contract), changes: 0, received: contractReceived(project.contract), source: 'contract' as const } : { contract: 0, changes: 0, received: 0, source: 'none' as const };
-  const L = useMemo(() => jobLedger({ p: project, purchases, expenses, hours, revenue, costs: { ...defaultCosts(project), ...shop.costs }, done: job?.status === 'done', costingDone: job?.costingDone }), [project, purchases, expenses, hours, revenue.contract, revenue.changes, revenue.received, shop.costs, job]);
+  const L = useMemo(() => jobLedger({ p: project, purchases, expenses, hours, revenue, costs: { ...defaultCosts(project), ...shop.costs }, done: job?.status === 'done', costingDone: job?.costingDone, pendingHours, timerRunning }), [project, purchases, expenses, hours, revenue.contract, revenue.changes, revenue.received, shop.costs, job, pendingHours, timerRunning]);
   const [draft, setDraft] = useState<Expense | null>(null);
   const row = (label: string, est: number | null, com: number | null, act: number | null) => <tr><td>{label}</td><td className="num">{est == null ? '' : money(est)}</td><td className="num">{com == null ? '' : money(com)}</td><td className="num">{act == null ? '' : money(act)}</td></tr>;
   return (
@@ -123,7 +126,8 @@ function CostsSection() {
       <h3>Costs and profit</h3>
       {!L.estimateComplete && <p className="warn"><b>Incomplete estimate:</b> {L.unpriced.length} item{L.unpriced.length > 1 ? 's have' : ' has'} no price ({L.unpriced.join('; ')}). The estimated cost below is the known subtotal; the estimated and projected profit are at most what’s shown.</p>}
       <table className="doc-table money-table">
-        <thead><tr><th /><th className="num">Estimate{project.estimate ? ' (as sold)' : ''}</th><th className="num">Committed</th><th className="num">Actual</th></tr></thead>
+        <caption className="hint" style={{ captionSide: 'top', textAlign: 'left' }}>Compared with: <b>{L.baseline.label}</b>.{L.drift && (Math.abs(L.drift.price) >= 0.5 || Math.abs(L.drift.hours) >= 0.05) ? ` The design has changed since: now ${L.drift.price >= 0 ? '+' : '−'}${money(Math.abs(L.drift.price))} in price and ${L.drift.hours >= 0 ? '+' : '−'}${Math.abs(Math.round(L.drift.hours * 10) / 10)} h; the comparison stays on the estimate as sold.` : ''}</caption>
+        <thead><tr><th /><th className="num">Estimate{project.estimate ? ' (as sold)' : ' (current design)'}</th><th className="num">Committed</th><th className="num">Actual</th></tr></thead>
         <tbody>
           {row('Materials and extras', L.est.materials + L.est.extras, L.committed.materials, L.actual.materials)}
           {row('Finisher and electrician', L.est.subs, L.committed.subs, L.actual.subs)}
@@ -131,11 +135,13 @@ function CostsSection() {
           {row('Overhead', L.est.overhead, null, L.actual.overhead)}
           {L.actual.other ? row('Other', null, null, L.actual.other) : null}
           <tr className="strong"><td>Revenue (contract {money(L.revenue.contract)}{L.revenue.changes ? `, changes ${money(L.revenue.changes)}` : ''})</td><td className="num" colSpan={3}>{money(L.revenue.adjusted)} · received {money(L.revenue.received)}</td></tr>
-          <tr className="strong"><td>Profit{L.estimateComplete ? '' : ' (incomplete)'}</td><td className="num">{L.estimateComplete ? '' : 'at most '}{money(L.profit.estimated)} ({Math.round(L.margin.estimated * 100)}%)</td><td className="num" colSpan={2}>{L.profit.actual != null ? `${money(L.profit.actual)} (${Math.round(L.margin.actual! * 100)}%) actual` : `${money(L.profit.projected)} projected`}</td></tr>
+          <tr className="strong"><td>Gross profit, before overhead{L.estimateComplete ? '' : ' (incomplete)'}</td><td className="num">{L.estimateComplete ? '' : 'at most '}{money(L.gross.estimated)}</td><td className="num" colSpan={2}>{L.gross.actual != null ? `${money(L.gross.actual)} actual` : `${money(L.gross.projected)} projected (not final)`}</td></tr>
+          <tr className="strong"><td>Profit after overhead</td>{L.profit.estimated == null ? <td className="num muted" colSpan={3}>Not available: no overhead rate set (Job & clock → Costs)</td> : <><td className="num">{L.estimateComplete ? '' : 'at most '}{money(L.profit.estimated)} ({Math.round((L.margin.estimated ?? 0) * 100)}%)</td><td className="num" colSpan={2}>{L.profit.actual != null ? `${money(L.profit.actual)} (${Math.round((L.margin.actual ?? 0) * 100)}%) actual` : `${money(L.profit.projected ?? 0)} projected (not final)`}</td></>}</tr>
         </tbody>
       </table>
       {L.perHour.revenue != null && <p className="hint">{money(L.perHour.revenue)} of revenue per hour on the clock{L.perHour.profit != null ? `, ${money(L.perHour.profit)} profit per hour` : ''}.</p>}
-      {L.missing.length > 0 && <p className="hint">Not final yet: {L.missing.join('; ')}.</p>}
+      {L.missing.length > 0 && <p className={L.complete ? 'hint' : 'warn'}>{L.complete ? 'Noted: ' : 'Not final yet: '}{L.missing.join('; ')}.</p>}
+      <button className="mini" onClick={() => void downloadText(`job costs ${key}.json`, JSON.stringify(ledgerExport(L, { key, name: project.name }), null, 1))}>Export job costs (JSON)</button>
       {job && <div className="checks"><label><input type="checkbox" checked={!!job.costingDone} onChange={(e) => void saveJob({ ...job, costingDone: e.target.checked })} /> Every cost recorded (the actual profit is final)</label></div>}
       <h4>Expenses and bills</h4>
       <table className="doc-table"><tbody>
@@ -152,7 +158,7 @@ function CostsSection() {
           <div className="order-actions"><button className="mini primary" disabled={!draft.amount || (!draft.date && !draft.due)} onClick={() => { void saveExpense(draft); setDraft(null); }}>Save</button><button className="mini" onClick={() => setDraft(null)}>Cancel</button></div>
         </div>
       ) : <button className="mini" onClick={() => setDraft(newExpense(key))}>+ Expense or bill</button>}
-      <p className="hint">Labor at {money(L.costs.directLaborRate)}/h direct plus {money(L.costs.overheadPerHour)}/h overhead (Job & clock → Costs), not the billing rate. QuickBooks stays the books of record: nothing here posts to it.</p>
+      <p className="hint">Labor at {money(L.costs.directLaborRate)}/h direct plus {L.overheadSet ? `${money(L.costs.overheadPerHour ?? 0)}/h overhead` : 'no overhead (not set up)'} (Job & clock → Costs), not the billing rate. QuickBooks stays the books of record: nothing here posts to it.</p>
     </section>
   );
 }
@@ -221,7 +227,7 @@ function ReconciliationSection() {
         <tr><td>Allocated overhead ({R.overhead.basis})</td><td className="num">{money(R.overhead.amount)}</td></tr>
         <tr className="strong"><td>Customer selling price</td><td className="num">{money(R.price)}</td></tr>
         <tr><td>Estimated gross profit{R.complete ? '' : ', at most'}</td><td className="num">{money(R.grossProfit)} ({pc(R.grossMargin)})</td></tr>
-        <tr><td>Estimated profit after overhead{R.complete ? '' : ', at most'}</td><td className="num">{money(R.profitAfterOverhead)} ({pc(R.marginAfterOverhead)})</td></tr>
+        <tr><td>Estimated profit after overhead{R.complete ? '' : ', at most'}</td><td className="num">{R.profitAfterOverhead == null ? 'Not available: no overhead rate set (Job & clock → Costs)' : `${money(R.profitAfterOverhead)} (${pc(R.marginAfterOverhead ?? 0)})`}</td></tr>
       </tbody></table>
       <p className="hint">{R.definitions.directCost} Labor at cost {money(R.billing.atCost)}; at the bill rate it would be {money(R.billing.billed)} (method B’s pricing, not a cost). {R.ties.matchesQuote ? 'Ties to the quote’s own cost.' : 'Doesn’t tie to the quote’s cost: report this.'}</p>
       {R.furniture.length > 0 && <table className="doc-table money-table"><thead><tr><th>Furniture</th><th className="num">Standards (priced from)</th><th className="num">Engineering takeoff</th></tr></thead><tbody>
