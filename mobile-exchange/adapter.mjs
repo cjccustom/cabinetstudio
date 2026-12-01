@@ -1,0 +1,364 @@
+#!/usr/bin/env node
+import { createHash, randomUUID } from 'node:crypto';
+import { constants, closeSync, copyFileSync, existsSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync,
+         readdirSync, readSync, realpathSync, rmdirSync, unlinkSync, writeSync } from 'node:fs';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
+
+const MiB = 1024 * 1024;
+const magic = Buffer.from('CSX2\n');
+const format = 'cabinet-studio.project-exchange';
+const idPattern = /^[A-Za-z0-9._:-]{1,128}$/;
+const checksum = /^[0-9a-f]{64}$/;
+const stamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const media = {
+  proposal: ['application/pdf'], drawings: ['application/pdf'], annotatedPDF: ['application/pdf'],
+  rendering: ['image/png', 'image/jpeg'], photograph: ['image/png', 'image/jpeg'],
+  scanJSON: ['application/json'], scanUSDZ: ['model/vnd.usdz+zip'],
+};
+
+function requireThat(condition, message) { if (!condition) throw new Error(message); }
+function id(value) { requireThat(typeof value === 'string' && idPattern.test(value), 'Invalid record identifier'); }
+function text(value, optional = false) {
+  requireThat(typeof value === 'string' && Buffer.byteLength(value) <= 16384 && (optional || value.trim()), 'Invalid record text');
+}
+function date(value) {
+  requireThat(typeof value === 'string' && stamp.test(value) && Number.isFinite(Date.parse(value)), 'Invalid UTC timestamp');
+}
+function list(value) { requireThat(Array.isArray(value) && value.length <= 512, 'Invalid record list or count'); }
+function unique(values) {
+  values.forEach(id);
+  requireThat(new Set(values).size === values.length, 'Duplicate identifiers in one package');
+}
+function location(room) {
+  const tuple = [room.propertyID, room.floorID, room.roomID];
+  tuple.forEach(id);
+  return tuple.join('/');
+}
+function readJSON(path) {
+  requireThat(lstatSync(path).size <= 8 * MiB, 'Adapter input JSON exceeds 8 MiB');
+  return JSON.parse(readFileSync(path, 'utf8'));
+}
+function stable(value) {
+  if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
+  if (value && typeof value === 'object') return '{' + Object.keys(value).sort()
+    .filter(key => value[key] != null).map(key => JSON.stringify(key) + ':' + stable(value[key])).join(',') + '}';
+  return JSON.stringify(value);
+}
+function equal(a, b) { return stable(a) === stable(b); }
+function sameProject(a, b) { return a?.id === b?.id && a?.authority === b?.authority; }
+function hash(buffer) { return createHash('sha256').update(buffer).digest('hex'); }
+
+function validate(m) {
+  requireThat(m.format === format && m.version === 2, 'Unsupported project package format');
+  [m.project?.authority, m.project?.id, m.packageID, m.projectRevisionID].forEach(id);
+  if (m.previousProjectRevisionID != null) id(m.previousProjectRevisionID);
+  date(m.createdAt);
+  [m.assets, m.visits, m.scans].forEach(list);
+  unique(m.assets.map(a => a.id));
+  const descriptors = new Map(m.assets.map(a => [a.id, a]));
+  for (const asset of m.assets) {
+    text(asset.title);
+    requireThat(media[asset.role]?.includes(asset.mediaType) && Number.isSafeInteger(asset.byteCount) &&
+      asset.byteCount > 0 && asset.byteCount <= 128 * MiB && checksum.test(asset.sha256), 'Invalid asset metadata');
+    requireThat((asset.sourceRevisionID != null) === (asset.role === 'annotatedPDF'), 'Invalid annotation source');
+    if (asset.sourceRevisionID != null) id(asset.sourceRevisionID);
+  }
+  if (m.direction === 'project') {
+    const p = m.snapshot;
+    requireThat(p && !m.visits.length && !m.scans.length && m.projectRevisionID !== m.previousProjectRevisionID &&
+      m.assets.some(a => a.role === 'proposal') &&
+      m.assets.every(a => ['proposal', 'drawings', 'photograph', 'rendering'].includes(a.role)), 'Invalid project payload');
+    for (const field of [p.name, p.customer?.name]) text(field);
+    for (const field of [p.scope, p.phase, p.customer.email ?? '', p.customer.phone ?? '']) text(field, true);
+    list(p.rooms);
+    const rooms = new Set();
+    const labels = new Map();
+    for (const r of p.rooms) {
+      const key = location(r.location);
+      requireThat(!rooms.has(key), 'Duplicate location');
+      rooms.add(key);
+      [r.propertyName, r.floorName, r.roomName].forEach(value => text(value));
+      for (const [id, label] of [[r.location.propertyID, r.propertyName], [r.location.propertyID + '/' + r.location.floorID, r.floorName]]) {
+        requireThat(!labels.has(id) || labels.get(id) === label, 'Inconsistent location label');
+        labels.set(id, label);
+      }
+    }
+    requireThat(rooms.size, 'Project has no locations');
+    return;
+  }
+  requireThat(m.direction === 'visitReturn' && m.snapshot == null && m.previousProjectRevisionID == null && m.visits.length &&
+    m.assets.every(a => ['annotatedPDF', 'scanJSON', 'scanUSDZ'].includes(a.role)), 'Invalid visit return');
+  unique(m.visits.map(v => v.revisionID));
+  unique(m.scans.map(s => s.revisionID));
+  for (const visit of m.visits) {
+    id(visit.visitID);
+    if (visit.previousRevisionID != null) id(visit.previousRevisionID);
+    date(visit.visitedAt); date(visit.recordedAt);
+    requireThat(Date.parse(visit.visitedAt) <= Date.parse(visit.recordedAt), 'Visit recorded before it occurred');
+    text(visit.discussion, true); text(visit.decisions, true);
+    const rows = [visit.selections, visit.measurements, visit.utilities, visit.followUps];
+    [visit.issuedDocumentRevisionIDs, ...rows].forEach(list);
+    requireThat(rows.flat().length <= 512, 'Too many visit entries');
+    unique(visit.issuedDocumentRevisionIDs);
+    unique(rows.flat().map(r => r.id));
+    for (const r of visit.selections) {
+      text(r.item); text(r.choice);
+      requireThat(['proposed', 'selected', 'deferred'].includes(r.status), 'Invalid selection status');
+    }
+    for (const r of visit.measurements) {
+      text(r.label); location(r.location);
+      requireThat(Number.isFinite(r.value) && r.value > 0 && ['in', 'mm'].includes(r.unit) &&
+        ['estimated', 'tapeVerified', 'laserVerified'].includes(r.provenance), 'Invalid measurement');
+    }
+    for (const r of visit.utilities) {
+      location(r.location); text(r.description);
+      requireThat(['electrical', 'plumbing', 'ventilation', 'gas', 'other'].includes(r.kind), 'Invalid utility type');
+    }
+    for (const r of visit.followUps) {
+      text(r.action); text(r.owner, true);
+      requireThat(typeof r.completed === 'boolean', 'Invalid follow-up status');
+    }
+  }
+  const referenced = [];
+  for (const s of m.scans) {
+    id(s.scanID); location(s.location); date(s.recordedAt);
+    if (s.previousRevisionID != null) id(s.previousRevisionID);
+    requireThat(s.standing === 'estimated' && s.previousRevisionID !== s.revisionID &&
+      descriptors.get(s.jsonAssetID)?.role === 'scanJSON' &&
+      (s.format === 'legacy' ? s.usdzAssetID == null :
+        s.format === 'roomPlan' && descriptors.get(s.usdzAssetID)?.role === 'scanUSDZ'), 'Invalid scan revision');
+    referenced.push(s.jsonAssetID, ...[s.usdzAssetID].filter(x => x != null));
+  }
+  unique(referenced);
+  requireThat(referenced.length === m.assets.filter(a => ['scanJSON', 'scanUSDZ'].includes(a.role)).length,
+    'Unreferenced original scan attachment');
+}
+
+function readExact(fd, count, position) {
+  const data = Buffer.alloc(count);
+  let used = 0;
+  while (used < count) {
+    const n = readSync(fd, data, used, count - used, position + used);
+    requireThat(n > 0, 'Unexpected end of package');
+    used += n;
+  }
+  return data;
+}
+function writeExact(fd, data) {
+  let written = 0;
+  while (written < data.length) written += writeSync(fd, data, written, data.length - written);
+}
+function transfer(fd, count, offset, destination) {
+  const sha = createHash('sha256');
+  for (let used = 0; used < count;) {
+    const bytes = readExact(fd, Math.min(count - used, 256 * 1024), offset + used);
+    sha.update(bytes);
+    if (destination != null) writeExact(destination, bytes);
+    used += bytes.length;
+  }
+  return sha.digest('hex');
+}
+function inspect(file) {
+  requireThat(lstatSync(file).isFile(), 'Choose a regular .csx file');
+  const fd = openSync(file, 'r');
+  try {
+    const size = fstatSync(fd).size;
+    requireThat(size <= 512 * MiB, 'Package exceeds 512 MiB');
+    const prefix = readExact(fd, 14, 0).toString('ascii');
+    requireThat(/^CSX2\n[0-9a-f]{8}\n$/.test(prefix), 'Invalid package header');
+    const length = parseInt(prefix.slice(5, 13), 16);
+    requireThat(length > 0 && length <= 2 * MiB, 'Invalid manifest size');
+    const bytes = readExact(fd, length, 14);
+    const manifest = JSON.parse(bytes);
+    validate(manifest);
+    requireThat(14 + length + manifest.assets.reduce((n, a) => n + a.byteCount, 0) === size, 'Package length mismatch');
+    let offset = 14 + length;
+    const offsets = new Map();
+    for (const asset of manifest.assets) {
+      requireThat(transfer(fd, asset.byteCount, offset) === asset.sha256, 'Attachment SHA-256 mismatch');
+      offsets.set(asset.id, offset);
+      offset += asset.byteCount;
+    }
+    return { manifest, fingerprint: hash(bytes), offsets };
+  } finally { closeSync(fd); }
+}
+function createFile(path, writer) {
+  const target = resolve(path);
+  const pending = resolve(dirname(target), '.pending-' + randomUUID());
+  const fd = openSync(pending, 'wx', 0o600);
+  try {
+    try { writer(fd); } finally { closeSync(fd); }
+    linkSync(pending, target); // Publish without replacing an existing file.
+  } finally { unlinkSync(pending); }
+}
+function fixturePath(file, base) {
+  requireThat(typeof file === 'string' && file.length && !isAbsolute(file), 'Use a relative asset path');
+  const original = resolve(base, file);
+  requireThat(lstatSync(original).isFile(), 'Choose a regular asset file');
+  const path = realpathSync(original);
+  const rel = relative(realpathSync(base), path);
+  requireThat(rel && rel !== '..' && !rel.startsWith('../') && !rel.startsWith('..\\') && !isAbsolute(rel) &&
+    lstatSync(path).isFile(), 'An asset path is outside the approved input folder or not a regular file');
+  return path;
+}
+
+function pack(designPath, configPath, output) {
+  const design = readJSON(designPath);
+  const config = readJSON(configPath);
+  id(design.projectId);
+  requireThat(design.projectId === config.projectID, 'Export map does not match the authoritative design project ID');
+  list(config.assets);
+  const inputs = config.assets.map(input => {
+    const file = fixturePath(input.file, dirname(resolve(configPath)));
+    const fd = openSync(file, 'r');
+    try {
+      const byteCount = fstatSync(fd).size;
+      requireThat(byteCount > 0 && byteCount <= 128 * MiB, 'Attachment size limit exceeded');
+      const { id, title, role, mediaType } = input;
+      return { file, asset: { id, title, role, mediaType, byteCount, sha256: transfer(fd, byteCount, 0) } };
+    } finally { closeSync(fd); }
+  });
+  const client = design.client ?? {};
+  const snapshot = {
+    name: design.name, scope: client.scope ?? '', phase: config.phase,
+    customer: {
+      name: [client.first, client.last].filter(Boolean).join(' '),
+      email: client.email || undefined, phone: client.phone || undefined,
+    },
+    rooms: config.rooms,
+  };
+  const manifest = {
+    format, version: 2, direction: 'project', packageID: config.packageID, createdAt: config.createdAt,
+    project: { authority: config.authority, id: design.projectId },
+    projectRevisionID: config.projectRevisionID, previousProjectRevisionID: config.previousProjectRevisionID,
+    snapshot, assets: inputs.map(x => x.asset), visits: [], scans: [],
+  };
+  validate(manifest);
+  const json = Buffer.from(JSON.stringify(manifest));
+  requireThat(json.length <= 2 * MiB && 14 + json.length + manifest.assets.reduce((n, a) => n + a.byteCount, 0) <= 512 * MiB,
+    'Package is too large');
+  createFile(output, fd => {
+    writeExact(fd, magic);
+    writeExact(fd, Buffer.from(json.length.toString(16).padStart(8, '0') + '\n'));
+    writeExact(fd, json);
+    for (const { file, asset } of inputs) {
+      const source = openSync(file, 'r');
+      try {
+        requireThat(fstatSync(source).size === asset.byteCount && transfer(source, asset.byteCount, 0, fd) === asset.sha256,
+          'An attachment changed while writing');
+      } finally { closeSync(source); }
+    }
+  });
+  return summarize(inspect(output).manifest);
+}
+
+function combine(existing, incoming, key) {
+  const known = new Map(existing.map(r => [r[key], r]));
+  let added = 0;
+  for (const next of incoming) {
+    if (known.has(next[key])) requireThat(equal(known.get(next[key]), next), 'An immutable record ID already has different content');
+    else { known.set(next[key], next); added++; }
+  }
+  return { records: [...known.values()], added };
+}
+function validateChains(records, series, origin) {
+  const all = new Map(records.map(r => [r.revisionID, r]));
+  const roots = new Set();
+  const next = new Map();
+  for (const record of records) {
+    const p = record.previousRevisionID;
+    if (p == null) {
+      requireThat(!roots.has(record[series]), 'Competing root revisions');
+      roots.add(record[series]);
+    } else {
+      const parent = all.get(p);
+      requireThat(parent && parent[series] === record[series] && origin(parent) === origin(record) &&
+        parent.recordedAt <= record.recordedAt && !next.has(p), 'Missing or competing revision predecessor');
+      next.set(p, record.revisionID);
+    }
+  }
+  let count = 0;
+  for (const record of records.filter(r => r.previousRevisionID == null)) {
+    for (let key = record.revisionID; key != null; key = next.get(key)) count++;
+  }
+  requireThat(count === records.length, 'Circular revision history');
+}
+
+function review(issued, returned, archive, approve = false) {
+  const project = inspect(issued).manifest;
+  const { manifest: m, fingerprint } = inspect(returned);
+  requireThat(project.direction === 'project' && m.direction === 'visitReturn' && sameProject(project.project, m.project) &&
+    project.projectRevisionID === m.projectRevisionID, 'Return does not belong to the selected issued project revision');
+  const rooms = new Set(project.snapshot.rooms.map(r => location(r.location)));
+  const docs = new Set(project.assets.filter(a => ['proposal', 'drawings'].includes(a.role)).map(a => a.id));
+  requireThat(m.visits.every(v => v.issuedDocumentRevisionIDs.every(d => docs.has(d)) &&
+    [...v.measurements, ...v.utilities].every(r => rooms.has(location(r.location)))) &&
+    m.scans.every(s => rooms.has(location(s.location))) &&
+    m.assets.filter(a => a.role === 'annotatedPDF').every(a => docs.has(a.sourceRevisionID)),
+  'Return references an unknown room or issued document');
+  const history = existsSync(archive) ? readdirSync(archive).filter(n => n.endsWith('.csx'))
+    .map(n => inspect(resolve(archive, n)).manifest).filter(r => sameProject(r.project, m.project)) : [];
+  for (const prior of history.filter(r => r.packageID === m.packageID)) {
+    requireThat(equal(prior, m), 'An existing package ID has different content');
+  }
+  const visits = combine(history.flatMap(x => x.visits), m.visits, 'revisionID');
+  const scans = combine(history.flatMap(x => x.scans), m.scans, 'revisionID');
+  const assets = combine(history.flatMap(x => x.assets), m.assets, 'id');
+  validateChains(visits.records, 'visitID', v => v.visitedAt);
+  validateChains(scans.records, 'scanID', s => location(s.location));
+  const duplicate = visits.added + scans.added + assets.added === 0;
+  if (approve && !duplicate) {
+    mkdirSync(archive, { recursive: true });
+    const target = resolve(archive, fingerprint + '.csx');
+    const pending = resolve(archive, '.pending-' + randomUUID());
+    try {
+      copyFileSync(returned, pending, constants.COPYFILE_EXCL);
+      requireThat(inspect(pending).fingerprint === fingerprint, 'Return changed during approval');
+      linkSync(pending, target);
+    } finally { if (existsSync(pending)) unlinkSync(pending); }
+  }
+  return { ...summarize(m), status: duplicate ? 'duplicate' : approve ? 'approved' : 'preview',
+    additions: { visits: visits.added, scans: scans.added, assets: assets.added }, fingerprint,
+    visitRecords: m.visits, scanRecords: m.scans };
+}
+function extract(file, assetID, output) {
+  const { manifest, offsets } = inspect(file);
+  const asset = manifest.assets.find(a => a.id === assetID);
+  requireThat(asset, 'The selected attachment does not exist');
+  createFile(output, destination => {
+    const source = openSync(file, 'r');
+    try {
+      requireThat(transfer(source, asset.byteCount, offsets.get(assetID), destination) === asset.sha256,
+        'Attachment changed while extracting');
+    } finally { closeSync(source); }
+  });
+  return { id: asset.id, role: asset.role, sha256: asset.sha256, byteCount: asset.byteCount };
+}
+
+function summarize(m) {
+  return { direction: m.direction, project: m.project, projectRevisionID: m.projectRevisionID,
+    visits: m.visits.length, scans: m.scans.length, attachments: m.assets.map(a => ({ id: a.id, role: a.role, sha256: a.sha256 })) };
+}
+
+try {
+  const [command, ...args] = process.argv.slice(2);
+  let result;
+  if (command === 'pack' && args.length === 3) result = pack(...args);
+  else if (command === 'verify' && args.length === 1) result = summarize(inspect(args[0]).manifest);
+  else if (command === 'extract' && args.length === 3) result = extract(...args);
+  else if (command === 'review' && args.length === 3) result = review(...args);
+  else if (command === 'approve' && args.length === 4) {
+    const [issued, returned, archive, reviewedFingerprint] = args;
+    mkdirSync(archive, { recursive: true });
+    const lock = resolve(archive, '.approval-lock');
+    mkdirSync(lock);
+    try {
+      requireThat(inspect(returned).fingerprint === reviewedFingerprint, 'Return changed since review');
+      result = review(issued, returned, archive, true);
+    } finally { rmdirSync(lock); }
+  } else throw new Error('Usage: pack DESIGN MAP OUT | verify FILE | extract FILE ASSET_ID OUT | review ISSUED RETURN ARCHIVE | approve ISSUED RETURN ARCHIVE REVIEW_FINGERPRINT');
+  process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+} catch (error) {
+  console.error('Exchange: ' + error.message);
+  process.exitCode = 1;
+}

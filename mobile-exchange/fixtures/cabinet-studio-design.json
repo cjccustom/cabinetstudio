@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "projectId": "CSX-DEMO-912",
+  "name": "Demo Alder Kitchen",
+  "client": {
+    "first": "Sample",
+    "last": "Carpenter",
+    "email": "carpenter@example.invalid",
+    "phone": "555-0108",
+    "scope": "Alder pantry and base cabinets for a fictional site visit."
+  },
+  "room": { "width": 144, "depth": 132, "height": 96 },
+  "settings": { "toeHeight": 4 },
+  "finishes": { "species": "alder" },
+  "cabinets": [
+    { "id": "demo-base-1", "name": "Base cabinet", "width": 36, "height": 34.5, "depth": 24 },
+    { "id": "demo-pantry-2", "name": "Pantry", "width": 24, "height": 90, "depth": 24 }
+  ]
+}

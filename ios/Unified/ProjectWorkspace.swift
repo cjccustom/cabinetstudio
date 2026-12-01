@@ -1,20 +1,39 @@
 import Foundation
 
 struct WorkspaceProject: Identifiable, Equatable, Sendable {
-    enum ID: String, Codable, CaseIterable, Sendable {
-        case mapleKitchen = "fictional-maple-kitchen"
-        case harborBuiltIns = "fictional-harbor-built-ins"
+    struct ID: RawRepresentable, Hashable, Codable, Sendable {
+        let rawValue: String
+        init(rawValue: String) { self.rawValue = rawValue }
+        init(from decoder: Decoder) throws { rawValue = try decoder.singleValueContainer().decode(String.self) }
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+        static let mapleKitchen = ID(rawValue: "fictional-maple-kitchen")
+        static let harborBuiltIns = ID(rawValue: "fictional-harbor-built-ins")
     }
 
     struct Room: Identifiable, Equatable, Sendable {
-        enum ID: String, Codable, Sendable {
-            case kitchen, pantry, livingRoom, loft
+        struct ID: RawRepresentable, Hashable, Codable, Sendable {
+            let rawValue: String
+            init(rawValue: String) { self.rawValue = rawValue }
+            init(from decoder: Decoder) throws { rawValue = try decoder.singleValueContainer().decode(String.self) }
+            func encode(to encoder: Encoder) throws {
+                var container = encoder.singleValueContainer()
+                try container.encode(rawValue)
+            }
+            static let kitchen = ID(rawValue: "kitchen")
+            static let pantry = ID(rawValue: "pantry")
+            static let livingRoom = ID(rawValue: "livingRoom")
+            static let loft = ID(rawValue: "loft")
         }
+
         let id: ID
         let name: String
         let floor: String
         let floorCode: UInt8
         let roomCode: UInt8
+        var propertyName: String? = nil
     }
 
     let id: ID

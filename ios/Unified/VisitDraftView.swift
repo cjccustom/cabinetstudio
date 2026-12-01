@@ -152,7 +152,7 @@ struct VisitDraftView: View {
         Picker("Room", selection: selection) {
             Text("Choose a room").tag(nil as WorkspaceProject.Room.ID?)
             ForEach(project.rooms) { room in
-                Text("\(project.property) / \(room.floor) / \(room.name)").tag(Optional(room.id))
+                Text("\(room.propertyName ?? project.property) / \(room.floor) / \(room.name)").tag(Optional(room.id))
             }
         }
     }

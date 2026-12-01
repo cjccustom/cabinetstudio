@@ -18,31 +18,37 @@ struct ProjectExchange {
         }
         let documents = try issuedDocuments()
         let now = Date()
-        let visit = try Package.Visit(
+        let visit = try Self.visit(draft, visitedAt: visitedAt, recordedAt: now,
+                                   issued: documents.map(\.revisionID), location: lookup)
+        // Base64 alone expands three asset bytes to four wire bytes.
+        let byteBudget = (Package.maxPackageBytes / 4) * 3 - documents.reduce(0) { $0 + $1.asset.byteCount }
+        let scans = try await scanHistory(byteBudget: byteBudget, recordLimit: Package.maxRecords - documents.count - 1)
+        return Package(packageID: Self.identifier(), createdAt: now, project: context.project,
+                       documents: documents, visits: [visit], scans: scans)
+    }
+
+    static func visit(_ draft: VisitDraft, visitedAt: Date, recordedAt: Date, issued: [String],
+                      location: (WorkspaceProject.Room.ID?) throws -> Package.Location) throws -> Package.Visit {
+        try Package.Visit(
             visitID: identifier(), revisionID: identifier(), previousRevisionID: nil,
-            visitedAt: visitedAt, recordedAt: now, issuedDocumentRevisionIDs: documents.map(\.revisionID),
+            visitedAt: visitedAt, recordedAt: recordedAt, issuedDocumentRevisionIDs: issued,
             discussion: draft.discussion, decisions: draft.decisions,
             selections: draft.selections.map {
                 .init(id: id($0.id), item: $0.item, choice: $0.choice, status: selectionStatus($0.status))
             },
             measurements: draft.measurements.map {
                 guard let value = $0.value else { throw Package.Invalid.package("A saved measurement has no value.") }
-                return .init(id: id($0.id), location: try lookup($0.room), label: $0.label, value: value,
+                return .init(id: id($0.id), location: try location($0.room), label: $0.label, value: value,
                              unit: $0.unit == .inches ? .inches : .millimeters, provenance: provenance($0.method))
             },
             utilities: draft.utilities.map {
                 guard let kind = Package.Utility.Kind(rawValue: $0.kind.rawValue.lowercased()) else {
                     throw Package.Invalid.package("A saved utility has an unsupported type.")
                 }
-                return .init(id: id($0.id), location: try lookup($0.room), kind: kind, description: $0.location)
+                return .init(id: id($0.id), location: try location($0.room), kind: kind, description: $0.location)
             },
             followUps: draft.followUps.map { .init(id: id($0.id), action: $0.action, owner: $0.owner, completed: $0.completed) }
         )
-        // Base64 alone expands three asset bytes to four wire bytes.
-        let byteBudget = (Package.maxPackageBytes / 4) * 3 - documents.reduce(0) { $0 + $1.asset.byteCount }
-        let scans = try await scanHistory(byteBudget: byteBudget, recordLimit: Package.maxRecords - documents.count - 1)
-        return Package(packageID: identifier(), createdAt: now, project: context.project,
-                       documents: documents, visits: [visit], scans: scans)
     }
 
     func example() throws -> Package {
@@ -109,8 +115,8 @@ struct ProjectExchange {
                 guard remainingBytes >= 0 else {
                     throw Package.Invalid.package("The room scan history is too large for one package.")
                 }
-                scans.append(.init(scanID: id(first.id), revisionID: id(revision.id),
-                                   previousRevisionID: revision.supersedes.map(id), location: wireLocation(location),
+                scans.append(.init(scanID: Self.id(first.id), revisionID: Self.id(revision.id),
+                                   previousRevisionID: revision.supersedes.map(Self.id), location: wireLocation(location),
                                    recordedAt: revision.importedAt, format: format, standing: .estimated,
                                    originalJSON: original, usdz: model))
             }
@@ -132,13 +138,13 @@ struct ProjectExchange {
     }
 
     private func wireLocation(_ location: RoomScanLocation) -> Package.Location {
-        .init(propertyID: id(location.propertyID), floorID: id(location.floorID), roomID: id(location.roomID))
+        .init(propertyID: Self.id(location.propertyID), floorID: Self.id(location.floorID), roomID: Self.id(location.roomID))
     }
 
-    private func id(_ value: UUID) -> String { value.uuidString.lowercased() }
-    private func identifier() -> String { id(UUID()) }
+    private static func id(_ value: UUID) -> String { value.uuidString.lowercased() }
+    private static func identifier() -> String { id(UUID()) }
 
-    private func selectionStatus(_ status: VisitDraft.SelectionStatus) -> Package.Selection.Status {
+    private static func selectionStatus(_ status: VisitDraft.SelectionStatus) -> Package.Selection.Status {
         switch status {
         case .proposed: .proposed
         case .selected: .selected
@@ -146,7 +152,7 @@ struct ProjectExchange {
         }
     }
 
-    private func provenance(_ method: VisitDraft.Method) -> Package.Measurement.Provenance {
+    private static func provenance(_ method: VisitDraft.Method) -> Package.Measurement.Provenance {
         switch method {
         case .estimated: .estimated
         case .tape: .tapeVerified

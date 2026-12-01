@@ -4,10 +4,25 @@ import SwiftUI
 struct CabinetStudioLabApp: App {
     var body: some Scene {
         WindowGroup {
-            UnifiedWorkspace()
-                .tint(Color(red: 0.15, green: 0.45, blue: 0.57))
+            Group {
+                if useOriginalFixtures {
+                    UnifiedWorkspace()
+                } else {
+                    IntegratedProjectsView()
+                }
+            }
+            .tint(Color(red: 0.15, green: 0.45, blue: 0.57))
         }
     }
+    private var useOriginalFixtures: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        let env = ProcessInfo.processInfo.environment
+        return env["CABINET_UI_TEST_RUN"] != nil && env["CABINET_M3D_TEST"] == nil
+        #else
+        return false
+        #endif
+    }
+
 }
 
 private enum WorkspaceArea: String, CaseIterable, Identifiable {

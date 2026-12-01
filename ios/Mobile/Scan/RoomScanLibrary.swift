@@ -46,10 +46,10 @@ actor RoomScanLibrary {
     private let archive: RoomScanArchive
     private let initialCatalog: RoomScanCatalog
 
-    init(root: URL, initialCatalog: RoomScanCatalog = RoomScanCatalog()) {
+    init(root: URL, initialCatalog: RoomScanCatalog = RoomScanCatalog(), archive: RoomScanArchive? = nil) {
         self.root = root
         self.initialCatalog = initialCatalog
-        archive = RoomScanArchive(root: root.appending(path: "Revisions", directoryHint: .isDirectory))
+        self.archive = archive ?? RoomScanArchive(root: root.appending(path: "Revisions", directoryHint: .isDirectory))
     }
 
     private var catalogFile: URL { root.appending(path: "catalog.json", directoryHint: .notDirectory) }
