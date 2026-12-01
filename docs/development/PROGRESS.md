@@ -416,3 +416,18 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **Tests:** `check:bookkeeping` 46, `check:browser-bankrules` 8 (after `build:preview`), `check:expense-review` 40, `check:business` 97, `check:portal`, `tsc`.
 - **Not deployed;** no live calls; synthetic data only.
 - **Next action:** owner approval of the sandbox commissioning, and the owner's bank-rules export to match the import file.
+
+## 2026-12-01 — Library pilasters on the baseboard; Job P revision (private)
+
+- **Branch:** `sprint/library-pilasters`, from cd29313.
+- **Code:** 92afc92 and 8afcd4e.
+- **Model:**
+  - `seat`: a pilaster stands on the run's baseboard, with a plinth block the wrap's width in front, and the base cap still wraps it;
+  - the soffit's layer 2 is ripped from 2x6 when it's deeper than a 2x4;
+  - letter paper: a pilaster's order of work goes under its parts, and the beam section's callouts stay on the sheet.
+- **Tests:** `npm test`, `check:drawings` 45, `check:construction` 56, `check:shop-drawing` 33.
+- **Job P's rev 1** (pilasters and coffered ceiling; ceiling 105", coffers 4-3/4", 1-1/2" exposed rails, A&M 5728 pediment): built from a private copy of the design and delivered privately. The design file in the client folder is unchanged.
+- **Open:**
+  - the fireplace and soffit framing drawings (rev 2) assume the old 104-1/4" ceiling, so they need rev 3;
+  - the old remote branch name holding a client name needs deleting by the owner;
+  - the older test files still hold real client names.
