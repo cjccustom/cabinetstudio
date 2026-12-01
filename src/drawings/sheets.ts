@@ -593,7 +593,7 @@ function pilasterDifferences(p: Project, same: Cabinet[]): string[] {
   const out: string[] = [];
   for (const c of [...same.slice(1)].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) {
     const bits: string[] = [];
-    if (Math.abs(c.width - lead.width) > 1 / 64) bits.push(`${fmt(c.width)} wide, so its rails, panels and capital are ${fmt(Math.abs(c.width - lead.width))} ${c.width < lead.width ? 'narrower' : 'wider'}`);
+    if (Math.abs(c.width - lead.width) > 1 / 64) bits.push(`${fmt(c.width)} wide, so its rails, panels${(c.pilaster?.capital ?? 3.5) > 0 ? ' and capital' : ''}${c.pilaster?.wrap && c.pilaster?.seat ? ', plinth block and cap' : ''} are ${fmt(Math.abs(c.width - lead.width))} ${c.width < lead.width ? 'narrower' : 'wider'}`);
     for (const side of ['left', 'right'] as const) {
       const was = returns(lead, side), is = returns(c, side);
       if (was && !is) bits.push(`base trim square to the wall on the ${side}, no return there`);
