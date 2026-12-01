@@ -326,3 +326,14 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **Pending bank-feed lines:** not reachable through the QuickBooks API the connector reads.
 - **Possible path, unverified:** the bank's or card's own statement export, imported read-only and matched against posted purchases. This is new scope and needs a coordination assignment.
 - **Nothing built.** The last safe commit is unchanged apart from this note.
+
+## 2026-12-01 — Consultation readiness (urgent, owner-started)
+
+- **Base:** c7a34ca. **Branch:** `sprint/consultation-ready`.
+- **Added:**
+  - `scripts/consultation-packet.ts`: an offline iPad packet from a job's design and its sent proposal. It reuses `customerSet`, the meeting screen's `siteChecks` and `utilityKinds`, and the PDF print path. It produces the proposal as sent (byte copy and PDF), the drawings PDF, a Pencil worksheet PDF, a site photos PDF, the design backup and a manifest. It reads the job only, and checks the copies by hash.
+  - `scripts/check-consultation-packet.ts`, with fictional data only.
+- **Tests:** `check:consultation-packet` 6; `tsc`.
+- **The owner's real packet:** built privately outside the repository and sent to the owner directly. No customer data is in git.
+- **Why PDFs:** offline use on the iPad relies on PDFs in Files with Pencil markup, because HTML files opened from Files don't run scripts. The Meeting screen in the app remains the online path.
+- **Next action:** after the visit, enter the notes in the Meeting screen. Any change becomes a revised proposal; v1 stays as sent.

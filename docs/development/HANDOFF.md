@@ -1,62 +1,43 @@
-# Desktop handoff — 7A closeout (financial import safety)
+# Desktop handoff — consultation readiness (urgent)
 
-- **Branch:** `sprint/bookkeeping-review`.
-- **Base:** e7dc2ab.
-- **Code:** f1bebf5.
-- **Head:** the commit that adds this file.
-- **Not merged, not deployed.** No portal changes, credentials, writes or real data. No new functionality beyond the safety gate.
+- **Branch:** `sprint/consultation-ready`.
+- **Base:** c7a34ca.
+- **Not merged, not deployed.** No customer data is in the repository; the owner's project was handled privately.
 
 ## Done
 
-1. **Import integrity:** a file is checked whole before anything is kept, and refused with its reasons, leaving the review exactly as it was, for:
-   - a count or total that disagrees with what the connector reported;
-   - repeated ids;
-   - a non-finite or non-numeric amount;
-   - a date that isn't a real day;
-   - a backwards or invalid period;
-   - any purchase outside the period.
+`scripts/consultation-packet.ts` builds an offline packet from a job's `Cabinet Studio design.json` and its sent proposal:
 
-   Other protections:
-   - **The cap:** a file at the connector's 3,000 limit is kept with a warning, saved with the import, so it shows again after a restart.
-   - **Older files:** a file that would change purchases already here may be older (the connector gives no export time), so they're kept as they were unless the owner chooses the file's version.
-2. **Suggestions and decisions:**
-   - Suggestions come only from the same payee's earlier, single-account, categorized purchases.
-   - A split purchase gets no suggestion and can't be given one account; it says to review its lines in QuickBooks.
-   - A purchase that changes loses its decision.
-3. **One company per review:**
-   - The owner names the company when starting a review and confirms each file is from it; the confirmation covers one file.
-   - A file that names its company fixes the review to it, and another company's file is refused.
-4. **Privacy:**
-   - **Where it's kept:** in this browser only, under its own key. It's never in the shop's shared database, its synced local data or backups, and is never uploaded; the 7A shared-storage hookup was removed.
-   - **Saves:** failed saves are shown, and the screen keeps what was saved last.
-   - **Two windows:** a save based on an older revision is refused and the newer one loaded, so no update is lost silently.
-   - **Controls:** delete from this computer; CSV worklist export.
-   - **The CSV:** cells starting = + - @ tab or CR are made text, and CR/LF are quoted.
+| File | What it is |
+|---|---|
+| 1 | The proposal as sent: a byte-for-byte copy (checked by hash) and a PDF of it |
+| 2 | The customer drawing set (the existing `customerSet`) |
+| 3 | A worksheet for the Pencil |
+| 4 | Site photos |
+| Backup | The design as sent |
+| Manifest | The hashes of the design and proposal |
 
-## Tests actually run
+- **The worksheet:** read-only design summary; visit notes; selections; field dimensions; utility locations (the meeting screen's kinds); the site checklist (the meeting screen's `siteChecks`); follow-ups; sketch.
+- **Nothing is recalculated:** the price and scope are referenced from the sent proposal only.
+
+## Why PDFs
+
+iPad Files opens PDFs offline and supports Pencil markup. HTML opened from Files doesn't run scripts, so a local web app isn't dependable offline. Online, the existing Meeting screen records notes, measurements, site checks and photos into the job.
+
+## Tests
 
 | Test | Result |
 |---|---|
-| `check:expense-review` | 40 |
-| `check:browser-expenses` | 9 (built preview, Chromium, fictional fixture; screenshot in `evidence/7A/`) |
-| `check:business` | 97 |
+| `check:consultation-packet` | 6 (fictional data) |
 | `tsc` | clean |
 
-## Owner question (gates any further bookkeeping work)
+**Not verified:** a physical iPad. The owner opens the files there.
 
-Is the categorization backlog **posted** (purchases in Uncategorized Expense or Ask My Accountant, which this review covers) or **unposted** (bank-feed lines waiting "For review" in QuickBooks, which the connector can't see)?
+## Owner steps
 
-## Retained limitations
+1. Save the four PDFs to Files and keep them available offline.
+2. Mark up the worksheet at the visit.
+3. Afterwards, enter the notes in the Meeting screen, or keep the marked-up PDF in the client folder.
+4. Any change becomes a revised proposal; v1 stays as sent.
 
-- **Bank feeds:** unposted lines aren't visible.
-- **Splits:** per-line amounts and account ids aren't in the connector output.
-- **Not covered:** bills, deposits and journals; receipts.
-- **Company scope:** owner-confirmed, since the connector's file doesn't name the company.
-- **Storage:** browser storage can be cleared by the browser; the review is a worklist, not a record.
-- **Untried:** live data.
-
-Preserved: CS-623 to CS-626 and the drawing and furniture items. The stable release is still deferred.
-
-## Owner answer (2026-11-30)
-
-"Uncategorized or pending": both. Posted uncategorized purchases are covered here. Pending bank-feed lines are not reachable by the connector. A read-only bank or card statement import is a possible next increment, awaiting assignment.
+Preserved: CS-623 to CS-626, 7A and the other deferred work.
