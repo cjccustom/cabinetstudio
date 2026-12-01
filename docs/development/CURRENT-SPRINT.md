@@ -1,3 +1,12 @@
+# Backlog priorities (owner, 2026-12-01)
+
+1. **CS-637:** root-cause the short case parts on Job P. Measurements first; no correction before the cause is confirmed.
+2. **CS-638:** regenerate the Job P fireplace and soffit framing drawings from the corrected soffit height. The previous set is kept and marked superseded.
+3. **CS-639:** review Job W's outputs after the software changes. The original design and issued pricing are preserved.
+4. **CS-640:** Molding Profile Studio, a future work package.
+
+Preserved: the consultation build (`sprint/consultation-ready` at 166fb0f) and the meeting materials. Real job names, files and dimensions stay private; the register uses neutral job letters.
+
 # Current work package — CS-623 to CS-626 (job costing integrity)
 
 On `sprint/job-costing` from 166fb0f (the consultation checkpoint, preserved): actual-cost completeness, frozen versus current baselines, structured cost categories, unset overhead. See HANDOFF.md.

@@ -349,3 +349,14 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - `scripts/check-job-costing.ts` (new), `scripts/check-costs.ts`, `scripts/review/costReport.ts`, `package.json`.
 - **Tests:** `check:job-costing` 23, `check:costs` 43, `check:phase4` 93, `test`, `check:business` 97, `check:construction` 56, `check:pricing-version` 41, `tsc`.
 - **Next action:** independent review. Open follow-ups: category pickers on expenses and orders; overhead already stored as 0 by earlier saves.
+
+## 2026-12-01 — Backlog: field findings and requirements
+
+- **Registered:**
+  - CS-637: short case parts (priority 1, with a hypothesis and a measurement request);
+  - CS-638: framing drawings regenerated (priority 2);
+  - CS-639: Job W output review;
+  - CS-640: Molding Profile Studio.
+- **No code changed.**
+- **Privacy note:** older code and tests contain real client names (for example in `scripts/check-model.ts`). Replacing them with fictional ones is recommended, with the owner's approval.
+- **Next action:** the owner's measurements for CS-637.
