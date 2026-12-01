@@ -459,3 +459,21 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - the sandbox import of the generated workbook;
   - coverage of the 448 pending items (needs the bank CSV).
 - **Next action:** the owner's decisions on the held rules and the sandbox setup. Then CS-642 and CS-643.
+
+## 2026-12-01 — 7C sandbox commissioning (continued)
+
+- **Branch:** `sprint/bookkeeping-7c`, after c28c032.
+- **Rule analysis:**
+  - Structure: the sheet is refused, with every problem listed by row, unless the header and each row have the exported shape (cells, keys, codes, isAndRule).
+  - Priorities: a later, wider rule makes an earlier one redundant only when no rule between them can take its transactions; otherwise the finding is `overlap`.
+  - Containment counts as certain only when it is exact and case-sensitive, because QuickBooks' case handling in "contains" is unconfirmed.
+  - Rules with unknown condition codes, "any" matching or malformed direction are reported `notAnalyzed`. They are never used to call another rule redundant or shadowed.
+  - Duplicate names are flagged.
+  - Transfer rules are refused for generation until type code 7 is confirmed.
+- **Private review corrected:** the merges and the removal of "West" are probable, not certain, pending a check against real bank descriptions.
+- **Sandbox test rules:** `tools/qbo-rules/sandbox-test-rules.json` (synthetic). The run guide is `evidence/7C/SANDBOX-RUN.md`.
+- **Tests:** `check:bookkeeping` 71, `tsc`.
+- **Blocked on the owner:**
+  - SANDBOX-RUN sections A (secrets, Intuit sandbox company, connect, connectors) and C/D (code rules, import, exports);
+  - the sandbox worker can't be reached from this container, so the tests run through the claude.ai connectors.
+- **Next action:** run section B when the connectors appear; decode file A; compare file B.

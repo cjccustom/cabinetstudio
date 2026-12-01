@@ -1,0 +1,62 @@
+# 7C sandbox run: steps and results
+
+Sandbox company only. Synthetic data only. No production deploy, no live writes, no live rule import.
+
+## A. Connect the sandbox worker (owner, about 15 minutes)
+
+1. **Cloudflare:** Workers & Pages → `cjc-portal-sandbox` → Settings → Variables and Secrets. Add three **Secrets**:
+   - `SHOP_KEY`: a new random test key. Don't reuse the production key.
+   - `QB_CLIENT_ID` and `QB_CLIENT_SECRET`: from developer.intuit.com → your app → **Keys & credentials, Development**, not Production.
+2. **developer.intuit.com:**
+   - Dashboard → **Sandbox** → add a sandbox company (US, QuickBooks Online Plus or Advanced).
+   - In the app, under **Development settings → Redirect URIs**, add `https://<sandbox worker address>/qb/callback`.
+3. **Connect:** open `https://<sandbox worker address>/qb/connect`, sign in, and pick the **sandbox** company.
+4. **Synthetic expenses:** in the sandbox company, add a few expenses (+ New → Expense), using any sample vendor:
+   - three in *Uncategorized Expense*, of $11.11, $22.22 and $33.33;
+   - one split, $40 *Advertising* plus $60 *Office Expenses*.
+5. **Addresses:**
+   - On `https://<sandbox worker address>/fin`, enter the test SHOP_KEY and make two addresses:
+     - "Claude sandbox propose", with **Propose** ticked;
+     - "Claude sandbox execute", with **Execute** ticked.
+   - In claude.ai → Settings → Connectors → **Add custom connector**, add each address and name them `CJC Sandbox Propose` and `CJC Sandbox Execute`.
+   - The addresses are secret: never paste them into chat or git.
+
+## B. Recategorization tests (Claude runs them; the owner approves on `/fin/review`)
+
+| Test | How | Pass when |
+|---|---|---|
+| Write | propose $11.11 → Office Expenses; owner approves; execute | only that line's account changed; SyncToken +1; audit shows before and after |
+| Split | propose moving the $40 line only | the $60 line is untouched |
+| Bulk approve | two proposals; approve both on one page | both executed; a resubmitted page is refused |
+| Stale | propose $22.22; owner edits that expense in QuickBooks; owner approves; execute | refused as stale; nothing written |
+| Duplicate / concurrency | two executes sent at once | one write; the other finds nothing approved, or the same request id |
+| Uncertain | `sandbox_inject_fault`, then execute $33.33 | status `uncertain`; `reconcile` settles it from QuickBooks and writes nothing again |
+
+## C. Bank-rule codes (owner, in the sandbox company: Banking → Rules → New rule)
+
+Make these six rules exactly. Each one fixes one unknown code.
+
+| Name | Money | Accounts | Match | Conditions | Then | Auto-confirm |
+|---|---|---|---|---|---|---|
+| CS code 1 | out | Checking only | all | Description contains `CSCODE ONE`; Amount is greater than 11.11 | Expense, Advertising | off |
+| CS code 2 | out | all accounts | all | Description doesn't contain `CSCODE TWO`; Amount is less than 22.22 | Expense, Office Expenses | **on** |
+| CS code 3 | out | Savings only | **any** | Description is exactly `CSCODE THREE`; Amount equals 33.33 | Expense, Utilities | off |
+| CS code 4 | in | Checking only | all | Bank text contains `CSCODE FOUR` | **Transfer** to Savings | off |
+| CS code 5 | out | Checking only | all | Description contains `CSCODE FIVE` | Split by percentage: 60% Advertising, 40% Office Expenses; a payee; memo `CS five` | off |
+| CS code 6 | out | Checking and Savings, if the form allows two | all | Description contains `CSCODE SIX` | **Exclude** | off |
+
+Then ▼ beside New rule → **Export rules**. Upload the file to this session: **file A**.
+
+## D. Generated workbook import (owner, sandbox only, after C)
+
+1. ▼ → **Import rules** → `CS sandbox test rules (import into SANDBOX only).xls`. It is built from `tools/qbo-rules/sandbox-test-rules.json`. Importing replaces the six code rules, which file A already holds.
+2. On the Rules list, check that the order reads: CS test 1 Zulu, 2 Alpha, 3 Mike, 4 Bravo, 5 Yankee wide, 6 Charlie in. Note any import message word for word.
+3. **Export rules** again: **file B**. Upload it.
+
+Claude checks file B against the generated file:
+- **Round trip:** `make_xls.py same`.
+- **Priority:** the row order matches.
+
+## Results
+
+(filled in as the tests run)

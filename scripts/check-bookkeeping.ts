@@ -274,11 +274,35 @@ const approve = async (l: ReturnType<typeof memoryLedger>, c: Company, ids: stri
   const out = sheetRows(rules);
   eq('worksheet: generated rows start with the exact header, auto-add removed, everything else kept', J(out[0]) === J(HEADER) && !out[7][2].includes('"actionType":10') && out[7][2].includes('"actionType":8'), true);
   eq('worksheet: a header that isn’t QuickBooks’ is refused', (() => { try { parseSheet([['Name', 'Conditions', 'Outputs']]); return false; } catch { return true; } })(), true);
+  // priorities: a rule between a specific rule and a wider one doing the same can take its transactions
+  const pr = parseSheet([[...HEADER],
+    ['A specific', C([1, 'Demo Supply Yard'], [10, '-1']), O([0, 'Materials'], [8, true])],
+    ['B between', C([1, 'Yard'], [10, '-1']), O([0, 'Equipment rental'], [8, true])],
+    ['C wide', C([1, 'Demo Supply'], [10, '-1']), O([0, 'Materials'], [8, true])],
+    ['D specific, nothing between', C([1, 'Other Shop 9'], [10, '-1']), O([0, 'Tools'], [8, true])],
+    ['E wide', C([1, 'Other Shop'], [10, '-1']), O([0, 'Tools'], [8, true])],
+    ['F money in', C([1, 'Other Shop 9 refund'], [10, '1']), O([0, 'Tools'], [8, true])],
+    ['G case differs', C([1, 'other shop 9 extra'], [10, '-1']), O([0, 'Office'], [8, true])],
+    ['H unknown condition', C([1, 'Lumber'], [77, '5']), O([0, 'Materials'], [8, true])],
+    ['I after unknown', C([1, 'Lumber Co'], [10, '-1']), O([0, 'Office'], [8, true])]]);
+  const pf = analyzeSheet(pr), ph = (n: number, k: string, o?: number) => pf.some((x) => x.rule === n && x.kind === k && (o == null || x.other === o));
+  eq('priorities: a wider later rule doesn’t make a rule redundant when one between may take its transactions', ph(1, 'overlap', 3) && !ph(1, 'redundant'), true);
+  eq('priorities: with nothing between that can catch them, it is redundant', ph(4, 'redundant', 5), true);
+  eq('priorities: an opposite-direction rule between doesn’t count', ph(4, 'overlap'), false);
+  eq('priorities: case-only containment isn’t treated as certain (“contains” case rules unconfirmed)', ph(7, 'shadowed') || ph(7, 'redundant'), false);
+  eq('unknown condition: the rule is reported as not analyzed, and nothing is shadowed through it', ph(8, 'notAnalyzed') && !ph(9, 'shadowed'), true);
+  eq('unknown condition: kept exactly as found', toRow(pr[7])[1], C([1, 'Lumber'], [77, '5']));
+  const bad = (rows: string[][]) => { try { parseSheet(rows); return ''; } catch (e) { return (e as Error).message; } };
+  const m = bad([[...HEADER], ['Ok', C([1, 'x'], [10, '-1']), O([0, 'A'])], ['No JSON', '{', O([0, 'A'])], ['Extra key', JSON.stringify({ ruleConditions: [{ ruleType: 1, value: 'x' }], isAndRule: true, more: 1 }), O([0, 'A'])], ['', C([1, 'x']), JSON.stringify({ ruleActions: [] })], ['Extra cell', C([1, 'x']), O([0, 'A']), 'junk'], ['Bad code', JSON.stringify({ ruleConditions: [{ ruleType: '1', value: 'x' }], isAndRule: 'yes' }), O([0, 'A'])]]);
+  eq('structure: every problem is listed with its row, and the sheet is refused', ['Row 3: Rule Conditions isn’t JSON', 'Row 4: Rule Conditions has keys', 'Row 5: no rule name', 'Row 5: ruleActions is empty', 'Row 6: text beyond the third column', 'Row 7: ruleConditions item 1: ruleType isn’t a whole number', 'Row 7: isAndRule isn’t true or false'].every((x) => m.includes(x)) && !m.includes('Row 2'), true);
+  eq('structure: a blank row is skipped, not an error', bad([[...HEADER], ['', '', ''], ['Ok', C([1, 'x'], [10, '-1']), O([0, 'A'])]]), '');
+  eq('structure: two rules with one name are flagged', analyzeSheet(parseSheet([[...HEADER], ['Same', C([1, 'x']), O([0, 'A'])], ['same', C([1, 'y']), O([0, 'B'])]])).some((x) => x.kind === 'name' && x.rule === 2), true);
   const mk = (over: Record<string, unknown>) => ({ order: 1, name: 'CS demo', applyTo: 'Money out' as const, bankAccount: 'All bank accounts', match: 'all' as const, conditions: [{ field: 'Description' as const, op: 'contains' as const, value: 'DEMO FUEL' }], action: { type: 'Expense' as const, category: 'Fuel' }, autoAdd: false as const, ruleId: 'r', ...over });
   const ok = sheetRuleOf(mk({}));
   eq('worksheet: a description rule becomes codes 1 and 10, category 0, no auto-add', 'rejected' in ok ? ok.rejected : toRow(ok)[1] + toRow(ok)[2], '{"ruleConditions":[{"ruleType":1,"value":"DEMO FUEL"},{"ruleType":10,"value":"-1"}],"isAndRule":true}{"ruleActions":[{"actionType":0,"value":"Fuel"},{"actionType":8,"value":true}]}');
   eq('worksheet: an amount condition is refused until its code is confirmed, not dropped', 'rejected' in sheetRuleOf(mk({ conditions: [{ field: 'Description', op: 'contains', value: 'X' }, { field: 'Amount', op: 'is less than', value: '50.00' }] })), true);
   eq('worksheet: a bank-account condition likewise', 'rejected' in sheetRuleOf(mk({ bankAccount: 'Demo Checking' })), true);
+  eq('worksheet: a transfer rule likewise (its type code is only inferred)', 'rejected' in sheetRuleOf(mk({ action: { type: 'Transfer', transferAccount: 'Savings' } })), true);
 }
 
 console.log(failed ? `${failed} of ${failed + passed} bookkeeping checks FAILED` : `All ${passed} bookkeeping checks passed`);
