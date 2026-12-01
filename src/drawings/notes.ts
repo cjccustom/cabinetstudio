@@ -101,7 +101,7 @@ export function cabinetCallouts(p: Project, c: Cabinet): Callout[] {
 
 /** Shop standards in plain words, for notes on a cabinet built differently. */
 const settingLabel: Record<string, string> = {
-  boxThickness: 'case stock', boxActualThickness: 'case stock (actual)', dadoDepth: 'dado and rabbet depth', bottomReveal: 'bottom below the rail',
+  boxThickness: 'case stock', boxActualThickness: 'case stock (actual)', dadoDepth: 'dado and rabbet depth', bottomReveal: 'bottom below the rail', topRailLap: 'top rail lap below a dropped case top',
   backThickness: 'back', backRabbetWidth: 'back rabbet width', stretcherWidth: 'stretcher width', ffOverhang: 'face frame overhang per side',
   ffThickness: 'face frame thickness', stileWidth: 'stiles', topRailWidth: 'top rail', bottomRailWidth: 'bottom rail', midRailWidth: 'mid rails',
   toeKickHeight: 'toe kick height', toeKickDepth: 'toe kick depth', shelfClearance: 'shelf clearance', shelfSetback: 'shelf setback',

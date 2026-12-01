@@ -327,6 +327,13 @@ export interface ShopSettings {
   ffThickness: number;
   stileWidth: number;
   topRailWidth: number;
+  /**
+   * Wall and tall cases under a tall top rail (over 2": the case stops below it and the rail is the
+   * nailer for the detail above): how far the rail's lower edge laps below the underside of the case top.
+   * Under a normal top rail the case top is flush with the top of the rail instead, so the crown
+   * nailer fastens to it (CS-637).
+   */
+  topRailLap: number;
   /** How face frames (and pilaster frames) go together. Unset = pocket screws. */
   ffJoinery?: FrameJoinery;
   bottomRailWidth: number;

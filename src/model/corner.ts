@@ -2,7 +2,7 @@
 // Built for the left-hand corner, with the back leg along this wall (x) and the side leg
 // along the other wall (z), then mirrored for the right-hand corner.
 import type { Cabinet, Part, ShopSettings, VisualBox } from './types';
-import { frontBoxes, kickOf, topFrontFace, vb } from './parts';
+import { caseTopUnder, frontBoxes, kickOf, topFrontFace, vb } from './parts';
 import { styleById, panelByCode } from './eagle';
 import { fmt } from '../units';
 
@@ -28,7 +28,7 @@ export function buildCornerParts(c: Cabinet, s: ShopSettings): Part[] {
   const kickBack = s.toeKickDepth + s.toeKickSkin;
   const notch = Math.max(0, kickBack - ft);
   const botTop = kick + s.bottomRailWidth - s.bottomReveal;
-  const topY = c.kind === 'base' ? H - ta : H - s.topRailWidth + s.bottomReveal;
+  const topY = c.kind === 'base' ? H - ta : caseTopUnder(c, s);
   const dados = fmt(dd);
 
   // Sides at the two open ends

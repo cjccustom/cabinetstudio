@@ -13,6 +13,7 @@ export const defaultSettings: ShopSettings = {
   ffThickness: 0.75,
   stileWidth: 1.5,
   topRailWidth: 1.5,
+  topRailLap: 0.5,
   bottomRailWidth: 1.5,
   midRailWidth: 1.5,
   baseboardGap: 0.5,

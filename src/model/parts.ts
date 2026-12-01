@@ -321,6 +321,15 @@ export function panelExtents(c: Cabinet, s: ShopSettings, ends: EndInfo) {
  * Cut sizes use nominal 3/4" case stock. The drawing uses the real (thinner) thickness,
  * which is where the slim face frame overhang comes from.
  */
+/** A wall or tall case under a top rail over 2" tall: the case stops below the rail, which is the nailer for the detail above. */
+export const tallTopRail = (c: Cabinet, s: ShopSettings) => c.kind !== 'base' && !c.island && s.topRailWidth > 2 + 1e-6;
+/**
+ * The underside of a wall or tall case's top (CS-637): under a normal top rail the top is flush with the
+ * top of the face frame, so the crown nailer fastens to it and the rail laps into the opening; under a
+ * tall top rail the case stops below and the rail laps the top's underside by the top rail lap.
+ */
+export const caseTopUnder = (c: Cabinet, s: ShopSettings) => (tallTopRail(c, s) ? c.height - s.topRailWidth + (s.topRailLap ?? 0.5) : c.height - s.boxActualThickness);
+
 export function buildParts(c: Cabinet, s: ShopSettings, ends: EndInfo = { left: false, right: false }): Part[] {
   let parts = caseParts(c, s, ends);
   if (c.build?.interior && c.build.interior !== 'prefinished') parts = paintOpenInterior(c, { ...eff(c, s), exposedPlywood: eff(c, s).exposedPlywood || (c.overrides?.plywood ? s.plywood : undefined) }, parts);
@@ -437,8 +446,8 @@ function caseParts(c: Cabinet, s: ShopSettings, ends: EndInfo): Part[] {
   // An extended top rail (wider than 2", there to back a crown or a coffer fascia) stands above the
   // case: the box stops at the top under it and the rail is the nailer for the detail above. Hidden
   // sides and the back stop there too (they don't need the plywood); an exposed side still runs up.
-  const shortBox = c.kind !== 'base' && !c.island && s.topRailWidth > 2 + 1e-6;
-  const caseTop = shortBox ? H - s.topRailWidth + s.bottomReveal + ta : H;
+  const shortBox = tallTopRail(c, s);
+  const caseTop = shortBox ? caseTopUnder(c, s) + ta : H;
   const clampTop = (bs: VisualBox[]): VisualBox[] => bs.map((b) => (b.min[1] + b.size[1] > caseTop ? { ...b, size: [b.size[0], caseTop - b.min[1], b.size[2]] as [number, number, number] } : b));
   // Sides
   const sideShapes = (x: number): CutShape[] => [cutShape('z', [x, 0, 0], boxD, BL.top, ta, BL.b.foot, boxD - Math.max(0.75, BL.b.foot - s.ffThickness), BL.b.shape, BL.rise)];
@@ -507,10 +516,10 @@ function caseParts(c: Cabinet, s: ShopSettings, ends: EndInfo): Part[] {
     }
     topUnder = H - ta;
   } else {
-    topUnder = H - s.topRailWidth + s.bottomReveal;
+    topUnder = caseTopUnder(c, s);
     parts.push({
       name: 'Top', role: 'top', material: 'box', length: cutW, width: boxD - rw, thickness: tn, cut: true, banded: fl || undefined,
-      note: `${shortBox ? `In ${dados} rabbets at the top of the hidden sides (dados in an exposed one)` : `In ${dados} dados`}${fl ? ', front edge banded' : ''}`,
+      note: `${shortBox ? `In ${dados} rabbets at the top of the hidden sides (dados in an exposed one); the top rail laps ${fmtShort(s.topRailLap)} below it` : `In ${dados} rabbets at the top of the sides, flush with the top of the face frame (for the crown nailer)`}${fl ? ', front edge banded' : ''}`,
       boxes: [vb(xi0, topUnder, rw, innerW, ta, boxD - rw)],
     });
   }
