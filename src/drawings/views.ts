@@ -767,7 +767,9 @@ export function sidePanelLayout(p: Project, c: Cabinet, frame: Frame): { svg: st
   for (const x of touching) {
     const b = x.boxes.find((bb) => Math.abs(bb.min[0] - inner) < 0.05)!;
     const note = x.note ?? '';
-    if (/dado/i.test(note) || x.role === 'bottom' || (x.role === 'top' && !/rabbet/i.test(note))) joints.push({ y0: b.min[1], y1: b.min[1] + b.size[1], z0: b.min[2], z1: b.min[2] + b.size[2], kind: 'dado', name: x.name });
+    // The case top by where it sits on this side: flush with the side's top it's in a rabbet, below it a dado
+    if (x.role === 'top') { const flush = Math.abs(b.min[1] + b.size[1] - H) < 1e-3; joints.push({ y0: b.min[1], y1: b.min[1] + b.size[1], z0: b.min[2], z1: b.min[2] + b.size[2], kind: flush ? 'rabbet' : 'dado', name: x.name }); continue; }
+    if (/dado/i.test(note) || x.role === 'bottom') joints.push({ y0: b.min[1], y1: b.min[1] + b.size[1], z0: b.min[2], z1: b.min[2] + b.size[2], kind: 'dado', name: x.name });
     else if (/rabbet/i.test(note) && x.role !== 'back') joints.push({ y0: b.min[1], y1: b.min[1] + b.size[1], z0: b.min[2], z1: b.min[2] + b.size[2], kind: 'rabbet', name: x.name });
     else if (x.role === 'shelf') pinShelves.push(b.min[1]);
   }
@@ -837,7 +839,16 @@ export function sidePanelLayout(p: Project, c: Cabinet, frame: Frame): { svg: st
   if (dados.length) notes.push(`Dados ${dimText(dd)} deep for ${[...new Set(dados.map((j) => j.name.toLowerCase()))].join(', ')}; heights to the bottom of each`);
   const rabbets = joints.filter((j) => j.kind === 'rabbet');
   if (rabbets.length) notes.push(`Rabbets ${dimText(dd)} deep across the top for the ${[...new Set(rabbets.map((j) => j.name.toLowerCase()))].join(' and ')}`);
-  notes.push('Right side is the mirror image');
+  // The other side: a true mirror only when it's the same piece. Under a tall top rail an exposed side runs
+  // to the top (a dado for the case top) and a hidden one stops at the case top (a rabbet), so say how it differs
+  const other = sides[1]?.part;
+  if (other && (other.name !== side.name || Math.abs(other.length - side.length) > 1 / 32)) {
+    const oTop = Math.max(...other.boxes.map((b) => b.min[1] + b.size[1]));
+    const topPart = parts.find((x) => x.role === 'top');
+    const tTop = topPart?.boxes.length ? Math.max(...topPart.boxes.map((b) => b.min[1] + b.size[1])) : null;
+    const joint = tTop == null ? '' : Math.abs(oTop - tTop) < 1e-3 ? `, with a ${dimText(dd)} rabbet across its top for the top` : `, with a ${dimText(dd)} dado for the top`;
+    notes.push(`Right side is not the mirror: ${other.name.toLowerCase()}, ${dimText(other.length)} long${joint}; its other joints mirror this one at the same heights`);
+  } else notes.push('Right side is the mirror image');
   return { svg: v.svg(), scale: perFoot, notes };
 }
 

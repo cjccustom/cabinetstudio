@@ -2498,6 +2498,11 @@ eq('portal: online agreement has no paper signature lines', [quoteDoc(p).include
   eq('CS-637 tall rail: the rail laps 1/2" below the case top by default', +(t6.min[1] - (98.75 - 6)).toFixed(4), 0.5);
   const t6b = top(buildParts({ ...tall, overrides: { topRailWidth: 6, topRailLap: 0.25 } }, s, { left: false, right: false })).boxes[0];
   eq('CS-637 tall rail: the lap is a setting (here 1/4")', +(t6b.min[1] - (98.75 - 6)).toFixed(4), 0.25);
+  // One exposed end, one hidden, under the tall rail: the sides differ, and the drawing says how
+  const pe = { ...sampleProject(), settings: s, room: { ...sampleProject().room, width: 200 }, cabinets: [{ ...tall, wall: 'back' as const, offset: 0 }] } as Project;
+  const layE = sidePanelLayout(pe, pe.cabinets[0], { x: 0, y: 0, w: 8, h: 8 })!;
+  const ends = buildParts(pe.cabinets[0], s, { left: true, right: false }).filter((x) => x.role === 'side');
+  eq('CS-637 tall rail, one exposed end: the hidden side drawn takes a rabbet for the top; the exposed one isn’t called its mirror (length and dado given)', ends.length === 2 && ends[0].length !== ends[1].length ? layE.notes.some((n) => /^Right side is not the mirror: side(, exposed)?, 98 3\/4" long, with a 1\/4" dado for the top/.test(n)) && layE.notes.some((n) => /^Rabbets .* across the top for the top/.test(n)) : 'sides alike', true);
   const baseC = { ...b21, id: 'ct-b', kind: 'base' as const, name: 'B1', width: 30, height: 34.5, depth: 24 };
   eq('CS-637 base cases keep their stretchers at the top', buildParts(baseC, s, { left: false, right: false }).filter((x) => x.role === 'stretcher').length, 2);
   const fl = { ...s, construction: 'frameless' as const };
