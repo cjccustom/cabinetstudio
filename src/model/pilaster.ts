@@ -35,7 +35,7 @@ export function pilasterRails(c: Cabinet): { name: string; y0: number; y1: numbe
   const ps = pilasterOf(c);
   const secs = pilasterSections(c);
   // With no plinth block the bottom rail runs down behind the base to the floor
-  const out = [{ name: 'Pilaster bottom rail', y0: ps.plinth, y1: pilasterFoot(ps) + ps.rail }];
+  const out = [{ name: 'Pilaster bottom rail', y0: Math.max(ps.plinth, ps.seat ?? 0), y1: pilasterFoot(ps) + ps.rail }];
   for (const sec of secs.slice(1)) out.push({ name: 'Pilaster mid rail', y0: sec.y0 - ps.band, y1: sec.y0 });
   out.push({ name: 'Pilaster top rail', y0: c.height - ps.capital - (ps.topRail ?? ps.rail), y1: c.height - ps.capital });
   return out;
@@ -57,6 +57,8 @@ export function pilasterParts(c: Cabinet, settings: ShopSettings, ends?: EndInfo
   const s = eff(c, settings);
   const ps = pilasterOf(c);
   const W = c.width, H = c.height;
+  // Standing on the run's baseboard: everything of the pilaster itself starts there
+  const Y0 = ps.seat && ps.seat > 0 ? ps.seat : 0;
   const pt = s.endPanelThickness;
   const nt = s.boxActualThickness;
   // The box stops behind the face: an Eagle panel, or the shop-built frame
@@ -82,20 +84,20 @@ export function pilasterParts(c: Cabinet, settings: ShopSettings, ends?: EndInfo
       const nb = ends?.faceAt?.(side, H / 2) ?? 0;
       const ret = c.depth - s.ffThickness - nb;
       if (ret < 0.0625 || nb <= 0) continue;
-      parts.push({ name: 'Pilaster return', role: 'side', material: 'faceframe', species: ps.species, length: H, width: ret, thickness: s.boxThickness, cut: true,
+      parts.push({ name: 'Pilaster return', role: 'side', material: 'faceframe', species: ps.species, length: H - Y0, width: ret, thickness: s.boxThickness, cut: true,
         note: `solid, glued to the back of the ${side} stile at its outside edge, back to the face of the cabinet beside it`,
-        boxes: [vb(side === 'left' ? 0 : W - s.boxThickness, 0, c.depth - s.ffThickness - ret, s.boxThickness, H, ret)] });
+        boxes: [vb(side === 'left' ? 0 : W - s.boxThickness, Y0, c.depth - s.ffThickness - ret, s.boxThickness, H - Y0, ret)] });
     }
   }
   if (!faceOnly) for (const side of ['Left', 'Right'] as const) {
     parts.push(shallow
-      ? { name: 'Pilaster return', role: 'side', material: 'faceframe', species: ps.species, length: H, width: back, thickness: s.boxThickness, cut: true,
+      ? { name: 'Pilaster return', role: 'side', material: 'faceframe', species: ps.species, length: H - Y0, width: back, thickness: s.boxThickness, cut: true,
         note: 'solid, glued to the back of the face frame at its outside edge (one each side) so the pilaster reads as a box from the side',
-        boxes: [vb(side === 'Left' ? 0 : W - nt, 0, 0, nt, H, back)] }
-      : { name: 'Pilaster side', role: 'side', material: 'box', look: 'paint', length: H, width: back, thickness: s.boxThickness, cut: true, note: 'one each side; the face frame is glued and nailed to their front edges',
-        boxes: [vb(side === 'Left' ? 0 : W - nt, 0, 0, nt, H, back)] });
+        boxes: [vb(side === 'Left' ? 0 : W - nt, Y0, 0, nt, H - Y0, back)] }
+      : { name: 'Pilaster side', role: 'side', material: 'box', look: 'paint', length: H - Y0, width: back, thickness: s.boxThickness, cut: true, note: 'one each side; the face frame is glued and nailed to their front edges',
+        boxes: [vb(side === 'Left' ? 0 : W - nt, Y0, 0, nt, H - Y0, back)] });
   }
-  if (!shallow && !faceOnly) for (const y of [0, H - s.nailerWidth]) parts.push({ name: 'Pilaster nailer', role: 'nailer', material: 'box', length: W - 2 * nt, width: s.nailerWidth, thickness: s.boxThickness, cut: true,
+  if (!shallow && !faceOnly) for (const y of [Y0, H - s.nailerWidth]) parts.push({ name: 'Pilaster nailer', role: 'nailer', material: 'box', length: W - 2 * nt, width: s.nailerWidth, thickness: s.boxThickness, cut: true,
     note: 'one at the top and one at the bottom, at the back between the sides: holds them apart and takes the screws to the wall',
     boxes: [vb(nt, y, back - nt, W - 2 * nt, s.nailerWidth, nt)] });
   if (ps.face === 'eagle') {
@@ -111,7 +113,7 @@ export function pilasterParts(c: Cabinet, settings: ShopSettings, ends?: EndInfo
     // Shop-built frame: stiles between the plinth and capital, rails top and bottom and at each break
     const ft = s.ffThickness;
     const fz = c.depth - ft;
-    const y0 = ps.plinth, y1 = H - ps.capital;
+    const y0 = Math.max(ps.plinth, Y0), y1 = H - ps.capital;
     const railLen = W - 2 * ps.stile;
     for (const side of ['Left', 'Right'] as const) {
       parts.push({ name: 'Pilaster stile', role: 'stile', material: 'faceframe', species: ps.species, length: y1 - y0, width: ps.stile, thickness: ft, cut: true, note: `one each side; ${fmt(ps.rabbet)} × ${fmt(ps.panelThickness + 0.0625)} deep rabbet on the back inside edge for the panel`,
@@ -164,6 +166,15 @@ export function pilasterParts(c: Cabinet, settings: ShopSettings, ends?: EndInfo
       const what = nm === 'Base cap' ? 'Custom, milled to match the room’s; ' : '';
       // A cap milled to the casework's base moulding is drawn as that moulding (see cabinetMoldings), not a flat strip
       const asMoulding = nm === 'Base cap' && !!profileByNum(c.baseMold ?? ends?.baseBeside?.('left')?.num ?? ends?.baseBeside?.('right')?.num);
+      if (Y0 > 0 && nm === 'Baseboard') {
+        // In front of the run's baseboard (which runs through behind it, under the pilaster): one block, the
+        // wrap's full width, from that baseboard's face out to the wrap's face; no returns to miter
+        const deep = Math.max(t, ...(['left', 'right'] as const).map((sd) => (miter[sd] ? ret[sd] : t)));
+        parts.push({ name: 'Plinth block', role: 'trim', material: 'faceframe', species: ps.species, length: len, width: hh, thickness: deep, cut: true,
+          note: `in front of the baseboard, which runs through behind it; the pilaster stands on that baseboard (${fmt(Y0)} up); ${ends2.replace(/mitered/g, 'square, its end showing')}`,
+          boxes: [vb(x0, y, face + t - deep, len, hh, deep)] });
+        continue;
+      }
       parts.push({ name: `${nm} on plinth`, role: 'trim', material: 'faceframe', length: len, width: hh, thickness: t, cut: true, note: what + ends2.charAt(0)[what ? 'toLowerCase' : 'toUpperCase']() + ends2.slice(1),
         boxes: asMoulding ? [] : [vb(x0, y, face, len, hh, t)] });
       for (const side of ['left', 'right'] as const) {

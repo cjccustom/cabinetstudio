@@ -226,6 +226,12 @@ export interface PilasterSpec {
   species?: string;
   /** The room's baseboard and cap wrapped around the plinth: heights and thickness. */
   wrap?: { h: number; cap: number; t: number };
+  /**
+   * Stands on the room's baseboard, run straight through along the casework: the pilaster (its frame,
+   * returns and box) starts this high, and in front of the baseboard a plinth block, as wide as the wrap,
+   * gives the look of the base wrapping it; the base cap still wraps around. Unset: down to the floor.
+   */
+  seat?: number;
   /** With no plinth block: how high the base and cap applied over the face reach, so the panel frame starts above it. */
   foot?: number;
   /**

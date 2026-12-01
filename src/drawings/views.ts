@@ -936,8 +936,10 @@ export function beamSection(p: Project, frame: Frame): { svg: string; scale: num
   const crown = profileByNum(c.crown);
   const cm = crown ? mountShape(crown) : null;
   const ext = (cm?.depth ?? 0) + 1.5;
-  const perFoot = fitScale(B + 2 * ext + 14, drop + 2, frame.w - 1.6, frame.h - 1.4);
-  const v = new View(frame, { x0: -ext, y0: -1, x1: B + ext + 14, y1: drop + 1 }, perFoot);
+  // Room on paper for the callouts (about 2.3"), whatever the scale, so they stay on the sheet on letter too
+  const LABELS = 2.3;
+  const perFoot = fitScale(B + 2 * ext, drop + 2, frame.w - 1.6 - LABELS, frame.h - 1.4);
+  const v = new View(frame, { x0: -ext, y0: -1, x1: B + ext + (LABELS * 12) / perFoot, y1: drop + 1 }, perFoot);
   // y = 0 at the bottom of the beam, up to the ceiling at the drop
   v.line(-ext, drop, B + ext, drop, 'heavy');
   v.rect(t, drop - c.nailer, B - 2 * t, c.nailer, 'ghost');

@@ -614,6 +614,7 @@ function pilasterSteps(p: Project, c: Cabinet): string[] {
   const box = parts.some((x) => x.name === 'Pilaster side');
   const shallow = returns && !box;
   const ps = c.pilaster ?? {};
+  const seat = (ps as { seat?: number }).seat ?? 0;
   const steps = [
     'Mill the stiles and rails to size. Cut the rabbet on the back inside edge of each stile and rail for the panel (sizes in the parts list).',
     'Assemble the face frame with glue and pocket screws from the back; check it square and flat, then sand the joints flush on the front.',
@@ -622,10 +623,10 @@ function pilasterSteps(p: Project, c: Cabinet): string[] {
       : shallow ? ['Glue the solid returns to the back of the face frame at its outside edges, flush with the outside, clamped every 8"–10".', 'Fasten to the wall or chimney face through the returns or blocking behind them; fill and sand.']
       : ['No box: the finished face (stiles, rails and panel) goes on between the cabinets at install, standing proud of their faces as drawn.', ...(returns ? ['Glue the solid returns to the back of the stiles at their outside edges, flush with the outside.'] : [])]),
     ...(parts.some((x) => x.name === 'Capital block') ? ['Glue and nail the capital block on top, flush at the back, standing proud of the face frame as drawn.'] : []),
-    ...(parts.some((x) => x.name.startsWith('Plinth block')) ? ['Glue and nail the plinth block at the bottom; the base moulding wraps it at install.'] : []),
+    ...(parts.some((x) => x.name.startsWith('Plinth block')) ? [seat > 0 ? `Before the pilaster: run the baseboard straight along the front of the bookcases, through where the pilaster goes. The pilaster stands on top of it (its frame starts ${fmt(seat)} up).` : 'Glue and nail the plinth block at the bottom; the base moulding wraps it at install.'] : []),
     box ? 'At install: set it plumb between its neighbours, screw through the case sides into the cabinets beside it (screws hidden inside the cabinets), and through the nailers into the wall studs.'
       : 'At install: set the face plumb, its top level with the frames beside it, and fasten it to the cabinets on each side from inside them (blocking or cleats behind the stiles as needed). Scribe a stile to the wall where it meets one.',
-    ...((ps as { wrap?: unknown }).wrap ? ['After install: run the baseboard and base cap around the plinth, mitered at the front corners, back to the casework beside it (lengths in the parts list).'] : []),
+    ...((ps as { wrap?: unknown }).wrap ? [seat > 0 ? 'After install: glue and nail the plinth block to the front of the baseboard under the pilaster, centered, its ends square and showing. Then run the base cap along the top of the baseboard and wrap it around the plinth block, mitered at the front corners, back to the baseboard each side (lengths in the parts list).' : 'After install: run the baseboard and base cap around the plinth, mitered at the front corners, back to the casework beside it (lengths in the parts list).'] : []),
     ...(c.crown ? ['Crown goes on last, with the run across the cabinets (mouldings list).'] : []),
     'Fill nail holes, caulk the inside corners, sand, prime and paint with the millwork.',
   ];
@@ -960,9 +961,11 @@ function shopSheets(p: Project, s: DrawingSettings): Sheet[] {
       const side = !mv && mt.rows > 0 && mt.rows <= 10;
       const diffList = pilasterDifferences(p, same);
       const diffs = diffList.length ? `<h3>Not all alike</h3><p class="small">Drawn and listed as ${esc(c.name)}; build the others the same, except:</p><ul>${diffList.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
+      // On letter a pilaster's order of work doesn't fit beside the drawing: it goes under the parts instead
+      const stepsBelow = s.paper === 'letter' && c.kind === 'pilaster';
       const info = mv ? html({ x: A.x + A.w * 0.76, y: A.y, w: A.w * 0.24, h: viewH }, cabinetHeader(p, c, same) + hardwareList(p, c), fs)
-        : html({ x: A.x + A.w * 0.4, y: A.y, w: A.w * 0.6, h: viewH }, `<div style="display:flex;gap:1.5em"><div style="flex:1">${cabinetHeader(p, c, same) + hardwareList(p, c)}${c.kind === 'pilaster' ? `<h3>Order of work</h3><ol>${pilasterSteps(p, c).map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}${side ? '' : diffs}</div>${side ? `<div style="flex:1.6">${mt.html}${diffs}</div>` : ''}</div>`, ts);
-      const steps = c.kind === 'mantel' ? mantelSteps(p, c) : [];
+        : html({ x: A.x + A.w * 0.4, y: A.y, w: A.w * 0.6, h: viewH }, `<div style="display:flex;gap:1.5em"><div style="flex:1">${cabinetHeader(p, c, same) + hardwareList(p, c)}${c.kind === 'pilaster' && !stepsBelow ? `<h3>Order of work</h3><ol>${pilasterSteps(p, c).map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}${side ? '' : diffs}</div>${side ? `<div style="flex:1.6">${mt.html}${diffs}</div>` : ''}</div>`, ts);
+      const steps = c.kind === 'mantel' ? mantelSteps(p, c) : stepsBelow ? pilasterSteps(p, c) : [];
       const pages = partsTablePages(p, c, same.length, A.w, ts, A.h - viewH - 0.25, A.h - 0.45, { noMolds: side, extra: steps.length ? `<h3>Order of work</h3><ol>${steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : undefined, extraRows: steps.length + 2 });
       const table = html({ x: A.x, y: A.y + viewH + 0.25, w: A.w, h: A.h - viewH - 0.25 }, pages[0] + (pages.length > 1 ? `<p class="small">Parts continue on the next sheet.</p>` : ''), ts);
       const first = num();

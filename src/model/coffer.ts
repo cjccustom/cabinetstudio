@@ -411,7 +411,9 @@ export function cofferParts(p: Project, c = cofferOf(p)): Part[] {
           // and a wall strip and a fascia strip between each pair for the soffit's rails
           const bh = ly - (sy + c.soffit);
           if (bh > 0.25) {
-            const rw = bh > 1.75 ? 1.5 : T4, how = bh > 1.75 ? (Math.abs(bh - T4) < 1 / 32 ? '2x4 on edge, full width (no rip)' : `2x4 on edge, ripped to ${fmt(bh)}`) : '2x4 flat';
+            // The stock that covers the depth on edge: a 2x4 (3-1/2"), else a 2x6 (5-1/2"), else a 2x8 (7-1/4"), ripped to fit
+            const stock = bh <= T4 + 1 / 32 ? ['2x4', T4] as const : bh <= 5.5 + 1 / 32 ? ['2x6', 5.5] as const : ['2x8', 7.25] as const;
+            const rw = bh > 1.75 ? 1.5 : T4, how = bh > 1.75 ? (Math.abs(bh - stock[1]) < 1 / 32 ? `${stock[0]} on edge, full width (no rip)` : `${stock[0]} on edge, ripped to ${fmt(bh)}`) : '2x4 flat';
             const L = pan ? soffitPanelLayout(pan, slen, ps) : null;
             const centers = L ? Array.from({ length: L.n + 1 }, (_, i) => i * (pan!.stile + L.w) + pan!.stile / 2)
               : (() => { const n = Math.max(2, Math.ceil(slen / 16) + 1); return Array.from({ length: n }, (_, i) => (i * slen) / (n - 1)); })();

@@ -2478,6 +2478,31 @@ eq('portal: online agreement has no paper signature lines', [quoteDoc(p).include
   eq('CS-638 layer 2 runs from the frame’s top up to layer 1: here a full 2x4 on edge, no rip', `${Math.abs(rung.boxes[0].min[1] - (bot - 0.25 + 0.75)) < 1e-6}|${rung.width}|${/full width \(no rip\)/.test(rung.note ?? '')}`, 'true|3.5|true');
 }
 
+// A deeper soffit drop (taller ceiling, same picture moulding): layer 2 grows past a 2x4's 3-1/2" and is
+// ripped from 2x6, never "a 2x4 ripped to" more than it is; the frame stays 1/4" below the moulding
+{
+  const ceiling = { ...defaultCoffer, on: true, perimeter: true, perimeterWidth: 4, walls: { front: 13.5, back: 0.75, left: 0.75, right: 0.75 }, drop: 4.75, joint: 'tongue' as const, picture: 'custom:Picture Moulding:1.5x0.8125:shop', panels: { front: { stile: 2.5, rail: 2.5, size: 24 } } };
+  const pp = { ...sampleProject(), room: { ...sampleProject().room, width: 150, depth: 160, height: 105 }, cabinets: [], ceiling } as unknown as Project;
+  const c = cofferOf(pp);
+  const rung = cofferParts(pp, c).find((x) => x.name.startsWith('Perimeter, front rung'))!;
+  const frame = cofferParts(pp, c).find((x) => x.name.startsWith('Perimeter, front soffit rail'))!;
+  eq('CS-638 taller ceiling: layer 2 is 4-1/4", ripped from 2x6; the frame still 1/4" below the moulding (98-1/2")', `${rung.width}|${/2x6 on edge, ripped to 4 1\/4"/.test(rung.note ?? '')}|${frame.boxes[0].min[1]}|${perimeterBottom(pp, c)}`, '4.25|true|98.5|98.75');
+}
+
+// Pope-type pilaster standing on the run's baseboard (seat): frame, returns and box start there; a plinth
+// block the wrap's width in front; exposed rails set by rail and topRail (fictional pilaster)
+{
+  const pil = { ...b21, id: 'pl', kind: 'pilaster' as const, name: 'P1', width: 6, height: 98.75, depth: 12.75, pilaster: { plinth: 0, capital: 2.75, breaks: [34.66], band: 4.996, proud: 0.75, face: 'shop' as const, stile: 1.5, rail: 1.5, topRail: 1.5, panelThickness: 0.25, rabbet: 0.375, wrap: { h: 6, cap: 1.5, t: 0.75 }, seat: 6 } };
+  const ps = buildParts(pil as never, s, { left: false, right: false } as never);
+  const f = (n: string) => ps.find((x) => x.name === n)!;
+  const bot = f('Pilaster bottom rail').boxes[0], top = f('Pilaster top rail').boxes[0], st = f('Pilaster stile');
+  eq('seat: the frame starts on the baseboard; 1-1/2" of rail shows above the cap and below the capital', `${st.boxes[0].min[1]}|${st.length}|${bot.min[1]}|${bot.min[1] + bot.size[1] - 7.5}|${top.size[1]}|${top.min[1] + top.size[1]}`, '6|90|6|1.5|1.5|96');
+  const pb = f('Plinth block');
+  eq('seat: one plinth block in front, the wrap’s full width (pilaster + 3/4" each side), 6" tall; no baseboard pieces wrapped on the pilaster', `${pb.length}|${pb.width}|${pb.boxes[0].min[1]}|${ps.some((x) => /^Baseboard/.test(x.name))}|${ps.some((x) => /^Base cap/.test(x.name))}`, '7.5|6|0|false|true');
+  const noSeat = buildParts({ ...pil, pilaster: { ...pil.pilaster, seat: undefined } } as never, s, { left: false, right: false } as never);
+  eq('without seat: as before, down to the floor with the baseboard wrapped', `${noSeat.find((x) => x.name === 'Pilaster stile')!.boxes[0].min[1]}|${noSeat.some((x) => x.name === 'Baseboard on plinth')}|${noSeat.some((x) => x.name === 'Plinth block')}`, '0|true|false');
+}
+
 // CS-637: where the case top sits. Under a normal top rail: flush with the top of the sides, in rabbets
 // (11/16" high, the dado depth into the side), so the crown nailer fastens to it and the rail laps into
 // the opening. Under a tall rail (over 2"): the case stops below and the rail laps the top by topRailLap.

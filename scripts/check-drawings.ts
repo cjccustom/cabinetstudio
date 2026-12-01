@@ -111,5 +111,15 @@ for (const paper of ['tabloid', 'letter'] as const) {
   eq('D3 no box parts (no cut parts tables)', /Cut parts|parts-table|Qty<\/th>/.test(text), false);
 }
 
+/* ---------- Letter paper with pilasters and a coffered ceiling: nothing past the border ---------- */
+{
+  const p0 = base();
+  const pil = { ...p0.cabinets[0], id: 'pl1', name: 'P1', kind: 'pilaster' as const, width: 6, height: 90, depth: 12.75, offset: 60, pilaster: { plinth: 0, capital: 2.75, breaks: [34], band: 5, bandMold: '7090', proud: 0.75, face: 'shop' as const, stile: 1.5, rail: 1.5, topRail: 1.5, panelThickness: 0.25, rabbet: 0.375, wrap: { h: 6, cap: 1.5, t: 0.75 }, seat: 6 }, crown: '5728' };
+  const p = on({ ...p0, cabinets: [...p0.cabinets, pil as never], ceiling: { on: true, across: 3, deep: 3, perimeter: true, walls: { front: 13.5 }, picture: 'custom:Picture Moulding:1.5x0.8125:shop', crown: '5728' } } as Project, 'letter');
+  const sheets = shopSet(p, drawingsOf(p));
+  eq('letter: a pilaster and a coffered ceiling print with nothing past the border', blocks(sheets, 'letter').map((f) => `${f.sheet} ${f.message}`).join(' | '), '');
+  eq('letter: the pilaster’s order of work goes under its parts, not beside the drawing', sheets.some((x) => /P1 (shop drawing|parts)/.test(x.title) && /Order of work/.test(x.svg)) && !sheets.find((x) => x.title === 'P1 shop drawing')!.svg.includes('Order of work</h3><ol><li>Mill'), true);
+}
+
 console.log(failed ? `${failed} of ${failed + passed} drawing checks FAILED` : `All ${passed} drawing checks passed`);
 if (failed) process.exit(1);
