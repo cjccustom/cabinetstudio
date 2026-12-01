@@ -431,3 +431,9 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - the fireplace and soffit framing drawings (rev 2) assume the old 104-1/4" ceiling, so they need rev 3;
   - the old remote branch name holding a client name needs deleting by the owner;
   - the older test files still hold real client names.
+- **Update:** Job P's fireplace and soffit framing rev 3 (ceiling 105") built privately and delivered with the pilaster set, letter size. The changes:
+  - the upper chimney box is 3/4" taller (back studs 55", front studs 52");
+  - soffit layer 2 is 4-1/4", from 2x6 ripped;
+  - the stud order is now 12 2x4 × 10' plus 4 2x6 × 8'.
+
+  Rev 2 is kept, stamped SUPERSEDED. No code changed for it.
