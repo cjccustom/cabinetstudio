@@ -10,6 +10,7 @@ import { accessText, createFinAccess, finConnector } from '../portal/src/fin';
 import { bulkApprove, classify, classifyQueue, qboRules, qboRulesCsv, ruleFromDecision, toProposals, type CategoryRule } from '../src/model/categoryRules';
 import { addLines, bankDate, classifyPending, coverage, emptyPending, merchantKey, parseBankCsv } from '../src/model/bankFeed';
 import { newReview, type ExpenseItem } from '../src/model/expenseReview';
+import { analyzeSheet, parseSheet, sheetRuleOf, sheetRows, toRow, HEADER } from '../src/model/qboRuleSheet';
 
 let failed = 0, passed = 0;
 const eq = (what: string, got: unknown, want: unknown) => { if (got !== want) { failed++; console.log(`FAIL ${what}: got ${String(got)}, want ${String(want)}`); } else passed++; };
@@ -244,6 +245,40 @@ const approve = async (l: ReturnType<typeof memoryLedger>, c: Company, ids: stri
   const b = bulkApprove(rv, classifyQueue(rv, rules));
   eq('bulk approval: rule matches only by default; proposals per purchase', `${b.approved.join()}|${J(toProposals(b.review).map((x) => x.purchase_id))}`, 'Purchase:3|["3"]');
   eq('a rule from a decision is exact and approved', `${ruleFromDecision(items[1], 'Job Materials', 'z').payeeExact}|${ruleFromDecision(items[1], 'Job Materials', 'z').approved}`, 'true|true');
+}
+
+/* ---------- 7C: QuickBooks' bank-rule worksheet (fictional rules in the exported layout) ---------- */
+{
+  const C = (...c: [number, string][]) => JSON.stringify({ ruleConditions: c.map(([ruleType, value]) => ({ ruleType, value })), isAndRule: true });
+  const O = (...a: [number, unknown][]) => JSON.stringify({ ruleActions: a.map(([actionType, value]) => ({ actionType, value })) });
+  const rows: string[][] = [[...HEADER],
+    ['Demo lumber', C([1, 'Demo Lumber Yard 12 Main'], [10, '-1']), O([0, 'Materials'], [5, 'Demo Lumber'], [8, true])],
+    ['Demo lumber wide', C([1, 'Demo Lumber'], [10, '-1']), O([0, 'Materials'], [5, 'Demo Lumber'], [8, true])],
+    ['Copy', C([1, 'Demo Lumber'], [10, '-1']), O([0, 'Materials'], [5, 'Demo Lumber'], [8, true])],
+    ['Deposits', C([1, 'Deposit'], [10, '1']), O([0, 'Sales'], [8, true])],
+    ['Square deposits', C([1, 'Deposit Demo Pay'], [10, '1']), O([0, 'Undeposited'], [8, true])],
+    ['Wrong payee', C([1, 'Example Parts Store'], [10, '-1']), O([0, 'Auto'], [5, 'Other Shop'], [8, true])],
+    ['Card', C([10, '-1'], [1, 'Demo Card Services']), O([0, 'Owner Distributions'], [8, true], [10, true])],
+    ['Odd', C([1, 'Demo Thing'], [99, 'x']), O([0, 'Office'], [42, 1])]];
+  const rules = parseSheet(rows);
+  eq('worksheet: every rule re-serializes byte for byte', rules.every((r, i) => J(toRow(r)) === J(rows[i + 1])), true);
+  const f = analyzeSheet(rules), has = (n: number, k: string, o?: number) => f.some((x) => x.rule === n && x.kind === k && (o == null || x.other === o));
+  eq('worksheet: an exact copy is a duplicate', has(3, 'duplicate', 2), true);
+  eq('worksheet: a specific rule before a wider one doing the same is redundant', has(1, 'redundant', 2), true);
+  eq('worksheet: a rule caught by an earlier, wider one doing something else never applies', has(5, 'shadowed', 4), true);
+  eq('worksheet: “Deposit” alone is broad, and Sales is a tax matter', has(4, 'broad') && has(4, 'tax'), true);
+  eq('worksheet: a payee naming another merchant is flagged', has(6, 'payee'), true);
+  eq('worksheet: a payee that matches is not', has(1, 'payee'), false);
+  eq('worksheet: auto-add and owner distributions are flagged', has(7, 'autoAdd') && has(7, 'tax'), true);
+  eq('worksheet: unknown codes are reported, and kept as found', f.filter((x) => x.rule === 8 && x.kind === 'unknownCode').length === 2 && toRow(rules[7])[1].includes('"ruleType":99'), true);
+  const out = sheetRows(rules);
+  eq('worksheet: generated rows start with the exact header, auto-add removed, everything else kept', J(out[0]) === J(HEADER) && !out[7][2].includes('"actionType":10') && out[7][2].includes('"actionType":8'), true);
+  eq('worksheet: a header that isn’t QuickBooks’ is refused', (() => { try { parseSheet([['Name', 'Conditions', 'Outputs']]); return false; } catch { return true; } })(), true);
+  const mk = (over: Record<string, unknown>) => ({ order: 1, name: 'CS demo', applyTo: 'Money out' as const, bankAccount: 'All bank accounts', match: 'all' as const, conditions: [{ field: 'Description' as const, op: 'contains' as const, value: 'DEMO FUEL' }], action: { type: 'Expense' as const, category: 'Fuel' }, autoAdd: false as const, ruleId: 'r', ...over });
+  const ok = sheetRuleOf(mk({}));
+  eq('worksheet: a description rule becomes codes 1 and 10, category 0, no auto-add', 'rejected' in ok ? ok.rejected : toRow(ok)[1] + toRow(ok)[2], '{"ruleConditions":[{"ruleType":1,"value":"DEMO FUEL"},{"ruleType":10,"value":"-1"}],"isAndRule":true}{"ruleActions":[{"actionType":0,"value":"Fuel"},{"actionType":8,"value":true}]}');
+  eq('worksheet: an amount condition is refused until its code is confirmed, not dropped', 'rejected' in sheetRuleOf(mk({ conditions: [{ field: 'Description', op: 'contains', value: 'X' }, { field: 'Amount', op: 'is less than', value: '50.00' }] })), true);
+  eq('worksheet: a bank-account condition likewise', 'rejected' in sheetRuleOf(mk({ bankAccount: 'Demo Checking' })), true);
 }
 
 console.log(failed ? `${failed} of ${failed + passed} bookkeeping checks FAILED` : `All ${passed} bookkeeping checks passed`);

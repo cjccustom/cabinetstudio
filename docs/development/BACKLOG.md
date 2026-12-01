@@ -18,3 +18,21 @@ Only CURRENT-SPRINT is proposed for next implementation; owner must approve. Do 
 | iOS | Xcode build, pairing, widgets, Live Activities, Siri, push, TestFlight/Xcode Cloud | Separate branch and owner hardware; no historical clock records to migrate |
 
 Further deferred: Apple Watch, full customer scheduling, more case galleries, advanced renderer options; evaluate commercial value before implementation. Preserve all matrix items until owner explicitly accepts deferral.
+
+## Phase 7C — QuickBooks automation and financial integrity (registered 2026-12-01)
+
+In priority order. Every package uses synthetic fixtures in the repository and the sandbox company first. Nothing writes to the real books without the owner's approval of the exact change. The packages never cross QuickBooks' closing date, never change filed tax years, and leave accountant adjustments alone.
+
+| ID | Package | Depends on | Acceptance |
+|---|---|---|---|
+| CS-642 | Sandbox commissioning run | owner setup (secrets, Intuit keys, sandbox company) | Each of these is shown in the sandbox and recorded as evidence: propose, single and bulk approve, stale rejection, duplicate (same `requestid`), concurrency (two executes), injected uncertain outcome settled by reconcile, independent read-back, split preserved, audit log |
+| CS-643 | Bank-rules import, sandbox then live | CS-642; owner approval of the proposed rule set | The generated workbook imports into the sandbox, exports back identical, and keeps its order. Then the live import: the original kept as rollback, auto-confirm off, the amount and bank-account codes confirmed before use |
+| CS-644 | Pending-backlog plan (about 448 checking items, plus other accounts) | CS-643; a bank CSV of the pending items | Coverage by rule measured from the CSV. Rules suggest only; the owner confirms in For review. Every leftover group has a recommended action. No Accounting-API expenses are created for pending items |
+| CS-645 | Historical corrections, class A (bookkeeping only: wrong expense account, same tax treatment) | CS-642 | Proposals through the 7B ledger, previewed and approved one batch at a time; independent verification; no closed periods |
+| CS-646 | Historical corrections, class B (affects reported profit or balance sheet: transfers, loans, card payments, duplicated revenue) | CS-645; CS-647 | Impact preview approved; accountant consulted where the owner asks; entries reversible |
+| CS-647 | Financial-impact preview | — | For any batch: the change by account, by period, and to net income, owner equity and balance sheet. States plainly that unchanged book income doesn't mean unchanged tax |
+| CS-648 | Historical corrections, class C (tax-sensitive: draws vs expenses, personal items, income-tax payments, health insurance, charity, revenue recognition) | CS-647; accountant review | Proposal-only report for the owner and accountant. No change to a filed year |
+| CS-649 | Cleanup strategy and automated reconciliation support | CS-644 | Reconciliation suggested from the statement balances, never marked reconciled automatically or just because items are categorized. Differences explained by item |
+| CS-650 | Monthly financial dashboard | CS-649 | Read-only; each month's figures say whether the month is reconciled |
+| CS-651 | Year-end accountant package | CS-649 | Reports, open questions, the class C list, the rule changes made, and the audit log, exported privately |
+| CS-652 | Cabinet Studio financial integration | CS-650 | Job costing reads actuals from QuickBooks read-only, with category mapping. Selling prices are never changed |

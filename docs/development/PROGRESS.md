@@ -437,3 +437,25 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - the stud order is now 12 2x4 × 10' plus 4 2x6 × 8'.
 
   Rev 2 is kept, stamped SUPERSEDED. No code changed for it.
+
+- **Update:** Job P pilasters rev 2 (the frame continues to the picture moulding with a 4-1/4" top rail) committed at ea935a4 and delivered privately.
+
+## 2026-12-01 — Phase 7C, QuickBooks automation and financial integrity (start)
+
+- **Branch:** `sprint/bookkeeping-7c`, from ea935a4. Commits 3108bf4, plus the 7C rules commit (see `git log`).
+- **Sandbox:**
+  - `scripts/deploy-portal-sandbox.sh` deployed the separate worker `cjc-portal-sandbox`: its own KV and Durable Objects, `QB_ENV=sandbox`; production untouched;
+  - `sandbox_inject_fault` (sandbox company only) drops a write's response after QuickBooks applies it, to test uncertain outcomes for real;
+  - waiting on the owner's secrets and the Intuit sandbox company.
+- **Bank rules:**
+  - `src/model/qboRuleSheet.ts` (parse, analyze, convert) and `tools/qbo-rules/make_xls.py` (write, dump, same);
+  - the format is in `evidence/7C/BANK-RULES-FORMAT.md`;
+  - the real export round-trips exactly;
+  - the private review proposes 34 rules from 55: 10 duplicates or merges removed, 11 held for the owner's decision, auto-confirm off. It stays private, outside the repository.
+- **Backlog:** CS-642 to CS-652 registered.
+- **Tests:** `check:bookkeeping` 61, `tsc`.
+- **Not done:**
+  - the real sandbox tests (owner setup first);
+  - the sandbox import of the generated workbook;
+  - coverage of the 448 pending items (needs the bank CSV).
+- **Next action:** the owner's decisions on the held rules and the sandbox setup. Then CS-642 and CS-643.

@@ -1,3 +1,12 @@
+# Desktop handoff — 7C (QuickBooks automation): current state
+
+- **Branch:** `sprint/bookkeeping-7c`.
+- **Sandbox worker:** deployed, separate from production. Owner steps are in `evidence/7B/SANDBOX-COMMISSIONING.md`.
+- **Bank-rules workbook:** the format and tools are in `evidence/7C/BANK-RULES-FORMAT.md`. The real rule files and the review stay private.
+- **Work packages:** CS-642 to CS-652 in `BACKLOG.md`.
+
+---
+
 # Desktop handoff — 7B review fixes and pending bank-feed rules
 
 - **Branch:** `sprint/bookkeeping-automation`.
