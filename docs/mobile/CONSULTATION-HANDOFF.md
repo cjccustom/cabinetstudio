@@ -11,9 +11,9 @@
 | Targeted fixtures | `bash ios/Tests/check-room-scan.sh` passed all four groups. Coverage includes original asset bytes, archive reopen, explicit save and cancellation, and legacy synthetic file-URL import. |
 | Universal device build | Unsigned device build succeeded. Native Xcode signed and ran build 1 on both devices. The original iPhone build passed `codesign --verify --strict`. It specifies both device families and carries no App Group, cloud or APNs entitlements. Signed iPhone debug dylib SHA-256 `867a4955109480b0f856d2ef7fe3636e806de42da2cd81ddfc7d3f9795ec8d01`. |
 | Physical iPhone | Xcode confirmed launch and Device Hub listed Cabinet Consult installed on iPhone 15 Pro, iOS 18.7.8. |
-| Camera authorization, capture, cancel, save, reopen while offline and share | Owner rehearsal requested. Physical results pending. |
+| Physical scan workflow | Owner confirmed LiDAR capture, export of both originals and transfer to iPad. Camera denial, cancellation and reopening the native revision while fully offline remain unverified. |
 | Physical iPad | iPad Air 13-inch (M4), iPadOS 26.6. After Developer Mode and Xcode device registration, Device Hub listed Cabinet Consult installed and Xcode showed “Running CabinetConsultation on iPad.” |
-| iPad runtime and meeting packet | Launch verified. Native Files picker, scan review and offline packet rehearsal remain pending. |
+| iPad runtime and meeting packet | Owner confirmed viewing the transferred 3D model, opening the offline packet and retaining Pencil annotations. Native scan import into Cabinet Consult remains unverified. |
 
 Use Xcode Run for reinstalling on the iPad. The loose DerivedData app failed the standalone local resource seal check after Xcode refreshed the asset catalog and profile. The Xcode device install and launch succeeded.
 
@@ -30,4 +30,8 @@ M1g remains paused at `f9e9a5c53a2e74154d09d81579be0617ea958c87`. This work used
 
 ## iPhone Files export follow-up
 
-The owner reopened the scan revision and reported that **Save to Files** from either share sheet made no visible copy. The update at `2948730048652ac6f15da31163ea90c187471d77` adds a direct document picker to save both originals as copies and displays the picker result. The generic iOS build passed. Xcode installed the update over the existing iPhone app and confirmed launch. Physical confirmation of both exported files and transfer remains pending.
+The owner reopened the scan revision and reported that **Save to Files** from either share sheet made no visible copy. The update at `2948730048652ac6f15da31163ea90c187471d77` adds a direct document picker to save both originals as copies and displays the picker result. The generic iOS build passed. Xcode installed the update over the existing iPhone app and confirmed launch. The owner confirmed that both files appeared in Files on the iPhone.
+
+## Owner-confirmed meeting readiness
+
+The owner reported successful physical LiDAR capture, local export of `captured-room.json` and `room.usdz`, iPhone-to-iPad transfer, 3D model viewing on the iPad, offline packet access, and retained Pencil annotations. These are owner observations on the consultation app and packet. Scan dimensions remain estimated and require field verification. No independent measurement-accuracy comparison of the new build was performed. This record does not add acceptance evidence for camera denial, cancellation, or native scan import.
