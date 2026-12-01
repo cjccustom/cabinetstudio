@@ -11,10 +11,10 @@ struct IntegratedProjectsView: View {
     @State private var folderOpen = false
     @State private var folderSelection: URL?
     @State private var picker = false
-    @State private var pickedURL: URL?
     @State private var busy = false
     @State private var feedback: String?
     private let catalog = IntegratedProjectCatalog.local
+    private let exchangeType = UTType(exportedAs: "com.cjccustomcarpentry.cabinetstudio.exchange", conformingTo: .data)
 
     var body: some View {
         Group {
@@ -42,21 +42,10 @@ struct IntegratedProjectsView: View {
         .onOpenURL { url in
             if url.pathExtension.lowercased() == ProjectPackage.fileExtension { inspect(url) }
         }
-        .sheet(isPresented: $picker, onDismiss: {
-            guard let url = pickedURL else { return }
-            pickedURL = nil
-            inspect(url)
-        }) {
-            VStack(spacing: 0) {
-                HStack {
-                    Button("Close Files") { picker = false }
-                    Spacer()
-                }
-                .padding()
-                ProjectFilePicker { url in
-                    pickedURL = url
-                    picker = false
-                }
+        .fileImporter(isPresented: $picker, allowedContentTypes: [exchangeType]) { result in
+            switch result {
+            case .success(let url): inspect(url)
+            case .failure(let error): feedback = error.localizedDescription
             }
         }
         .sheet(isPresented: $folderOpen, onDismiss: {
@@ -133,7 +122,16 @@ struct IntegratedProjectsView: View {
                 #if DEBUG && targetEnvironment(simulator)
                 if ProcessInfo.processInfo.environment["CABINET_M3D_TEST"] == "1",
                    let example = Bundle.main.url(forResource: "M3D-Desktop-Sample", withExtension: "csx") {
-                    if ProcessInfo.processInfo.environment["CABINET_M3D_FOLDER_TEST"] == "1" {
+                    if let filename = ProcessInfo.processInfo.environment["CABINET_M3D_FILES_FIXTURE"] {
+                        Button("Stage Files fixture") {
+                            operate {
+                                try FileManager.default.copyItem(
+                                    at: example, to: URL.documentsDirectory.appending(path: filename)
+                                )
+                            }
+                        }
+                        .disabled(busy)
+                    } else if ProcessInfo.processInfo.environment["CABINET_M3D_FOLDER_TEST"] == "1" {
                         Button("Stage desktop sample") {
                             operate {
                                 _ = try await catalog.incomingFiles()
@@ -192,27 +190,5 @@ struct IntegratedProjectsView: View {
             do { try await work() }
             catch { feedback = error.localizedDescription }
         }
-    }
-}
-
-private struct ProjectFilePicker: UIViewControllerRepresentable {
-    let complete: (URL?) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(complete: complete) }
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let type = UTType(exportedAs: "com.cjccustomcarpentry.cabinetstudio.exchange", conformingTo: .data)
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [type], asCopy: true)
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
-
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let complete: (URL?) -> Void
-        init(complete: @escaping (URL?) -> Void) { self.complete = complete }
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { complete(urls.first) }
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { complete(nil) }
     }
 }

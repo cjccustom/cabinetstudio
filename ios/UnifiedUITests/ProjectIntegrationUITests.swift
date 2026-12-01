@@ -93,6 +93,54 @@ final class ProjectIntegrationUITests: XCTestCase {
     }
 
     @MainActor
+    func testSystemFilesImport() {
+        let app = XCUIApplication()
+        let run = UUID().uuidString
+        let name = "Picker-" + run.prefix(8)
+        app.launchEnvironment["CABINET_UI_TEST_RUN"] = run
+        app.launchEnvironment["CABINET_M3D_TEST"] = "1"
+        app.launchEnvironment["CABINET_M3D_FILES_FIXTURE"] = name + ".csx"
+        app.launch()
+
+        let stage = app.buttons["Stage Files fixture"]
+        XCTAssertTrue(stage.waitForExistence(timeout: 8))
+        stage.tap()
+        app.buttons["Choose package from Files"].tap()
+
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let file = app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", String(name))).firstMatch
+        let folder = app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", "Cabinet Studio Lab")).firstMatch
+        let local = app.cells[isPad ? "On My iPad" : "On My iPhone"].firstMatch
+        if isPad {
+            XCTAssertTrue(local.waitForExistence(timeout: 45), "Files must show the local storage location.")
+            local.tap()
+        } else {
+            let browse = app.buttons["Browse"].firstMatch
+            XCTAssertTrue(browse.waitForExistence(timeout: 45), "Files must show its Browse tab.")
+            browse.tap()
+            if local.isHittable { local.tap() }
+        }
+        if !file.isHittable {
+            XCTAssertTrue(folder.waitForExistence(timeout: 15), "Files must show the Lab folder.")
+            folder.tap()
+        }
+        XCTAssertTrue(file.waitForExistence(timeout: 15), "The staged CSX must be selectable in Files.")
+        screenshot("system-files", app)
+        file.tap()
+
+        let approve = app.buttons["Approve project"]
+        XCTAssertTrue(approve.waitForExistence(timeout: 12))
+        let projectID = app.descendants(matching: .any)["import-project-id"].firstMatch
+        XCTAssertTrue((projectID.label + " " + (projectID.value as? String ?? "")).contains("CSX-DEMO-912"))
+        screenshot("files-preview", app)
+        approve.tap()
+        let project = app.buttons["Demo Alder Kitchen"]
+        XCTAssertTrue(project.waitForExistence(timeout: 8))
+        if UIDevice.current.userInterfaceIdiom != .pad { project.tap() }
+        XCTAssertTrue(app.staticTexts["Sample Carpenter"].waitForExistence(timeout: 8))
+    }
+
+    @MainActor
     private func launchIntegration(useFolder: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["CABINET_UI_TEST_RUN"] = UUID().uuidString
