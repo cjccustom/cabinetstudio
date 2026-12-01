@@ -9,10 +9,13 @@
 | Check | Status |
 | --- | --- |
 | Targeted fixtures | `bash ios/Tests/check-room-scan.sh` passed all four groups. Coverage includes original asset bytes, archive reopen, explicit save and cancellation, and legacy synthetic file-URL import. |
-| Universal device build | Unsigned device build succeeded. Native Xcode signed and ran build 1. `codesign --verify --strict` passed, the app specifies both device families, and the signed app carries no App Group, cloud or APNs entitlements. Signed debug dylib SHA-256 `867a4955109480b0f856d2ef7fe3636e806de42da2cd81ddfc7d3f9795ec8d01`. |
+| Universal device build | Unsigned device build succeeded. Native Xcode signed and ran build 1 on both devices. The original iPhone build passed `codesign --verify --strict`. It specifies both device families and carries no App Group, cloud or APNs entitlements. Signed iPhone debug dylib SHA-256 `867a4955109480b0f856d2ef7fe3636e806de42da2cd81ddfc7d3f9795ec8d01`. |
 | Physical iPhone | Xcode confirmed launch and Device Hub listed Cabinet Consult installed on iPhone 15 Pro, iOS 18.7.8. |
 | Camera authorization, capture, cancel, save, reopen while offline and share | Owner rehearsal requested. Physical results pending. |
-| Physical iPad, native Files picker and packet offline | Device Hub detected the physical iPad on iPadOS 26.6. Installation requires the owner to enable Developer Mode. Native Files picker and packet rehearsal remain pending. |
+| Physical iPad | iPad Air 13-inch (M4), iPadOS 26.6. After Developer Mode and Xcode device registration, Device Hub listed Cabinet Consult installed and Xcode showed “Running CabinetConsultation on iPad.” |
+| iPad runtime and meeting packet | Launch verified. Native Files picker, scan review and offline packet rehearsal remain pending. |
+
+Use Xcode Run for reinstalling on the iPad. The loose DerivedData app failed the standalone local resource seal check after Xcode refreshed the asset catalog and profile. The Xcode device install and launch succeeded.
 
 ## Meeting device workflow
 
