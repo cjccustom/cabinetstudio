@@ -368,3 +368,9 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **Finding (A):** the model's depths are self-consistent. The "short to the back" hypothesis is ruled out, and the cause remains open, with four questions to the owner.
 - **Finding (B):** the case top is offset from the top rail by only the shared 1/16" bottom reveal; the owner needed 1/2". A separate top lap setting is proposed, pending confirmation.
 - **No code changed.**
+
+## 2026-12-01 — CS-637 (B) fixed; CS-639 first comparison
+
+- **CS-637 (B):** the case top rule (d15b6c5), with regression tests. `npm test`, `check:drawings` 43, `check:construction` 56 and `check:costs` 43 pass. Prices are unchanged.
+- **CS-639:** Job W's outputs compared between the deployed version (1f2f6b1) and d15b6c5. Prices, cut sizes, customer and install sets, and furniture are unchanged. The shop set gains a front elevation sheet per cabinet group, and the wall-cabinet tops move to rabbets.
+- **Next action:** the owner reviews the wall-cabinet side layouts. CS-637 (A) is still open. CS-638 (Job P fireplace and soffit framing) is next.
