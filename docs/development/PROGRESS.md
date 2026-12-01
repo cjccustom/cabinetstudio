@@ -337,3 +337,15 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **The owner's real packet:** built privately outside the repository and sent to the owner directly. No customer data is in git.
 - **Why PDFs:** offline use on the iPad relies on PDFs in Files with Pencil markup, because HTML files opened from Files don't run scripts. The Meeting screen in the app remains the online path.
 - **Next action:** after the visit, enter the notes in the Meeting screen. Any change becomes a revised proposal; v1 stays as sent.
+
+## 2026-12-01 — CS-623 to CS-626 (job costing integrity)
+
+- **Base:** 166fb0f. `sprint/consultation-ready` is preserved unchanged.
+- **Branch:** `sprint/job-costing`.
+- **Commits:** 56d8123 (code), then the documentation commit, which is the last safe commit.
+- **Changed:**
+  - `src/model/ledger.ts`, `src/model/costReconciliation.ts`, `src/model/procurement.ts` (optional `category`);
+  - `src/ui/JobBusiness.tsx`, `src/ui/Planning.tsx`, `src/ui/Business.tsx`;
+  - `scripts/check-job-costing.ts` (new), `scripts/check-costs.ts`, `scripts/review/costReport.ts`, `package.json`.
+- **Tests:** `check:job-costing` 23, `check:costs` 43, `check:phase4` 93, `test`, `check:business` 97, `check:construction` 56, `check:pricing-version` 41, `tsc`.
+- **Next action:** independent review. Open follow-ups: category pickers on expenses and orders; overhead already stored as 0 by earlier saves.

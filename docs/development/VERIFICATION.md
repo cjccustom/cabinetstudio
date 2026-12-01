@@ -301,3 +301,14 @@ Base 19cbdd8 (the synchronization checkpoint; 74a9e14..19cbdd8 is one documentat
 | `check:business` 97, `tsc` | Passed, clean |
 
 **Not run:** real books (by assignment), the broad regression.
+
+## Implementer run, CS-623 to CS-626 (56d8123, 2026-12-01)
+
+| Check | Result |
+|---|---|
+| `npm run check:job-costing` | 23 passed on synthetic jobs. **CS-626:** default null; no profit after overhead or margin; 0 is a rate; a rate set is subtracted; the export says so. **CS-623:** the clean final case; an open order, owed bills (now committed), unconfirmed hours and a running clock each block; warnings stay listed without blocking. **CS-624:** current baseline said; frozen kept against a later design change, with the drift equal to the price difference; refreezing doesn't move it. **CS-625:** categories by id add up to the direct cost; categorized and unassigned spend; categories survive saving; an older frozen estimate reads as null; the export schema. **Prices:** the selling price equals the quote engine's. |
+| `check:costs` | 43 (one check updated: overhead "not set" is now null, 0 is a rate; one added) |
+| `check:phase4` 93, `npm test`, `check:business` 97, `check:construction` 56, `check:pricing-version` 41, `tsc` | Passed, clean |
+| `git diff 166fb0f -- src` | No change to the quote engine or price book |
+
+**Not run:** the broad regression, and a browser pass of the costs panel.

@@ -1,3 +1,7 @@
+# Current work package — CS-623 to CS-626 (job costing integrity)
+
+On `sprint/job-costing` from 166fb0f (the consultation checkpoint, preserved): actual-cost completeness, frozen versus current baselines, structured cost categories, unset overhead. See HANDOFF.md.
+
 # Current work package — 7A closeout (financial import safety)
 
 On `sprint/bookkeeping-review` from e7dc2ab: the CS-636 import gate, stricter suggestions and split review, one company per review, private local storage, and safe CSV. See HANDOFF.md.
