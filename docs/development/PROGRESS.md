@@ -360,3 +360,11 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **No code changed.**
 - **Privacy note:** older code and tests contain real client names (for example in `scripts/check-model.ts`). Replacing them with fictional ones is recommended, with the owner's approval.
 - **Next action:** the owner's measurements for CS-637.
+
+## 2026-12-01 — CS-637 investigation, first pass
+
+- **Measurements recorded:** from the owner.
+- **Job P's design:** read privately; nothing saved to the repository.
+- **Finding (A):** the model's depths are self-consistent. The "short to the back" hypothesis is ruled out, and the cause remains open, with four questions to the owner.
+- **Finding (B):** the case top is offset from the top rail by only the shared 1/16" bottom reveal; the owner needed 1/2". A separate top lap setting is proposed, pending confirmation.
+- **No code changed.**
