@@ -1,36 +1,31 @@
-# Desktop handoff — CS-623 to CS-626 (job costing integrity)
+# Desktop handoff — CS-638, CS-637B, CS-639, job-costing closeout
 
 - **Branch:** `sprint/job-costing`.
-- **Base:** 166fb0f. `sprint/consultation-ready` is preserved at that commit.
-- **Code:** 56d8123.
-- **Head:** the commit that adds this file.
-- **Not merged, not deployed.** Synthetic data only. The quote engine, selling prices and issued proposals are unchanged, and no customer project was touched.
+- **Base:** 196e4e2.
+- **Not merged, not deployed.** Issued prices, customer designs (read only, privately) and the consultation materials are untouched. Real jobs appear only as neutral letters.
 
-## Done
-
-| Issue | What changed |
+| Item | Result |
 |---|---|
-| CS-623, actual-cost completeness | Gaps are structured, each blocking or a warning. **Blocking:** the clock isn't finished, a clock is running, clock hours are unconfirmed, orders have no final cost, bills are owed, or costs aren't marked complete. Any of these keeps the actual profit unavailable even with costs marked complete. **Warnings:** no material bill, no subcontractor bill or no hours; they stay listed after completion. Owed material and other bills are now committed costs. |
-| CS-624, frozen and current baselines | The ledger and costs panel state the baseline: as sold, with its date, or the current design when nothing was frozen. The drift since sale is shown, not applied. |
-| CS-625, structured categories | The estimate, including the frozen one, carries the reconciliation categories. The ledger gives estimated, committed and actual by category id, with unassigned spend apart. "Export job costs (JSON)" is in the costs panel. |
-| CS-626, unconfigured overhead | Overhead "not set" is distinct from 0. While it's not set, profit after overhead reads "Not available" in the ledger, reconciliation, costs panel, cost report and export, and the pipeline column says gross. Gross profit is shown separately. |
+| CS-638, soffit and framing | **The rule is in the model:** the soffit frame hangs 1/4" below the picture moulding; its front edge is in line with the moulding's back; layer 2 is full 2x4s. Tests cover it. **Rev 2** framing drawings delivered privately, with rev 1 stamped SUPERSEDED. The opening and power were checked against the insert's spec. Clearances to combustibles need the installation manual. |
+| CS-637B, case top | Cut list, 3D, side layout, section and order of work agree. Fixed: the top joint is read from geometry, and a differing right side is described. |
+| CS-637A, front gap | Open: the sides' as-cut depth still to be measured. |
+| CS-639, Job W | Audit complete. Prices, cut sizes, customer and install sets, and furniture unchanged. The shop set gains a front elevation sheet per cabinet group. The five wall cabinets' tops move to flush rabbets with a 13/16" rail lap; visually reviewed. |
+| Job-costing closeout | Category selectors; legacy $0 overhead confirmation; issued-proposal estimates as the baseline until signing; each missing-cost warning acknowledged before the actual profit is final. |
 
 ## Tests
 
 | Test | Result |
 |---|---|
-| `check:job-costing` | 23 |
-| `check:costs` | 43 (one check updated to the null rule) |
-| `check:phase4` | 93 |
-| `test` | passed |
-| `check:business` | 97 |
+| `npm test` | passed |
+| `check:drawings` | 43 |
 | `check:construction` | 56 |
+| `check:shop-drawing` | 33 |
+| `check:job-costing` | 30 |
+| `check:costs` | 43 |
+| `check:phase4` | 93 |
+| `check:business` | 97 |
 | `check:pricing-version` | 41 |
 | `tsc` | clean |
+| `build:preview` and `check:browser-expenses` | 9 |
 
-## Open
-
-- **Category picker:** there's no category picker yet on the expense or order forms (the data field exists).
-- **Saved overhead:** shops whose saved costs hold overhead 0 from earlier saves count as set; clear the field to make it "not set".
-- **Proposal publish:** the estimate isn't frozen at publish; the portal keeps the issued proposal.
-- **Not run:** the browser pass and the broad regression.
+**Not run:** the broad regression, and a visual pass of the new costs controls.

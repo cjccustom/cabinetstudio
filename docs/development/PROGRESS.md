@@ -374,3 +374,19 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **CS-637 (B):** the case top rule (d15b6c5), with regression tests. `npm test`, `check:drawings` 43, `check:construction` 56 and `check:costs` 43 pass. Prices are unchanged.
 - **CS-639:** Job W's outputs compared between the deployed version (1f2f6b1) and d15b6c5. Prices, cut sizes, customer and install sets, and furniture are unchanged. The shop set gains a front elevation sheet per cabinet group, and the wall-cabinet tops move to rabbets.
 - **Next action:** the owner reviews the wall-cabinet side layouts. CS-637 (A) is still open. CS-638 (Job P fireplace and soffit framing) is next.
+
+## 2026-12-01 — CS-638 delivered; CS-637B consistency; CS-639 complete; job-costing closeout
+
+- **Branch:** `sprint/job-costing`, from 196e4e2.
+- **Commits:**
+  - 67d2a9a and 693cf3b: the soffit rule;
+  - 60d6c66: CS-637B drawing consistency;
+  - 9b12438: the job-costing closeout;
+  - then this documentation commit, which is the last safe commit.
+- **CS-638:** rev 2 framing drawings and the superseded rev 1, sent to the owner privately; not in the repository; not in Dropbox without approval.
+- **Tests:** `npm test`, `check:drawings` 43, `check:construction` 56, `check:shop-drawing` 33, `check:job-costing` 30, `check:costs` 43, `check:phase4` 93, `check:business` 97, `check:pricing-version` 41, `tsc`; `build:preview` and `check:browser-expenses` 9.
+- **Open:**
+  - CS-637A (the sides' as-cut depth);
+  - the fireplace clearances (needs the insert's installation manual);
+  - a visual check of the new costs controls in the browser.
+- **Next action:** owner review. No merge or deployment.
