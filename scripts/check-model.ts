@@ -2489,7 +2489,7 @@ eq('portal: online agreement has no paper signature lines', [quoteDoc(p).include
   eq('CS-638 taller ceiling: layer 2 is 4-1/4", ripped from 2x6; the frame still 1/4" below the moulding (98-1/2")', `${rung.width}|${/2x6 on edge, ripped to 4 1\/4"/.test(rung.note ?? '')}|${frame.boxes[0].min[1]}|${perimeterBottom(pp, c)}`, '4.25|true|98.5|98.75');
 }
 
-// Pope-type pilaster standing on the run's baseboard (seat): frame, returns and box start there; a plinth
+// Library pilaster standing on the run's baseboard (seat): frame, returns and box start there; a plinth
 // block the wrap's width in front; exposed rails set by rail and topRail (fictional pilaster)
 {
   const pil = { ...b21, id: 'pl', kind: 'pilaster' as const, name: 'P1', width: 6, height: 98.75, depth: 12.75, pilaster: { plinth: 0, capital: 2.75, breaks: [34.66], band: 4.996, proud: 0.75, face: 'shop' as const, stile: 1.5, rail: 1.5, topRail: 1.5, panelThickness: 0.25, rabbet: 0.375, wrap: { h: 6, cap: 1.5, t: 0.75 }, seat: 6 } };
