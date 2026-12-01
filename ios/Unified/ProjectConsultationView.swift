@@ -28,6 +28,11 @@ struct ProjectConsultationView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Site visit") {
+                NavigationLink {
+                    ConsultationExchangeView(project: project)
+                } label: {
+                    Label("Exchange packages", systemImage: "arrow.left.arrow.right")
+                }
                 Button {
                     if width == .regular {
                         showingFullScreenDraft = true
@@ -78,7 +83,7 @@ private struct ConsultationDocumentView: View {
     }
 }
 
-private struct ReadOnlyPDF: UIViewRepresentable {
+struct ReadOnlyPDF: UIViewRepresentable {
     let document: PDFDocument
 
     func makeUIView(context: Context) -> PDFView {
@@ -103,7 +108,7 @@ struct ProjectRoomScans: View {
     }
 }
 
-private enum ProjectScanLibraries {
+enum ProjectScanLibraries {
     private static let libraries = Dictionary(uniqueKeysWithValues: WorkspaceProject.fixtures.map { project in
         let floors = Dictionary(grouping: project.rooms, by: \.floorCode)
         let property = RoomScanCatalog.Property(
@@ -124,6 +129,12 @@ private enum ProjectScanLibraries {
     static func forProject(_ project: WorkspaceProject) -> RoomScanLibrary {
         // This view accepts only the finite fixture catalog.
         libraries[project.id]!
+    }
+
+    static func location(for room: WorkspaceProject.Room, in project: WorkspaceProject) -> RoomScanLocation {
+        RoomScanLocation(propertyID: locationID(project.fixtureCode, 0, 0),
+                         floorID: locationID(project.fixtureCode, room.floorCode, 0),
+                         roomID: locationID(project.fixtureCode, room.floorCode, room.roomCode))
     }
 
     private static func locationID(_ project: UInt8, _ floor: UInt8, _ room: UInt8) -> UUID {

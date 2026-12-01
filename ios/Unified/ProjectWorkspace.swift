@@ -44,14 +44,16 @@ struct WorkspaceProject: Identifiable, Equatable, Sendable {
 }
 
 enum ConsultationStorage {
-    static let root: URL = {
+    static let testRoot: URL? = {
         #if DEBUG && targetEnvironment(simulator)
         if let value = ProcessInfo.processInfo.environment["CABINET_UI_TEST_RUN"], let run = UUID(uuidString: value) {
             return URL.applicationSupportDirectory.appending(path: "Consultation Tests").appending(path: run.uuidString)
         }
         #endif
-        return .applicationSupportDirectory
+        return nil
     }()
+
+    static let root: URL = testRoot ?? .applicationSupportDirectory
 }
 
 struct VisitDraft: Equatable, Codable, Sendable {

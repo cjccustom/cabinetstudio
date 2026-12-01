@@ -1,0 +1,87 @@
+{
+  "format": "cabinet-studio.consultation",
+  "version": 1,
+  "packageID": "export-941:r1",
+  "createdAt": "2026-11-30T17:00:00Z",
+  "project": {
+    "authority": "desk.example",
+    "id": "P-941:alpha"
+  },
+  "documents": [
+    {
+      "documentID": "Q-941",
+      "revisionID": "Q-941:issued-2",
+      "issuedAt": "2026-11-26T15:00:00Z",
+      "kind": "proposal",
+      "title": "Issued fictional proposal",
+      "asset": {
+        "mediaType": "application/pdf",
+        "byteCount": 1359,
+        "sha256": "cb19d4800b8519bcef17400d8a9a5079032b54f061c1ea28a24ff7d96f84302c",
+        "bytes": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9Db3VudCAxIC9LaWRzIFszIDAgUl0gPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSA0IDAgUiAvRjIgNSAwIFIgPj4gPj4gL0NvbnRlbnRzIDYgMCBSID4+CmVuZG9iago0IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYSA+PgplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EtQm9sZCA+PgplbmRvYmoKNiAwIG9iago8PCAvTGVuZ3RoIDcwOSA+PgpzdHJlYW0KMC4xMSAwLjI0IDAuMjkgcmcgMCA2OTAgNjEyIDEwMiByZSBmCjEgMSAxIHJnCkJUIC9GMiAxMiBUZiA0OCA3NDkgVGQgKENBQklORVQgU1RVRElPICAvICBGSUNUSU9OQUwgQ09OU1VMVEFUSU9OKSBUaiBFVApCVCAvRjIgMjggVGYgNDggNzEyIFRkIChJc3N1ZWQgcHJvcG9zYWwpIFRqIEVUCjAuMSAwLjIgMC4yMyByZwpCVCAvRjIgMjIgVGYgNDggNjQxIFRkIChNYXBsZSBLaXRjaGVuKSBUaiBFVApCVCAvRjEgMTMgVGYgNDggNjA3IFRkIChLaXRjaGVuIGNhYmluZXRyeSBhbmQgcGFudHJ5IHN0b3JhZ2UpIFRqIEVUCkJUIC9GMiAxNCBUZiA0OCA1NDggVGQgKElzc3VlZCBkZW1vbnN0cmF0aW9uIGNvcHkpIFRqIEVUCkJUIC9GMSAxMiBUZiA0OCA1MTkgVGQgKFNjb3BlOiBjYWJpbmV0IGxheW91dCwgbWF0ZXJpYWwgcmV2aWV3LCBhbmQgaW5zdGFsbGF0aW9uIGRpc2N1c3Npb24uKSBUaiBFVApCVCAvRjEgMTIgVGYgNDggNDkzIFRkIChWaXNpdCBkZWNpc2lvbnMgYW5kIGZpZWxkIGRpbWVuc2lvbnMgYmVsb25nIGluIHRoZSBzZXBhcmF0ZSB2aXNpdCBkcmFmdC4pIFRqIEVUCkJUIC9GMSAxMiBUZiA0OCA0NjcgVGQgKFRoaXMgZml4dHVyZSBjb250YWlucyBubyBjdXN0b21lciBpbmZvcm1hdGlvbiBvciByZWFsIHByaWNpbmcuKSBUaiBFVApCVCAvRjIgMTAgVGYgNDggNjIgVGQgKFJFQUQtT05MWSBGSVhUVVJFICB8ICBQQUdFIDEpIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDcKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjUxIDAwMDAwIG4gCjAwMDAwMDAzMjEgMDAwMDAgbiAKMDAwMDAwMDM5NiAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDcgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjExNTUKJSVFT0YK"
+      }
+    }
+  ],
+  "visits": [
+    {
+      "visitID": "visit-941",
+      "revisionID": "visit-941:r1",
+      "visitedAt": "2026-11-30T17:00:00Z",
+      "recordedAt": "2026-11-30T17:00:00Z",
+      "issuedDocumentRevisionIDs": [
+        "Q-941:issued-2"
+      ],
+      "discussion": "Discuss cabinet finishes.",
+      "decisions": "Bring two samples.",
+      "selections": [],
+      "measurements": [
+        {
+          "id": "measure-11",
+          "location": {
+            "propertyID": "PROP-207",
+            "floorID": "F1-north",
+            "roomID": "R-Kitchen:7"
+          },
+          "label": "Wall span",
+          "value": 95.875,
+          "unit": "in",
+          "provenance": "estimated"
+        },
+        {
+          "id": "measure-12",
+          "location": {
+            "propertyID": "PROP-207",
+            "floorID": "F1-north",
+            "roomID": "R-Kitchen:7"
+          },
+          "label": "Doorway width",
+          "value": 720,
+          "unit": "mm",
+          "provenance": "tapeVerified"
+        }
+      ],
+      "utilities": [],
+      "followUps": []
+    }
+  ],
+  "scans": [
+    {
+      "scanID": "scan-941",
+      "revisionID": "scan-941:r1",
+      "location": {
+        "propertyID": "PROP-207",
+        "floorID": "F1-north",
+        "roomID": "R-Kitchen:7"
+      },
+      "recordedAt": "2026-11-30T17:00:00Z",
+      "format": "legacy",
+      "standing": "estimated",
+      "originalJSON": {
+        "mediaType": "application/json",
+        "byteCount": 1278,
+        "sha256": "7316be5c8aed11427afd833be2fe8d868a71b0cd92a774c13fce1b34e786c097",
+        "bytes": "ewogICJhcHAiIDogIkNKQyBSb29tIFNjYW4iLAogICJjZWlsaW5nSGVpZ2h0IiA6IDk2LAogICJjb3JuZXJzIiA6IFsKICAgIHsKICAgICAgImFuZ2xlIiA6IDEyOC43LAogICAgICAiYXQiIDogWwogICAgICAgIDk2LAogICAgICAgIDAKICAgICAgXSwKICAgICAgIm91dE92ZXIyNCIgOiAxOS4yNSwKICAgICAgIndhbGxzIiA6IFsKICAgICAgICAiRTA4ODA4OEQtOTYwRC00QUIyLThGOTAtMDhBNkU2NDMyOTAxIiwKICAgICAgICAiRTA4ODA4OEQtOTYwRC00QUIyLThGOTAtMDhBNkU2NDMyOTAyIgogICAgICBdCiAgICB9CiAgXSwKICAibWVhc3VyZW1lbnRzIiA6IFsKICAgIHsKICAgICAgImlkIiA6ICJFMDg4MDg4RC05NjBELTRBQjItOEY5MC0wOEE2RTY0MzI5MjEiLAogICAgICAibm90ZSIgOiAiUmVjaGVjayBvbnNpdGUiLAogICAgICAic2l6ZSIgOiAiOTUgN1wvOCIsCiAgICAgICJ3aGF0IiA6ICJGaWN0aW9uYWwgd2FsbCIKICAgIH0KICBdLAogICJuYW1lIiA6ICJGaWN0aW9uYWwgc2Nhbm5lciBleHBvcnQiLAogICJvcGVuaW5ncyIgOiBbCiAgICB7CiAgICAgICJjZW50ZXIiIDogWwogICAgICAgIDQyLjEyNSwKICAgICAgICA2NiwKICAgICAgICAwCiAgICAgIF0sCiAgICAgICJoZWlnaHQiIDogMzgsCiAgICAgICJpZCIgOiAiRTA4ODA4OEQtOTYwRC00QUIyLThGOTAtMDhBNkU2NDMyOTExIiwKICAgICAgImtpbmQiIDogIndpbmRvdyIsCiAgICAgICJzaWxsIiA6IDQ3LAogICAgICAid2lkdGgiIDogMzEuMTI1CiAgICB9CiAgXSwKICAic2Nhbm5lZEF0IiA6ICIyMDI2LTExLTMwVDE1OjAwOjAwWiIsCiAgInVuaXRzIiA6ICJpbmNoZXMiLAogICJ2ZXJzaW9uIiA6IDIsCiAgIndhbGxzIiA6IFsKICAgIHsKICAgICAgImVuZCIgOiBbCiAgICAgICAgOTYsCiAgICAgICAgMAogICAgICBdLAogICAgICAiaGVpZ2h0IiA6IDk2LAogICAgICAiaWQiIDogIkUwODgwODhELTk2MEQtNEFCMi04RjkwLTA4QTZFNjQzMjkwMSIsCiAgICAgICJsZW5ndGgiIDogOTYsCiAgICAgICJzdGFydCIgOiBbCiAgICAgICAgMCwKICAgICAgICAwCiAgICAgIF0KICAgIH0sCiAgICB7CiAgICAgICJlbmQiIDogWwogICAgICAgIDEyMCwKICAgICAgICAzMAogICAgICBdLAogICAgICAiaGVpZ2h0IiA6IDk1Ljg3NSwKICAgICAgImlkIiA6ICJFMDg4MDg4RC05NjBELTRBQjItOEY5MC0wOEE2RTY0MzI5MDIiLAogICAgICAibGVuZ3RoIiA6IDM4LjM3NSwKICAgICAgInN0YXJ0IiA6IFsKICAgICAgICA5NiwKICAgICAgICAwCiAgICAgIF0KICAgIH0KICBdCn0K"
+      }
+    }
+  ]
+}

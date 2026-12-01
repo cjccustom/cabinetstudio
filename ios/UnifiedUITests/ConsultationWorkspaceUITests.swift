@@ -98,6 +98,47 @@ final class ConsultationWorkspaceUITests: XCTestCase {
     }
 
     @MainActor
+    func testOfflineExchangeRequiresApprovalAndRejectsDuplicate() {
+        let app = launchWorkspace()
+        openArea("Consultation", app: app)
+        app.buttons["Exchange packages"].tap()
+        let example = app.buttons["Preview fictional example"]
+        XCTAssertTrue(example.waitForExistence(timeout: 8))
+        assertText("No recorded or imported packages", app: app)
+        example.tap()
+        let approve = app.buttons["Approve import"]
+        XCTAssertTrue(approve.waitForExistence(timeout: 8))
+        app.buttons["Close"].tap()
+        assertText("No recorded or imported packages", app: app)
+
+        example.tap()
+        XCTAssertTrue(approve.waitForExistence(timeout: 8))
+        approve.tap()
+        assertText("Package imported into meeting history.", app: app)
+        let row = app.buttons["meeting-package"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        let export = app.buttons["Export to Files"]
+        XCTAssertTrue(export.waitForExistence(timeout: 8))
+        export.tap()
+        assertText("Saved to the Consultation Packages app folder.", app: app)
+        app.navigationBars["Package details"].buttons.firstMatch.tap()
+
+        app.terminate()
+        app.launch()
+        openArea("Consultation", app: app)
+        app.buttons["Exchange packages"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        app.buttons["Preview from app folder"].tap()
+        let exportedFile = app.buttons["local-exchange-file"].firstMatch
+        XCTAssertTrue(exportedFile.waitForExistence(timeout: 8))
+        exportedFile.tap()
+        assertText("Already in history. No new records to import.", app: app)
+        XCTAssertFalse(approve.exists)
+        screenshot("exchange-duplicate-preview", app: app)
+    }
+
+    @MainActor
     private func launchWorkspace() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["CABINET_UI_TEST_RUN"] = UUID().uuidString
