@@ -3,7 +3,9 @@ import SwiftUI
 
 struct ProjectConsultationView: View {
     let project: WorkspaceProject
-    @State private var editingVisit = false
+    @Environment(\.horizontalSizeClass) private var width
+    @State private var showingDraftSheet = false
+    @State private var showingFullScreenDraft = false
 
     var body: some View {
         List {
@@ -27,7 +29,11 @@ struct ProjectConsultationView: View {
             }
             Section("Site visit") {
                 Button {
-                    editingVisit = true
+                    if width == .regular {
+                        showingFullScreenDraft = true
+                    } else {
+                        showingDraftSheet = true
+                    }
                 } label: {
                     Label("Edit visit draft", systemImage: "square.and.pencil")
                 }
@@ -38,9 +44,12 @@ struct ProjectConsultationView: View {
                 }
             }
         }
-        .sheet(isPresented: $editingVisit) {
-            NavigationStack { VisitDraftView(project: project) }
-        }
+        .sheet(isPresented: $showingDraftSheet) { draftEditor }
+        .fullScreenCover(isPresented: $showingFullScreenDraft) { draftEditor }
+    }
+
+    private var draftEditor: some View {
+        NavigationStack { VisitDraftView(project: project) }
     }
 }
 

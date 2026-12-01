@@ -7,7 +7,7 @@ final class ConsultationWorkspaceUITests: XCTestCase {
     }
 
     @MainActor
-    func testProjectDocumentsAndDraftSurviveRelaunch() {
+    func testProjectDocuments() {
         let app = launchWorkspace()
         openArea("Projects", app: app)
         app.buttons["Harbor Built-ins"].tap()
@@ -25,7 +25,14 @@ final class ConsultationWorkspaceUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Drawings"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.descendants(matching: .any)["consultation-pdf"].firstMatch.exists)
         app.navigationBars["Drawings"].buttons.firstMatch.tap()
+    }
 
+    @MainActor
+    func testDraftReopensAfterRelaunch() {
+        let app = launchWorkspace()
+        openArea("Projects", app: app)
+        app.buttons["Harbor Built-ins"].tap()
+        openArea("Consultation", app: app)
         openDraft(app)
         let discussion = field("visit-discussion", in: app)
         discussion.tap()
@@ -33,11 +40,6 @@ final class ConsultationWorkspaceUITests: XCTestCase {
         let decisions = field("visit-decisions", in: app)
         decisions.tap()
         decisions.typeText("Bring two samples")
-        let hideKeyboard = app.keyboards.buttons["Hide keyboard"]
-        if hideKeyboard.exists {
-            hideKeyboard.tap()
-            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
-        }
         let save = app.buttons["Save draft"]
         XCTAssertTrue(save.isEnabled)
         XCTAssertTrue(save.isHittable)

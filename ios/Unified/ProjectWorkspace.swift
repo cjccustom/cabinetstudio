@@ -47,7 +47,7 @@ enum ConsultationStorage {
     static let root: URL = {
         #if DEBUG && targetEnvironment(simulator)
         if let value = ProcessInfo.processInfo.environment["CABINET_UI_TEST_RUN"], let run = UUID(uuidString: value) {
-            return URL.temporaryDirectory.appending(path: "Consultation Tests").appending(path: run.uuidString)
+            return URL.applicationSupportDirectory.appending(path: "Consultation Tests").appending(path: run.uuidString)
         }
         #endif
         return .applicationSupportDirectory
