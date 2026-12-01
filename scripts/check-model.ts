@@ -2473,7 +2473,7 @@ eq('portal: online agreement has no paper signature lines', [quoteDoc(p).include
   const rung = parts.find((x) => x.name.startsWith('Perimeter, front rung'))!;
   const panel = parts.find((x) => x.name.startsWith('Perimeter, front soffit panel'))!.boxes[0];
   eq('CS-638 the soffit frame hangs 1/4" below the picture moulding’s bottom edge', frame.length > 0 && frame.every((x) => Math.abs(x.boxes[0].min[1] - (bot - 0.25)) < 1e-6), true);
-  eq('CS-638 its front edge comes to the fascia face (no slot behind the moulding)', Math.abs(Math.min(...frame.map((x) => x.boxes[0].min[2])) - fascia.min[2]) < 1e-6, true);
+  eq('CS-638 its front edge is in line with the moulding’s back (the fascia’s back face), so the moulding nails over it', Math.abs(Math.min(...frame.map((x) => x.boxes[0].min[2])) - (fascia.min[2] + fascia.size[2])) < 1e-6, true);
   eq('CS-638 the inset panel stays inside the frame’s thickness', panel.min[1] >= bot - 0.25 - 1e-6 && panel.min[1] + panel.size[1] <= bot + 0.5 + 1e-6, true);
   eq('CS-638 layer 2 runs from the frame’s top up to layer 1: here a full 2x4 on edge, no rip', `${Math.abs(rung.boxes[0].min[1] - (bot - 0.25 + 0.75)) < 1e-6}|${rung.width}|${/full width \(no rip\)/.test(rung.note ?? '')}`, 'true|3.5|true');
 }
