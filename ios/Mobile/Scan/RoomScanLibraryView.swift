@@ -21,7 +21,18 @@ struct RoomScanLibraryView: View {
     @State private var importLocation: RoomScanLocation?
     @State private var captureDestination: RoomPlanCaptureDestination?
 
-    private let library = RoomScanLibrary.local
+    let library: RoomScanLibrary
+    let allowsLocationCreation: Bool
+    let sample: URL?
+    let projectName: String?
+
+    init(library: RoomScanLibrary = .local, allowsLocationCreation: Bool = true,
+         sample: URL? = nil, projectName: String? = nil) {
+        self.library = library
+        self.allowsLocationCreation = allowsLocationCreation
+        self.sample = sample
+        self.projectName = projectName
+    }
 
     private var property: RoomScanCatalog.Property? { catalog.properties.first { $0.id == propertyID } }
     private var floor: RoomScanCatalog.Floor? { property?.floors.first { $0.id == floorID } }
@@ -32,6 +43,9 @@ struct RoomScanLibraryView: View {
 
     var body: some View {
         List {
+            if let projectName {
+                Section("Selected project") { Text(projectName) }
+            }
             if let error {
                 Section { Text(error).foregroundStyle(.red) }
             }
@@ -41,20 +55,23 @@ struct RoomScanLibraryView: View {
                         Text("Choose a property").tag(nil as UUID?)
                         ForEach(catalog.properties) { Text($0.label).tag(Optional($0.id)) }
                     }
-                    Button("Add property") { add(.property) }
+                    .accessibilityIdentifier("scan-property")
+                    if allowsLocationCreation { Button("Add property") { add(.property) } }
                     if let property {
                         Picker("Floor", selection: $floorID) {
                             Text("Choose a floor").tag(nil as UUID?)
                             ForEach(property.floors) { Text($0.label).tag(Optional($0.id)) }
                         }
-                        Button("Add floor") { add(.floor) }
+                        .accessibilityIdentifier("scan-floor")
+                        if allowsLocationCreation { Button("Add floor") { add(.floor) } }
                     }
                     if let floor {
                         Picker("Room", selection: $roomID) {
                             Text("Choose a room").tag(nil as UUID?)
                             ForEach(floor.rooms) { Text($0.label).tag(Optional($0.id)) }
                         }
-                        Button("Add room") { add(.room) }
+                        .accessibilityIdentifier("scan-room")
+                        if allowsLocationCreation { Button("Add room") { add(.room) } }
                     }
                 }
                 if let location, let property, let floor, let room = floor.rooms.first(where: { $0.id == location.roomID }) {
@@ -68,6 +85,12 @@ struct RoomScanLibraryView: View {
                             pickingFile = true
                         }
                         .disabled(history == nil || history?.recoveryRequiredAt != nil)
+                        if let sample {
+                            Button("Load example scan") {
+                                Task { await importFile(.success(sample), into: location) }
+                            }
+                            .disabled(history == nil || history?.recoveryRequiredAt != nil)
+                        }
                         if DeviceCapabilities().roomCapture {
                             Button("Capture with RoomPlan") {
                                 captureDestination = RoomPlanCaptureDestination(
@@ -122,7 +145,7 @@ struct RoomScanLibraryView: View {
         .fullScreenCover(item: $captureDestination, onDismiss: {
             if let location { Task { await reloadHistory(in: location) } }
         }) { destination in
-            RoomPlanCaptureScreen(destination: destination)
+            RoomPlanCaptureScreen(destination: destination, library: library)
         }
         .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.json]) { result in
             guard let destination = importLocation else { return }

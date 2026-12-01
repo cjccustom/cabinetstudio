@@ -9,6 +9,7 @@ struct RoomPlanCaptureDestination: Identifiable {
 
 struct RoomPlanCaptureScreen: View {
     let destination: RoomPlanCaptureDestination
+    var library: RoomScanLibrary = .local
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var controller = RoomPlanCaptureController()
@@ -55,7 +56,7 @@ struct RoomPlanCaptureScreen: View {
         case .ready:
             if let error = controller.saveError { Text(error).foregroundStyle(.red) }
             Text("Estimated · field verification required").foregroundStyle(.secondary)
-            Button("Save scan") { Task { await controller.save(into: destination.location) } }
+            Button("Save scan") { Task { await controller.save(into: destination.location, using: library) } }
                 .buttonStyle(.borderedProminent)
         case .saving:
             ProgressView("Saving scan…")

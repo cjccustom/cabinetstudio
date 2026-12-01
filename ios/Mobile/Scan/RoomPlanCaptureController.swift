@@ -127,12 +127,12 @@ final class RoomPlanCaptureController: ObservableObject {
         }
     }
 
-    func save(into location: RoomScanLocation) async {
+    func save(into location: RoomScanLocation, using library: RoomScanLibrary) async {
         guard let token = lifecycle.attempt, let payload,
               lifecycle.advance(token, from: .ready, to: .saving) else { return }
         saveError = nil
         do {
-            _ = try await RoomScanLibrary.local.saveRoomPlan(payload.capturedRoom, model: payload.usdz,
+            _ = try await library.saveRoomPlan(payload.capturedRoom, model: payload.usdz,
                                                              geometry: payload.geometry, into: location)
             end(.saved)
         } catch {

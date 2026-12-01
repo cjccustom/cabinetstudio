@@ -118,32 +118,30 @@ private struct UnifiedWorkspace: View {
 
     private func stack(for item: WorkspaceArea) -> some View {
         NavigationStack {
-            List {
-                Section("Selected project") {
-                    LabeledContent("Project", value: project.name)
-                    if item == .projects {
-                        LabeledContent("Phase", value: project.phase)
-                        Text(project.scope)
-                    }
-                }
+            Group {
                 switch item {
-                case .projects:
-                    if width != .regular {
-                        Section("Fictional projects") { projectChoices() }
-                    }
                 case .consultation:
-                    Section("Visit") {
-                        NavigationLink("Edit visit draft") { VisitDraftView(project: project) }
-                        Text("Visit drafts stay on this device. Use the issued packet in Files during a consultation.")
-                            .foregroundStyle(.secondary)
-                    }
+                    ProjectConsultationView(project: project)
                 case .scans:
-                    Section("Room capture") {
-                        Text("Capture and review remain in Cabinet Consult. Future scans will be linked to a room you select for this project.")
-                    }
-                case .clock:
-                    Section("Time tracking") {
-                        Text("Shop Clock will use its existing service after project linking and commissioning.")
+                    ProjectRoomScans(project: project)
+                case .projects, .clock:
+                    List {
+                        Section("Selected project") {
+                            LabeledContent("Project", value: project.name)
+                                .accessibilityIdentifier("selected-project")
+                            if item == .projects {
+                                LabeledContent("Phase", value: project.phase)
+                                Text(project.scope)
+                            }
+                        }
+                        if item == .projects && width != .regular {
+                            Section("Fictional projects") { projectChoices() }
+                        }
+                        if item == .clock {
+                            Section("Time tracking") {
+                                Text("Shop Clock will use its existing service after project linking and commissioning.")
+                            }
+                        }
                     }
                 }
             }
@@ -157,53 +155,5 @@ private struct UnifiedWorkspace: View {
             }
         }
         .id(project.id)
-    }
-}
-
-private struct VisitDraftView: View {
-    let project: WorkspaceProject
-    @State private var original: String?
-    @State private var text = ""
-    @State private var message: String?
-    @State private var saving = false
-
-    var body: some View {
-        Form {
-            Section("Fictional visit · \(project.name)") {
-                if original != nil {
-                    TextEditor(text: $text)
-                        .frame(minHeight: 160)
-                        .accessibilityLabel("Visit notes")
-                    Button("Save draft") {
-                        guard let original else { return }
-                        let updated = text
-                        saving = true
-                        Task {
-                            defer { saving = false }
-                            do {
-                                try await ConsultationDraftStore.local.save(updated, replacing: original, for: project.id)
-                                self.original = updated
-                                message = "Draft saved on this device."
-                            } catch {
-                                message = error.localizedDescription
-                            }
-                        }
-                    }
-                    .disabled(saving || original == text)
-                }
-                if let message { Text(message).font(.callout) }
-                if original == nil && message == nil { ProgressView("Opening draft") }
-            }
-        }
-        .navigationTitle("Visit draft")
-        .task {
-            do {
-                let stored = try await ConsultationDraftStore.local.read(for: project.id)
-                original = stored
-                text = stored
-            } catch {
-                message = error.localizedDescription
-            }
-        }
     }
 }

@@ -6,14 +6,36 @@ struct WorkspaceProject: Identifiable, Equatable, Sendable {
         case harborBuiltIns = "fictional-harbor-built-ins"
     }
 
+    struct Room: Identifiable, Equatable, Sendable {
+        enum ID: String, Codable, Sendable {
+            case kitchen, pantry, livingRoom, loft
+        }
+        let id: ID
+        let name: String
+        let floor: String
+        let floorCode: UInt8
+        let roomCode: UInt8
+    }
+
     let id: ID
     let name: String
     let scope: String
     let phase: String
+    let property: String
+    let fixtureCode: UInt8
+    let rooms: [Room]
 
     static let fixtures = [
-        WorkspaceProject(id: .mapleKitchen, name: "Maple Kitchen", scope: "Kitchen cabinetry and pantry storage", phase: "Consultation"),
-        WorkspaceProject(id: .harborBuiltIns, name: "Harbor Built-ins", scope: "Living room shelves and media base cabinets", phase: "Planning")
+        WorkspaceProject(id: .mapleKitchen, name: "Maple Kitchen", scope: "Kitchen cabinetry and pantry storage",
+                         phase: "Consultation", property: "Maple House", fixtureCode: 1, rooms: [
+                            Room(id: .kitchen, name: "Kitchen", floor: "Ground floor", floorCode: 1, roomCode: 1),
+                            Room(id: .pantry, name: "Pantry", floor: "Ground floor", floorCode: 1, roomCode: 2)
+                         ]),
+        WorkspaceProject(id: .harborBuiltIns, name: "Harbor Built-ins", scope: "Living room shelves and media base cabinets",
+                         phase: "Planning", property: "Harbor House", fixtureCode: 2, rooms: [
+                            Room(id: .livingRoom, name: "Living room", floor: "Ground floor", floorCode: 1, roomCode: 1),
+                            Room(id: .loft, name: "Loft", floor: "Upper floor", floorCode: 2, roomCode: 2)
+                         ])
     ]
 
     static func restore(_ identifier: String) -> WorkspaceProject {
@@ -21,48 +43,153 @@ struct WorkspaceProject: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Visit drafts belong to a local fixture project. They are independent of the issued consultation packet.
+enum ConsultationStorage {
+    static let root: URL = {
+        #if DEBUG && targetEnvironment(simulator)
+        if let value = ProcessInfo.processInfo.environment["CABINET_UI_TEST_RUN"], let run = UUID(uuidString: value) {
+            return URL.temporaryDirectory.appending(path: "Consultation Tests").appending(path: run.uuidString)
+        }
+        #endif
+        return .applicationSupportDirectory
+    }()
+}
+
+struct VisitDraft: Equatable, Codable, Sendable {
+    var discussion = ""
+    var decisions = ""
+    var selections: [Selection] = []
+    var measurements: [Measurement] = []
+    var utilities: [Utility] = []
+    var followUps: [FollowUp] = []
+
+    enum SelectionStatus: String, Codable, CaseIterable {
+        case proposed = "Proposed", selected = "Selected", deferred = "Deferred"
+    }
+
+    struct Selection: Codable, Identifiable, Equatable, Sendable {
+        var id = UUID()
+        var item = ""
+        var choice = ""
+        var status = SelectionStatus.proposed
+    }
+
+    enum Unit: String, Codable, CaseIterable {
+        case inches = "in", millimeters = "mm"
+    }
+
+    enum Method: String, Codable, CaseIterable {
+        case estimated = "Estimated", tape = "Tape verified", laser = "Laser verified"
+    }
+
+    struct Measurement: Codable, Identifiable, Equatable, Sendable {
+        var id = UUID()
+        var room: WorkspaceProject.Room.ID? = nil
+        var label = ""
+        var value: Double? = nil
+        var unit = Unit.inches
+        var method = Method.estimated
+    }
+
+    enum UtilityKind: String, Codable, CaseIterable {
+        case electrical = "Electrical", plumbing = "Plumbing", ventilation = "Ventilation", gas = "Gas", other = "Other"
+    }
+
+    struct Utility: Codable, Identifiable, Equatable, Sendable {
+        var id = UUID()
+        var room: WorkspaceProject.Room.ID? = nil
+        var kind = UtilityKind.electrical
+        var location = ""
+    }
+
+    struct FollowUp: Codable, Identifiable, Equatable, Sendable {
+        var id = UUID()
+        var action = ""
+        var owner = ""
+        var completed = false
+    }
+
+    fileprivate func validate(for project: WorkspaceProject) throws {
+        let rooms = Set(project.rooms.map(\.id))
+        for row in selections where row.item.blank || row.choice.blank {
+            throw ConsultationDraftStore.DraftError.invalidEntry("Enter an item and choice for each selection.")
+        }
+        for row in measurements {
+            guard let room = row.room, rooms.contains(room), !row.label.blank,
+                  let value = row.value, value.isFinite, value > 0 else {
+                throw ConsultationDraftStore.DraftError.invalidEntry("Choose a room and enter a label and positive value for each measurement.")
+            }
+        }
+        for row in utilities where row.location.blank || row.room.map(rooms.contains) != true {
+            throw ConsultationDraftStore.DraftError.invalidEntry("Choose a room and describe each utility location.")
+        }
+        for row in followUps where row.action.blank {
+            throw ConsultationDraftStore.DraftError.invalidEntry("Enter an action for each follow-up.")
+        }
+    }
+}
+
+private extension String {
+    var blank: Bool { trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+/// A project draft is stored independently of its issued packet and scan archive.
 actor ConsultationDraftStore {
     enum DraftError: LocalizedError {
-        case invalidText
-        case changed
+        case unreadable, changed, invalidEntry(String)
 
         var errorDescription: String? {
             switch self {
-            case .invalidText: "The saved draft cannot be read. The original file was kept."
-            case .changed: "The saved draft changed in another window. Copy your edits before reopening the draft."
+            case .unreadable: "The saved draft could not be read. Its original file was kept."
+            case .changed: "The draft changed in another window. Copy your edits before reopening it."
+            case .invalidEntry(let message): message
             }
         }
     }
 
     static let local = ConsultationDraftStore(
-        folder: URL.applicationSupportDirectory.appending(path: "Lab Visit Drafts", directoryHint: .isDirectory)
+        folder: ConsultationStorage.root.appending(path: "Lab Visit Drafts", directoryHint: .isDirectory)
     )
+
+    private struct Record: Codable {
+        let schema: Int
+        let project: WorkspaceProject.ID
+        let draft: VisitDraft
+    }
 
     private let folder: URL
 
     init(folder: URL) { self.folder = folder }
 
-    func read(for id: WorkspaceProject.ID) throws -> String {
-        let data: Data
-        do {
-            data = try Data(contentsOf: url(for: id))
-        } catch CocoaError.fileReadNoSuchFile {
-            return ""
+    func read(for id: WorkspaceProject.ID) throws -> VisitDraft {
+        if let bytes = try readFile(url(for: id, extension: "json")) {
+            guard let record = try? JSONDecoder().decode(Record.self, from: bytes), record.schema == 1,
+                  record.project == id else { throw DraftError.unreadable }
+            return record.draft
         }
-        guard let text = String(data: data, encoding: .utf8) else { throw DraftError.invalidText }
-        return text
+        guard let previous = try readFile(url(for: id, extension: "txt")) else { return VisitDraft() }
+        guard let text = String(data: previous, encoding: .utf8) else { throw DraftError.unreadable }
+        return VisitDraft(discussion: text)
     }
 
-    func save(_ text: String, replacing original: String, for id: WorkspaceProject.ID) throws {
-        let current = try read(for: id)
-        guard current == original || current == text else { throw DraftError.changed }
-        guard text != current else { return }
+    func save(_ draft: VisitDraft, replacing original: VisitDraft, for project: WorkspaceProject) throws {
+        let current = try read(for: project.id)
+        guard current == original || current == draft else { throw DraftError.changed }
+        guard draft != current else { return }
+        try draft.validate(for: project)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data(text.utf8).write(to: url(for: id), options: .atomic)
+        let bytes = try JSONEncoder().encode(Record(schema: 1, project: project.id, draft: draft))
+        try bytes.write(to: url(for: project.id, extension: "json"), options: .atomic)
     }
 
-    private func url(for id: WorkspaceProject.ID) -> URL {
-        folder.appending(path: id.rawValue + ".txt")
+    private func readFile(_ url: URL) throws -> Data? {
+        do {
+            return try Data(contentsOf: url)
+        } catch CocoaError.fileReadNoSuchFile {
+            return nil
+        }
+    }
+
+    private func url(for id: WorkspaceProject.ID, extension suffix: String) -> URL {
+        folder.appending(path: id.rawValue + "." + suffix)
     }
 }

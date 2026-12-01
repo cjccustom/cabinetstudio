@@ -44,9 +44,11 @@ actor RoomScanLibrary {
 
     private let root: URL
     private let archive: RoomScanArchive
+    private let initialCatalog: RoomScanCatalog
 
-    init(root: URL) {
+    init(root: URL, initialCatalog: RoomScanCatalog = RoomScanCatalog()) {
         self.root = root
+        self.initialCatalog = initialCatalog
         archive = RoomScanArchive(root: root.appending(path: "Revisions", directoryHint: .isDirectory))
     }
 
@@ -57,7 +59,7 @@ actor RoomScanLibrary {
         do {
             bytes = try Data(contentsOf: catalogFile)
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            return RoomScanCatalog()
+            return initialCatalog
         }
         guard let catalog = try? JSONDecoder().decode(RoomScanCatalog.self, from: bytes) else {
             throw RoomScanLibraryError.damagedCatalog

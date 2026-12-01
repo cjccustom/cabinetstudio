@@ -12,7 +12,12 @@ targets:
     type: application
     platform: iOS
     sources:
-      - Unified
+      - path: Unified
+        excludes: [Documents]
+      - path: Unified/Documents
+        buildPhase: resources
+      - Mobile/Scan
+      - Mobile/Core/DeviceCapabilities.swift
       - path: Config/PrivacyInfo.xcprivacy
         buildPhase: resources
     info:
@@ -20,6 +25,7 @@ targets:
       properties:
         CFBundleDisplayName: Cabinet Studio Lab
         UILaunchScreen: {}
+        NSCameraUsageDescription: Cabinet Studio uses the camera and LiDAR to scan a room you select.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:
@@ -27,3 +33,27 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.cjccustomcarpentry.cabinetstudio.lab
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SUPPORTED_PLATFORMS: iphonesimulator
+  CabinetStudioLabUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UnifiedUITests
+    dependencies:
+      - target: CabinetStudioLab
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.cjccustomcarpentry.cabinetstudio.lab.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTED_PLATFORMS: iphonesimulator
+schemes:
+  CabinetStudioLab:
+    build:
+      targets:
+        CabinetStudioLab: all
+    test:
+      config: Debug
+      targets:
+        - name: CabinetStudioLabUITests
+          parallelizable: false
