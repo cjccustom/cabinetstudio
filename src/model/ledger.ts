@@ -22,10 +22,17 @@ export interface CostSettings {
    * 0 entered on purpose is a rate of nothing and counts as set.
    */
   overheadPerHour: number | null;
+  /**
+   * Set when the rate was entered or confirmed on purpose. A 0 saved before "not set" existed (when 0 was
+   * the default) is ambiguous: it counts as set only once confirmed.
+   */
+  overheadConfirmed?: boolean;
 }
 export const defaultCosts = (p?: Project): CostSettings => ({ directLaborRate: p ? quoteOf(p).laborCost : 45, overheadPerHour: null });
 /** Whether an overhead rate has been set up (CS-626). */
-export const overheadSet = (c: CostSettings) => typeof c.overheadPerHour === 'number' && Number.isFinite(c.overheadPerHour) && c.overheadPerHour >= 0;
+export const overheadSet = (c: CostSettings) => typeof c.overheadPerHour === 'number' && Number.isFinite(c.overheadPerHour) && (c.overheadPerHour > 0 || (c.overheadPerHour === 0 && c.overheadConfirmed === true));
+/** A 0 rate saved earlier and never confirmed: ask whether it means no overhead or not set yet. */
+export const overheadNeedsConfirming = (c: CostSettings) => c.overheadPerHour === 0 && c.overheadConfirmed !== true;
 /** The overhead rate to multiply by: nothing when not set (the result is then reported as not available). */
 export const overheadRate = (c: CostSettings) => (overheadSet(c) ? c.overheadPerHour! : 0);
 
@@ -57,7 +64,9 @@ export interface EstimateCategories { amounts: Partial<Record<CostCategory, numb
 /** The estimate as the quote engine has it, split by kind. Its parts add up to the quote's own cost. */
 export interface Estimate {
   at: number;
-  source: 'signed' | 'contract' | 'current';
+  source: 'signed' | 'contract' | 'issued' | 'current';
+  /** For an issued estimate: the proposal version it went out with. */
+  version?: number;
   altName?: string;
   /** What the customer pays (the quote's total). */
   price: number;
@@ -109,13 +118,24 @@ export function estimateOf(p: Project, source: Estimate['source'] = 'current', a
 /** Keep the estimate as it stood when the job was sold, once: later changes to the design don't touch it. */
 export const freezeEstimate = (p: Project, source: 'signed' | 'contract', at = Date.now()): Project => (p.estimate ? p : { ...p, estimate: estimateOf(p, source, at) });
 
+/** The estimate as it went out with a proposal version, for the cost comparison until the job is signed. */
+export const issuedEstimate = (p: Project, version: number, at = Date.now()): Estimate => ({ ...estimateOf(p, 'issued', at), version });
+/** The latest issued proposal version's estimate, if it was recorded. */
+export function latestIssued(p: Project): Estimate | undefined {
+  const pub = p.portal?.published ?? {};
+  const v = Object.keys(pub).map(Number).filter((n) => Number.isFinite(n) && pub[String(n)]?.estimate).sort((x, y) => y - x)[0];
+  return v == null ? undefined : pub[String(v)]!.estimate;
+}
+
 export interface Revenue { contract: number; changes: number; received: number; source: 'portal' | 'contract' | 'none' }
 
 /** Why the actual costs aren't final yet (CS-623). Blocking gaps keep the actual profit from being shown as final, even with costs marked complete. */
-export interface CostGap { kind: 'clockOpen' | 'timerRunning' | 'pendingLabor' | 'openOrders' | 'unpaidBills' | 'notMarked' | 'noMaterials' | 'noSubs' | 'noHours'; text: string; blocking: boolean }
+export type GapKind = 'clockOpen' | 'timerRunning' | 'pendingLabor' | 'openOrders' | 'unpaidBills' | 'notMarked' | 'noMaterials' | 'noSubs' | 'noHours';
+/** Warnings (not blocking) must be acknowledged one by one before the actual profit is final. */
+export interface CostGap { kind: GapKind; text: string; blocking: boolean; acknowledged?: boolean }
 
 /** Which estimate the comparison uses (CS-624): the one frozen when the job was sold, or, with none, the current design's. */
-export interface Baseline { kind: 'frozen' | 'current'; source: Estimate['source']; at: number; label: string }
+export interface Baseline { kind: 'frozen' | 'issued' | 'current'; source: Estimate['source']; at: number; label: string; version?: number }
 
 export interface LedgerCategory { id: CostCategory; label: string; estimated: number | null; committed: number; actual: number }
 
@@ -165,16 +185,19 @@ const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
  * clock not yet confirmed (provisional, estimated or under review); `timerRunning`: a clock still running
  * on the job. Either keeps the labor, and so the actual profit, from being final (CS-623).
  */
-export function jobLedger(a: { p: Project; purchases: Purchase[]; expenses: Expense[]; hours: number; revenue: Revenue; costs?: CostSettings; done?: boolean; costingDone?: boolean; pendingHours?: number; timerRunning?: boolean }): Ledger {
+export function jobLedger(a: { p: Project; purchases: Purchase[]; expenses: Expense[]; hours: number; revenue: Revenue; costs?: CostSettings; done?: boolean; costingDone?: boolean; pendingHours?: number; timerRunning?: boolean; acknowledged?: GapKind[] }): Ledger {
   const costs = a.costs ?? defaultCosts(a.p);
   const ohSet = overheadSet(costs);
   const oh = overheadRate(costs);
   const estimate = estimateOf(a.p);
-  const base = a.p.estimate ?? estimate;
+  const issued = latestIssued(a.p);
+  const base = a.p.estimate ?? issued ?? estimate;
   const baseline: Baseline = a.p.estimate
     ? { kind: 'frozen', source: a.p.estimate.source, at: a.p.estimate.at, label: `As sold: frozen when the ${a.p.estimate.source === 'signed' ? 'proposal was signed' : 'contract was entered'}, ${dayOf(a.p.estimate.at)}` }
-    : { kind: 'current', source: 'current', at: estimate.at, label: 'The current design: no estimate was frozen at sale, so this moves with the design' };
-  const drift = a.p.estimate ? { price: estimate.price - base.price, materials: estimate.materials - base.materials, subs: estimate.subs - base.subs, extras: estimate.extras - base.extras, hours: estimate.hours - base.hours } : null;
+    : issued
+      ? { kind: 'issued', source: 'issued', at: issued.at, version: issued.version, label: `As issued: proposal version ${issued.version}, ${dayOf(issued.at)} (not signed yet)` }
+      : { kind: 'current', source: 'current', at: estimate.at, label: 'The current design: no proposal was issued with its cost recorded and nothing was frozen at sale, so this moves with the design' };
+  const drift = base !== estimate ? { price: estimate.price - base.price, materials: estimate.materials - base.materials, subs: estimate.subs - base.subs, extras: estimate.extras - base.extras, hours: estimate.hours - base.hours } : null;
   const rate = costs.directLaborRate + oh;
   const est = { materials: base.materials, subs: base.subs, extras: base.extras, labor: base.hours * costs.directLaborRate, overhead: base.hours * oh, total: 0 };
   est.total = est.materials + est.subs + est.extras + est.labor + est.overhead;
@@ -205,7 +228,8 @@ export function jobLedger(a: { p: Project; purchases: Purchase[]; expenses: Expe
   const projectedCost = actual.total + committed.materials + committed.subs + committed.other + left.materials + left.subs + left.hours * rate;
   // What keeps the actual costs from being final (CS-623)
   const gaps: CostGap[] = [];
-  const gap = (kind: CostGap['kind'], text: string, blocking: boolean) => gaps.push({ kind, text, blocking });
+  const ack = new Set(a.acknowledged ?? []);
+  const gap = (kind: GapKind, text: string, blocking: boolean) => gaps.push({ kind, text, blocking, ...(blocking ? {} : { acknowledged: ack.has(kind) }) });
   if (!a.done) gap('clockOpen', 'The job isn’t finished on the shop clock', true);
   if (a.timerRunning) gap('timerRunning', 'A clock is still running on this job', true);
   if ((a.pendingHours ?? 0) > 0) gap('pendingLabor', `${Math.round(a.pendingHours! * 10) / 10} h on the clock aren’t confirmed yet (provisional, estimated or under review)`, true);
@@ -215,13 +239,14 @@ export function jobLedger(a: { p: Project; purchases: Purchase[]; expenses: Expe
   if (est.materials > 0 && actual.materials <= 0) gap('noMaterials', 'No material costs recorded', false);
   if (est.subs > 0 && actual.subs <= 0) gap('noSubs', 'No finisher or electrician bill recorded', false);
   if (base.hours > 0 && actual.hours <= 0) gap('noHours', 'No hours on the clock', false);
-  const complete = !gaps.some((g) => g.blocking);
+  // Final only with nothing blocking and every warning acknowledged by the owner
+  const complete = !gaps.some((g) => g.blocking || !g.acknowledged);
   // An estimate with unpriced items can't give a complete profit (CS-613): the estimate it uses (frozen, or else the current one)
   const unpriced = base.unpriced ?? estimate.unpriced ?? [];
   const missing = [
     ...(unpriced.length ? [`The estimate has ${unpriced.length} item${unpriced.length > 1 ? 's' : ''} without a price (${unpriced.join('; ')}): its cost is a known subtotal, and the estimated and projected profit are at most what's shown`] : []),
     // Once final, the warnings that were acknowledged stay listed (a job can have no material bills of its own), the blocking ones are gone
-    ...gaps.filter((g) => !complete || !g.blocking).map((g) => g.text),
+    ...gaps.filter((g) => !complete || !g.blocking).map((g) => (g.blocking ? g.text : `${g.text} (${g.acknowledged ? 'acknowledged' : 'to acknowledge'})`)),
   ];
   const pct = (v: number | null) => (v == null || !adjusted ? (v == null ? null : 0) : v / adjusted);
   const direct = { est: est.total - est.overhead, projected: projectedCost - (actual.overhead + left.hours * oh), actual: actual.total - actual.overhead };
@@ -258,7 +283,7 @@ export function ledgerExport(L: Ledger, job: { key: string; name?: string }, at 
   return {
     schema: 'cabinet-studio.job-costs/1', exportedAt: new Date(at).toISOString(), job,
     baseline: L.baseline, drift: L.drift,
-    overhead: { set: L.overheadSet, ratePerHour: L.overheadSet ? L.costs.overheadPerHour : null },
+    overhead: { set: L.overheadSet, ratePerHour: L.overheadSet ? L.costs.overheadPerHour : null, needsConfirming: overheadNeedsConfirming(L.costs) },
     directLaborRate: L.costs.directLaborRate,
     categories: L.categories.map((c) => ({ id: c.id, label: c.label, estimated: r2(c.estimated), committed: r2(c.committed), actual: r2(c.actual) })),
     unassigned: { committed: r2(L.unassigned.committed), actual: r2(L.unassigned.actual) },
@@ -267,7 +292,7 @@ export function ledgerExport(L: Ledger, job: { key: string; name?: string }, at 
     gross: { estimated: r2(L.gross.estimated), projected: r2(L.gross.projected), actual: r2(L.gross.actual) },
     profitAfterOverhead: { estimated: r2(L.profit.estimated), projected: r2(L.profit.projected), actual: r2(L.profit.actual) },
     complete: L.complete, estimateComplete: L.estimateComplete,
-    gaps: L.gaps.map((g) => ({ kind: g.kind, blocking: g.blocking, text: g.text })),
+    gaps: L.gaps.map((g) => ({ kind: g.kind, blocking: g.blocking, ...(g.blocking ? {} : { acknowledged: !!g.acknowledged }), text: g.text })),
   };
 }
 

@@ -41,7 +41,7 @@ import { priceQuote, finishingGap } from '../model/quote';
 import { designFingerprint } from '../model/revisions';
 import { activeAltId, altRef } from '../model/alternatives';
 import { paymentSchedule } from '../model/schedule';
-import { freezeEstimate } from '../model/ledger';
+import { freezeEstimate, issuedEstimate } from '../model/ledger';
 import { logActivity, portalEvents } from '../model/dashboard';
 import { listedPrice } from '../model/selections';
 
@@ -272,7 +272,7 @@ export function ClientPortal() {
     });
     keep(status, jobId);
     // What went out with this version: the design's fingerprint (so a later change shows) and any missing prices you okayed
-    const sent = { at: Date.now(), fingerprint: designFingerprint(project), ...altRef(project), ...(missingAck ? { missingAck } : {}), schedule: paymentSchedule(project, total).map((l) => ({ label: l.label, pct: l.pct })) };
+    const sent = { at: Date.now(), fingerprint: designFingerprint(project), estimate: issuedEstimate(project, status.version), ...altRef(project), ...(missingAck ? { missingAck } : {}), schedule: paymentSchedule(project, total).map((l) => ({ label: l.label, pct: l.pct })) };
     commit((p) => (p.portal ? logPresentation(logActivity({ ...p, ...(p.alts?.length ? { clientAlts: [...new Set([...(p.clientAlts ?? []), activeAltId(p)])] } : {}), portal: { ...p.portal, published: { ...p.portal.published, [String(status.version)]: sent } } }, 'proposal', `Proposal version ${status.version} published${missingAck ? ` (with ${missingAck.labels.length} price${missingAck.labels.length > 1 ? 's' : ''} missing)` : ''}`), { how: 'portal', altIds: [altRef(p).altId ?? 'alt-1'], optionNames: optionNames(p), pictures: proposalPictures(p).length, ai: proposalPictures(p).filter((x) => x.ai).length, threeD: !!p.portal?.status?.model }) : p));
     const printed = await savePrintCopy(project, status.version);
     setNote(`Published version ${status.version}. Send ${c.first || 'the client'} the link below.${printed}${lastDropped.length ? ` Too many pictures to send at once: left off ${lastDropped.join(', ')}.` : ''}`);

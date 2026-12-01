@@ -5,7 +5,7 @@ import { sampleProject } from '../src/model/defaults';
 import { normalize } from '../src/store';
 import { priceQuote } from '../src/model/quote';
 import { categoryInfo } from '../src/model/costReconciliation';
-import { defaultCosts, freezeEstimate, jobLedger, ledgerExport, newExpense, overheadSet, type CostSettings, type Expense } from '../src/model/ledger';
+import { defaultCosts, freezeEstimate, issuedEstimate, jobLedger, ledgerExport, newExpense, overheadNeedsConfirming, overheadSet, type CostSettings, type Expense } from '../src/model/ledger';
 import type { Purchase } from '../src/model/procurement';
 import type { Project } from '../src/model/types';
 
@@ -28,8 +28,10 @@ const L = (a: Partial<Parameters<typeof jobLedger>[0]> = {}) => jobLedger({ p: b
   const none = L({ costs: d });
   eq('CS-626 the default has no overhead rate (not 0)', `${d.overheadPerHour}|${overheadSet(d)}|${none.overheadSet}`, 'null|false|false');
   eq('CS-626 not set: no profit after overhead anywhere (estimated, projected, actual, margins), gross profit still shown', `${none.profit.estimated}|${none.profit.projected}|${none.profit.actual}|${none.margin.estimated}|${c2(none.gross.estimated)}`, `null|null|null|null|${c2(price - none.est.total)}`);
-  const zero = L({ costs: { directLaborRate: d.directLaborRate, overheadPerHour: 0 } });
-  eq('CS-626 0 entered on purpose is a rate: profit after overhead shown, equal to gross', `${zero.overheadSet}|${c2(zero.profit.estimated)}`, `true|${c2(zero.gross.estimated)}`);
+  const zero = L({ costs: { directLaborRate: d.directLaborRate, overheadPerHour: 0, overheadConfirmed: true } });
+  eq('CS-626 0 entered or confirmed on purpose is a rate: profit after overhead shown, equal to gross', `${zero.overheadSet}|${c2(zero.profit.estimated)}`, `true|${c2(zero.gross.estimated)}`);
+  const legacy = L({ costs: { directLaborRate: d.directLaborRate, overheadPerHour: 0 } });
+  eq('closeout: a 0 saved before “not set” existed counts as not set until confirmed, and says so (also in the export)', `${legacy.overheadSet}|${legacy.profit.estimated}|${overheadNeedsConfirming(legacy.costs)}|${ledgerExport(legacy, { key: jk }).overhead.needsConfirming}`, 'false|null|true|true');
   const s = L({ costs: { directLaborRate: d.directLaborRate, overheadPerHour: 20 } });
   eq('CS-626 a rate set: profit after overhead is gross less the hours at the rate', c2(s.profit.estimated), c2(s.gross.estimated - s.estimate.hours * 20));
   const x = ledgerExport(none, { key: jk });
@@ -50,7 +52,10 @@ const L = (a: Partial<Parameters<typeof jobLedger>[0]> = {}) => jobLedger({ p: b
   const running = L({ ...final, expenses: [paid(3000), paid(900, { kind: 'subcontract' })], timerRunning: true });
   eq('CS-623 unconfirmed clock hours, or a clock still running: labor not final, so neither is the profit', `${pending.complete}|${/6\.5 h on the clock aren’t confirmed/.test(pending.missing.join())}|${running.complete}|${running.gaps.some((g) => g.kind === 'timerRunning')}`, 'false|true|false|true');
   const noSub = L({ ...final, expenses: [paid(3000)] });
-  eq('CS-623 a warning (no finisher bill on a job estimated with one) stays listed after completion, without blocking it', `${noSub.complete}|${noSub.missing.includes('No finisher or electrician bill recorded')}|${noSub.gaps.find((g) => g.kind === 'noSubs')?.blocking}`, `${noSub.est.subs > 0 ? 'true|true|false' : 'true|false|undefined'}`);
+  eq('closeout: a warning (no finisher bill on a job estimated with one) must be acknowledged: until then not final, no actual profit', `${noSub.est.subs > 0}|${noSub.complete}|${noSub.profit.actual}|${noSub.missing.includes('No finisher or electrician bill recorded (to acknowledge)')}`, 'true|false|null|true');
+  const acked = L({ ...final, expenses: [paid(3000)], acknowledged: ['noSubs'] });
+  eq('closeout: acknowledged, the job is final and the warning stays listed as acknowledged', `${acked.complete}|${acked.profit.actual != null}|${acked.missing.includes('No finisher or electrician bill recorded (acknowledged)')}|${acked.gaps.find((g) => g.kind === 'noSubs')?.acknowledged}`, 'true|true|true|true');
+  eq('closeout: acknowledging a warning never clears a blocking gap', L({ ...final, purchases: [order({})], expenses: [paid(3000)], acknowledged: ['noSubs', 'openOrders'] }).complete, false);
   const open = L({ hours: 10 });
   eq('CS-623 not finished: every blocking gap said, structured', open.gaps.filter((g) => g.blocking).map((g) => g.kind).join(), 'clockOpen,notMarked');
 }
@@ -67,6 +72,20 @@ const L = (a: Partial<Parameters<typeof jobLedger>[0]> = {}) => jobLedger({ p: b
   eq('CS-624 freezing again doesn’t move it; the selling price as sold is the sold one', `${freezeEstimate(changed, 'signed').estimate === sold.estimate}|${c2(sold.estimate!.price)}`, `true|${c2(price)}`);
   const x = ledgerExport(f, { key: jk });
   eq('CS-624 the export names the baseline and the drift', `${x.baseline.kind}|${x.drift !== null}`, 'frozen|true');
+}
+
+/* ---------- Closeout: the issued proposal's estimate as the baseline until signing ---------- */
+{
+  const at = Date.UTC(2026, 10, 19);
+  const issued = { ...base, portal: { ...(base.portal ?? {}), published: { '1': { at: at - 864e5, fingerprint: 'x', estimate: issuedEstimate(base, 1, at - 864e5) }, '2': { at, fingerprint: 'y', estimate: issuedEstimate(base, 2, at) } } } } as unknown as Project;
+  const changed: Project = { ...issued, cabinets: issued.cabinets.map((c, i) => (i === 0 ? { ...c, width: c.width + 6 } : c)) };
+  const li = jobLedger({ p: changed, purchases: [], expenses: [], hours: 0, revenue: rev, costs: set20 });
+  eq('closeout: published, not signed: compared with the latest issued proposal’s estimate, named with its version and date', `${li.baseline.kind}|${li.baseline.version}|${/proposal version 2, 2026-11-19/.test(li.baseline.label)}|${c2(li.est.materials)}`, `issued|2|true|${c2(issued.portal!.published!['2'].estimate!.materials)}`);
+  eq('closeout: the design changed after issue: the drift is shown against the issued estimate', c2(li.drift!.price), c2(priceQuote(changed).total - issued.portal!.published!['2'].estimate!.price));
+  const signed = freezeEstimate(changed, 'signed', at + 864e5);
+  eq('closeout: once signed, the frozen estimate takes over from the issued one', jobLedger({ p: signed, purchases: [], expenses: [], hours: 0, revenue: rev, costs: set20 }).baseline.kind, 'frozen');
+  const older = { ...base, portal: { ...(base.portal ?? {}), published: { '1': { at, fingerprint: 'x' } } } } as unknown as Project;
+  eq('closeout: a proposal published before costs were recorded with it: the current design, said so', jobLedger({ p: older, purchases: [], expenses: [], hours: 0, revenue: rev, costs: set20 }).baseline.kind, 'current');
 }
 
 /* ---------- CS-625: structured cost categories ---------- */

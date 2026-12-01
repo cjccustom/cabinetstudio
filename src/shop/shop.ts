@@ -24,6 +24,8 @@ export interface ShopJob {
   jobKey?: string;
   /** Every cost recorded: the actual profit is final. */
   costingDone?: boolean;
+  /** Missing-cost warnings the owner has acknowledged (no material bill of its own, no subcontractor...), each on purpose. */
+  costAck?: import('../model/ledger').GapKind[];
   createdAt: number;
   notes?: string;
 }

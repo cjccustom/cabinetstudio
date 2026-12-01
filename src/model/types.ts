@@ -613,7 +613,7 @@ export interface Project {
   portal?: {
     jobId: string; url?: string; status?: import('../portal').JobStatus; checkedAt?: number;
     /** Each published version: the design's fingerprint as it went out, and any missing prices you published with. */
-    published?: Record<string, { at: number; fingerprint: string; missingAck?: { at: number; labels: string[] }; altId?: string; altName?: string; /** The payment schedule as published (labels and shares of the total): what they sign for. */ schedule?: { label: string; pct: number }[] }>;
+    published?: Record<string, { at: number; fingerprint: string; missingAck?: { at: number; labels: string[] }; altId?: string; altName?: string; /** The payment schedule as published (labels and shares of the total): what they sign for. */ schedule?: { label: string; pct: number }[]; /** The cost estimate as it went out (CS-624), the comparison's baseline until signing. */ estimate?: import('./ledger').Estimate }>;
     /** Each drawing set sent for review, by its version on the portal: the design's fingerprint as it went out. */
     drawingsSent?: Record<string, { at: number; fingerprint: string; altId?: string; altName?: string }>;
   };

@@ -8,7 +8,8 @@ import { useStore } from '../store';
 import { execLabel, execStatusOf, logActivity, salesLabel, salesStatusOf, type ExecStatus, type SalesStatus } from '../model/dashboard';
 import { choose, decisionState, newDecision, type Decision } from '../model/decisions';
 import { designFingerprint } from '../model/revisions';
-import { jobLedger, ledgerExport, newExpense, defaultCosts, type Expense } from '../model/ledger';
+import { jobLedger, ledgerExport, newExpense, defaultCosts, overheadNeedsConfirming, type Expense, type GapKind } from '../model/ledger';
+import { categoryInfo, type CostCategory } from '../model/costReconciliation';
 import { backorders, jobKeyOf, purchaseCost, purchaseStatusLabel, receive, requirements, type Purchase, type PurchaseStatus } from '../model/procurement';
 import { contractTotal, received as contractReceived } from '../model/contract';
 import { deleteExpense, downloadText, saveExpense, saveJob, savePurchase, startShop, useShop } from '../shop/shop';
@@ -118,7 +119,7 @@ function CostsSection() {
   const revenue = st?.signed && !st.cancelled
     ? { contract: st.signed.total ?? 0, changes: (st.change_orders ?? []).filter((c) => c.approved && !c.voided).reduce((t, c) => t + c.amount, 0), received: (st.invoices ?? []).reduce((t, i) => t + i.amount - i.balance, 0), source: 'portal' as const }
     : project.contract ? { contract: contractTotal(project.contract), changes: 0, received: contractReceived(project.contract), source: 'contract' as const } : { contract: 0, changes: 0, received: 0, source: 'none' as const };
-  const L = useMemo(() => jobLedger({ p: project, purchases, expenses, hours, revenue, costs: { ...defaultCosts(project), ...shop.costs }, done: job?.status === 'done', costingDone: job?.costingDone, pendingHours, timerRunning }), [project, purchases, expenses, hours, revenue.contract, revenue.changes, revenue.received, shop.costs, job, pendingHours, timerRunning]);
+  const L = useMemo(() => jobLedger({ p: project, purchases, expenses, hours, revenue, costs: { ...defaultCosts(project), ...shop.costs }, done: job?.status === 'done', costingDone: job?.costingDone, pendingHours, timerRunning, acknowledged: job?.costAck }), [project, purchases, expenses, hours, revenue.contract, revenue.changes, revenue.received, shop.costs, job, pendingHours, timerRunning]);
   const [draft, setDraft] = useState<Expense | null>(null);
   const row = (label: string, est: number | null, com: number | null, act: number | null) => <tr><td>{label}</td><td className="num">{est == null ? '' : money(est)}</td><td className="num">{com == null ? '' : money(com)}</td><td className="num">{act == null ? '' : money(act)}</td></tr>;
   return (
@@ -142,10 +143,13 @@ function CostsSection() {
       {L.perHour.revenue != null && <p className="hint">{money(L.perHour.revenue)} of revenue per hour on the clock{L.perHour.profit != null ? `, ${money(L.perHour.profit)} profit per hour` : ''}.</p>}
       {L.missing.length > 0 && <p className={L.complete ? 'hint' : 'warn'}>{L.complete ? 'Noted: ' : 'Not final yet: '}{L.missing.join('; ')}.</p>}
       <button className="mini" onClick={() => void downloadText(`job costs ${key}.json`, JSON.stringify(ledgerExport(L, { key, name: project.name }), null, 1))}>Export job costs (JSON)</button>
-      {job && <div className="checks"><label><input type="checkbox" checked={!!job.costingDone} onChange={(e) => void saveJob({ ...job, costingDone: e.target.checked })} /> Every cost recorded (the actual profit is final)</label></div>}
+      {job && <div className="checks"><label><input type="checkbox" checked={!!job.costingDone} onChange={(e) => void saveJob({ ...job, costingDone: e.target.checked })} /> Every cost recorded (the actual profit is final)</label>
+        {L.gaps.filter((g) => !g.blocking).map((g) => <label key={g.kind}><input type="checkbox" checked={!!g.acknowledged} onChange={(e) => { const set = new Set<GapKind>(job.costAck ?? []); if (e.target.checked) set.add(g.kind); else set.delete(g.kind); void saveJob({ ...job, costAck: [...set] }); }} /> Acknowledged: {g.text.toLowerCase()}, on purpose (the actual profit stays not final until it is)</label>)}
+      </div>}
+      {L.overheadSet ? null : overheadNeedsConfirming(L.costs) ? <p className="warn">Overhead is saved as $0 an hour from before “not set” existed: confirm it under Job &amp; clock → Costs. Until then there’s no profit after overhead.</p> : null}
       <h4>Expenses and bills</h4>
       <table className="doc-table"><tbody>
-        {expenses.sort((a, b) => (a.date ?? a.due ?? '').localeCompare(b.date ?? b.due ?? '')).map((e) => <tr key={e.id}><td>{e.date ?? `due ${e.due}`}</td><td>{e.vendor}{e.note ? `: ${e.note}` : ''} <span className="muted">({e.kind}{e.purchaseId ? ', pays an order' : ''})</span></td><td className="num">{money(e.amount)}</td><td><button className="icon-btn" aria-label="Remove" onClick={() => void deleteExpense(e.id)}>×</button></td></tr>)}
+        {expenses.sort((a, b) => (a.date ?? a.due ?? '').localeCompare(b.date ?? b.due ?? '')).map((e) => <tr key={e.id}><td>{e.date ?? `due ${e.due}`}</td><td>{e.vendor}{e.note ? `: ${e.note}` : ''} <span className="muted">({e.kind}{e.category ? `, ${categoryInfo[e.category].label}` : ', no category'}{e.purchaseId ? ', pays an order' : ''})</span></td><td className="num">{money(e.amount)}</td><td><button className="icon-btn" aria-label="Remove" onClick={() => void deleteExpense(e.id)}>×</button></td></tr>)}
       </tbody></table>
       {draft ? (
         <div className="grid3">
@@ -154,6 +158,7 @@ function CostsSection() {
           <label>Vendor <input value={draft.vendor ?? ''} onChange={(e) => setDraft({ ...draft, vendor: e.target.value })} /></label>
           <label>Paid on <input type="date" value={draft.date ?? ''} onChange={(e) => setDraft({ ...draft, date: e.target.value || undefined })} /></label>
           <label>Or due on <input type="date" value={draft.due ?? ''} onChange={(e) => setDraft({ ...draft, due: e.target.value || undefined })} /></label>
+          <label>Cost category <select value={draft.category ?? ''} onChange={(e) => setDraft({ ...draft, category: (e.target.value || undefined) as CostCategory | undefined })}><option value="">Not assigned</option>{(Object.keys(categoryInfo) as CostCategory[]).map((k) => <option key={k} value={k}>{categoryInfo[k].label}</option>)}</select></label>
           <label>Pays the order <select value={draft.purchaseId ?? ''} onChange={(e) => setDraft({ ...draft, purchaseId: e.target.value || undefined })}><option value="">None</option>{purchases.map((x) => <option key={x.id} value={x.id}>{x.supplier}{x.confirmation ? ` #${x.confirmation}` : ''}</option>)}</select></label>
           <div className="order-actions"><button className="mini primary" disabled={!draft.amount || (!draft.date && !draft.due)} onClick={() => { void saveExpense(draft); setDraft(null); }}>Save</button><button className="mini" onClick={() => setDraft(null)}>Cancel</button></div>
         </div>
@@ -187,6 +192,7 @@ function PurchasesSection() {
             <summary><b>{x.supplier}</b> {purchaseStatusLabel[x.status]} · {money(c.amount)} <span className="muted">({c.basis})</span>{x.fingerprint !== fp && x.status !== 'received' && x.status !== 'cancelled' ? <span className="warn-text"> · from an earlier design</span> : null}{x.expectedOn ? ` · expected ${x.expectedOn}` : ''}</summary>
             <div className="grid3">
               <label>Status <select value={x.status} onChange={(e) => put(x, { status: e.target.value as PurchaseStatus, ...(e.target.value === 'ordered' && !x.orderedOn ? { orderedOn: today() } : {}) }, `${x.supplier}: ${purchaseStatusLabel[e.target.value as PurchaseStatus].toLowerCase()}`)}>{(Object.keys(purchaseStatusLabel) as PurchaseStatus[]).map((k) => <option key={k} value={k}>{purchaseStatusLabel[k]}</option>)}</select></label>
+              <label>Cost category <select value={x.category ?? ''} onChange={(e) => put(x, { category: (e.target.value || undefined) as CostCategory | undefined })}><option value="">Not assigned</option>{(Object.keys(categoryInfo) as CostCategory[]).map((k) => <option key={k} value={k}>{categoryInfo[k].label}</option>)}</select></label>
               <label>Confirmation # <input defaultValue={x.confirmation ?? ''} onBlur={(e) => e.target.value !== (x.confirmation ?? '') && put(x, { confirmation: e.target.value || undefined })} /></label>
               <label>Ordered <input type="date" value={x.orderedOn ?? ''} onChange={(e) => put(x, { orderedOn: e.target.value || undefined })} /></label>
               <label>Expected <input type="date" value={x.expectedOn ?? ''} onChange={(e) => put(x, { expectedOn: e.target.value || undefined })} /></label>

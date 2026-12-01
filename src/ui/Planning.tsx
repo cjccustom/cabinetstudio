@@ -4,7 +4,7 @@
 // dates and warnings. Installs already promised to a client are never moved by it.
 import { useEffect, useMemo, useState } from 'react';
 import { PHASES, jobHours, saveCapacity, saveCosts, savePlan, useShop, type ShopJob } from '../shop/shop';
-import { defaultCosts, historyReport, laborSuggestions, type JobCategory, type Ledger } from '../model/ledger';
+import { defaultCosts, overheadNeedsConfirming, historyReport, laborSuggestions, type JobCategory, type Ledger } from '../model/ledger';
 import { addDays, capacityOf, checkPlan, planPhaseLabel, planPhaseOf, suggestPlan, weekOf, type JobPlan, type PlanJob, type PlanPhase } from '../model/capacity';
 import { loadLive, useLive } from './Dashboard';
 import { Section } from './fields';
@@ -36,8 +36,9 @@ function CostSettings() {
     <Section title="Labor costs">
       <div className="grid2">
         <label>Direct labor, $ an hour <input inputMode="decimal" defaultValue={c.directLaborRate} onBlur={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v) && v >= 0) void saveCosts({ ...costs, directLaborRate: v }); }} /></label>
-        <label>Overhead, $ an hour <input inputMode="decimal" placeholder="Not set" defaultValue={c.overheadPerHour ?? ''} onBlur={(e) => { const t = e.target.value.trim(); const v = parseFloat(t); if (!t) void saveCosts({ ...costs, overheadPerHour: null }); else if (Number.isFinite(v) && v >= 0) void saveCosts({ ...costs, overheadPerHour: v }); }} /></label>
+        <label>Overhead, $ an hour <input inputMode="decimal" placeholder="Not set" defaultValue={c.overheadPerHour ?? ''} onBlur={(e) => { const t = e.target.value.trim(); const v = parseFloat(t); if (!t) void saveCosts({ ...costs, overheadPerHour: null, overheadConfirmed: false }); else if (Number.isFinite(v) && v >= 0) void saveCosts({ ...costs, overheadPerHour: v, overheadConfirmed: true }); }} /></label>
       </div>
+      {overheadNeedsConfirming({ ...defaultCosts(), ...costs }) && <p className="warn">Overhead is saved as $0 an hour, from before “not set” was separate from 0. Is that right? <button className="mini" onClick={() => void saveCosts({ ...costs, overheadPerHour: 0, overheadConfirmed: true })}>Yes, no overhead</button> <button className="mini" onClick={() => void saveCosts({ ...costs, overheadPerHour: null, overheadConfirmed: false })}>Not set yet</button></p>}
       <p className="hint">What an hour costs the shop (wages with taxes and insurance, then rent, tools and the rest spread over the hours), for each job’s actual profit. Separate from the billing rate on the Quote tab, which customers pay.</p>
     </Section>
   );
