@@ -1,0 +1,26 @@
+# Urgent consultation commissioning
+
+- Coordination `b6d14fffc7e5be454521709624c483314ee8538c`, M2-C baseline `3653970e92d2c76308873c7eb2ab8852631176c8`.
+- Cabinet Consult build 1 source `2a58ffdc29db0f98669a4323c4f5f6630764a413`. The universal development app uses the separate application ID `com.cjccustomcarpentry.cabinetconsultation`, targets iOS/iPadOS 17 or later, and has no Shop Clock code, shared container, widget or server configuration. Native Xcode reused the existing Apple Development identity for local signing.
+- Claude’s [desktop packet handoff](https://github.com/cjccustom/cabinetstudio/blob/166fb0fb3919491c6f8f708cd5dfa33c31bf366e/docs/development/HANDOFF.md) uses Files and PDF markup. Keep scan attachments with the local packet. The signed scan app and the PDFs run independently. The attachment workflow makes no changes to the issued estimate, desk-side design or pricing.
+
+## Rehearsal and evidence
+
+| Check | Status |
+| --- | --- |
+| Targeted fixtures | `bash ios/Tests/check-room-scan.sh` passed all four groups. Coverage includes original asset bytes, archive reopen, explicit save and cancellation, and legacy synthetic file-URL import. |
+| Universal device build | Unsigned device build succeeded. Native Xcode signed and ran build 1. `codesign --verify --strict` passed, the app specifies both device families, and the signed app carries no App Group, cloud or APNs entitlements. Signed debug dylib SHA-256 `867a4955109480b0f856d2ef7fe3636e806de42da2cd81ddfc7d3f9795ec8d01`. |
+| Physical iPhone | Xcode confirmed launch and Device Hub listed Cabinet Consult installed on iPhone 15 Pro, iOS 18.7.8. |
+| Camera authorization, capture, cancel, save, reopen while offline and share | Owner rehearsal requested. Physical results pending. |
+| Physical iPad, native Files picker and packet offline | Device Hub detected the physical iPad on iPadOS 26.6. Installation requires the owner to enable Developer Mode. Native Files picker and packet rehearsal remain pending. |
+
+## Meeting device workflow
+
+1. On the iPhone, open **Cabinet Consult**. Under **Room Scans**, add and select the property, then add and select a floor and room. Tap **Capture with RoomPlan → Start scanning**, allow the camera, scan the room, then tap **Finish scan → Save scan → Done**. Open the saved revision. Mark scan dimensions as estimated and verify critical dimensions on site.
+2. When offline, save each original from the revision with **Share RoomPlan JSON** and **Share USDZ model** into a room-specific folder under **On My iPhone**. When ready to transfer, turn Wi‑Fi and Bluetooth back on and AirDrop each file to the owner’s iPad or Mac. In iPad Files, move the attachments alongside the offline consultation packet. Preview the USDZ in Files. The app’s **Import Room Scan JSON** command accepts the legacy CJC Room Scan v1/v2 format. The native CapturedRoom JSON is an original attachment for review and backup. Avoid importing it into the desktop room editor.
+3. On the iPad, keep Claude’s PDFs under **On My iPad** and open them once before leaving. Turn on Airplane Mode, turn Wi‑Fi off and reopen the sent proposal PDF, drawings and consultation worksheet in Files. Mark up a copy of the worksheet with Pencil or type notes separately. Leave the original issued proposal intact.
+4. If the new capture does not work, use the installed **CJC Room Scan** on the iPhone and **Send the scan** to export its legacy JSON and, when available, the USDZ. If capture is unavailable, record tape/laser measurements and utility positions in the worksheet or Notes, and keep the sent proposal and drawings as local PDFs.
+
+For a fresh local build, run `xcodegen generate --spec ios/consultation.yml` and open the generated **CabinetConsultation.xcodeproj**. In **Signing & Capabilities**, select the existing Apple Developer team. In the toolbar select the connected, unlocked iPhone or iPad and choose **Product → Run**. The separate consultation project leaves the existing Shop Clock Xcode project alone.
+
+M1g remains paused at `f9e9a5c53a2e74154d09d81579be0617ea958c87`. This work used fictional fixtures and no production service, desktop deployment or ledger writes.
