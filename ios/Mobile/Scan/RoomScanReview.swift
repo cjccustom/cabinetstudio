@@ -1,4 +1,6 @@
+import CoreTransferable
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct RoomScanReview: View {
     let revision: RoomScanRevision
@@ -6,8 +8,10 @@ struct RoomScanReview: View {
     var body: some View {
         Group {
             switch revision.source {
-            case .legacy(_, let scan): LegacyRoomScanReview(scan: scan)
-            case .roomPlan(let geometry, _, _): CapturedRoomReview(geometry: geometry)
+            case .legacy(let data, let scan):
+                LegacyRoomScanReview(scan: scan, original: data)
+            case .roomPlan(let geometry, let capturedRoom, let usdz):
+                CapturedRoomReview(geometry: geometry, capturedRoom: capturedRoom, usdz: usdz)
             }
         }
         .navigationTitle("Revision \(revision.revision)")
@@ -17,6 +21,7 @@ struct RoomScanReview: View {
 
 private struct LegacyRoomScanReview: View {
     let scan: LegacyRoomScan
+    let original: Data
     private var unresolved: Set<String> { Set(scan.openingsNeedingWallReview) }
 
     var body: some View {
@@ -24,6 +29,11 @@ private struct LegacyRoomScanReview: View {
             Section {
                 Text("Estimated · field verification required").foregroundStyle(.orange)
                 Text("Original Room Scan file retained").foregroundStyle(.secondary)
+            }
+            Section("Export") {
+                ShareLink(item: OriginalScanJSON(data: original), preview: SharePreview("Original CJC Room Scan")) {
+                    Label("Share original Room Scan JSON", systemImage: "square.and.arrow.up")
+                }
             }
             Section("Plan") {
                 Canvas { context, size in
@@ -81,6 +91,8 @@ private struct LegacyRoomScanReview: View {
 
 private struct CapturedRoomReview: View {
     let geometry: RoomPlanGeometry
+    let capturedRoom: URL
+    let usdz: URL
 
     var body: some View {
         let unresolved = Set(geometry.openingsNeedingWallReview)
@@ -88,6 +100,16 @@ private struct CapturedRoomReview: View {
             Section {
                 Text("Estimated · field verification required").foregroundStyle(.orange)
                 Text("Original captured-room JSON and USDZ retained").foregroundStyle(.secondary)
+            }
+            Section("Export") {
+                ShareLink(item: CapturedRoomJSON(url: capturedRoom), preview: SharePreview("RoomPlan JSON")) {
+                    Label("Share RoomPlan JSON", systemImage: "square.and.arrow.up")
+                }
+                ShareLink(item: RoomModel(url: usdz), preview: SharePreview("Room model")) {
+                    Label("Share USDZ model", systemImage: "square.and.arrow.up")
+                }
+                Text("Save to Files for an offline copy or AirDrop to your own device. Open the USDZ in Files to view the model.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Captured surfaces") {
                 ForEach(geometry.surfaces) { surface in
@@ -103,5 +125,30 @@ private struct CapturedRoomReview: View {
                 }
             }
         }
+    }
+}
+
+private struct OriginalScanJSON: Transferable {
+    let data: Data
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .json) { $0.data }
+            .suggestedFileName("cjc-room-scan.json")
+    }
+}
+
+private struct CapturedRoomJSON: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .json) { SentTransferredFile($0.url) }
+    }
+}
+
+private struct RoomModel: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .usdz) { SentTransferredFile($0.url) }
     }
 }
