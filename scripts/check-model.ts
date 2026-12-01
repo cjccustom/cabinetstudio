@@ -36,7 +36,7 @@ import { ballpark, categoriesOf, categoryOf, comparableQuote, defaultRateCard } 
 import { termsHtml } from "../portal/src/pages";
 import { CJC_TERMS } from "../src/model/terms";
 import { cutCabinets, newDetail } from "../src/drawings/details";
-import { fittedDrop, moldHeight, pictureRuns, underFascia } from "../src/model/coffer";
+import { cofferOf, defaultCoffer, fittedDrop, moldHeight, perimeterBottom, pictureRuns, underFascia } from "../src/model/coffer";
 import { cabinetMoldings, moldCategories } from "../src/model/moldings";
 import { ladderIssues, ladderOf } from "../src/model/ladder";
 import { newOpening } from "../src/model/room";
@@ -2456,6 +2456,26 @@ eq('portal: online agreement has no paper signature lines', [quoteDoc(p).include
   eq('drawings: every customer sheet is well-formed (attribute values close properly)', set.filter((x) => /[^=]""[\s/>]/.test(x.svg)).map((x) => x.number).join(), '');
   eq('rooms: each title block shows its room\'s sheet number', set.find((x) => x.number === '2-A1')!.svg.includes('>2-A1</text>'), true);
   eq('rooms: removing the pantry leaves the kitchen as it was', JSON.stringify(removeRoom(back, roomTabs(back)[1].id).cabinets) === JSON.stringify(p.cabinets) && !(removeRoom(back, roomTabs(back)[1].id).rooms ?? []).length, true);
+}
+
+// CS-638: a paneled perimeter soffit under picture moulding: the frame (stiles and rails) hangs one reveal
+// below the moulding's bottom edge, its front edge flush with the fascia face; layer 2 framing fills from
+// layer 1 down to the frame's top (a fictional room)
+{
+  const room = { width: 150, depth: 160, height: 104.25 };
+  const ceiling = { ...defaultCoffer, on: true, perimeter: true, perimeterWidth: 4, walls: { front: 13.5, back: 0.75, left: 0.75, right: 0.75 }, drop: 4, joint: 'tongue' as const, picture: 'custom:Picture Moulding:1.5x0.8125:shop', panels: { front: { stile: 2.5, rail: 2.5, size: 24 } } };
+  const pp = { ...sampleProject(), room: { ...sampleProject().room, ...room }, cabinets: [], ceiling } as unknown as Project;
+  const c = cofferOf(pp);
+  const parts = cofferParts(pp, c);
+  const bot = perimeterBottom(pp, c);
+  const frame = parts.filter((x) => /^Perimeter, front soffit (rail|stile)/.test(x.name));
+  const fascia = parts.find((x) => x.name === 'Perimeter, front fascia')!.boxes[0];
+  const rung = parts.find((x) => x.name.startsWith('Perimeter, front rung'))!;
+  const panel = parts.find((x) => x.name.startsWith('Perimeter, front soffit panel'))!.boxes[0];
+  eq('CS-638 the soffit frame hangs 1/4" below the picture moulding’s bottom edge', frame.length > 0 && frame.every((x) => Math.abs(x.boxes[0].min[1] - (bot - 0.25)) < 1e-6), true);
+  eq('CS-638 its front edge comes to the fascia face (no slot behind the moulding)', Math.abs(Math.min(...frame.map((x) => x.boxes[0].min[2])) - fascia.min[2]) < 1e-6, true);
+  eq('CS-638 the inset panel stays inside the frame’s thickness', panel.min[1] >= bot - 0.25 - 1e-6 && panel.min[1] + panel.size[1] <= bot + 0.5 + 1e-6, true);
+  eq('CS-638 layer 2 runs from the frame’s top up to layer 1: here a full 2x4 on edge, no rip', `${Math.abs(rung.boxes[0].min[1] - (bot - 0.25 + 0.75)) < 1e-6}|${rung.width}|${/full width \(no rip\)/.test(rung.note ?? '')}`, 'true|3.5|true');
 }
 
 // CS-637: where the case top sits. Under a normal top rail: flush with the top of the sides, in rabbets
