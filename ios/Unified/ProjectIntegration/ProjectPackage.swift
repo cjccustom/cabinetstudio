@@ -22,6 +22,8 @@ struct ProjectPackage: Codable, Equatable, Sendable {
     let assets: [Asset]
     let visits: [ConsultationExchange.Visit]
     let scans: [Scan]
+    var sitePhotos: [SitePhoto]? = nil
+    var issuedFingerprint: String? = nil
 
     struct Snapshot: Codable, Equatable, Sendable {
         struct Customer: Codable, Equatable, Sendable {
@@ -76,6 +78,14 @@ struct ProjectPackage: Codable, Equatable, Sendable {
         let byteCount: Int
         let sha256: String
         let sourceRevisionID: String?
+    }
+
+    struct SitePhoto: Codable, Equatable, Sendable, Identifiable {
+        var id: String { assetID }
+        let assetID: String
+        let visitID: String
+        let location: ConsultationExchange.Location
+        let recordedAt: Date
     }
 
     struct Scan: Codable, Equatable, Sendable {
@@ -166,6 +176,12 @@ struct ProjectPackage: Codable, Equatable, Sendable {
                       sha256: hash, sourceRevisionID: sourceRevisionID), file)
     }
 
+    static func verify(_ asset: Asset, at file: URL) throws {
+        let actual = try Self.asset(id: asset.id, title: asset.title, role: asset.role,
+                                    mediaType: asset.mediaType, sourceRevisionID: asset.sourceRevisionID, file: file)
+        guard actual.asset == asset else { throw ManifestError("An attachment failed SHA-256 verification.") }
+    }
+
     func write(_ url: URL, inputs: [Input]) throws {
         try validate()
         let json = try ConsultationExchange.encoder.encode(self)
@@ -228,7 +244,7 @@ struct ProjectPackage: Codable, Equatable, Sendable {
 
     func validate() throws {
         guard format == "cabinet-studio.project-exchange", version == 2,
-              assets.count <= 512, scans.count <= 512, visits.count <= 512 else {
+              assets.count <= 512, scans.count <= 512, visits.count <= 512, (sitePhotos?.count ?? 0) <= 512 else {
             throw ManifestError("Unsupported package format, version or record count.")
         }
         try Self.checkIDs([project.authority, project.id, packageID, projectRevisionID] + [previousProjectRevisionID].compactMap { $0 })
@@ -245,7 +261,7 @@ struct ProjectPackage: Codable, Equatable, Sendable {
         }
         switch direction {
         case .project:
-            guard let snapshot, visits.isEmpty, scans.isEmpty,
+            guard let snapshot, visits.isEmpty, scans.isEmpty, sitePhotos?.isEmpty != false, issuedFingerprint == nil,
                   assets.contains(where: { $0.role == .proposal }),
                   assets.allSatisfy({ [.proposal, .drawings, .rendering, .photograph].contains($0.role) }),
                   previousProjectRevisionID != projectRevisionID,
@@ -272,11 +288,24 @@ struct ProjectPackage: Codable, Equatable, Sendable {
             }
         case .visitReturn:
             guard snapshot == nil, previousProjectRevisionID == nil, !visits.isEmpty,
-                  assets.allSatisfy({ [.annotatedPDF, .scanJSON, .scanUSDZ].contains($0.role) }) else {
+                  assets.allSatisfy({ [.annotatedPDF, .scanJSON, .scanUSDZ, .photograph].contains($0.role) }) else {
                 throw ManifestError("A visit return must reference a project revision and contain visit records.")
+            }
+            if let issuedFingerprint {
+                guard issuedFingerprint.utf8.count == 64, issuedFingerprint.utf8.allSatisfy({
+                    (48...57).contains($0) || (97...102).contains($0)
+                }) else { throw ManifestError("The issued package fingerprint is invalid.") }
             }
             try Self.unique(scans.map(\.revisionID))
             let roles = Dictionary(uniqueKeysWithValues: assets.map { ($0.id, $0.role) })
+            let photos = sitePhotos ?? []
+            try Self.unique(photos.map(\.assetID))
+            let visitIDs = Set(visits.map(\.visitID))
+            guard Set(photos.map(\.assetID)) == Set(assets.filter { $0.role == .photograph }.map(\.id)),
+                  photos.allSatisfy({ visitIDs.contains($0.visitID) }) else {
+                throw ManifestError("Each site photograph must belong to one visit.")
+            }
+            for photo in photos { try Self.checkLocation(photo.location) }
             let referenced = scans.flatMap { [$0.jsonAssetID] + [$0.usdzAssetID].compactMap { $0 } }
             try Self.unique(referenced)
             guard Set(referenced) == Set(assets.filter({ $0.role == .scanJSON || $0.role == .scanUSDZ }).map(\.id)) else {
@@ -301,12 +330,14 @@ struct ProjectPackage: Codable, Equatable, Sendable {
         }
         let locations = Set(snapshot.rooms.map(\.location))
         let issued = Set(source.assets.filter { $0.role == .proposal || $0.role == .drawings }.map(\.id))
+        let annotatable = issued.union(source.assets.filter { $0.role == .rendering }.map(\.id))
         let envelope = ConsultationExchange(packageID: packageID, createdAt: createdAt, project: project,
                                             documents: [], visits: visits, scans: [])
         try envelope.validate(in: .init(project: project, locations: locations))
         guard visits.allSatisfy({ Set($0.issuedDocumentRevisionIDs).isSubset(of: issued) }),
               scans.allSatisfy({ locations.contains($0.location) }),
-              assets.filter({ $0.role == .annotatedPDF }).allSatisfy({ $0.sourceRevisionID.map(issued.contains) == true }) else {
+              (sitePhotos ?? []).allSatisfy({ locations.contains($0.location) }),
+              assets.filter({ $0.role == .annotatedPDF }).allSatisfy({ $0.sourceRevisionID.map(annotatable.contains) == true }) else {
             throw ManifestError("An entry refers to an unknown room or issued document.")
         }
     }

@@ -3,7 +3,11 @@ import SwiftUI
 struct VisitDraftView: View {
     private enum NotesField { case discussion, decisions }
 
+    enum Part { case notes, selections, measurements, utilities, followUps }
+
     let project: WorkspaceProject
+    var part: Part? = nil
+    var keepsRecovery = false
     @Environment(\.dismiss) private var dismiss
     @FocusState private var notesField: NotesField?
     @State private var original: VisitDraft?
@@ -12,29 +16,33 @@ struct VisitDraftView: View {
     @State private var discarding = false
     @State private var message: String?
     @State private var saved = false
+    @State private var recovered: VisitDraft?
+    @State private var persisting = false
 
     private var dirty: Bool { original.map { $0 != draft } ?? false }
 
     var body: some View {
         Form {
             if original != nil {
-                Section("Meeting notes") {
-                    TextField("Discussion", text: $draft.discussion, axis: .vertical)
-                        .focused($notesField, equals: .discussion)
-                        .accessibilityIdentifier("visit-discussion")
-                    TextField("Decisions", text: $draft.decisions, axis: .vertical)
-                        .focused($notesField, equals: .decisions)
-                        .accessibilityIdentifier("visit-decisions")
+                if part == nil || part == .notes {
+                    Section("Meeting notes") {
+                        TextField("Discussion", text: $draft.discussion, axis: .vertical)
+                            .focused($notesField, equals: .discussion)
+                            .accessibilityIdentifier("visit-discussion")
+                        TextField("Decisions", text: $draft.decisions, axis: .vertical)
+                            .focused($notesField, equals: .decisions)
+                            .accessibilityIdentifier("visit-decisions")
+                    }
                 }
-                selections
-                measurements
-                utilities
-                followUps
+                if part == nil || part == .selections { selections }
+                if part == nil || part == .measurements { measurements }
+                if part == nil || part == .utilities { utilities }
+                if part == nil || part == .followUps { followUps }
             } else if message == nil {
                 ProgressView("Opening draft")
             }
         }
-        .navigationTitle("Visit draft")
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
@@ -43,7 +51,7 @@ struct VisitDraftView: View {
                     Spacer()
                     Button("Save draft", action: save)
                         .buttonStyle(.borderedProminent)
-                        .disabled(!dirty || saving)
+                        .disabled(!dirty || saving || persisting)
                 }
                 if let message {
                     Label(message, systemImage: saved ? "checkmark.circle" : "exclamationmark.circle")
@@ -58,24 +66,52 @@ struct VisitDraftView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Close") {
-                    if dirty { discarding = true } else { dismiss() }
+                    if keepsRecovery ? (recovered.map { $0 != draft } ?? false) : dirty {
+                        discarding = true
+                    } else {
+                        dismiss()
+                    }
                 }
-                .disabled(saving)
+                .disabled(saving || persisting)
             }
         }
-        .interactiveDismissDisabled(dirty || saving)
+        .interactiveDismissDisabled(dirty || saving || persisting)
         .confirmationDialog("Discard unsaved edits?", isPresented: $discarding, titleVisibility: .visible) {
             Button("Discard edits", role: .destructive) { dismiss() }
         }
-        .onChange(of: draft) { _, _ in if dirty { message = nil } }
+        .onChange(of: draft) { _, _ in
+            if keepsRecovery {
+                guard draft != recovered else { return }
+                persistRecovery()
+            } else if dirty {
+                message = nil
+            }
+        }
         .task {
             do {
                 let current = try await ConsultationDraftStore.local.read(for: project.id)
+                let offline = keepsRecovery ? try await ConsultationDraftStore.local.recovery(for: project.id) : nil
                 original = current
-                draft = current
+                recovered = offline ?? current
+                draft = offline ?? current
+                if offline != nil {
+                    saved = true
+                    message = "Recovered in-progress edits."
+                }
             } catch {
                 message = error.localizedDescription
             }
+        }
+    }
+
+    private var title: String {
+        switch part {
+        case .notes: "Notes and decisions"
+        case .selections: "Selections"
+        case .measurements: "Measurements"
+        case .utilities: "Utility locations"
+        case .followUps: "Follow-ups"
+        case nil: "Visit draft"
         }
     }
 
@@ -157,15 +193,41 @@ struct VisitDraftView: View {
         }
     }
 
+    private func persistRecovery() {
+        guard !persisting, !saving, let recovered, draft != recovered else { return }
+        persisting = true
+        Task {
+            defer { persisting = false }
+            var last = recovered
+            do {
+                while draft != last {
+                    let edited = draft
+                    try await ConsultationDraftStore.local.recover(edited, replacing: last, for: project.id)
+                    last = edited
+                    self.recovered = edited
+                }
+                saved = true
+                message = "In-progress edits saved on this device."
+            } catch {
+                saved = false
+                message = error.localizedDescription
+            }
+        }
+    }
+
     private func save() {
         guard let original else { return }
         notesField = nil
         let edited = draft
         saving = true
         Task {
-            defer { saving = false }
+            defer {
+                saving = false
+                if keepsRecovery { persistRecovery() }
+            }
             do {
                 try await ConsultationDraftStore.local.save(edited, replacing: original, for: project)
+                if keepsRecovery { try await ConsultationDraftStore.local.clearRecovery(for: project.id, matching: edited) }
                 self.original = edited
                 saved = true
                 message = "Draft saved on this device."

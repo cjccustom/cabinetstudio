@@ -15,6 +15,13 @@ struct IntegratedProject {
               })
     }
 
+    func workspace(for meeting: ConsultationMeeting) -> WorkspaceProject {
+        let base = workspace
+        guard !meeting.usesPreviousDraft else { return base }
+        return .init(id: .init(rawValue: base.id.rawValue + "-" + meeting.id), name: base.name, scope: base.scope,
+                     phase: base.phase, property: base.property, fixtureCode: base.fixtureCode, rooms: base.rooms)
+    }
+
     var scanRoot: URL {
         ConsultationStorage.root.appending(path: "Integrated Project Scans").appending(path: entry.key)
     }
@@ -59,12 +66,19 @@ struct IntegratedProject {
     }
 }
 
+struct ConsultationMeeting: Codable, Sendable, Identifiable {
+    let id: String
+    let usesPreviousDraft: Bool
+}
+
 actor IntegratedProjectFiles {
     typealias Package = ProjectPackage
 
     static let local = IntegratedProjectFiles(root: ConsultationStorage.root.appending(path: "Project Attachments"))
     private let root: URL
     private var scanLibraries: [String: RoomScanLibrary] = [:]
+    private var recording = Set<String>()
+    private var maintained = false
     private var scanArchives: [String: RoomScanArchive] = [:]
 
     init(root: URL) { self.root = root }
@@ -80,45 +94,212 @@ actor IntegratedProjectFiles {
         return library
     }
 
+    func meeting(in project: IntegratedProject) throws -> ConsultationMeeting {
+        maintainStorage()
+        let url = meetingURL(in: project)
+        do {
+            return try JSONDecoder().decode(ConsultationMeeting.self, from: Data(contentsOf: url))
+        } catch CocoaError.fileReadNoSuchFile {
+            let next = ConsultationMeeting(id: UUID().uuidString.lowercased(), usesPreviousDraft: true)
+            return try writeMeeting(next, in: project)
+        }
+    }
+
+    func newMeeting(in project: IntegratedProject, after completed: ConsultationMeeting) async throws -> ConsultationMeeting {
+        guard recording.insert(project.entry.key).inserted else {
+            throw Package.ManifestError("A visit is already being updated.")
+        }
+        defer { recording.remove(project.entry.key) }
+        guard try meeting(in: project).id == completed.id,
+              let visit = try returns(in: project).first(where: { $0.manifest.packageID == completed.id })?.manifest.visits.first else {
+            throw Package.ManifestError("Record the current meeting before starting a separate visit.")
+        }
+        let next = ConsultationMeeting(id: UUID().uuidString.lowercased(), usesPreviousDraft: false)
+        let workspace = project.workspace(for: next)
+        let pending = VisitDraft(
+            selections: visit.selections.filter { $0.status != .selected }.map { row in
+                .init(id: UUID(uuidString: row.id) ?? UUID(), item: row.item, choice: row.choice,
+                      status: row.status == .deferred ? .deferred : .proposed)
+            },
+            followUps: visit.followUps.filter { !$0.completed }.map { row in
+                .init(id: UUID(uuidString: row.id) ?? UUID(), action: row.action, owner: row.owner)
+            }
+        )
+        try await ConsultationDraftStore.local.save(pending, replacing: VisitDraft(), for: workspace)
+        return try writeMeeting(next, in: project)
+    }
+
+    private func writeMeeting(_ next: ConsultationMeeting, in project: IntegratedProject) throws -> ConsultationMeeting {
+        let url = meetingURL(in: project)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(next).write(to: url, options: .atomic)
+        return next
+    }
+
+    private func meetingURL(in project: IntegratedProject) -> URL {
+        root.appending(path: "Active Meetings").appending(path: project.entry.key + ".json")
+    }
+
     func original(_ asset: Package.Asset, in project: IntegratedProject) throws -> URL {
+        try historicalCopy(asset, from: project.entry.source)
+    }
+
+    func historicalCopy(_ asset: Package.Asset, from source: Package.Verified) throws -> URL {
+        maintainStorage()
         let directory = root.appending(path: "Issued Copies")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let suffix = asset.mediaType == "application/pdf" ? ".pdf" : asset.mediaType == "image/png" ? ".png" : ".jpg"
         let url = directory.appending(path: asset.sha256 + suffix)
-        if !FileManager.default.fileExists(atPath: url.path) {
-            try project.entry.source.extract(asset: asset, to: url)
+        if FileManager.default.fileExists(atPath: url.path) {
+            do {
+                try Package.verify(asset, at: url)
+                try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+                return url
+            } catch {
+                try FileManager.default.removeItem(at: url)
+            }
         }
+        try source.extract(asset: asset, to: url)
         return url
     }
 
-    func annotations(in project: IntegratedProject) throws -> [Package.Input] {
-        let folder = copies(in: project)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
-            .filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }.map { url in
-                let asset = try JSONDecoder().decode(Package.Asset.self, from: Data(contentsOf: url))
-                return (asset, url.deletingPathExtension().appendingPathExtension("pdf"))
-            }
+    private func annotations(in project: IntegratedProject, meeting: ConsultationMeeting) throws -> [Package.Input] {
+        let folder = meetingFolder(in: project, meeting: meeting).appending(path: "Annotated Copies")
+        return try records(in: folder, as: Package.Asset.self).map { asset in
+            let file = folder.appending(path: asset.id + ".pdf")
+            try Package.verify(asset, at: file)
+            return (asset, file)
+        }
     }
 
-    func saveAnnotation(_ bytes: Data, against original: Package.Asset, in project: IntegratedProject) throws {
-        guard original.role == .proposal || original.role == .drawings,
+    func annotationDraft(against asset: Package.Asset, in project: IntegratedProject, meeting: ConsultationMeeting) throws -> Data? {
+        do { return try Data(contentsOf: drawingURL(asset, project, meeting)) }
+        catch CocoaError.fileReadNoSuchFile { return nil }
+    }
+
+    func saveDrawing(_ data: Data, against asset: Package.Asset, in project: IntegratedProject,
+                     meeting: ConsultationMeeting) throws {
+        try requireEditable(meeting, in: project)
+        let url = drawingURL(asset, project, meeting)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+    }
+
+    func saveAnnotation(_ bytes: Data, against original: Package.Asset, in project: IntegratedProject,
+                        meeting: ConsultationMeeting) throws {
+        try requireEditable(meeting, in: project)
+        guard [.proposal, .drawings, .rendering].contains(original.role),
               project.entry.source.manifest.assets.contains(original) else {
-            throw Package.ManifestError("Choose an issued PDF to annotate.")
+            throw Package.ManifestError("Choose an issued document or rendering to annotate.")
         }
-        let folder = copies(in: project)
+        let folder = meetingFolder(in: project, meeting: meeting).appending(path: "Annotated Copies")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let id = UUID().uuidString.lowercased()
         let pdf = folder.appending(path: id + ".pdf")
-        let record = folder.appending(path: id + ".json")
+        let record = folder.appending(path: safeKey(original.id) + ".json")
         try bytes.write(to: pdf, options: .atomic)
         do {
+            let previous = (try? Data(contentsOf: record)).flatMap { try? JSONDecoder().decode(Package.Asset.self, from: $0) }
             let asset = try Package.asset(id: id, title: original.title + " · annotated copy", role: .annotatedPDF,
                                           mediaType: "application/pdf", sourceRevisionID: original.id, file: pdf)
             try JSONEncoder().encode(asset.asset).write(to: record, options: .atomic)
+            if let previous { try? FileManager.default.removeItem(at: folder.appending(path: previous.id + ".pdf")) }
         } catch {
             try? FileManager.default.removeItem(at: pdf)
             throw error
+        }
+    }
+
+    struct Photo: Codable, Identifiable, Sendable {
+        let metadata: Package.SitePhoto
+        let asset: Package.Asset
+        var id: String { asset.id }
+    }
+
+    func photos(in project: IntegratedProject, meeting: ConsultationMeeting) throws -> [Photo] {
+        try records(in: photoFolder(in: project, meeting: meeting), as: Photo.self)
+            .sorted { $0.metadata.recordedAt < $1.metadata.recordedAt }
+    }
+
+    func photoFile(_ photo: Photo, project: IntegratedProject, meeting: ConsultationMeeting) throws -> URL {
+        let file = photoFolder(in: project, meeting: meeting).appending(path: photo.id + ".jpg")
+        try Package.verify(photo.asset, at: file)
+        return file
+    }
+
+    func savePhoto(_ jpeg: Data, location: ConsultationExchange.Location,
+                   project: IntegratedProject, meeting: ConsultationMeeting) throws {
+        try requireEditable(meeting, in: project)
+        guard project.entry.snapshot.rooms.contains(where: { $0.location == location }) else {
+            throw Package.ManifestError("Choose a room before saving the photograph.")
+        }
+        let folder = photoFolder(in: project, meeting: meeting)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let id = UUID().uuidString.lowercased()
+        let url = folder.appending(path: id + ".jpg")
+        try jpeg.write(to: url, options: .atomic)
+        do {
+            let room = project.entry.snapshot.rooms.first { $0.location == location }?.roomName ?? "Room"
+            let asset = try Package.asset(id: id, title: room + " · site photograph", role: .photograph,
+                                          mediaType: "image/jpeg", file: url)
+            let photo = Photo(metadata: .init(assetID: id, visitID: meeting.id, location: location, recordedAt: Date()),
+                              asset: asset.asset)
+            try JSONEncoder().encode(photo).write(to: folder.appending(path: id + ".json"), options: .atomic)
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            throw error
+        }
+    }
+
+    private func requireEditable(_ meeting: ConsultationMeeting, in project: IntegratedProject) throws {
+        guard !recording.contains(project.entry.key), try self.meeting(in: project).id == meeting.id,
+              !FileManager.default.fileExists(atPath: returnFolder(in: project).appending(path: meeting.id + ".csx").path) else {
+            throw Package.ManifestError("This meeting is being recorded or is already closed.")
+        }
+    }
+
+    private func records<T: Decodable>(in folder: URL, as type: T.Type) throws -> [T] {
+        do {
+            return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+                .filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+                .map { try JSONDecoder().decode(type, from: Data(contentsOf: $0)) }
+        } catch CocoaError.fileReadNoSuchFile { return [] }
+    }
+
+    private func drawingURL(_ asset: Package.Asset, _ project: IntegratedProject, _ meeting: ConsultationMeeting) -> URL {
+        meetingFolder(in: project, meeting: meeting).appending(path: "Ink").appending(path: safeKey(asset.id) + ".json")
+    }
+
+    private func safeKey(_ identifier: String) -> String {
+        ConsultationExchange.digest(Data(identifier.utf8))
+    }
+
+    private func meetingFolder(in project: IntegratedProject, meeting: ConsultationMeeting) -> URL {
+        root.appending(path: "Meetings").appending(path: project.entry.key).appending(path: meeting.id)
+    }
+
+    private func photoFolder(in project: IntegratedProject, meeting: ConsultationMeeting) -> URL {
+        meetingFolder(in: project, meeting: meeting).appending(path: "Photos")
+    }
+
+    private func maintainStorage() {
+        guard !maintained else { return }
+        maintained = true
+        let files = FileManager.default
+        // Return Staging contains disposable scratch files only. At startup no writer exists.
+        try? files.removeItem(at: root.appending(path: "Return Staging"))
+        let cache = root.appending(path: "Issued Copies")
+        let entries = (try? files.contentsOfDirectory(at: cache, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? []
+        let dated = entries.compactMap { url -> (URL, Date, Int)? in
+            guard let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+                  let changed = values.contentModificationDate, let count = values.fileSize else { return nil }
+            return (url, changed, count)
+        }.sorted { $0.1 > $1.1 }
+        var bytes = 0
+        let cutoff = Date().addingTimeInterval(-30 * 24 * 3600)
+        for (url, changed, count) in dated {
+            bytes += count
+            if changed < cutoff || bytes > 256 * 1024 * 1024 { try? files.removeItem(at: url) }
         }
     }
 
@@ -152,15 +333,43 @@ actor IntegratedProjectFiles {
         return file
     }
 
-    func record(_ project: IntegratedProject, visitedAt: Date) async throws {
-        let draft = try await ConsultationDraftStore.local.read(for: project.workspace.id)
-        guard draft != VisitDraft() else { throw Package.ManifestError("Save a visit draft before recording the visit.") }
+    func record(_ project: IntegratedProject, meeting: ConsultationMeeting, visitedAt: Date) async throws {
+        guard recording.insert(project.entry.key).inserted else {
+            throw Package.ManifestError("A visit is already being recorded.")
+        }
+        defer { recording.remove(project.entry.key) }
+        let prior = try returns(in: project)
+        guard try self.meeting(in: project).id == meeting.id,
+              !prior.contains(where: { $0.manifest.packageID == meeting.id }) else {
+            throw Package.ManifestError("This meeting is already recorded. Start a separate visit to create another record.")
+        }
+        let workspace = project.workspace(for: meeting)
+        let store = ConsultationDraftStore.local
+        let saved = try await store.read(for: workspace.id)
+        let draft = try await store.recovery(for: workspace.id) ?? saved
+        try draft.validate(for: workspace)
         let now = Date()
         let source = project.entry.source.manifest
         let documents = source.assets.filter { $0.role == .proposal || $0.role == .drawings }.map(\.id)
         let visit = try ProjectExchange.visit(draft, visitedAt: min(visitedAt, now), recordedAt: now,
-                                              issued: documents, location: project.wireLocation)
-        var inputs = try annotations(in: project)
+                                              issued: documents, visitID: meeting.id, location: project.wireLocation)
+        var inputs = try annotations(in: project, meeting: meeting)
+        let photos = try photos(in: project, meeting: meeting)
+        inputs += try photos.map { ($0.asset, try photoFile($0, project: project, meeting: meeting)) }
+        if meeting.usesPreviousDraft {
+            let recordedAssets = Set(prior.flatMap { $0.manifest.assets.map(\.id) })
+            let issued = safeKey(source.projectRevisionID)
+            let legacy = root.appending(path: "Annotations").appending(path: project.entry.key).appending(path: issued)
+            let replaced = Set(inputs.compactMap { $0.asset.sourceRevisionID })
+            inputs += try records(in: legacy, as: Package.Asset.self)
+                .filter { !recordedAssets.contains($0.id) && !replaced.contains($0.sourceRevisionID ?? "") }
+                .map { asset in
+                    let file = legacy.appending(path: asset.id + ".pdf")
+                    try Package.verify(asset, at: file)
+                    return (asset, file)
+                }
+        }
+        let recordedScanIDs = Set(prior.flatMap { $0.manifest.scans.map(\.revisionID) })
         var scans: [Package.Scan] = []
         let temp = root.appending(path: "Return Staging").appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
@@ -172,6 +381,7 @@ actor IntegratedProjectFiles {
             guard let first = history.revisions.first else { continue }
             for revision in history.revisions {
                 let id = revision.id.uuidString.lowercased()
+                guard !recordedScanIDs.contains(id) else { continue }
                 let json: URL
                 let usd: URL?
                 switch revision.source {
@@ -200,9 +410,14 @@ actor IntegratedProjectFiles {
                                    jsonAssetID: jsonID, usdzAssetID: modelID))
             }
         }
-        let package = Package(direction: .visitReturn, packageID: UUID().uuidString.lowercased(), createdAt: now,
+        guard draft != VisitDraft() || !inputs.isEmpty else {
+            throw Package.ManifestError("Add meeting notes, a saved annotated copy, a photo or a new room scan before recording.")
+        }
+        let package = Package(direction: .visitReturn, packageID: meeting.id, createdAt: now,
                               project: source.project, projectRevisionID: source.projectRevisionID,
-                              previousProjectRevisionID: nil, snapshot: nil, assets: inputs.map(\.asset), visits: [visit], scans: scans)
+                              previousProjectRevisionID: nil, snapshot: nil, assets: inputs.map(\.asset), visits: [visit], scans: scans,
+                              sitePhotos: photos.isEmpty ? nil : photos.map(\.metadata),
+                              issuedFingerprint: project.entry.source.fingerprint)
         try package.validateReturn(against: source)
         let folder = returnFolder(in: project)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -213,8 +428,4 @@ actor IntegratedProjectFiles {
         root.appending(path: "Visit History").appending(path: project.entry.key)
     }
 
-    private func copies(in project: IntegratedProject) -> URL {
-        let revision = ConsultationExchange.digest(Data(project.entry.source.manifest.projectRevisionID.utf8))
-        return root.appending(path: "Annotations").appending(path: project.entry.key).appending(path: revision)
-    }
 }

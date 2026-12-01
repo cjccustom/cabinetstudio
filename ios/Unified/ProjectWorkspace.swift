@@ -129,7 +129,7 @@ struct VisitDraft: Equatable, Codable, Sendable {
         var completed = false
     }
 
-    fileprivate func validate(for project: WorkspaceProject) throws {
+    func validate(for project: WorkspaceProject) throws {
         let rooms = Set(project.rooms.map(\.id))
         for row in selections where row.item.blank || row.choice.blank {
             throw ConsultationDraftStore.DraftError.invalidEntry("Enter an item and choice for each selection.")
@@ -200,6 +200,28 @@ actor ConsultationDraftStore {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let bytes = try JSONEncoder().encode(Record(schema: 1, project: project.id, draft: draft))
         try bytes.write(to: url(for: project.id, extension: "json"), options: .atomic)
+    }
+
+    func recovery(for id: WorkspaceProject.ID) throws -> VisitDraft? {
+        guard let bytes = try readFile(url(for: id, extension: "recovery")) else { return nil }
+        guard let record = try? JSONDecoder().decode(Record.self, from: bytes),
+              record.schema == 1, record.project == id else { throw DraftError.unreadable }
+        return record.draft
+    }
+
+    func recover(_ draft: VisitDraft, replacing original: VisitDraft, for id: WorkspaceProject.ID) throws {
+        let current = try recovery(for: id) ?? read(for: id)
+        guard current == original || current == draft else { throw DraftError.changed }
+        guard draft != current else { return }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(Record(schema: 1, project: id, draft: draft))
+            .write(to: url(for: id, extension: "recovery"), options: .atomic)
+    }
+
+    func clearRecovery(for id: WorkspaceProject.ID, matching draft: VisitDraft) throws {
+        if try recovery(for: id) == draft {
+            try FileManager.default.removeItem(at: url(for: id, extension: "recovery"))
+        }
     }
 
     private func readFile(_ url: URL) throws -> Data? {

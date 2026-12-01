@@ -65,7 +65,7 @@ function validate(m) {
   }
   if (m.direction === 'project') {
     const p = m.snapshot;
-    requireThat(p && !m.visits.length && !m.scans.length && m.projectRevisionID !== m.previousProjectRevisionID &&
+    requireThat(p && !m.visits.length && !m.scans.length && m.issuedFingerprint == null && (m.sitePhotos == null || Array.isArray(m.sitePhotos) && !m.sitePhotos.length) && m.projectRevisionID !== m.previousProjectRevisionID &&
       m.assets.some(a => a.role === 'proposal') &&
       m.assets.every(a => ['proposal', 'drawings', 'photograph', 'rendering'].includes(a.role)), 'Invalid project payload');
     for (const field of [p.name, p.customer?.name]) text(field);
@@ -87,7 +87,8 @@ function validate(m) {
     return;
   }
   requireThat(m.direction === 'visitReturn' && m.snapshot == null && m.previousProjectRevisionID == null && m.visits.length &&
-    m.assets.every(a => ['annotatedPDF', 'scanJSON', 'scanUSDZ'].includes(a.role)), 'Invalid visit return');
+    m.assets.every(a => ['annotatedPDF', 'scanJSON', 'scanUSDZ', 'photograph'].includes(a.role)), 'Invalid visit return');
+  if (m.issuedFingerprint != null) requireThat(typeof m.issuedFingerprint === 'string' && checksum.test(m.issuedFingerprint), 'Invalid issued fingerprint');
   unique(m.visits.map(v => v.revisionID));
   unique(m.scans.map(s => s.revisionID));
   for (const visit of m.visits) {
@@ -119,6 +120,16 @@ function validate(m) {
       requireThat(typeof r.completed === 'boolean', 'Invalid follow-up status');
     }
   }
+  const photos = m.sitePhotos ?? [];
+  list(photos);
+  unique(photos.map(photo => photo.assetID));
+  const visitIDs = new Set(m.visits.map(v => v.visitID));
+  for (const photo of photos) {
+    location(photo.location); date(photo.recordedAt);
+    requireThat(visitIDs.has(photo.visitID) && descriptors.get(photo.assetID)?.role === 'photograph',
+      'A site photograph must reference a visit and a photograph attachment');
+  }
+  requireThat(photos.length === m.assets.filter(a => a.role === 'photograph').length, 'Unreferenced site photograph');
   const referenced = [];
   for (const s of m.scans) {
     id(s.scanID); location(s.location); date(s.recordedAt);
@@ -284,20 +295,34 @@ function validateChains(records, series, origin) {
   requireThat(count === records.length, 'Circular revision history');
 }
 
-function review(issued, returned, archive, approve = false) {
-  const project = inspect(issued).manifest;
+function review(issued, returned, archive, reviewedToken) {
+  const { manifest: project, fingerprint: issuedFingerprint } = inspect(issued);
   const { manifest: m, fingerprint } = inspect(returned);
   requireThat(project.direction === 'project' && m.direction === 'visitReturn' && sameProject(project.project, m.project) &&
     project.projectRevisionID === m.projectRevisionID, 'Return does not belong to the selected issued project revision');
+  requireThat(m.issuedFingerprint == null || m.issuedFingerprint === issuedFingerprint, 'Return was recorded against different issued package bytes');
   const rooms = new Set(project.snapshot.rooms.map(r => location(r.location)));
   const docs = new Set(project.assets.filter(a => ['proposal', 'drawings'].includes(a.role)).map(a => a.id));
+  const annotatable = new Set([...docs, ...project.assets.filter(a => a.role === 'rendering').map(a => a.id)]);
   requireThat(m.visits.every(v => v.issuedDocumentRevisionIDs.every(d => docs.has(d)) &&
     [...v.measurements, ...v.utilities].every(r => rooms.has(location(r.location)))) &&
     m.scans.every(s => rooms.has(location(s.location))) &&
-    m.assets.filter(a => a.role === 'annotatedPDF').every(a => docs.has(a.sourceRevisionID)),
+    (m.sitePhotos ?? []).every(p => rooms.has(location(p.location))) &&
+    m.assets.filter(a => a.role === 'annotatedPDF').every(a => annotatable.has(a.sourceRevisionID)),
   'Return references an unknown room or issued document');
-  const history = existsSync(archive) ? readdirSync(archive).filter(n => n.endsWith('.csx'))
-    .map(n => inspect(resolve(archive, n)).manifest).filter(r => sameProject(r.project, m.project)) : [];
+  const inventory = existsSync(archive) ? readdirSync(archive).filter(n => n.endsWith('.csx')).sort()
+    .map(name => ({ name, ...inspect(resolve(archive, name)) })) : [];
+  requireThat(inventory.every(item => item.manifest.direction === 'visitReturn'), 'Unexpected package in return archive');
+  const approvalToken = hash(stable({
+    purpose: 'cabinet-studio-return-approval-v1',
+    archive: resolve(archive),
+    issued: issuedFingerprint,
+    returned: fingerprint,
+    inventory: inventory.map(item => [item.name, item.fingerprint]),
+  }));
+  const approve = reviewedToken !== undefined;
+  if (approve) requireThat(reviewedToken === approvalToken, 'Issued project, return or archive changed since review');
+  const history = inventory.map(item => item.manifest).filter(r => sameProject(r.project, m.project));
   for (const prior of history.filter(r => r.packageID === m.packageID)) {
     requireThat(equal(prior, m), 'An existing package ID has different content');
   }
@@ -306,7 +331,8 @@ function review(issued, returned, archive, approve = false) {
   const assets = combine(history.flatMap(x => x.assets), m.assets, 'id');
   validateChains(visits.records, 'visitID', v => v.visitedAt);
   validateChains(scans.records, 'scanID', s => location(s.location));
-  const duplicate = visits.added + scans.added + assets.added === 0;
+  const photos = combine(history.flatMap(x => x.sitePhotos ?? []), m.sitePhotos ?? [], 'assetID');
+  const duplicate = visits.added + scans.added + assets.added + photos.added === 0;
   if (approve && !duplicate) {
     mkdirSync(archive, { recursive: true });
     const target = resolve(archive, fingerprint + '.csx');
@@ -318,8 +344,8 @@ function review(issued, returned, archive, approve = false) {
     } finally { if (existsSync(pending)) unlinkSync(pending); }
   }
   return { ...summarize(m), status: duplicate ? 'duplicate' : approve ? 'approved' : 'preview',
-    additions: { visits: visits.added, scans: scans.added, assets: assets.added }, fingerprint,
-    visitRecords: m.visits, scanRecords: m.scans };
+    additions: { visits: visits.added, scans: scans.added, assets: assets.added }, fingerprint, approvalToken,
+    visitRecords: m.visits, scanRecords: m.scans, sitePhotos: m.sitePhotos ?? [] };
 }
 function extract(file, assetID, output) {
   const { manifest, offsets } = inspect(file);
@@ -348,15 +374,14 @@ try {
   else if (command === 'extract' && args.length === 3) result = extract(...args);
   else if (command === 'review' && args.length === 3) result = review(...args);
   else if (command === 'approve' && args.length === 4) {
-    const [issued, returned, archive, reviewedFingerprint] = args;
+    const [issued, returned, archive, reviewedToken] = args;
     mkdirSync(archive, { recursive: true });
     const lock = resolve(archive, '.approval-lock');
     mkdirSync(lock);
     try {
-      requireThat(inspect(returned).fingerprint === reviewedFingerprint, 'Return changed since review');
-      result = review(issued, returned, archive, true);
+      result = review(issued, returned, archive, reviewedToken);
     } finally { rmdirSync(lock); }
-  } else throw new Error('Usage: pack DESIGN MAP OUT | verify FILE | extract FILE ASSET_ID OUT | review ISSUED RETURN ARCHIVE | approve ISSUED RETURN ARCHIVE REVIEW_FINGERPRINT');
+  } else throw new Error('Usage: pack DESIGN MAP OUT | verify FILE | extract FILE ASSET_ID OUT | review ISSUED RETURN ARCHIVE | approve ISSUED RETURN ARCHIVE APPROVAL_TOKEN');
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 } catch (error) {
   console.error('Exchange: ' + error.message);

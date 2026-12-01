@@ -28,9 +28,10 @@ struct ProjectExchange {
     }
 
     static func visit(_ draft: VisitDraft, visitedAt: Date, recordedAt: Date, issued: [String],
+                      visitID: String? = nil,
                       location: (WorkspaceProject.Room.ID?) throws -> Package.Location) throws -> Package.Visit {
         try Package.Visit(
-            visitID: identifier(), revisionID: identifier(), previousRevisionID: nil,
+            visitID: visitID ?? identifier(), revisionID: identifier(), previousRevisionID: nil,
             visitedAt: visitedAt, recordedAt: recordedAt, issuedDocumentRevisionIDs: issued,
             discussion: draft.discussion, decisions: draft.decisions,
             selections: draft.selections.map {

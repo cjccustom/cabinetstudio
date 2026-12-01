@@ -23,6 +23,7 @@ actor IntegratedProjectCatalog {
         (ConsultationStorage.testRoot ?? .documentsDirectory).appending(path: "Consultation Packages")
     }
     let root: URL
+    private var clearedPreviousPreviews = false
 
     init(root: URL) { self.root = root }
 
@@ -36,6 +37,7 @@ actor IntegratedProjectCatalog {
     }
 
     func catalog() throws -> [Entry] {
+        clearPreviousPreviews()
         let projects = try history()
         let grouped = Dictionary(grouping: projects, by: { $0.manifest.project })
         return try grouped.values.map { imported in
@@ -47,6 +49,7 @@ actor IntegratedProjectCatalog {
     }
 
     func preview(_ url: URL) throws -> Preview {
+        clearPreviousPreviews()
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         // Validate before copying so an oversized or unsupported file never enters local storage.
@@ -85,6 +88,13 @@ actor IntegratedProjectCatalog {
 
     func dismiss(_ preview: Preview) {
         try? FileManager.default.removeItem(at: preview.project.file)
+    }
+
+    private func clearPreviousPreviews() {
+        guard !clearedPreviousPreviews else { return }
+        clearedPreviousPreviews = true
+        // An approved package has already moved to Issued History.
+        try? FileManager.default.removeItem(at: root.appending(path: "Preview"))
     }
 
     private func evaluate(_ package: Package.Verified) throws -> Preview {

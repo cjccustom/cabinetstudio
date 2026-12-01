@@ -28,22 +28,49 @@ final class ProjectIntegrationUITests: XCTestCase {
     func testMobileVisitReturn() {
         let app = launchIntegration()
         importProject(app)
-        app.buttons["asset-proposal"].tap()
-        let annotate = app.buttons["Annotate copy"]
-        XCTAssertTrue(annotate.waitForExistence(timeout: 8))
-        annotate.tap()
-        enter("Verify appliance clearance", into: "annotation-note", app)
-        app.buttons["Save annotated copy"].tap()
-        XCTAssertTrue(app.staticTexts["Annotated copy saved for the visit return."].waitForExistence(timeout: 8))
-        back(from: "Issued Alder Proposal", app)
+        annotate("proposal", title: "Issued Alder Proposal", in: app)
+        annotate("drawings", title: "Issued Kitchen Drawing", in: app)
+        annotate("rendering", title: "Pantry rendering fixture", in: app)
 
-        reveal(app.buttons["Edit visit draft"], in: app)
-        app.buttons["Edit visit draft"].tap()
-        enter("Confirm pantry hardware with the customer.", into: "visit-discussion", app)
-        app.buttons["Save draft"].tap()
-        XCTAssertTrue(app.staticTexts["Draft saved on this device."].waitForExistence(timeout: 8))
+        let discussion = "Confirm pantry hardware with the customer."
+        openDraft(app)
+        enter(discussion, into: "visit-discussion", app)
+        XCTAssertTrue(app.staticTexts["In-progress edits saved on this device."].waitForExistence(timeout: 20))
         app.buttons["Close"].tap()
 
+        let photos = app.buttons["Site photographs"]
+        reveal(photos, in: app)
+        photos.tap()
+        choose("Sample Property / Main Level / Alder Kitchen", using: "photo-room", app)
+        app.buttons["Import fictional photograph"].tap()
+        XCTAssertTrue(app.buttons["site-photo"].waitForExistence(timeout: 15))
+
+        app.terminate()
+        app.launch()
+        openImportedProject(app)
+        openDraft(app)
+        let recovered = app.descendants(matching: .any)["visit-discussion"].firstMatch
+        XCTAssertEqual(recovered.value as? String, discussion)
+        app.buttons["Close"].tap()
+        let proposal = app.buttons["asset-proposal"]
+        reveal(proposal, in: app)
+        proposal.tap()
+        XCTAssertTrue(app.buttons["Annotate copy"].waitForExistence(timeout: 12))
+        app.buttons["Annotate copy"].tap()
+        let inkRestored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"),
+                                                     object: app.buttons["Save annotated copy"])
+        XCTAssertEqual(XCTWaiter.wait(for: [inkRestored], timeout: 15), .completed)
+        app.buttons["Close"].tap()
+        back(from: "Issued Alder Proposal", app)
+        reveal(photos, in: app)
+        photos.tap()
+        let photo = app.buttons["site-photo"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        photo.tap()
+        XCTAssertTrue(app.images["Alder Kitchen · site photograph"].waitForExistence(timeout: 10))
+        screenshot("recovered-site-photo", app)
+        back(from: "Alder Kitchen · site photograph", app)
+        back(from: "Site photographs", app)
         reveal(app.buttons["Room scans"], in: app)
         app.buttons["Room scans"].tap()
         choose("Sample Property", using: "scan-property", app)
@@ -66,6 +93,29 @@ final class ProjectIntegrationUITests: XCTestCase {
         XCTAssertTrue(status.waitForExistence(timeout: 8))
         XCTAssertTrue(status.label.hasPrefix("Exported "))
         screenshot("exported-return", app)
+        XCTAssertFalse(app.buttons["Record visit return"].exists)
+        let recorded = app.buttons["recorded-consultation"].firstMatch
+        reveal(recorded, in: app)
+        recorded.tap()
+        XCTAssertTrue(app.staticTexts[discussion].waitForExistence(timeout: 10))
+        back(from: "Recorded visit", app)
+        let separate = app.buttons["Start separate visit"]
+        reveal(separate, in: app)
+        separate.tap()
+        app.buttons["Start new visit"].tap()
+        openDraft(app)
+        let nextDiscussion = "Second fictional consultation."
+        enter(nextDiscussion, into: "visit-discussion", app)
+        XCTAssertTrue(app.staticTexts["In-progress edits saved on this device."].waitForExistence(timeout: 20))
+        app.buttons["Close"].tap()
+        reveal(app.buttons["Record visit return"], in: app)
+        app.buttons["Record visit return"].tap()
+        app.buttons["Record visit"].tap()
+        XCTAssertTrue(app.buttons["Start separate visit"].waitForExistence(timeout: 15))
+        let visits = app.buttons.matching(identifier: "recorded-consultation")
+        reveal(visits.element(boundBy: 1), in: app)
+        XCTAssertEqual(visits.count, 2)
+
     }
 
     @MainActor
@@ -168,6 +218,43 @@ final class ProjectIntegrationUITests: XCTestCase {
     }
 
     @MainActor
+    private func annotate(_ role: String, title: String, in app: XCUIApplication) {
+        let asset = app.buttons["asset-" + role]
+        reveal(asset, in: app)
+        asset.tap()
+        let action = app.buttons["Annotate copy"]
+        XCTAssertTrue(action.waitForExistence(timeout: 10))
+        action.tap()
+        let canvas = app.descendants(matching: .any)["annotation-canvas"].firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: 12))
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.34))
+            .press(forDuration: 0.08, thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.62)))
+        let save = app.buttons["Save annotated copy"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: save)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed, "Touch ink must be saved without a typed note.")
+        screenshot("ink-" + role, app)
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Annotated copy saved for the visit return."].waitForExistence(timeout: 15))
+        back(from: title, app)
+    }
+
+    @MainActor
+    private func openDraft(_ app: XCUIApplication) {
+        let draft = app.buttons["Edit visit draft"]
+        reveal(draft, in: app)
+        draft.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["visit-discussion"].firstMatch.waitForExistence(timeout: 12))
+    }
+
+    @MainActor
+    private func openImportedProject(_ app: XCUIApplication) {
+        let project = app.buttons["Demo Alder Kitchen"]
+        XCTAssertTrue(project.waitForExistence(timeout: 15))
+        if !app.staticTexts["Sample Carpenter"].exists { project.tap() }
+        XCTAssertTrue(app.staticTexts["Sample Carpenter"].waitForExistence(timeout: 15))
+    }
+
+    @MainActor
     private func back(from title: String, _ app: XCUIApplication) {
         app.navigationBars[title].buttons.firstMatch.tap()
     }
@@ -193,9 +280,9 @@ final class ProjectIntegrationUITests: XCTestCase {
 
     @MainActor
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<3 where !element.isHittable {
-            app.descendants(matching: .any)["integrated-project-content"].firstMatch.swipeUp()
-        }
+        let list = app.descendants(matching: .any)["integrated-project-content"].firstMatch
+        for _ in 0..<4 where !element.isHittable { list.swipeUp() }
+        for _ in 0..<4 where !element.isHittable { list.swipeDown() }
         XCTAssertTrue(element.isHittable)
     }
 

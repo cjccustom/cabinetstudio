@@ -3,7 +3,11 @@ import SwiftUI
 
 struct IntegratedProjectView: View {
     let project: IntegratedProject
-    @State private var editing = false
+    @Environment(\.horizontalSizeClass) private var width
+    @State private var editing: DraftRoute?
+    @State private var meeting: ConsultationMeeting?
+    @State private var destination: Route?
+    @State private var separateVisit = false
     @State private var recording = false
     @State private var date = Date()
     @State private var busy = false
@@ -11,7 +15,26 @@ struct IntegratedProjectView: View {
     @State private var returns: [ProjectPackage.Verified] = []
     private let files = IntegratedProjectFiles.local
 
+    private struct DraftRoute: Identifiable {
+        let id = UUID()
+        var part: VisitDraftView.Part? = nil
+    }
+
+    private enum Route: Hashable { case asset(String), photos, scans }
+
+    private var complete: Bool {
+        returns.contains { $0.manifest.packageID == meeting?.id }
+    }
+
     var body: some View {
+        if width == .regular {
+            content.navigationDestination(item: $destination) { route in screen(route) }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         List {
             Section("Customer") {
                 Text(project.entry.snapshot.customer.name)
@@ -25,7 +48,7 @@ struct IntegratedProjectView: View {
             Section("Issued documents and images") {
                 ForEach(project.entry.source.manifest.assets) { asset in
                     NavigationLink {
-                        ImportedAssetView(project: project, asset: asset)
+                        screen(.asset(asset.id))
                     } label: {
                         VStack(alignment: .leading) {
                             Text(asset.title)
@@ -35,14 +58,32 @@ struct IntegratedProjectView: View {
                     .accessibilityIdentifier("asset-" + asset.role.rawValue)
                 }
             }
-            Section("Consultation") {
-                Button("Edit visit draft") { editing = true }
-                NavigationLink("Room scans") { IntegratedRoomScanView(project: project) }
-                Button("Record visit return") { date = Date(); recording = true }.disabled(busy)
+            Section("Current meeting") {
+                if complete {
+                    Text("This meeting is recorded.")
+                    Button("Start separate visit") { separateVisit = true }.disabled(busy)
+                } else if meeting != nil {
+                    Button("Edit visit draft") { editing = DraftRoute() }
+                    NavigationLink("Site photographs") { screen(.photos) }
+                    Button("Record visit return") { date = Date(); recording = true }.disabled(busy)
+                }
+                NavigationLink("Room scans") { screen(.scans) }
             }
             Section("Visit history") {
                 if returns.isEmpty { Text("No visits recorded") }
                 ForEach(returns, id: \.manifest.packageID) { item in
+                    NavigationLink {
+                        RecordedConsultationView(item: item, project: project)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(item.manifest.visits[0].visitedAt.formatted(date: .abbreviated, time: .shortened))
+                            let open = item.manifest.visits[0].followUps.filter { !$0.completed }.count
+                            let decisions = item.manifest.visits[0].selections.filter { $0.status != .selected }.count
+                            Text("\(open) open follow-ups · \(decisions) pending selections")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("recorded-consultation")
                     Button {
                         perform {
                             let url = try await files.export(item)
@@ -55,23 +96,72 @@ struct IntegratedProjectView: View {
                     .accessibilityIdentifier("export-visit")
                     .disabled(busy)
                 }
-                if let status { Text(status).accessibilityIdentifier("visit-return-status") }
             }
         }
         .accessibilityIdentifier("integrated-project-content")
         .navigationTitle(project.entry.snapshot.name)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let status {
+                Text(status)
+                    .font(.footnote)
+                    .accessibilityIdentifier("visit-return-status")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(.regularMaterial)
+            }
+        }
         .task {
-            do { returns = try await files.returns(in: project) }
+            do {
+                returns = try await files.returns(in: project)
+                meeting = try await files.meeting(in: project)
+            }
             catch { status = error.localizedDescription }
         }
-        .fullScreenCover(isPresented: $editing) {
-            NavigationStack { VisitDraftView(project: project.workspace) }
+        .toolbar {
+            if width == .regular, meeting != nil {
+                Menu("Workspace", systemImage: "rectangle.split.2x1") {
+                    if !complete {
+                        Section("Meeting") {
+                            Button("Notes and decisions") { editing = DraftRoute(part: .notes) }
+                            Button("Selections") { editing = DraftRoute(part: .selections) }
+                            Button("Measurements") { editing = DraftRoute(part: .measurements) }
+                            Button("Utility locations") { editing = DraftRoute(part: .utilities) }
+                            Button("Follow-ups") { editing = DraftRoute(part: .followUps) }
+                            Button("Site photographs") { destination = .photos }
+                        }
+                    }
+                    Section("Project files") {
+                        ForEach(project.entry.source.manifest.assets) { asset in
+                            Button(asset.title) { destination = .asset(asset.id) }
+                        }
+                        Button("Room scans") { destination = .scans }
+                    }
+                }
+            }
+        }
+        .fullScreenCover(item: $editing) { route in
+            if let meeting {
+                NavigationStack {
+                    VisitDraftView(project: project.workspace(for: meeting), part: route.part, keepsRecovery: true)
+                }
+            }
+        }
+        .confirmationDialog("Start a separate visit?", isPresented: $separateVisit, titleVisibility: .visible) {
+            Button("Start new visit") {
+                perform {
+                    guard let meeting else { return }
+                    self.meeting = try await files.newMeeting(in: project, after: meeting)
+                    status = "New visit started."
+                }
+            }
+        } message: {
+            Text("The recorded visit stays in history. Unfinished follow-ups and pending selections carry forward. Notes and attachments stay with the recorded visit.")
         }
         .sheet(isPresented: $recording) {
             NavigationStack {
                 Form {
                     DatePicker("Visit date", selection: $date, in: ...Date().addingTimeInterval(1))
-                    Text("Record the saved visit draft and its current room scans and annotated copies.")
+                    Text("Record this meeting with its notes, saved marked copies, photographs, and new room scan revisions.")
                     if let status { Text(status) }
                 }
                 .navigationTitle("Record visit return")
@@ -80,7 +170,8 @@ struct IntegratedProjectView: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Record visit") {
                             perform {
-                                try await files.record(project, visitedAt: date)
+                                guard let meeting else { return }
+                                try await files.record(project, meeting: meeting, visitedAt: date)
                                 returns = try await files.returns(in: project)
                                 recording = false
                                 status = "Visit recorded."
@@ -91,6 +182,20 @@ struct IntegratedProjectView: View {
                 }
             }
             .interactiveDismissDisabled(busy)
+        }
+    }
+
+    @ViewBuilder
+    private func screen(_ route: Route) -> some View {
+        switch route {
+        case .asset(let id):
+            if let asset = project.entry.source.manifest.assets.first(where: { $0.id == id }) {
+                ImportedAssetView(project: project, asset: asset, meeting: complete ? nil : meeting)
+            }
+        case .photos:
+            if let meeting { ConsultationPhotosView(project: project, meeting: meeting) }
+        case .scans:
+            IntegratedRoomScanView(project: project)
         }
     }
 
@@ -109,12 +214,10 @@ struct IntegratedProjectView: View {
 private struct ImportedAssetView: View {
     let project: IntegratedProject
     let asset: ProjectPackage.Asset
+    let meeting: ConsultationMeeting?
     @State private var fileURL: URL?
-    @State private var note = ""
-    @State private var page = 1
-    @State private var adding = false
+    @State private var marking = false
     @State private var status: String?
-    @State private var saving = false
     private let files = IntegratedProjectFiles.local
 
     var body: some View {
@@ -122,16 +225,10 @@ private struct ImportedAssetView: View {
             if let url = fileURL {
                 if asset.mediaType == "application/pdf", let pdf = PDFDocument(url: url) {
                     ReadOnlyPDF(document: pdf).accessibilityIdentifier("imported-PDF")
+                } else if let image = ConsultationImages.thumbnail(url) {
+                    Image(uiImage: image).resizable().scaledToFit().accessibilityLabel(asset.title)
                 } else {
-                    GeometryReader { proxy in
-                        if let image = Self.thumbnail(url) {
-                            Image(uiImage: image).resizable().scaledToFit()
-                                .frame(width: proxy.size.width, height: proxy.size.height)
-                                .accessibilityLabel(asset.title)
-                        } else {
-                            ContentUnavailableView("Image unavailable", systemImage: "photo")
-                        }
-                    }
+                    ContentUnavailableView("Issued file unavailable", systemImage: "doc")
                 }
             } else if status == nil {
                 ProgressView("Opening issued file")
@@ -143,67 +240,79 @@ private struct ImportedAssetView: View {
         .navigationTitle(asset.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if asset.mediaType == "application/pdf" && fileURL != nil {
-                Button("Annotate copy") { note = ""; page = 1; adding = true }
+            if meeting != nil, fileURL != nil, [.proposal, .drawings, .rendering].contains(asset.role) {
+                Button("Annotate copy") { marking = true }
             }
         }
         .task {
             do { fileURL = try await files.original(asset, in: project) }
             catch { status = error.localizedDescription }
         }
-        .fullScreenCover(isPresented: $adding) {
-            NavigationStack {
-                Form {
-                    TextField("Note", text: $note, axis: .vertical)
-                        .accessibilityIdentifier("annotation-note")
-                    Stepper("Page \(page)", value: $page, in: 1...max(1, fileURL.flatMap(PDFDocument.init(url:))?.pageCount ?? 1))
-                    Text("The note is added to a separate PDF copy for the visit return.")
-                    if let status { Text(status) }
-                }
-                .navigationTitle("Annotate copy")
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { adding = false }.disabled(saving) }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Save annotated copy", action: annotate)
-                            .disabled(saving || note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .fullScreenCover(isPresented: $marking) {
+            if let meeting, let fileURL {
+                NavigationStack {
+                    ConsultationInkView(project: project, meeting: meeting, asset: asset, original: fileURL) {
+                        status = "Annotated copy saved for the visit return."
                     }
                 }
             }
-            .interactiveDismissDisabled(saving || !note.isEmpty)
         }
     }
+}
 
-    private func annotate() {
-        guard let url = fileURL, let pdf = PDFDocument(url: url), let sheet = pdf.page(at: page - 1) else { return }
-        let bounds = sheet.bounds(for: .mediaBox)
-        let annotation = PDFAnnotation(bounds: CGRect(x: bounds.minX + 12, y: bounds.minY + 12,
-                                                      width: max(1, bounds.width - 24), height: min(100, bounds.height)),
-                                       forType: .freeText, withProperties: nil)
-        annotation.contents = note
-        annotation.font = .systemFont(ofSize: 12)
-        annotation.fontColor = .black
-        annotation.color = UIColor(red: 1, green: 0.96, blue: 0.8, alpha: 1)
-        sheet.addAnnotation(annotation)
-        guard let data = pdf.dataRepresentation() else { status = "The annotated PDF copy could not be created."; return }
-        saving = true
-        Task {
-            defer { saving = false }
-            do {
-                try await files.saveAnnotation(data, against: asset, in: project)
-                adding = false
-                status = "Annotated copy saved for the visit return."
-            } catch { status = error.localizedDescription }
+private struct RecordedConsultationView: View {
+    let item: ProjectPackage.Verified
+    let project: IntegratedProject
+
+    var body: some View {
+        List {
+            ForEach(item.manifest.visits, id: \.revisionID) { visit in
+                Section("Meeting notes") {
+                    LabeledContent("Date", value: visit.visitedAt.formatted())
+                    if !visit.discussion.isEmpty { Text(visit.discussion) }
+                    if !visit.decisions.isEmpty { LabeledContent("Decisions", value: visit.decisions) }
+                }
+                Section("Selections") {
+                    ForEach(visit.selections, id: \.id) { row in
+                        LabeledContent(row.item, value: row.choice + " · " + row.status.rawValue.capitalized)
+                    }
+                }
+                Section("Measurements and utilities") {
+                    ForEach(visit.measurements, id: \.id) { row in
+                        LabeledContent(row.label, value: "\(row.value.formatted()) \(row.unit.rawValue) · \(row.provenance.rawValue)")
+                        Text(location(row.location)).font(.caption)
+                    }
+                    ForEach(visit.utilities, id: \.id) { row in
+                        LabeledContent(row.kind.rawValue.capitalized, value: row.description)
+                        Text(location(row.location)).font(.caption)
+                    }
+                }
+                Section("Follow-ups") {
+                    ForEach(visit.followUps, id: \.id) { row in
+                        Label(row.action, systemImage: row.completed ? "checkmark.circle" : "circle")
+                        if !row.owner.isEmpty { Text(row.owner).font(.caption) }
+                    }
+                }
+                Section("Site photographs") {
+                    ForEach((item.manifest.sitePhotos ?? []).filter { $0.visitID == visit.visitID }) { photo in
+                        Text(location(photo.location))
+                        if let asset = item.manifest.assets.first(where: { $0.id == photo.assetID }) {
+                            NavigationLink(asset.title) {
+                                ConsultationPhotoPreview(title: asset.title) {
+                                    try await IntegratedProjectFiles.local.historicalCopy(asset, from: item)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
+        .navigationTitle("Recorded visit")
     }
 
-    private static func thumbnail(_ url: URL) -> UIImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 2200
-              ] as CFDictionary) else { return nil }
-        return UIImage(cgImage: thumb)
+    private func location(_ location: ConsultationExchange.Location) -> String {
+        guard let room = project.entry.snapshot.rooms.first(where: { $0.location == location }) else { return location.roomID }
+        return [room.propertyName, room.floorName, room.roomName].joined(separator: " / ")
     }
 }
 

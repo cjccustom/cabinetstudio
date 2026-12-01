@@ -38,7 +38,7 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Owner
             LSItemContentTypes: [com.cjccustomcarpentry.cabinetstudio.exchange]
-        NSCameraUsageDescription: Cabinet Studio uses the camera and LiDAR to scan a room you select.
+        NSCameraUsageDescription: Cabinet Studio uses the camera to take consultation photographs and camera and LiDAR to scan a room you select.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:
