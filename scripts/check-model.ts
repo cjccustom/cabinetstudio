@@ -2458,13 +2458,40 @@ eq('portal: online agreement has no paper signature lines', [quoteDoc(p).include
   eq('rooms: removing the pantry leaves the kitchen as it was', JSON.stringify(removeRoom(back, roomTabs(back)[1].id).cabinets) === JSON.stringify(p.cabinets) && !(removeRoom(back, roomTabs(back)[1].id).rooms ?? []).length, true);
 }
 
+// CS-637: where the case top sits. Under a normal top rail: flush with the top of the sides, in rabbets
+// (11/16" high, the dado depth into the side), so the crown nailer fastens to it and the rail laps into
+// the opening. Under a tall rail (over 2"): the case stops below and the rail laps the top by topRailLap.
+{
+  const top = (ps: ReturnType<typeof buildParts>) => ps.find((x) => x.role === 'top')!;
+  const rail = (ps: ReturnType<typeof buildParts>) => ps.find((x) => x.name === 'Top rail')!;
+  for (const [kind, h] of [['wall', 30], ['tall', 84]] as const) {
+    const c = { ...b21, id: `ct-${kind}`, kind, name: 'C1', width: 30, height: h, depth: 12 };
+    const ps = buildParts(c, s, { left: false, right: false });
+    const t = top(ps).boxes[0], r = rail(ps).boxes[0];
+    eq(`CS-637 ${kind}, normal top rail: the case top is flush with the top of the sides and the rail, in rabbets`, `${Math.abs(t.min[1] + t.size[1] - h) < 1e-6}|${/rabbets at the top of the sides/.test(top(ps).note ?? '')}|${Math.abs(r.min[1] + r.size[1] - h) < 1e-6}`, 'true|true|true');
+    eq(`CS-637 ${kind}: the rail laps into the opening by its width less the top's thickness`, +(t.min[1] - r.min[1]).toFixed(4), +(s.topRailWidth - s.boxActualThickness).toFixed(4));
+    const lay = sidePanelLayout({ ...sampleProject(), settings: s, cabinets: [c] } as Project, c, { x: 0, y: 0, w: 8, h: 8 })!;
+    eq(`CS-637 ${kind}: the side panel drawing calls for a rabbet across the top, not a dado`, lay.notes.some((n) => /^Rabbets .* across the top for the top/.test(n)), true);
+  }
+  const tall = { ...b21, id: 'ct-tr', kind: 'tall' as const, name: 'T1', width: 30, height: 98.75, depth: 12, overrides: { topRailWidth: 6 } };
+  const t6 = top(buildParts(tall, s, { left: false, right: false })).boxes[0];
+  eq('CS-637 tall rail: the rail laps 1/2" below the case top by default', +(t6.min[1] - (98.75 - 6)).toFixed(4), 0.5);
+  const t6b = top(buildParts({ ...tall, overrides: { topRailWidth: 6, topRailLap: 0.25 } }, s, { left: false, right: false })).boxes[0];
+  eq('CS-637 tall rail: the lap is a setting (here 1/4")', +(t6b.min[1] - (98.75 - 6)).toFixed(4), 0.25);
+  const baseC = { ...b21, id: 'ct-b', kind: 'base' as const, name: 'B1', width: 30, height: 34.5, depth: 24 };
+  eq('CS-637 base cases keep their stretchers at the top', buildParts(baseC, s, { left: false, right: false }).filter((x) => x.role === 'stretcher').length, 2);
+  const fl = { ...s, construction: 'frameless' as const };
+  const ft = top(buildParts({ ...b21, id: 'ct-f', kind: 'wall' as const, name: 'W1', width: 30, height: 30, depth: 12 }, fl, { left: false, right: false })).boxes[0];
+  eq('CS-637 frameless wall: the top is flush with the top of the sides', Math.abs(ft.min[1] + ft.size[1] - 30) < 1e-6, true);
+}
+
 // An extended top rail stands above the case: hidden sides and the back stop at the case top
 {
   const tall = { ...b21, id: 'tl', kind: 'tall' as const, name: 'T1', width: 31.75, height: 98.75, depth: 12, overrides: { topRailWidth: 6 } };
   const ps = buildParts(tall, s, { left: false, right: false });
   const side = ps.find((x) => x.name === 'Side')!, top = ps.find((x) => x.name === 'Top')!, back = ps.find((x) => x.name === 'Back')!;
   const caseTop = top.boxes[0].min[1] + top.boxes[0].size[1];
-  eq('6" top rail: sides stop at the case top, under the rail', Math.abs(side.boxes[0].min[1] + side.boxes[0].size[1] - caseTop) < 1e-6 && caseTop < 98.75 - 5, true);
+  eq('6" top rail: sides stop at the case top, under the rail', Math.abs(side.boxes[0].min[1] + side.boxes[0].size[1] - caseTop) < 1e-6 && Math.abs(top.boxes[0].min[1] - (98.75 - 6 + 0.5)) < 1e-6, true);
   eq('6" top rail: the back stops there too', Math.abs(back.boxes[0].min[1] + back.boxes[0].size[1] - caseTop) < 1e-6, true);
   eq('6" top rail: an exposed side still runs to the top', buildParts(tall, s, { left: true, right: false }).filter((x) => x.role === 'side').some((x) => x.boxes[0].min[1] + x.boxes[0].size[1] > 98.7), true);
 }
