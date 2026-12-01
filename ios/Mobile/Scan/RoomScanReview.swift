@@ -1,6 +1,7 @@
 import CoreTransferable
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
 
 struct RoomScanReview: View {
     let revision: RoomScanRevision
@@ -93,6 +94,8 @@ private struct CapturedRoomReview: View {
     let geometry: RoomPlanGeometry
     let capturedRoom: URL
     let usdz: URL
+    @State private var exporting = false
+    @State private var exportMessage: String?
 
     var body: some View {
         let unresolved = Set(geometry.openingsNeedingWallReview)
@@ -102,13 +105,22 @@ private struct CapturedRoomReview: View {
                 Text("Original captured-room JSON and USDZ retained").foregroundStyle(.secondary)
             }
             Section("Export") {
+                Button {
+                    exportMessage = nil
+                    exporting = true
+                } label: {
+                    Label("Save scan files to Files", systemImage: "folder")
+                }
+                if let exportMessage {
+                    Text(exportMessage).font(.caption)
+                }
                 ShareLink(item: CapturedRoomJSON(url: capturedRoom), preview: SharePreview("RoomPlan JSON")) {
                     Label("Share RoomPlan JSON", systemImage: "square.and.arrow.up")
                 }
                 ShareLink(item: RoomModel(url: usdz), preview: SharePreview("Room model")) {
                     Label("Share USDZ model", systemImage: "square.and.arrow.up")
                 }
-                Text("Save to Files for an offline copy or AirDrop to your own device. Open the USDZ in Files to view the model.")
+                Text("Save both originals to a folder for offline access. Use the share buttons for AirDrop. Open the USDZ in Files to view the model.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Captured surfaces") {
@@ -124,6 +136,48 @@ private struct CapturedRoomReview: View {
                     }
                 }
             }
+        }
+        .sheet(isPresented: $exporting) {
+            ScanFilesPicker(files: [capturedRoom, usdz]) { copies in
+                exporting = false
+                guard let copies else { return }
+                exportMessage = copies.count == 2
+                    ? "Saved captured-room.json and room.usdz to your selected folder."
+                    : "Files did not confirm both copies. Check the selected folder and save again if needed."
+            }
+        }
+    }
+}
+
+private struct ScanFilesPicker: UIViewControllerRepresentable {
+    let files: [URL]
+    let complete: ([URL]?) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(complete: complete)
+    }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forExporting: files, asCopy: true)
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let complete: ([URL]?) -> Void
+
+        init(complete: @escaping ([URL]?) -> Void) {
+            self.complete = complete
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            complete(urls)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            complete(nil)
         }
     }
 }
