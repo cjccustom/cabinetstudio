@@ -24,7 +24,9 @@ export type RecatOp =
   | { op: 'decide'; reviewId: string; ids: string[]; decision: 'approved' | 'rejected'; by: string }
   | { op: 'executeApproved'; by: string }
   | { op: 'reconcile'; id: string; by: string }
-  | { op: 'audit' };
+  | { op: 'audit' }
+  /** Sandbox only: lose the response of the next write after QuickBooks applies it (tests uncertain outcomes). */
+  | { op: 'sandboxFault'; by: string };
 
 /** Run one operation against a ledger for a company (shared by the Durable Object and the tests). */
 export async function runOp(l: Ledger, q: QbCall, company: Company, now: Company | null, o: RecatOp, recatWrites?: string): Promise<unknown> {
@@ -45,6 +47,11 @@ export async function runOp(l: Ledger, q: QbCall, company: Company, now: Company
     }
     case 'reconcile': return reconcile(q, l, company, o.id, o.by, id);
     case 'audit': return auditLog(l);
+    case 'sandboxFault': {
+      if (company.env !== 'sandbox') throw new Error('Fault injection exists only for the sandbox company.');
+      await l.atomic((tx) => tx.put('fault:loseNextWrite', true));
+      return { armed: 'The next write will be applied by QuickBooks and its response dropped, once.' };
+    }
   }
 }
 
@@ -56,7 +63,13 @@ export class RecatLedger {
   async fetch(request: Request): Promise<Response> {
     try {
       const { company, ...o } = (await request.json()) as RecatOp & { company: Company };
-      const out = await runOp(this.ledger(), (m, p, b, q) => qb(this.env, m, p, b, q), company, await currentCompany(this.env), o as RecatOp, this.env.RECAT_WRITES);
+      const l = this.ledger();
+      const call: QbCall = async (m, p, b, q) => {
+        const res = await qb(this.env, m, p, b, q);
+        if (m === 'POST' && company.env === 'sandbox' && (await l.atomic(async (tx) => { const armed = await tx.get<boolean>('fault:loseNextWrite'); if (armed) await tx.put('fault:loseNextWrite', false); return !!armed; }))) throw new Error('sandbox fault: response lost after QuickBooks applied the write');
+        return res;
+      };
+      const out = await runOp(l, call, company, await currentCompany(this.env), o as RecatOp, this.env.RECAT_WRITES);
       return Response.json({ ok: true, out });
     } catch (e) {
       return Response.json({ ok: false, error: String((e as Error).message) }, { status: 400 });

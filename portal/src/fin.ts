@@ -153,6 +153,7 @@ export const PROPOSE_TOOLS = [
 /** Tools for an address given "execute" access: they change QuickBooks, but only as the owner approved. */
 export const EXECUTE_TOOLS = [
   { name: 'execute_approved_recategorizations', description: 'CHANGES QUICKBOOKS: carry out the proposals the owner approved on the review page, for the connected company only. Each is written at most once, only if the purchase is unchanged since its preview, then read back and verified. Proposals not approved are never executed. Does nothing while writes are switched off for the company.', inputSchema: { type: 'object', properties: {} }, annotations: { title: 'execute approved recategorizations', ...WR, idempotentHint: true } },
+  { name: 'sandbox_inject_fault', description: 'SANDBOX COMPANY ONLY (refused otherwise): make the next write\'s response be lost after QuickBooks applies it, once, to test that an uncertain outcome is reconciled and never applied twice.', inputSchema: { type: 'object', properties: {} }, annotations: { title: 'sandbox: inject a lost response', ...WR, idempotentHint: true } },
   { name: 'reconcile_recategorization', description: 'Settle a proposal whose write outcome was uncertain (a network cut or timeout): reads the purchase and records it as applied, retries once with the same request id if QuickBooks still holds the preview, or leaves it for the owner. Never applies twice.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }, annotations: { title: 'reconcile recategorization', ...WR, idempotentHint: true } },
 ];
 type Prev = { id: string; rev: number; status: string; company: { realmId: string; env: string }; purchaseId: string; txn: { date: string; payee: string | null; total: number }; lines: { lineId: string; amount: number; from: { name: string }; to: { name: string } }[]; reason: string; by: string; error?: string };
@@ -162,6 +163,7 @@ async function recatTool(name: string, a: Raw, env: Env, by: string): Promise<un
     case 'propose_recategorization': return preview((await ledgerCall(env, { op: 'propose', args: { purchaseId: String(a.purchase_id ?? ''), to: String(a.to_account ?? ''), lineIds: Array.isArray(a.line_ids) ? a.line_ids.map(String) : undefined, reason: a.reason }, by })) as Prev);
     case 'list_recategorizations': return { proposals: ((await ledgerCall(env, { op: 'list', status: a.status })) as Prev[]).map(preview) };
     case 'execute_approved_recategorizations': { const r = (await ledgerCall(env, { op: 'executeApproved', by })) as { executed: (Prev | { id: string; error: string })[]; note?: string }; return { ...r, executed: r.executed.map((x) => ('txn' in x ? preview(x) : x)) }; }
+    case 'sandbox_inject_fault': return ledgerCall(env, { op: 'sandboxFault', by });
     case 'reconcile_recategorization': return preview((await ledgerCall(env, { op: 'reconcile', id: String(a.id ?? ''), by })) as Prev);
   }
   throw new Error(`Unknown tool ${name}`);

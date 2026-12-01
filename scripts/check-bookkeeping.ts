@@ -74,6 +74,7 @@ const approve = async (l: ReturnType<typeof memoryLedger>, c: Company, ids: stri
   eq('executing it while connected to another company is refused, nothing sent', `${/Made for company 9130000000000001 \(sandbox\)/.test(await err(() => execute(qb, l, OTHER, x.id, 't', id)))}|${posts.length}`, 'true|0');
   eq('the ledger refuses an operation when the connection points at another company (or none)', `${/connection is 9130000000000002/.test(await err(() => runOp(l, qb, SB, OTHER, { op: 'list' })))}|${/not connected/.test(await err(() => runOp(l, qb, SB, null, { op: 'list' })))}`, 'true|true');
   eq('production with writes off: execute does nothing and says so', /switched off/.test(J(await runOp(l, qb, { ...SB, env: 'production' }, { ...SB, env: 'production' }, { op: 'executeApproved', by: 't' }))), true);
+  eq('fault injection: refused for a production company, armed for the sandbox', `${/only for the sandbox/.test(await err(() => runOp(l, qb, { ...SB, env: 'production' }, { ...SB, env: 'production' }, { op: 'sandboxFault', by: 't' })))}|${/armed|next write/.test(J(await runOp(l, qb, SB, SB, { op: 'sandboxFault', by: 't' })))}`, 'true|true');
   eq('every audit record names the company', (await auditLog(l)).every((e) => e.company?.realmId === SB.realmId), true);
   eq('the requestid names the company too', requestIdOf(x), `recat-${SB.realmId}-${x.id}`);
 }
