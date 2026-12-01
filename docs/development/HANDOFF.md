@@ -1,37 +1,48 @@
-# Desktop handoff — Phase 7B (QuickBooks bookkeeping automation), first increment
+# Desktop handoff — 7B review fixes and pending bank-feed rules
 
 - **Branch:** `sprint/bookkeeping-automation`.
-- **Base:** 5f1397c.
-- **Not deployed, not merged.** No live QuickBooks writes, no permission changes, no real financial data, no credentials in git.
+- **Base:** c449d0b.
+- **Not deployed or merged.** No live QuickBooks calls or writes, no permission changes, synthetic data only, no credentials in git.
 
-See `evidence/7B/FEASIBILITY.md` (CS-641).
+## Review findings, addressed
 
-## Built (synthetic, tested)
+| Finding | Fix |
+|---|---|
+| Company and environment binding | Each proposal, review, decision, audit record, request id and execution carries the company id and environment. Every step refuses if the connection points elsewhere. One ledger per company and environment. |
+| Concurrency | A `RecatLedger` Durable Object. Each state change is one atomic transaction: one open proposal per purchase; single-use reviews; claim before execute. Tested with simultaneous proposals, decisions and executions. |
+| Bulk approval | Bound to the exact page: its proposal ids and revisions. Single use; expires after an hour; nothing ticked by default; changed or unseen proposals are skipped with a reason. |
+| Verification | A separate read after the update checks every field and every line's account, including the ones that shouldn't move. |
+| Uncertain outcomes | Marked uncertain, never re-sent blindly. Reconcile settles them: already applied, or retried once with the same request id, or left for you. |
+| Permissions | Read, Propose (stores proposals; never changes QuickBooks) and Execute (changes QuickBooks, only as approved; never approves) are separate, with accurate tool descriptions, annotations and connector instructions. |
+| Rule export | Every condition kept, most specific first. Unsupported or conflicting rules are rejected with the reason, never broadened. |
 
-- **Posted purchases:** proposal → owner approval (`/fin/review`) → apply once. Covered by stale protection, `requestid` idempotency, verification and an audit log. The guard allows only an update of a Purchase, never a create.
-- **The connector:** the propose, list and apply-approved tools appear only for an address given propose access. An AI can't approve.
-- **Desktop rules:** classification (financing, transfers, payments, rules, history), bulk approval, proposals and bank-rule rows.
+## Pending bank feed (your backlog)
+
+**Business → Bank rules:**
+1. open the bank or card statement CSV of the pending transactions (re-imports add nothing);
+2. see what your rules would do;
+3. make a rule from any uncovered line (merchant text suggested), and watch coverage go up;
+4. save the QuickBooks rules worksheet: each rule exactly as it goes into Banking → Rules → New rule, in order, with auto-add off.
+
+Everything is kept on this computer only.
+
+**Why not an import file yet:** QuickBooks' rule import replaces all existing rules, and its file layout isn't published. It'll be built once matched to a file exported from your company.
 
 ## Tests
 
 | Test | Result |
 |---|---|
-| `check:bookkeeping` | 27 |
+| `check:bookkeeping` | 46 |
+| `check:browser-bankrules` | 8 (built app; screenshot in `evidence/7B/`) |
 | `check:expense-review` | 40 |
+| `check:business` | 97 |
 | `check:portal` | clean |
 | `tsc` | clean |
 
-## Actions for the owner
+## Actions for you
 
-1. **Docs access:** allow `developer.intuit.com` and `quickbooks.intuit.com` for the sessions, so the API points can be checked against Intuit's documentation. They're blocked now.
-2. **Sandbox:**
-   - Create a QuickBooks sandbox company (developer.intuit.com → your app → Sandbox).
-   - Approve a separate test deployment of the portal with `QB_ENV=sandbox` and the app's development keys, entered in Cloudflare and never in chat or git.
-   - The live sandbox test runs after that.
-3. **Bank rules:** export your current rules once (Banking → Rules → Export), kept private, so the generated rule file matches QuickBooks' exact columns.
-4. **Later decisions:**
-   - make a propose-access connector address for Claude and/or ChatGPT;
-   - when ready, set `RECAT_WRITES=on` for the real company;
-   - whether rule matches may be approved automatically.
+1. Export your current bank rules once (Banking → Rules → Export) and keep the file private. With it I can make a merge-safe import file.
+2. Approve the sandbox commissioning (`evidence/7B/SANDBOX-COMMISSIONING.md`): a separate sandbox worker, your development keys entered by you in Cloudflare.
+3. Optional: allow `developer.intuit.com` for these sessions, to check the API points against Intuit's own docs.
 
-Still open from before: CS-637A; the fireplace clearances (insert installation manual); the visual check of the job-costing controls.
+Still open: CS-637A; the fireplace clearances; the job-costing visual check.

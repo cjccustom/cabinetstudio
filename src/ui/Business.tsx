@@ -5,6 +5,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { downloadText, saveBaseline, saveOrder, saveOwner, saveRun, saveScenario, deleteOrder, deleteRun, deleteScenario, startShop, useShop, jobHours } from '../shop/shop';
 import { decide, mergeImport, newReview, readExpenseJson, reviewCsv, reviewQueue, standingWarnings, type ExpenseRead, type ReviewDecision } from '../model/expenseReview';
 import { deleteExpenses, saveExpenses, startExpenses, useExpenses } from '../shop/expenseStore';
+import { deleteBankRules, saveBankRules, startBankRules, useBankRules } from '../shop/bankRulesStore';
+import { addLines, classifyPending, coverage, merchantKey, parseBankCsv } from '../model/bankFeed';
+import { describeRule, qboRules, qboRulesCsv, type CategoryRule } from '../model/categoryRules';
 import { accountClassLabel, accountsOf, baselineReport, monthsFrom, parsePlCsv, readBaselineJson, guessClass, type AccountClass, type Baseline, type PlByMonth } from '../model/finance';
 import { newScenario, runScenario, type Scenario } from '../model/expansion';
 import { activityKind, activityLabel, benchmarks, cncProjection, ownerHoursLeft, ownerOf, timeBreakdown, type OwnerActivity } from '../model/ownerTime';
@@ -22,7 +25,7 @@ const money = (v: number) => (Number.isFinite(v) ? `$${Math.round(v).toLocaleStr
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const today = () => new Date().toISOString().slice(0, 10);
 const num = (s: string) => { const v = parseFloat(s.replace(/[$,]/g, '')); return Number.isFinite(v) ? v : 0; };
-const PARTS = [['baseline', 'Financial baseline'], ['expenses', 'Expense review'], ['expansion', 'New shop and CNC'], ['time', 'Owner’s time and the CNC'], ['pipeline', 'Sales pipeline'], ['orders', 'Manufacturing orders']] as const;
+const PARTS = [['baseline', 'Financial baseline'], ['expenses', 'Expense review'], ['bankrules', 'Bank rules'], ['expansion', 'New shop and CNC'], ['time', 'Owner’s time and the CNC'], ['pipeline', 'Sales pipeline'], ['orders', 'Manufacturing orders']] as const;
 type Part = (typeof PARTS)[number][0];
 const PART_KEY = 'cabinet-studio.biz.part.v1';
 
@@ -75,8 +78,82 @@ export function BizMain() {
   return (
     <main className="stage job-stage dash-stage">
       <h2>{PARTS.find((x) => x[0] === part)?.[1]}</h2>
-      {part === 'baseline' ? <BaselinePart /> : part === 'expenses' ? <ExpenseReviewPart /> : part === 'expansion' ? <ExpansionPart /> : part === 'time' ? <TimePart /> : part === 'pipeline' ? <PipelinePart /> : <OrdersPart />}
+      {part === 'baseline' ? <BaselinePart /> : part === 'expenses' ? <ExpenseReviewPart /> : part === 'bankrules' ? <BankRulesPart /> : part === 'expansion' ? <ExpansionPart /> : part === 'time' ? <TimePart /> : part === 'pipeline' ? <PipelinePart /> : <OrdersPart />}
     </main>
+  );
+}
+
+/* ---------- Bank rules: the pending bank feed and the rules that will categorize it in QuickBooks (kept on this computer only) ---------- */
+
+function BankRulesPart() {
+  const { data, error } = useBankRules();
+  useEffect(() => { startBankRules(); }, []);
+  const [account, setAccount] = useState('');
+  const [msg, setMsg] = useState<{ text: string; problems?: string[] } | null>(null);
+  const [draft, setDraft] = useState<{ from: string; payee: string; exact: boolean; min: string; max: string; account: string } | null>(null);
+  const rows = useMemo(() => classifyPending(data.pending, data.rules, data.own), [data]);
+  const cov = useMemo(() => coverage(rows), [rows]);
+  const out = useMemo(() => qboRules(data.rules), [data.rules]);
+  const known = useMemo(() => [...new Set(data.rules.flatMap((r) => (r.action.kind === 'account' ? [r.action.account] : [])))].sort(), [data.rules]);
+  const save = (d: typeof data) => saveBankRules(d);
+  const read = async (f: File) => {
+    try {
+      const parsed = parseBankCsv(await f.text(), account);
+      const r = addLines(data.pending, parsed, f.name);
+      if (save({ ...data, pending: r.review })) setMsg({ text: `${f.name}: ${r.imp.read} lines read, ${r.imp.added} new, ${r.imp.already} already here.`, problems: r.imp.problems });
+    } catch (e) { setMsg({ text: (e as Error).message }); }
+  };
+  const addRule = () => {
+    if (!draft) return;
+    const min = draft.min.trim() ? Number(draft.min) : undefined, max = draft.max.trim() ? Number(draft.max) : undefined;
+    if (!draft.payee.trim() || !draft.account.trim() || (min != null && !Number.isFinite(min)) || (max != null && !Number.isFinite(max))) { setMsg({ text: 'A rule needs merchant text, an account, and amounts as numbers (or blank).' }); return; }
+    const r: CategoryRule = { id: `r${Date.now().toString(36)}`, payee: draft.payee.trim(), payeeExact: draft.exact, ...(min != null ? { min } : {}), ...(max != null ? { max } : {}), action: { kind: 'account', account: draft.account.trim() }, approved: true, createdAt: Date.now() };
+    if (save({ ...data, rules: [...data.rules, r] })) { setDraft(null); setMsg({ text: `Rule added: ${describeRule(r)}.` }); }
+  };
+  const money2 = (v: number) => `${v < 0 ? '−' : ''}$${Math.abs(v).toFixed(2)}`;
+  return (
+    <>
+      <Section title="Pending bank-feed transactions">
+        <p className="hint">Download the transactions still <b>For review</b> from your bank or card’s website as a CSV (date, description, amount, or debit and credit), and open it here for the account it’s from. Nothing is posted from here and no expense is created: the rules below go into QuickBooks as <b>bank rules</b>, and QuickBooks categorizes the feed, with you confirming each one.</p>
+        <p className="hint"><b>Private:</b> kept in this browser on this computer only.</p>
+        {error && <p className="warn" role="alert">{error}</p>}
+        <p className="hint">Account: <input aria-label="Bank or card account the file is from" value={account} onChange={(e) => setAccount(e.target.value)} placeholder="e.g. Business Checking" /> <input type="file" aria-label="Bank statement CSV" accept=".csv,text/csv" disabled={!account.trim()} onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f); e.target.value = ''; }} /></p>
+        {msg && <div className="hint" role="status">{msg.text}{msg.problems?.length ? <ul>{msg.problems.slice(0, 8).map((p) => <li key={p}>{p}</li>)}</ul> : null}</div>}
+        {cov.outflows > 0 && <p className="hint"><b>{cov.covered} of {cov.outflows}</b> money-out lines are caught by a rule (or are transfers, payments or financing); {cov.uncovered.length} {cov.uncovered.length === 1 ? 'isn’t' : 'aren’t'} yet.</p>}
+      </Section>
+      {rows.length > 0 && (
+        <Section title="What the rules would do">
+          <table className="doc-table">
+            <thead><tr><th>Date</th><th>Description</th><th className="num">Amount</th><th>Account</th><th>Would go to</th><th /></tr></thead>
+            <tbody>{rows.filter((r) => !r.moneyIn).slice(0, 300).map((r) => (
+              <tr key={r.line.id}>
+                <td>{r.line.date}</td><td>{r.line.description}</td><td className="num">{money2(r.line.amount)}</td><td className="muted">{r.line.account}</td>
+                <td>{r.cls.kind === 'rule' ? <b>{r.cls.account}</b> : r.cls.kind === 'none' || r.cls.kind === 'history' ? <span className="muted">No rule</span> : <span className="warn">{r.cls.kind}: {r.cls.basis}</span>}</td>
+                <td>{(r.cls.kind === 'none' || r.cls.kind === 'history') && <button className="mini" onClick={() => setDraft({ from: r.line.id, payee: merchantKey(r.line.description), exact: false, min: '', max: '', account: r.cls.account ?? '' })}>Make a rule</button>}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+          {draft && (
+            <div className="grid3">
+              <label>Description contains <input aria-label="Rule merchant text" value={draft.payee} onChange={(e) => setDraft({ ...draft, payee: e.target.value })} /></label>
+              <label><input type="checkbox" checked={draft.exact} onChange={(e) => setDraft({ ...draft, exact: e.target.checked })} /> Is exactly (not contains)</label>
+              <label>Account <input aria-label="Rule account" list="rule-accounts" value={draft.account} onChange={(e) => setDraft({ ...draft, account: e.target.value })} /><datalist id="rule-accounts">{known.map((a) => <option key={a} value={a} />)}</datalist></label>
+              <label>Amount from (optional) <input inputMode="decimal" value={draft.min} onChange={(e) => setDraft({ ...draft, min: e.target.value })} /></label>
+              <label>Amount to (optional) <input inputMode="decimal" value={draft.max} onChange={(e) => setDraft({ ...draft, max: e.target.value })} /></label>
+              <div className="order-actions"><button className="mini primary" onClick={addRule}>Add the rule</button><button className="mini" onClick={() => setDraft(null)}>Cancel</button></div>
+            </div>
+          )}
+        </Section>
+      )}
+      <Section title={`Rules (${data.rules.length})`}>
+        {data.rules.length ? <table className="doc-table"><tbody>{data.rules.map((r) => <tr key={r.id}><td>{describeRule(r)}</td><td className="num">{cov.byRule[r.id] ?? 0} pending</td><td><button className="mini" onClick={() => save({ ...data, rules: data.rules.filter((x) => x.id !== r.id) })}>Remove</button></td></tr>)}</tbody></table> : <p className="hint">No rules yet: make them from the pending lines above.</p>}
+        <h4>For QuickBooks</h4>
+        <p className="hint">{out.rules.length} rule{out.rules.length === 1 ? '' : 's'} ready, in the order QuickBooks should hold them (it applies the first match, one rule per transaction). Enter them under Banking → Rules → New rule, exactly as listed, with auto-add off. QuickBooks’ rule import replaces all existing rules and its file layout isn’t published, so an import file is made only once it’s matched to a file exported from your company.</p>
+        {out.rejected.length > 0 && <div className="warn">Not exported (fix these first):<ul>{out.rejected.map((x) => <li key={x.ruleId}>{x.rule}: {x.why}</li>)}</ul></div>}
+        <button className="mini" disabled={!out.rules.length} onClick={() => void downloadText(`QuickBooks bank rules ${new Date().toISOString().slice(0, 10)}.csv`, qboRulesCsv(out.rules), 'text/csv')}>Save the rules worksheet (CSV)</button>{' '}
+        <button className="mini" onClick={() => { if (window.confirm('Delete the rules and pending lines from this computer?')) deleteBankRules(); }}>Delete from this computer</button>
+      </Section>
+    </>
   );
 }
 

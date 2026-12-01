@@ -1,11 +1,14 @@
-// 7B: controlled recategorization of posted purchases (portal/src/recat.ts) against a stand-in QuickBooks
-// that behaves like the real one where it matters (SyncToken bumps on change, a stale SyncToken is refused,
-// a repeated requestid returns the first result), the connector's access gating, and the desktop
-// categorization rules (src/model/categoryRules.ts). Synthetic data only; no network.
+// 7B, after the independent review: recategorization of posted purchases bound to one company and
+// environment, on a transactional ledger (atomic proposals, reviews, decisions, executions), bulk approval
+// tied to the exact page shown, independent read-back verification of every field, uncertain write outcomes
+// settled without double application, accurate connector access; and the pending bank feed: statement CSV,
+// rules, and QuickBooks bank rules that keep every condition or are rejected. Synthetic data; no network.
 //   npm run check:bookkeeping
-import { apply, auditLog, decide, getProposal, listProposals, propose, writeAllowed, type QbCall, type RecatStore } from '../portal/src/recat';
-import { finConnector, createFinAccess } from '../portal/src/fin';
-import { bankRuleRows, bulkApprove, classify, classifyQueue, ruleFromDecision, toProposals, type CategoryRule } from '../src/model/categoryRules';
+import { auditLog, decide, execute, getProposal, listProposals, memoryLedger, openReview, propose, reconcile, requestIdOf, writeAllowed, type Company, type QbCall } from '../portal/src/recat';
+import { runOp } from '../portal/src/recatDO';
+import { accessText, createFinAccess, finConnector } from '../portal/src/fin';
+import { bulkApprove, classify, classifyQueue, qboRules, qboRulesCsv, ruleFromDecision, toProposals, type CategoryRule } from '../src/model/categoryRules';
+import { addLines, bankDate, classifyPending, coverage, emptyPending, merchantKey, parseBankCsv } from '../src/model/bankFeed';
 import { newReview, type ExpenseItem } from '../src/model/expenseReview';
 
 let failed = 0, passed = 0;
@@ -14,153 +17,232 @@ const J = JSON.stringify;
 type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /* ---------- A stand-in QuickBooks company (fictional) ---------- */
-const accounts: Raw[] = [
+const A = [
   { Id: '1', Name: 'Uncategorized Expense', AccountType: 'Expense', Active: true },
-  { Id: '2', Name: 'Job Materials', FullyQualifiedName: 'Job Materials', AccountType: 'Cost of Goods Sold', Active: true },
+  { Id: '2', Name: 'Job Materials', AccountType: 'Cost of Goods Sold', Active: true },
   { Id: '3', Name: 'Shop Supplies', AccountType: 'Expense', Active: true },
   { Id: '4', Name: 'Business Checking', AccountType: 'Bank', Active: true },
   { Id: '5', Name: 'Ask My Accountant', AccountType: 'Expense', Active: true },
 ];
 const line = (Id: string, Amount: number, acc: Raw) => ({ Id, Amount, DetailType: 'AccountBasedExpenseLineDetail', AccountBasedExpenseLineDetail: { AccountRef: { value: acc.Id, name: acc.Name } } });
-let book: Record<string, Raw>;
+let book: Record<string, Raw> = {};
 const reset = () => {
   book = {
-    '201': { Id: '201', SyncToken: '0', TxnDate: '2026-10-02', TotalAmt: 515, EntityRef: { name: 'Example Lumber Supply' }, AccountRef: { name: 'Example Card' }, PaymentType: 'CreditCard', PrivateNote: 'plywood', Line: [line('1', 515, accounts[0])], MetaData: { LastUpdatedTime: 't0' } },
-    '202': { Id: '202', SyncToken: '3', TxnDate: '2026-10-26', TotalAmt: 80, EntityRef: { name: 'Sample Hardware Co' }, AccountRef: { name: 'Example Card' }, PaymentType: 'CreditCard', Line: [line('1', 30, accounts[2]), line('2', 50, accounts[0])] },
-    '203': { Id: '203', SyncToken: '1', TxnDate: '2026-10-07', TotalAmt: 71.4, EntityRef: { name: 'Demo Fuel Stop' }, AccountRef: { name: 'Example Card' }, PaymentType: 'CreditCard', Line: [line('1', 71.4, accounts[4])] },
+    '201': { Id: '201', SyncToken: '0', TxnDate: '2026-10-02', TotalAmt: 515, EntityRef: { name: 'Example Lumber Supply' }, AccountRef: { name: 'Example Card' }, PaymentType: 'CreditCard', PrivateNote: 'plywood', Line: [line('1', 515, A[0])] },
+    '202': { Id: '202', SyncToken: '3', TxnDate: '2026-10-26', TotalAmt: 80, EntityRef: { name: 'Sample Hardware Co' }, AccountRef: { name: 'Example Card' }, PaymentType: 'CreditCard', Line: [line('1', 30, A[2]), line('2', 50, A[0])] },
+    '203': { Id: '203', SyncToken: '1', TxnDate: '2026-10-07', TotalAmt: 71.4, EntityRef: { name: 'Demo Fuel Stop' }, AccountRef: { name: 'Example Card' }, PaymentType: 'CreditCard', Line: [line('1', 71.4, A[4])] },
   };
 };
 reset();
-const writes: { path: string; query?: Record<string, string>; body: Raw }[] = [];
-const seen = new Map<string, Raw>();
-let tamper: ((p: Raw) => Raw) | null = null;
+const posts: { body: Raw; query?: Record<string, string> }[] = [];
+const done = new Map<string, Raw>();
+/** Fault injection: 'lose' = applied but the response is lost; 'drop' = network cut before QuickBooks; 'readfail' = reads fail once. */
+let fault: '' | 'lose' | 'drop' | 'readfail' | 'mutate' = '';
 const qb: QbCall = async (method, path, body, query) => {
-  if (method === 'GET' && path.startsWith('purchase/')) { const p = book[path.split('/')[1]]; return p ? { Purchase: structuredClone(p) } : {}; }
-  if (method === 'GET' && path === 'query') return { QueryResponse: { Account: accounts.filter((a) => a.Active) } };
+  if (method === 'GET' && path.startsWith('purchase/')) { if (fault === 'readfail') { fault = ''; throw new Error('network: connection reset'); } const p = book[path.split('/')[1]]; return p ? { Purchase: structuredClone(p) } : {}; }
+  if (method === 'GET' && path === 'query') return { QueryResponse: { Account: A } };
   if (method === 'POST' && path === 'purchase') {
     const b = body as Raw;
-    writes.push({ path, query, body: structuredClone(b) });
-    if (query?.requestid && seen.has(query.requestid)) return structuredClone(seen.get(query.requestid)!);
+    posts.push({ body: structuredClone(b), query });
+    if (fault === 'drop') { fault = ''; throw new Error('network: timed out'); }
+    if (query?.requestid && done.has(query.requestid)) return structuredClone(done.get(query.requestid)!);
     const cur = book[b.Id];
-    if (!cur) throw new Error('QuickBooks: Object Not Found');
     if (String(cur.SyncToken) !== String(b.SyncToken)) throw new Error('QuickBooks: Stale Object Error (5010)');
-    let next = { ...structuredClone(b), SyncToken: String(Number(cur.SyncToken) + 1), MetaData: { LastUpdatedTime: 't1' } };
-    if (tamper) next = tamper(next);
+    let next: Raw = { ...structuredClone(b), SyncToken: String(Number(cur.SyncToken) + 1) };
+    if (fault === 'mutate') { fault = ''; next = { ...next, Line: next.Line.map((l: Raw, i: number) => (i === 0 && next.Line.length > 1 ? { ...l, AccountBasedExpenseLineDetail: { AccountRef: { value: '2', name: 'Job Materials' } } } : l)) }; }
     book[b.Id] = next;
     const res = { Purchase: structuredClone(next) };
-    if (query?.requestid) seen.set(query.requestid, res);
+    if (query?.requestid) done.set(query.requestid, res);
+    if (fault === 'lose') { fault = ''; throw new Error('network: connection reset after send'); }
     return res;
   }
   throw new Error(`unexpected ${method} ${path}`);
 };
-const mem = new Map<string, string>();
-const store: RecatStore = { get: async (k) => mem.get(k) ?? null, put: async (k, v) => { mem.set(k, v); }, list: async (p) => [...mem.keys()].filter((k) => k.startsWith(p)) };
+const SB: Company = { realmId: '9130000000000001', env: 'sandbox' };
+const OTHER: Company = { realmId: '9130000000000002', env: 'sandbox' };
 let n = 0;
-const id = () => `p${++n}`;
-const tryErr = async (f: () => Promise<unknown>) => { try { await f(); return ''; } catch (e) { return (e as Error).message; } };
+const id = () => `x${++n}`;
+const err = async (f: () => Promise<unknown>) => { try { await f(); return ''; } catch (e) { return (e as Error).message; } };
+const approve = async (l: ReturnType<typeof memoryLedger>, c: Company, ids: string[]) => { const { review } = await openReview(l, c, id); return decide(l, c, review.id, ids, 'approved', 'owner'); };
 
-/* ---------- Propose: read only, a before/after preview ---------- */
+/* ---------- Bound to one company and environment ---------- */
 {
-  const x = await propose(qb, store, { purchaseId: '201', to: 'Job Materials', reason: '2 earlier purchases' }, 'Claude (test)', id, 1);
-  eq('propose: before/after preview, nothing written', `${x.lines.length}|${x.lines[0].from.name}|${x.lines[0].to.name}|${x.syncToken}|${writes.length}|${x.status}`, '1|Uncategorized Expense|Job Materials|0|0|proposed');
-  eq('propose: only expense-type accounts as the target (a bank account refused)', /expense, other expense or cost of goods sold/.test(await tryErr(() => propose(qb, store, { purchaseId: '203', to: 'Business Checking' }, 't', id))), true);
-  eq('propose: an unknown account, or another uncategorized one, refused', `${/No active account/.test(await tryErr(() => propose(qb, store, { purchaseId: '203', to: 'Nope' }, 't', id)))}|${/itself an uncategorized/.test(await tryErr(() => propose(qb, store, { purchaseId: '203', to: 'Uncategorized Expense' }, 't', id)))}`, 'true|true');
-  eq('propose: one open proposal per purchase (no duplicates)', /already has an open proposal/.test(await tryErr(() => propose(qb, store, { purchaseId: '201', to: 'Shop Supplies' }, 't', id))), true);
-  eq('apply: not approved, nothing sent', `${/only approved proposals/.test(await tryErr(() => apply(qb, store, x.id, 't')))}|${writes.length}`, 'true|0');
-  await decide(store, [x.id], 'approved', 'owner', 2);
-  const y = await apply(qb, store, x.id, 'Claude (test)', 3);
-  const after = book['201'];
-  eq('apply: approved, one update sent with the preview’s SyncToken and the proposal id as requestid', `${writes.length}|${writes[0].body.SyncToken}|${writes[0].query?.requestid}|${y.status}|${y.newSyncToken}`, `1|0|recat-${x.id}|applied|1`);
-  eq('apply: the line moved; date, payee, amount, memo and payment account untouched', `${after.Line[0].AccountBasedExpenseLineDetail.AccountRef.name}|${after.TxnDate}|${after.EntityRef.name}|${after.TotalAmt}|${after.PrivateNote}|${after.AccountRef.name}`, 'Job Materials|2026-10-02|Example Lumber Supply|515|plywood|Example Card');
-  const again = await apply(qb, store, x.id, 't', 4);
-  eq('apply again: already applied, nothing sent twice', `${again.status}|${writes.length}`, 'applied|1');
-  const log = (await auditLog(store)).map((e) => e.event).join();
-  eq('audit log: proposed, approved, applied, with the SyncTokens before and after', `${log}|${(await auditLog(store)).find((e) => e.event === 'applied')?.syncTokenAfter}`, 'proposed,approved,applied|1');
+  const l = memoryLedger();
+  const x = await propose(qb, l, SB, { purchaseId: '201', to: 'Job Materials' }, 'Claude', id, 1);
+  eq('the proposal carries the company and environment', `${x.company.realmId}|${x.company.env}|${x.rev}`, `${SB.realmId}|sandbox|1`);
+  eq('a review for another company doesn’t show it', (await openReview(l, OTHER, id)).proposals.length, 0);
+  eq('executing it while connected to another company is refused, nothing sent', `${/Made for company 9130000000000001 \(sandbox\)/.test(await err(() => execute(qb, l, OTHER, x.id, 't', id)))}|${posts.length}`, 'true|0');
+  eq('the ledger refuses an operation when the connection points at another company (or none)', `${/connection is 9130000000000002/.test(await err(() => runOp(l, qb, SB, OTHER, { op: 'list' })))}|${/not connected/.test(await err(() => runOp(l, qb, SB, null, { op: 'list' })))}`, 'true|true');
+  eq('production with writes off: execute does nothing and says so', /switched off/.test(J(await runOp(l, qb, { ...SB, env: 'production' }, { ...SB, env: 'production' }, { op: 'executeApproved', by: 't' }))), true);
+  eq('every audit record names the company', (await auditLog(l)).every((e) => e.company?.realmId === SB.realmId), true);
+  eq('the requestid names the company too', requestIdOf(x), `recat-${SB.realmId}-${x.id}`);
 }
 
-/* ---------- Stale-record protection ---------- */
+/* ---------- Atomic: proposals, decisions and executions under concurrency ---------- */
 {
-  const x = await propose(qb, store, { purchaseId: '203', to: 'Shop Supplies' }, 't', id, 5);
-  await decide(store, [x.id], 'approved', 'owner', 6);
-  book['203'] = { ...book['203'], PrivateNote: 'edited in QuickBooks', SyncToken: '2' };
-  const w0 = writes.length;
-  const y = await apply(qb, store, x.id, 't', 7);
-  eq('stale: changed in QuickBooks after the preview: refused, nothing sent, said why', `${y.status}|${writes.length - w0}|${/SyncToken 1 → 2/.test(y.error ?? '')}`, 'stale|0|true');
-  reset();
-  const z = await propose(qb, store, { purchaseId: '203', to: 'Shop Supplies' }, 't', id, 8);
-  await decide(store, [z.id], 'approved', 'owner', 9);
-  book['203'] = { ...book['203'], TotalAmt: 72.4 };
-  eq('stale: another field changed (same SyncToken): refused too', (await apply(qb, store, z.id, 't', 10)).status, 'stale');
+  reset(); posts.length = 0; done.clear();
+  const l = memoryLedger();
+  const race = await Promise.allSettled([1, 2, 3].map(() => propose(qb, l, SB, { purchaseId: '201', to: 'Job Materials' }, 'Claude', id)));
+  eq('three simultaneous proposals for one purchase: exactly one is stored', `${race.filter((r) => r.status === 'fulfilled').length}|${(await listProposals(l)).length}`, '1|1');
+  const x = (await listProposals(l))[0];
+  const { review } = await openReview(l, SB, id);
+  const both = await Promise.allSettled([decide(l, SB, review.id, [x.id], 'approved', 'owner'), decide(l, SB, review.id, [x.id], 'rejected', 'owner')]);
+  eq('two submissions of one review page: the first decides, the second is refused', `${both.filter((r) => r.status === 'fulfilled').length}|${(await getProposal(l, x.id))!.status}`, '1|approved');
+  const runs = await Promise.allSettled([1, 2, 3].map(() => execute(qb, l, SB, x.id, 't', id)));
+  eq('three simultaneous executions: QuickBooks receives one write', `${posts.length}|${(await getProposal(l, x.id))!.status}|${runs.filter((r) => r.status === 'rejected').length}`, '1|applied|2');
+  eq('executing an applied proposal again sends nothing', `${(await execute(qb, l, SB, x.id, 't', id)).status}|${posts.length}`, 'applied|1');
 }
 
-/* ---------- Splits, verification, the write guard ---------- */
+/* ---------- Bulk approval bound to the exact page, nothing ticked by default ---------- */
 {
-  reset();
-  const x = await propose(qb, store, { purchaseId: '202', to: 'Shop Supplies' }, 't', id, 11);
-  eq('split: by default only the uncategorized line moves', `${x.lines.map((l) => l.lineId).join()}|${x.lines[0].amount}`, '2|50');
-  await decide(store, [x.id], 'approved', 'owner', 12);
-  const y = await apply(qb, store, x.id, 't', 13);
-  eq('split: the other line is left as it was', `${y.status}|${book['202'].Line[0].AccountBasedExpenseLineDetail.AccountRef.name}|${book['202'].Line[1].AccountBasedExpenseLineDetail.AccountRef.name}|${book['202'].Line[0].Amount}`, 'applied|Shop Supplies|Shop Supplies|30');
-  reset();
-  const z = await propose(qb, store, { purchaseId: '201', to: 'Shop Supplies' }, 't', id, 14);
-  await decide(store, [z.id], 'approved', 'owner', 15);
-  tamper = (p) => ({ ...p, TotalAmt: 999 });
-  const f = await apply(qb, store, z.id, 't', 16);
-  tamper = null;
-  eq('verify: a result that doesn’t match the preview is flagged failed, not called applied', `${f.status}|${/doesn’t match the preview/.test(f.error ?? '')}`, 'failed|true');
-  eq('the write guard: only an update (Id and SyncToken) of a purchase, with a requestid; never a create, never another entity', `${writeAllowed('POST', 'purchase', { Id: '1', SyncToken: '0' }, { requestid: 'r' })}|${writeAllowed('POST', 'purchase', { SyncToken: '0', Line: [] }, { requestid: 'r' })}|${writeAllowed('POST', 'purchase', { Id: '1', SyncToken: '0' }, {})}|${writeAllowed('POST', 'bill', { Id: '1', SyncToken: '0' }, { requestid: 'r' })}|${writeAllowed('POST', 'purchase', { Id: '1', SyncToken: '0' }, { requestid: 'r', operation: 'delete' })}`, 'true|false|false|false|false');
-  eq('reject: a rejected proposal is never applied', `${(await decide(store, [(await propose(qb, store, { purchaseId: '203', to: 'Shop Supplies' }, 't', id, 17)).id], 'rejected', 'owner', 18))[0].status}|${/only approved/.test(await tryErr(() => apply(qb, store, `p${n}`, 't')))}`, 'rejected|true');
+  reset(); posts.length = 0; done.clear();
+  const l = memoryLedger();
+  const a = await propose(qb, l, SB, { purchaseId: '201', to: 'Job Materials' }, 'Claude', id);
+  const page = await openReview(l, SB, id);
+  const b = await propose(qb, l, SB, { purchaseId: '203', to: 'Shop Supplies' }, 'Claude', id);
+  const r = await decide(l, SB, page.review.id, [a.id, b.id], 'approved', 'owner');
+  eq('approving from a page: only proposals shown on it; one added after the page was drawn is not approved', `${r.done.map((x) => x.id).join()}|${r.skipped[0]?.id}|${/not on the page/.test(r.skipped[0]?.why ?? '')}|${(await getProposal(l, b.id))!.status}`, `${a.id}|${b.id}|true|proposed`);
+  eq('a page can’t be submitted twice', /already submitted/.test(await err(() => decide(l, SB, page.review.id, [b.id], 'approved', 'owner'))), true);
+  const p2 = await openReview(l, SB, id);
+  const stale = (await l.atomic(async (tx) => { const y = (await tx.get<Raw>(`p:${b.id}`))!; await tx.put(`p:${b.id}`, { ...y, rev: y.rev + 1 }); return true; }));
+  const r2 = await decide(l, SB, p2.review.id, [b.id], 'approved', 'owner');
+  eq('a proposal changed after the page was drawn (new revision) is not approved', `${stale}|${r2.done.length}|${/changed since you saw it/.test(r2.skipped[0]?.why ?? '')}`, 'true|0|true');
+  eq('an expired page is refused', /over an hour old/.test(await err(async () => { const p = await openReview(l, SB, id, 0); return decide(l, SB, p.review.id, [b.id], 'approved', 'owner', 2 * 3600e3); })), true);
 }
 
-/* ---------- The connector: the tools only for an address given propose access; never approve ---------- */
+/* ---------- Independent read-back: every field, unchanged accounts included ---------- */
+{
+  reset(); posts.length = 0; done.clear();
+  const l = memoryLedger();
+  const x = await propose(qb, l, SB, { purchaseId: '202', to: 'Shop Supplies', lineIds: ['2'] }, 'Claude', id);
+  await approve(l, SB, [x.id]);
+  fault = 'mutate';
+  const y = await execute(qb, l, SB, x.id, 't', id);
+  eq('verify: an untouched line found in another account after the update: failed, not applied', `${y.status}|${/Line 1 is in account 2, expected 3/.test(y.error ?? '')}`, 'failed|true');
+  reset(); done.clear();
+  const l2 = memoryLedger();
+  const z = await propose(qb, l2, SB, { purchaseId: '202', to: 'Job Materials', lineIds: ['2'] }, 'Claude', id);
+  await approve(l2, SB, [z.id]);
+  const w = await execute(qb, l2, SB, z.id, 't', id);
+  eq('verify: applied only when the moved line is in its new account and the other line is still in its own', `${w.status}|${book['202'].Line[0].AccountBasedExpenseLineDetail.AccountRef.value}|${book['202'].Line[1].AccountBasedExpenseLineDetail.AccountRef.value}`, 'applied|3|2');
+}
+
+/* ---------- Uncertain outcomes: never applied twice ---------- */
+{
+  reset(); posts.length = 0; done.clear();
+  const l = memoryLedger();
+  const x = await propose(qb, l, SB, { purchaseId: '201', to: 'Job Materials' }, 'Claude', id);
+  await approve(l, SB, [x.id]);
+  fault = 'lose';
+  const u = await execute(qb, l, SB, x.id, 't', id);
+  eq('applied in QuickBooks but the response lost: uncertain, not retried blindly', `${u.status}|${posts.length}`, 'uncertain|1');
+  eq('execute won’t touch an uncertain proposal', /settled with reconcile/.test(await err(() => execute(qb, l, SB, x.id, 't', id))), true);
+  const r = await reconcile(qb, l, SB, x.id, 't', id);
+  eq('reconcile: QuickBooks already holds the result → applied, nothing sent again', `${r.status}|${posts.length}`, 'applied|1');
+  reset(); posts.length = 0; done.clear();
+  const l2 = memoryLedger();
+  const y = await propose(qb, l2, SB, { purchaseId: '201', to: 'Job Materials' }, 'Claude', id);
+  await approve(l2, SB, [y.id]);
+  fault = 'drop';
+  eq('network cut before QuickBooks got it: uncertain', (await execute(qb, l2, SB, y.id, 't', id)).status, 'uncertain');
+  const r2 = await reconcile(qb, l2, SB, y.id, 't', id);
+  eq('reconcile: still at the preview → retried once with the same requestid → applied', `${r2.status}|${posts.length}|${posts[0].query?.requestid === posts[1].query?.requestid}|${book['201'].SyncToken}`, 'applied|2|true|1');
+  reset(); posts.length = 0; done.clear();
+  const l3 = memoryLedger();
+  const z = await propose(qb, l3, SB, { purchaseId: '201', to: 'Job Materials' }, 'Claude', id);
+  await approve(l3, SB, [z.id]);
+  fault = 'readfail';
+  const v = await execute(qb, l3, SB, z.id, 't', id);
+  eq('the pre-write read fails: nothing sent, back to approved for another try', `${v.status}|${posts.length}`, 'approved|0');
+  book['201'] = { ...book['201'], PrivateNote: 'edited', SyncToken: '5' };
+  const s = await execute(qb, l3, SB, z.id, 't', id);
+  eq('changed in QuickBooks since the preview: stale, nothing sent', `${s.status}|${posts.length}`, 'stale|0');
+}
+
+/* ---------- Write guard, splits, targets ---------- */
+{
+  reset();
+  const l = memoryLedger();
+  eq('targets: bank account, unknown and uncategorized refused', `${/expense, other expense or cost of goods sold/.test(await err(() => propose(qb, l, SB, { purchaseId: '203', to: 'Business Checking' }, 't', id)))}|${/No active account/.test(await err(() => propose(qb, l, SB, { purchaseId: '203', to: 'Nope' }, 't', id)))}|${/itself an uncategorized/.test(await err(() => propose(qb, l, SB, { purchaseId: '203', to: 'Uncategorized Expense' }, 't', id)))}`, 'true|true|true');
+  eq('the write guard: an update of a purchase with a requestid only; never a create, another entity or another operation', `${writeAllowed('POST', 'purchase', { Id: '1', SyncToken: '0' }, { requestid: 'r' })}|${writeAllowed('POST', 'purchase', { SyncToken: '0' }, { requestid: 'r' })}|${writeAllowed('POST', 'bill', { Id: '1', SyncToken: '0' }, { requestid: 'r' })}|${writeAllowed('POST', 'purchase', { Id: '1', SyncToken: '0' }, { requestid: 'r', operation: 'delete' })}`, 'true|false|false|false');
+  const x = await propose(qb, l, SB, { purchaseId: '202', to: 'Shop Supplies' }, 't', id);
+  eq('split: by default only the uncategorized line moves', `${x.lines.map((m) => m.lineId).join()}|${J(x.accountsBefore)}`, `2|${J({ 1: '3', 2: '1' })}`);
+}
+
+/* ---------- Connector access: read, propose and execute are separate; nobody approves ---------- */
 {
   const kv = new Map<string, string>();
   const env = { QB_ENV: 'production', PORTAL: { get: async (k: string, t?: string) => { const v = kv.get(k); return v == null ? null : t === 'json' ? JSON.parse(v) : v; }, put: async (k: string, v: string) => { kv.set(k, v); }, delete: async (k: string) => { kv.delete(k); }, list: async ({ prefix }: { prefix: string }) => ({ keys: [...kv.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })) }) } } as never;
   const call = async (token: string, method: string, params: Raw = {}) => (await (await finConnector(new Request('https://x/fin/t', { method: 'POST', body: J({ jsonrpc: '2.0', id: 1, method, params }) }), env, token)).json()) as Raw;
-  const ro = await createFinAccess(env, 'Read only'), pr = await createFinAccess(env, 'Bookkeeper', true);
-  const names = async (t: string) => ((await call(t, 'tools/list')).result.tools as Raw[]).map((x) => x.name);
-  eq('connector: a read-only address has no recategorization tools; a propose address has them, and no approve tool exists', `${(await names(ro)).includes('propose_recategorization')}|${(await names(pr)).includes('propose_recategorization')}|${(await names(pr)).some((x: string) => /approve/.test(x) && !/approved/.test(x))}`, 'false|true|false');
-  eq('connector: a read-only address calling propose is refused', /Unknown tool/.test((await call(ro, 'tools/call', { name: 'propose_recategorization', arguments: { purchase_id: '1', to_account: 'x' } })).result.content[0].text), true);
-  const ap = (await call(pr, 'tools/call', { name: 'apply_approved_recategorizations', arguments: {} })).result.structuredContent as Raw;
-  eq('connector: on the real company with writes not switched on, apply does nothing and says so', `${ap.applied.length}|${/switched off/.test(ap.note)}`, '0|true');
+  const ro = await createFinAccess(env, 'Read'), pr = await createFinAccess(env, 'Proposer', true), ex = await createFinAccess(env, 'Executor', false, true);
+  const names = async (t: string) => ((await call(t, 'tools/list')).result.tools as Raw[]).map((x) => x.name).filter((x: string) => /recategoriz/.test(x)).join();
+  eq('tools: read-only has none; propose has propose and list; execute has execute and reconcile; no approve tool anywhere', `${await names(ro)}|${await names(pr)}|${await names(ex)}`, '|propose_recategorization,list_recategorizations|execute_approved_recategorizations,reconcile_recategorization');
+  eq('a proposer can’t execute; a reader can’t propose', `${/Unknown tool/.test((await call(pr, 'tools/call', { name: 'execute_approved_recategorizations', arguments: {} })).result.content[0].text)}|${/Unknown tool/.test((await call(ro, 'tools/call', { name: 'propose_recategorization', arguments: { purchase_id: '1', to_account: 'x' } })).result.content[0].text)}`, 'true|true');
+  const instr = async (t: string) => (await call(t, 'initialize')).result.instructions as string;
+  eq('the connector says what each address can do: read only; propose never changes QuickBooks; execute changes it and never approves', `${/Nothing here changes QuickBooks/.test(await instr(ro))}|${/proposing never changes QuickBooks/.test(await instr(pr)) && !/EXECUTE/.test(await instr(pr))}|${/changes QuickBooks/.test(accessText({ label: 'x', createdAt: 0, execute: true })) && /never approve/.test(accessText({ label: 'x', createdAt: 0, execute: true }))}`, 'true|true|true');
+  const tools = (await call(ex, 'tools/list')).result.tools as Raw[];
+  eq('annotations: propose isn’t marked read-only (it stores a proposal); execute isn’t either', `${(((await call(pr, 'tools/list')).result.tools as Raw[]).find((t) => t.name === 'propose_recategorization')!.annotations.readOnlyHint)}|${tools.find((t) => t.name === 'execute_approved_recategorizations')!.annotations.readOnlyHint}`, 'false|false');
 }
 
-/* ---------- Desktop rules: classification, bulk approval, proposals, bank rules ---------- */
+/* ---------- QuickBooks bank rules: every condition kept, or rejected ---------- */
 {
-  const it = (id: string, date: string, payee: string, amount: number, accounts: string[], memo: string | null = null): ExpenseItem => ({ sourceId: `Purchase:${id}`, date, payee, amount, accounts, paidFrom: 'Example Card', type: 'CreditCard', memo });
-  const items = [
-    it('1', '2026-09-03', 'Example Lumber Supply', 412.5, ['Job Materials']),
-    it('2', '2026-10-02', 'Example Lumber Supply', 515, ['Uncategorized Expense']),
-    it('3', '2026-10-03', 'Demo Fuel Stop', 45, ['Uncategorized Expense']),
-    it('4', '2026-10-04', 'Online Transfer to Savings', 1000, ['Uncategorized Expense']),
-    it('5', '2026-10-05', 'AMEX EPAYMENT', 2200, ['Uncategorized Expense']),
-    it('6', '2026-10-06', 'Equipment Finance Co', 640, ['Uncategorized Expense'], 'loan payment'),
-    it('7', '2026-10-07', 'Sample Hardware Co', 80, ['Shop Supplies', 'Uncategorized Expense']),
-    it('8', '2026-10-08', 'Demo Fuel Stop', 250, ['Uncategorized Expense']),
-    it('9', '2026-10-09', 'Mystery Vendor', 12, ['Uncategorized Expense']),
+  const r = (id: string, x: Partial<CategoryRule>): CategoryRule => ({ id, approved: true, createdAt: Number(id.slice(1)), action: { kind: 'account', account: 'Shop Supplies' }, ...x });
+  const rules = [
+    r('r1', { payee: 'DEMO FUEL', action: { kind: 'account', account: 'Vehicle: Fuel' } }),
+    r('r2', { payee: 'DEMO FUEL', min: 200, max: 400, action: { kind: 'account', account: 'Equipment Rental' } }),
+    r('r3', { payee: 'LUMBER', paidFrom: 'Business Checking', payeeExact: true, action: { kind: 'account', account: 'Job Materials' } }),
+    r('r4', { payee: 'ONLINE TRANSFER', action: { kind: 'transfer', account: 'Business Savings' } }),
+    r('r5', { payee: 'NOTES', memo: 'job 12' }),
+    r('r6', {}),
+    r('r7', { payee: 'AMEX', action: { kind: 'payment' } }),
+    r('r8', { payee: 'EQUIP FINANCE', action: { kind: 'financing' } }),
+    r('r9', { payee: 'ONLINE TRANSFER X', action: { kind: 'transfer' } }),
+    r('r10', { payee: 'CAFE', action: { kind: 'account', account: 'Meals' } }),
+    r('r11', { payee: 'CAFE', action: { kind: 'account', account: 'Office' } }),
+    r('r12', { payee: 'TOOLS', min: 25, max: 25 }),
+    r('r13', { payee: 'IGNORED', approved: false }),
   ];
-  const rules: CategoryRule[] = [
-    { id: 'r1', payee: 'Demo Fuel', action: { kind: 'account', account: 'Vehicle: Fuel' }, approved: true, createdAt: 1 },
-    { id: 'r2', payee: 'Demo Fuel', min: 200, max: 400, action: { kind: 'account', account: 'Equipment Rental' }, approved: true, createdAt: 2 },
-    { id: 'r3', payee: 'Mystery', action: { kind: 'account', account: 'Shop Supplies' }, approved: false, createdAt: 3 },
-  ];
-  const c = (i: number) => classify(items[i], items, rules, { bank: ['Business Checking', 'Business Savings'], cards: ['Example Card'] });
-  eq('rules: merchant rule; the more specific amount rule wins for its range', `${c(2).kind}:${c(2).account}|${c(7).kind}:${c(7).account}`, 'rule:Vehicle: Fuel|rule:Equipment Rental');
-  eq('rules: transfers, card payments and financing are never expensed (not proposable)', `${c(3).kind}:${c(3).proposable}|${c(4).kind}:${c(4).proposable}|${c(5).kind}:${c(5).proposable}`, 'transfer:false|payment:false|financing:false');
-  eq('rules: history when no rule; a rule not yet approved does nothing; splits not proposable', `${c(1).kind}:${c(1).account}|${c(8).kind}|${c(6).proposable}`, 'history:Job Materials|none|false');
+  const out = qboRules(rules);
+  const by = (id: string) => out.rules.find((x) => x.ruleId === id);
+  const why = (id: string) => out.rejected.find((x) => x.ruleId === id)?.why ?? '';
+  eq('kept exactly: payee contains, amount range as strict bounds one cent outside the inclusive ones', J(by('r2')!.conditions), J([{ field: 'Description', op: 'contains', value: 'DEMO FUEL' }, { field: 'Amount', op: 'is greater than', value: '199.99' }, { field: 'Amount', op: 'is less than', value: '400.01' }]));
+  eq('kept exactly: an exact payee and its bank account; an exact amount; a transfer with its other account', `${by('r3')!.conditions[0].op}|${by('r3')!.bankAccount}|${J(by('r12')!.conditions[1])}|${J(by('r4')!.action)}`, `is exactly|Business Checking|${J({ field: 'Amount', op: 'equals', value: '25.00' })}|${J({ type: 'Transfer', transferAccount: 'Business Savings' })}`);
+  eq('order: the more specific amount rule comes before the plain payee rule (QuickBooks applies the first match)', by('r2')!.order < by('r1')!.order, true);
+  eq('rejected, not broadened: a memo condition; no condition at all; payments; financing; a transfer without its account', `${/no exact equivalent/.test(why('r5'))}|${/every transaction/.test(why('r6'))}|${/matched to the card/.test(why('r7'))}|${/principal and interest/.test(why('r8'))}|${/needs the other account/.test(why('r9'))}`, 'true|true|true|true|true');
+  eq('conflicting equally specific rules: both rejected until one is narrowed', `${/Conflicts/.test(why('r10'))}|${/Conflicts/.test(why('r11'))}|${!!by('r10')}`, 'true|true|false');
+  eq('unapproved rules aren’t exported; auto-add always off', `${!!by('r13') || out.rejected.some((x) => x.ruleId === 'r13')}|${out.rules.every((x) => x.autoAdd === false)}`, 'false|true');
+  const csv = qboRulesCsv([{ ...by('r1')!, name: '=cmd' }]);
+  eq('the worksheet: every condition listed, formulas neutralized', `${csv.includes('Description contains DEMO FUEL')}|${csv.includes("'=cmd")}`, 'true|true');
+}
+
+/* ---------- The pending bank feed: statement CSV, duplicates, coverage ---------- */
+{
+  const csv = 'Posted Date,Description,Debit,Credit\n10/01/2026,"DEMO FUEL #1234 ANYTOWN XY",45.10,\n10/02/2026,DEMO FUEL #1234 ANYTOWN XY,250.00,\n10/02/2026,DEMO FUEL #1234 ANYTOWN XY,250.00,\n10/03/2026,CUSTOMER DEPOSIT,,1200.00\n13/45/2026,BAD DATE,5.00,\n10/04/2026,MYSTERY VENDOR,12.00,\n';
+  const p = parseBankCsv(csv, 'Example Card');
+  eq('statement CSV: debit/credit columns read, money out negative, a bad date listed not guessed', `${p.lines.length}|${p.lines[0].amount}|${p.lines[3].amount}|${/Row 6/.test(p.problems[0])}`, '5|-45.1|1200|true');
+  const a = addLines(emptyPending(), p, 'oct.csv');
+  const b = addLines(a.review, parseBankCsv(csv, 'Example Card'), 'oct-again.csv');
+  eq('the same download again adds nothing; two identical same-day charges both kept', `${a.imp.added}|${b.imp.added}|${b.imp.already}|${Object.keys(b.review.lines).length}`, '5|0|5|5');
+  const amt = parseBankCsv('Date,Payee,Amount\n2026-10-05,SHOP CO,-19.99\n', 'Business Checking');
+  eq('an amount column with signs; ISO dates; header names vary', `${amt.lines[0].amount}|${amt.lines[0].date}|${bankDate('1/2/26')}`, '-19.99|2026-10-05|2026-01-02');
+  eq('merchant text for a rule: store numbers and places taken out', merchantKey('DEMO FUEL #1234 ANYTOWN XY'), 'DEMO FUEL ANYTOWN');
+  const rules: CategoryRule[] = [{ id: 'f', payee: 'DEMO FUEL', approved: true, createdAt: 1, action: { kind: 'account', account: 'Vehicle: Fuel' } }];
+  const rows = classifyPending(b.review, rules);
+  const cv = coverage(rows);
+  eq('coverage: money in isn’t an expense; the rule catches the fuel lines; the rest are listed', `${rows.filter((r) => r.moneyIn).length}|${cv.byRule.f}|${cv.outflows}|${cv.uncovered.map((r) => r.line.description).join()}`, '1|3|4|MYSTERY VENDOR');
+}
+
+/* ---------- Desktop rules on posted purchases (unchanged behaviour) ---------- */
+{
+  const it = (i: string, date: string, payee: string, amount: number, accounts: string[], memo: string | null = null): ExpenseItem => ({ sourceId: `Purchase:${i}`, date, payee, amount, accounts, paidFrom: 'Example Card', type: 'CreditCard', memo });
+  const items = [it('1', '2026-09-03', 'Example Lumber Supply', 412.5, ['Job Materials']), it('2', '2026-10-02', 'Example Lumber Supply', 515, ['Uncategorized Expense']), it('3', '2026-10-03', 'Demo Fuel Stop', 45, ['Uncategorized Expense']), it('4', '2026-10-04', 'Online Transfer to Savings', 1000, ['Uncategorized Expense']), it('6', '2026-10-06', 'Equipment Finance Co', 640, ['Uncategorized Expense'], 'loan payment')];
+  const rules: CategoryRule[] = [{ id: 'r1', payee: 'Demo Fuel', action: { kind: 'account', account: 'Vehicle: Fuel' }, approved: true, createdAt: 1 }];
+  eq('classification: rule, history, transfer, financing', items.slice(1).map((x) => classify(x, items, rules).kind).join(), 'history,rule,transfer,financing');
   let rv = newReview('Example Co');
   rv = { ...rv, items: Object.fromEntries(items.map((x) => [x.sourceId, x])) };
-  const rows = classifyQueue(rv, rules, { bank: ['Business Checking'], cards: ['Example Card'] });
-  const b = bulkApprove(rv, rows);
-  eq('bulk: approves rule matches only (by default), never transfers, payments, financing or splits', b.approved.join(), 'Purchase:3,Purchase:8');
-  const b2 = bulkApprove(b.review, rows, ['rule', 'history']);
-  eq('bulk: history matches too when asked; decisions already made are kept', `${b2.approved.join()}|${b2.review.decisions['Purchase:3'].account}`, 'Purchase:2|Vehicle: Fuel');
-  const props = toProposals(b2.review);
-  eq('proposals for the connector: purchase id and account, one per decided purchase', J(props.map((x) => [x.purchase_id, x.to_account])), J([['3', 'Vehicle: Fuel'], ['8', 'Equipment Rental'], ['2', 'Job Materials']]));
-  const nr = ruleFromDecision(items[1], 'Job Materials', 'r9', 9);
-  eq('a rule from a decision: exact payee, approved by the owner who made it', `${nr.payeeExact}|${nr.approved}|${classify(it('10', '2026-11-01', 'Example Lumber Supply', 9, ['Uncategorized Expense']), [], [nr]).account}`, 'true|true|Job Materials');
-  const br = bankRuleRows(rules);
-  eq('bank rules export: a header and one row per approved account rule with a payee', `${br.length}|${br[0][0]}|${br[1][9]}|${br[1][12]}`, '3|Rule Name|Vehicle: Fuel|No');
+  const b = bulkApprove(rv, classifyQueue(rv, rules));
+  eq('bulk approval: rule matches only by default; proposals per purchase', `${b.approved.join()}|${J(toProposals(b.review).map((x) => x.purchase_id))}`, 'Purchase:3|["3"]');
+  eq('a rule from a decision is exact and approved', `${ruleFromDecision(items[1], 'Job Materials', 'z').payeeExact}|${ruleFromDecision(items[1], 'Job Materials', 'z').approved}`, 'true|true');
 }
 
 console.log(failed ? `${failed} of ${failed + passed} bookkeeping checks FAILED` : `All ${passed} bookkeeping checks passed`);

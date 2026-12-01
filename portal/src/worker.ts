@@ -24,6 +24,7 @@ import { ShopClock, clockApi, clockCall, listDevices, pairCode, revokeDevice } f
 import { kioskIcon, kioskManifest, kioskPage, kioskSw } from './kiosk';
 import { apnsReady } from './apns';
 export { ShopClock };
+export { RecatLedger } from './recatDO';
 import { connectUrl, disconnect, finishConnect, getConn, getQbSettings, listItems, makeInvoice, putQbSettings, qbReady, recordPayment, refreshInvoice, type QbInvoice } from './qb';
 
 const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer', 'content-security-policy': "frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' } });

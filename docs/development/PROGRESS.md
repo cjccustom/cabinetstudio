@@ -404,3 +404,15 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **Not deployed;** no live QuickBooks calls; synthetic data only.
 - **Carried open:** CS-637A; the fireplace clearances (installation manual); the visual check of the job-costing controls.
 - **Next action:** the owner's actions in HANDOFF.md.
+
+## 2026-12-01 — 7B review fixes and pending bank feed
+
+- **Base:** c449d0b.
+- **Changed:**
+  - `portal/src/recat.ts` (rewritten), `portal/src/recatDO.ts` (new), `fin.ts`, `worker.ts`, `store.ts`;
+  - `src/model/categoryRules.ts` (bank rules), `src/model/bankFeed.ts` (new), `src/shop/bankRulesStore.ts` (new), `src/ui/Business.tsx` (Bank rules);
+  - tests;
+  - `evidence/7B/SANDBOX-COMMISSIONING.md`.
+- **Tests:** `check:bookkeeping` 46, `check:browser-bankrules` 8 (after `build:preview`), `check:expense-review` 40, `check:business` 97, `check:portal`, `tsc`.
+- **Not deployed;** no live calls; synthetic data only.
+- **Next action:** owner approval of the sandbox commissioning, and the owner's bank-rules export to match the import file.

@@ -16,11 +16,12 @@ import type { Env } from './store';
 import { randomToken, sha256 } from './store';
 import { getConn, qb } from './qb';
 import { flattenReport, plByMonth, type FlatReport } from './qbreports';
-import { apply as applyRecat, auditLog, decide, kvStore, listProposals, propose, writesEnabled, type Proposal, type QbCall } from './recat';
+import { writesEnabled } from './recat';
+import { currentCompany, ledgerCall } from './recatDO';
 
 type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-export interface FinAccess { label: string; createdAt: number; lastUsed?: number; calls?: number; /** May propose recategorizations of posted purchases (7B); never approve them. */ propose?: boolean }
+export interface FinAccess { label: string; createdAt: number; lastUsed?: number; calls?: number; /** May propose recategorizations (kept in the portal; QuickBooks unchanged). Never approve. */ propose?: boolean; /** May carry out what the owner approved (changes QuickBooks). Never approve. */ execute?: boolean }
 const ACC = 'finacc:';
 const LOG = 'finlog';
 const PER_HOUR = 240;
@@ -141,50 +142,70 @@ export async function finTool(name: string, a: Raw, env: Env): Promise<unknown> 
   throw new Error(`Unknown tool ${name}`);
 }
 
-/* ---------- Recategorization of posted purchases (7B): propose here, approve on /fin/review, apply once ---------- */
+/* ---------- Recategorization of posted purchases (7B): propose here, approve on /fin/review, execute once ---------- */
 
-const qbCall = (env: Env): QbCall => (method, path, body, query) => qb(env, method, path, body, query);
-const W = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
-export const RECAT_TOOLS = [
-  { name: 'propose_recategorization', description: 'Propose moving a POSTED QuickBooks purchase (expense, check or card charge, by its id from expense_transactions) to an expense account. By default the lines now in Uncategorized Expense, Ask My Accountant or suspense move; name line_ids to move others. Returns a before/after preview. Nothing changes in QuickBooks until the owner approves it on the review page. Bank-feed items still "For review" are not posted and cannot be proposed; never create an expense in their place.', inputSchema: { type: 'object', properties: { purchase_id: { type: 'string' }, to_account: { type: 'string', description: 'Account id or exact name' }, line_ids: { type: 'array', items: { type: 'string' } }, reason: { type: 'string' } }, required: ['purchase_id', 'to_account'] }, annotations: { title: 'propose recategorization', ...W, readOnlyHint: true } },
-  { name: 'list_recategorizations', description: 'Proposals and their status (proposed, approved, rejected, applied, stale, failed), with before and after.', inputSchema: { type: 'object', properties: { status: { type: 'string', enum: ['proposed', 'approved', 'rejected', 'applied', 'stale', 'failed'] } } }, annotations: { title: 'list recategorizations', ...W, readOnlyHint: true } },
-  { name: 'apply_approved_recategorizations', description: 'Apply the proposals the owner has approved: each once, only if the purchase is unchanged since its preview; the result is checked and logged. Proposals not approved are never applied.', inputSchema: { type: 'object', properties: {} }, annotations: { title: 'apply approved recategorizations', ...W } },
+const WR = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+/** Tools for an address given "propose" access: they keep a proposal in the portal's ledger; they never change QuickBooks. */
+export const PROPOSE_TOOLS = [
+  { name: 'propose_recategorization', description: 'Propose moving a POSTED QuickBooks purchase (expense, check or card charge, by its id from expense_transactions) to an expense account. Stores a proposal with a before/after preview in the portal; does NOT change QuickBooks. By default the lines now in Uncategorized Expense, Ask My Accountant or suspense move; name line_ids to move others. The owner approves or rejects it on the review page. Bank-feed items still "For review" are not posted and cannot be proposed; never create an expense in their place.', inputSchema: { type: 'object', properties: { purchase_id: { type: 'string' }, to_account: { type: 'string', description: 'Account id or exact name' }, line_ids: { type: 'array', items: { type: 'string' } }, reason: { type: 'string' } }, required: ['purchase_id', 'to_account'] }, annotations: { title: 'propose recategorization', ...WR, idempotentHint: false } },
+  { name: 'list_recategorizations', description: 'The proposals for the connected QuickBooks company and their status (proposed, approved, rejected, executing, uncertain, applied, stale, failed), with before and after. Read only.', inputSchema: { type: 'object', properties: { status: { type: 'string', enum: ['proposed', 'approved', 'rejected', 'executing', 'uncertain', 'applied', 'stale', 'failed'] } } }, annotations: { title: 'list recategorizations', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
 ];
-const preview = (x: Proposal) => ({ id: x.id, status: x.status, purchase: x.purchaseId, date: x.txn.date, payee: x.txn.payee, total: x.txn.total, lines: x.lines.map((l) => ({ line: l.lineId, amount: l.amount, before: l.from.name, after: l.to.name })), reason: x.reason, ...(x.error ? { error: x.error } : {}) });
+/** Tools for an address given "execute" access: they change QuickBooks, but only as the owner approved. */
+export const EXECUTE_TOOLS = [
+  { name: 'execute_approved_recategorizations', description: 'CHANGES QUICKBOOKS: carry out the proposals the owner approved on the review page, for the connected company only. Each is written at most once, only if the purchase is unchanged since its preview, then read back and verified. Proposals not approved are never executed. Does nothing while writes are switched off for the company.', inputSchema: { type: 'object', properties: {} }, annotations: { title: 'execute approved recategorizations', ...WR, idempotentHint: true } },
+  { name: 'reconcile_recategorization', description: 'Settle a proposal whose write outcome was uncertain (a network cut or timeout): reads the purchase and records it as applied, retries once with the same request id if QuickBooks still holds the preview, or leaves it for the owner. Never applies twice.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }, annotations: { title: 'reconcile recategorization', ...WR, idempotentHint: true } },
+];
+type Prev = { id: string; rev: number; status: string; company: { realmId: string; env: string }; purchaseId: string; txn: { date: string; payee: string | null; total: number }; lines: { lineId: string; amount: number; from: { name: string }; to: { name: string } }[]; reason: string; by: string; error?: string };
+const preview = (x: Prev) => ({ id: x.id, revision: x.rev, status: x.status, company: `${x.company.realmId} (${x.company.env})`, purchase: x.purchaseId, date: x.txn.date, payee: x.txn.payee, total: x.txn.total, lines: x.lines.map((l) => ({ line: l.lineId, amount: l.amount, before: l.from.name, after: l.to.name })), reason: x.reason, ...(x.error ? { error: x.error } : {}) });
 async function recatTool(name: string, a: Raw, env: Env, by: string): Promise<unknown> {
-  const store = kvStore(env);
   switch (name) {
-    case 'propose_recategorization': return preview(await propose(qbCall(env), store, { purchaseId: String(a.purchase_id ?? ''), to: String(a.to_account ?? ''), lineIds: Array.isArray(a.line_ids) ? a.line_ids.map(String) : undefined, reason: a.reason }, by, () => randomToken(10)));
-    case 'list_recategorizations': return { proposals: (await listProposals(store, a.status)).map(preview) };
-    case 'apply_approved_recategorizations': {
-      if (!writesEnabled(env)) return { applied: [], note: 'Writes to this QuickBooks company are switched off (the owner turns them on with RECAT_WRITES). Approved proposals wait.' };
-      const done = [];
-      for (const x of await listProposals(store, 'approved')) done.push(preview(await applyRecat(qbCall(env), store, x.id, by)));
-      return { applied: done };
-    }
+    case 'propose_recategorization': return preview((await ledgerCall(env, { op: 'propose', args: { purchaseId: String(a.purchase_id ?? ''), to: String(a.to_account ?? ''), lineIds: Array.isArray(a.line_ids) ? a.line_ids.map(String) : undefined, reason: a.reason }, by })) as Prev);
+    case 'list_recategorizations': return { proposals: ((await ledgerCall(env, { op: 'list', status: a.status })) as Prev[]).map(preview) };
+    case 'execute_approved_recategorizations': { const r = (await ledgerCall(env, { op: 'executeApproved', by })) as { executed: (Prev | { id: string; error: string })[]; note?: string }; return { ...r, executed: r.executed.map((x) => ('txn' in x ? preview(x) : x)) }; }
+    case 'reconcile_recategorization': return preview((await ledgerCall(env, { op: 'reconcile', id: String(a.id ?? ''), by })) as Prev);
   }
   throw new Error(`Unknown tool ${name}`);
 }
+/** What this address can do, said plainly (the connector's instructions). */
+export const accessText = (acc: FinAccess) => ['Financial reports from the shop’s QuickBooks company (read only). QuickBooks is the system of record.',
+  acc.propose ? 'This address may also PROPOSE recategorizations of posted purchases: proposals wait in the portal for the owner; proposing never changes QuickBooks.' : '',
+  acc.execute ? 'This address may also EXECUTE recategorizations the owner approved on the review page: that changes QuickBooks, once each, only for the connected company and only while writes are on for it. It can never approve.' : '',
+  !acc.propose && !acc.execute ? 'Nothing here changes QuickBooks.' : ''].filter(Boolean).join(' ');
+export const toolsFor = (acc: FinAccess) => [...FIN_TOOLS, ...(acc.propose ? PROPOSE_TOOLS : []), ...(acc.execute ? EXECUTE_TOOLS : [])];
 
-/** /fin/review: the owner's before/after review, with the SHOP_KEY; approve or reject one, some or all. */
+/** /fin/review: the owner's before/after review, with the SHOP_KEY. Nothing ticked by default; a decision binds to the exact page shown. */
 export async function recatReview(request: Request, env: Env, keyMatches: (pasted: string) => Promise<boolean>): Promise<{ title: string; body: string }> {
   const login = (msg = '') => `${msg}<form method="post" action="/fin/review"><input name="key" type="password" placeholder="SHOP_KEY" autocomplete="off" required><p><button name="action" value="list">Show proposals</button></p></form>`;
   if (request.method !== 'POST') return { title: 'Recategorizations to review', body: login('<p>Proposals from the bookkeeping connector to move posted purchases to the right account. Nothing changes in QuickBooks until you approve, and then only if the purchase is unchanged since its preview.</p>') };
   const f = await request.formData();
   const key = String(f.get('key') || '').trim();
   if (!(await keyMatches(key))) return { title: 'That key doesn’t match', body: login() };
-  const store = kvStore(env);
   const action = String(f.get('action') || 'list');
-  const picked = f.getAll('id').map(String);
   let msg = '';
-  if (action === 'approve' || action === 'reject') msg = `<p>${(await decide(store, picked, action === 'approve' ? 'approved' : 'rejected', 'owner (review page)')).length} ${action === 'approve' ? 'approved' : 'rejected'}.</p>`;
-  if (action === 'approve_all') msg = `<p>${(await decide(store, (await listProposals(store, 'proposed')).map((x) => x.id), 'approved', 'owner (review page, all)')).length} approved.</p>`;
-  const open = await listProposals(store, 'proposed');
-  const recent = (await listProposals(store)).filter((x) => x.status !== 'proposed').slice(-30).reverse();
+  try {
+    if (action === 'approve' || action === 'reject') {
+      const ids = f.getAll('id').map(String);
+      if (!ids.length) msg = '<p>Nothing was ticked, so nothing changed.</p>';
+      else {
+        const r = (await ledgerCall(env, { op: 'decide', reviewId: String(f.get('review') || ''), ids, decision: action === 'approve' ? 'approved' : 'rejected', by: 'owner (review page)' })) as { done: unknown[]; skipped: { id: string; why: string }[] };
+        msg = `<p>${r.done.length} ${action === 'approve' ? 'approved' : 'rejected'}.${r.skipped.length ? ` Not changed: ${r.skipped.map((s) => `${esc(s.id)} (${esc(s.why)})`).join('; ')}.` : ''}</p>`;
+      }
+    }
+  } catch (e) { msg = `<p><b>${esc((e as Error).message)}</b></p>`; }
+  let company: Awaited<ReturnType<typeof currentCompany>>;
+  let view: { review: { id: string }; proposals: Prev[] };
+  let recent: Prev[];
+  let log: Raw[];
+  try {
+    company = await currentCompany(env);
+    view = (await ledgerCall(env, { op: 'review' })) as typeof view;
+    recent = ((await ledgerCall(env, { op: 'list' })) as Prev[]).filter((x) => x.status !== 'proposed').slice(-30).reverse();
+    log = ((await ledgerCall(env, { op: 'audit' })) as Raw[]).slice(-15).reverse();
+  } catch (e) { return { title: 'Recategorizations', body: `${msg}<p>${esc((e as Error).message)}</p>` }; }
   const m = (v: number) => `$${v.toFixed(2)}`;
-  const row = (x: Proposal, pick: boolean) => `<tr>${pick ? `<td><input type="checkbox" name="id" value="${esc(x.id)}" checked></td>` : `<td>${esc(x.status)}</td>`}<td>${esc(x.txn.date)}</td><td>${esc(x.txn.payee ?? '—')}</td><td>${m(x.txn.total)}</td><td>${x.lines.map((l) => `${m(l.amount)}: <s>${esc(l.from.name)}</s> → <b>${esc(l.to.name)}</b>`).join('<br>')}</td><td>${esc(x.reason)}<br><small>${esc(x.by)} · #${esc(x.purchaseId)}${x.error ? ` · ${esc(x.error)}` : ''}</small></td></tr>`;
-  const log = (await auditLog(store)).slice(-15).reverse();
-  return { title: 'Recategorizations to review', body: `${msg}<form method="post" action="/fin/review"><input type="hidden" name="key" value="${esc(key)}"><h3>Waiting (${open.length})</h3>${open.length ? `<table><tr><th></th><th>Date</th><th>Payee</th><th>Total</th><th>Before → after</th><th>Why</th></tr>${open.map((x) => row(x, true)).join('')}</table><p><button name="action" value="approve">Approve ticked</button> <button name="action" value="reject">Reject ticked</button> <button name="action" value="approve_all">Approve all ${open.length}</button></p>` : '<p>Nothing waiting.</p>'}<p>${writesEnabled(env) ? 'Approved proposals are applied when the connector next runs apply_approved_recategorizations.' : 'Writes are switched off for this company: approved proposals wait until RECAT_WRITES is turned on.'}</p></form><h3>Recent</h3><table>${recent.map((x) => row(x, false)).join('')}</table><h3>Audit log</h3><ul>${log.map((e) => `<li>${esc(new Date(e.at).toISOString())} ${esc(String(e.event))} ${esc(String(e.id ?? ''))} by ${esc(String(e.by ?? ''))}${e.error ? `: ${esc(String(e.error))}` : ''}</li>`).join('')}</ul>` };
+  const row = (x: Prev, pick: boolean) => `<tr>${pick ? `<td><input type="checkbox" name="id" value="${esc(x.id)}"></td>` : `<td>${esc(x.status)}</td>`}<td>${esc(x.txn.date)}</td><td>${esc(x.txn.payee ?? '—')}</td><td>${m(x.txn.total)}</td><td>${x.lines.map((l) => `${m(l.amount)}: <s>${esc(l.from.name)}</s> → <b>${esc(l.to.name)}</b>`).join('<br>')}</td><td>${esc(x.reason)}<br><small>${esc(x.by)} · #${esc(x.purchaseId)} · revision ${x.rev}${x.error ? ` · ${esc(x.error)}` : ''}</small></td></tr>`;
+  const open = view.proposals;
+  return { title: 'Recategorizations to review', body: `${msg}<p>QuickBooks company <b>${esc(company!.realmId)}</b>, <b>${esc(company!.env)}</b>. ${writesEnabled(company!, env.RECAT_WRITES) ? 'Approved proposals are carried out when the execute connector next runs.' : 'Writes are switched off for this company: approved proposals wait.'}</p><form method="post" action="/fin/review"><input type="hidden" name="key" value="${esc(key)}"><input type="hidden" name="review" value="${esc(view.review.id)}"><h3>Waiting (${open.length})</h3>${open.length ? `<p>Tick the ones to decide; nothing is ticked for you. Approving covers only what this page shows, at these revisions.</p><table><tr><th></th><th>Date</th><th>Payee</th><th>Total</th><th>Before → after</th><th>Why</th></tr>${open.map((x) => row(x, true)).join('')}</table><p><button name="action" value="approve">Approve ticked</button> <button name="action" value="reject">Reject ticked</button></p>` : '<p>Nothing waiting.</p>'}</form><h3>Recent</h3><table>${recent.map((x) => row(x, false)).join('')}</table><h3>Audit log</h3><ul>${log.map((e) => `<li>${esc(new Date(e.at).toISOString())} ${esc(String(e.event))} ${esc(String(e.id ?? ''))} by ${esc(String(e.by ?? ''))}${e.error ? `: ${esc(String(e.error))}` : ''}</li>`).join('')}</ul>` };
 }
 
 /* ---------- Access: addresses, revocation, counting ---------- */
@@ -196,9 +217,9 @@ export async function finAccessFor(env: Env, token: string): Promise<{ hash: str
   const acc = (await env.PORTAL.get(ACC + hash, 'json')) as FinAccess | null;
   return acc ? { hash, acc } : null;
 }
-export async function createFinAccess(env: Env, label: string, canPropose = false): Promise<string> {
+export async function createFinAccess(env: Env, label: string, canPropose = false, canExecute = false): Promise<string> {
   const token = randomToken(24);
-  await env.PORTAL.put(ACC + (await hashOf(token)), JSON.stringify({ label: label.slice(0, 60) || 'AI', createdAt: Date.now(), ...(canPropose ? { propose: true } : {}) } satisfies FinAccess));
+  await env.PORTAL.put(ACC + (await hashOf(token)), JSON.stringify({ label: label.slice(0, 60) || 'AI', createdAt: Date.now(), ...(canPropose ? { propose: true } : {}), ...(canExecute ? { execute: true } : {}) } satisfies FinAccess));
   return token;
 }
 export async function listFinAccess(env: Env): Promise<{ id: string; acc: FinAccess }[]> {
@@ -236,13 +257,13 @@ async function rpc(raw: unknown, env: Env, hash: string, acc: FinAccess) {
   if (id === undefined || id === null) return null;
   try {
     switch (method) {
-      case 'initialize': return ok(id, { protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'cjc-financial-reports', version: '1.0.0' }, instructions: 'Read-only financial reports from the shop’s QuickBooks company. QuickBooks is the system of record; nothing here changes it.' });
+      case 'initialize': return ok(id, { protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'cjc-financial-reports', version: '1.0.0' }, instructions: accessText(acc) });
       case 'ping': return ok(id, {});
-      case 'tools/list': return ok(id, { tools: acc.propose ? [...FIN_TOOLS, ...RECAT_TOOLS] : FIN_TOOLS });
+      case 'tools/list': return ok(id, { tools: toolsFor(acc) });
       case 'tools/call': {
         const name = String(params?.name);
-        const recat = RECAT_TOOLS.some((t) => t.name === name);
-        if (!FIN_TOOLS.some((t) => t.name === name) && !(recat && acc.propose)) return ok(id, { isError: true, content: [{ type: 'text', text: `Unknown tool ${name}` }] });
+        const recat = [...PROPOSE_TOOLS, ...EXECUTE_TOOLS].some((t) => t.name === name);
+        if (!toolsFor(acc).some((t) => t.name === name)) return ok(id, { isError: true, content: [{ type: 'text', text: `Unknown tool ${name}` }] });
         if (!(await count(env, hash, acc, name))) return ok(id, { isError: true, content: [{ type: 'text', text: 'Too many requests this hour; try again later.' }] });
         const out = recat ? await recatTool(name, params?.arguments || {}, env, acc.label) : await finTool(name, params?.arguments || {}, env);
         return ok(id, { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out });
@@ -271,14 +292,14 @@ export async function finConnector(request: Request, env: Env, token: string): P
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** /fin: make, list and revoke addresses, with the SHOP_KEY. Returns the page body. */
 export async function finAdmin(request: Request, env: Env, url: URL, keyMatches: (pasted: string) => Promise<boolean>): Promise<{ title: string; body: string }> {
-  const form = (msg = '') => `${msg}<form method="post" action="/fin"><input name="key" type="password" placeholder="SHOP_KEY" autocomplete="off" required><input name="label" placeholder="Which AI (Claude, ChatGPT)" maxlength="60"><label><input type="checkbox" name="propose" value="1"> May propose recategorizations of posted purchases (you approve each on /fin/review)</label><p><button name="action" value="create">Make an address</button> <button name="action" value="list" style="background:#47525e">Show addresses</button> <button name="action" value="revoke_all" style="background:#8a2a1e">Revoke all</button></p></form>`;
+  const form = (msg = '') => `${msg}<form method="post" action="/fin"><input name="key" type="password" placeholder="SHOP_KEY" autocomplete="off" required><input name="label" placeholder="Which AI (Claude, ChatGPT)" maxlength="60"><label><input type="checkbox" name="propose" value="1"> Propose: may suggest moving posted purchases to another account. Suggestions wait on /fin/review; QuickBooks isn’t changed.</label><label><input type="checkbox" name="execute" value="1"> Execute: may carry out the suggestions you approved on /fin/review. This changes QuickBooks (only when writes are switched on for the company). It can never approve.</label><p><button name="action" value="create">Make an address</button> <button name="action" value="list" style="background:#47525e">Show addresses</button> <button name="action" value="revoke_all" style="background:#8a2a1e">Revoke all</button></p></form>`;
   const intro = '<p>A separate, <b>read-only</b> connector for asking Claude or ChatGPT about the books in QuickBooks: profit and loss, balance sheet, cash flow, expenses, bills, receivables, payables, accounts and sales by customer. It can’t make invoices or record payments. Make one address per AI and revoke it here any time.</p>';
   if (request.method !== 'POST') return { title: 'Financial reports connector', body: intro + form() };
   const f = await request.formData();
   if (!(await keyMatches(String(f.get('key') || '').trim()))) return { title: 'That key doesn’t match', body: '<p>Paste the same SHOP_KEY you saved in Cloudflare.</p>' + form() };
   const action = String(f.get('action') || '');
   if (action === 'create') {
-    const token = await createFinAccess(env, String(f.get('label') || '').trim(), f.get('propose') === '1');
+    const token = await createFinAccess(env, String(f.get('label') || '').trim(), f.get('propose') === '1', f.get('execute') === '1');
     return { title: 'Address made', body: `<p>Copy it now; it isn’t shown again. Add it as a custom connector (no authentication) in ${esc(String(f.get('label') || 'the AI'))}:</p><input readonly value="${url.origin}/fin/${token}" onclick="this.select()"><p class="note">Anyone with this address can read the reports, so keep it private like a password. Revoke it here if it’s ever shared.</p>` };
   }
   if (action === 'revoke_all') return { title: 'Revoked', body: `<p>${await revokeFinAccess(env, 'all')} address(es) no longer work.</p>` + form() };

@@ -26,7 +26,7 @@ export interface CategoryRule {
   /** Paid from this bank or card account. */
   paidFrom?: string;
   /** What to do: put it in an account, or mark it as not an expense. */
-  action: { kind: 'account'; account: string } | { kind: 'transfer' } | { kind: 'payment' } | { kind: 'financing' };
+  action: { kind: 'account'; account: string } | { kind: 'transfer'; /** The other own account, for a QuickBooks transfer rule. */ account?: string } | { kind: 'payment' } | { kind: 'financing' };
   /** The owner made or approved it; history-derived suggestions are never rules until approved. */
   approved: boolean;
   createdAt: number;
@@ -110,15 +110,83 @@ export function toProposals(rv: ExpenseReview): { purchase_id: string; to_accoun
     .map(([id, d]) => ({ purchase_id: id.split(':')[1], to_account: d.account!, reason: d.note ? `Owner-approved: ${d.note}` : 'Owner-approved in the desktop review' }));
 }
 
+/* ---------- QuickBooks bank rules (for bank-feed items still "For review") ---------- */
+
 /**
- * The owner's account rules as rows for QuickBooks' own bank rules (for bank-feed items still "For review",
- * which the API can't reach). Column layout follows QuickBooks' rule fields as understood here and MUST be
- * checked against a file exported from the company (Banking → Rules → Export) before importing.
+ * One rule exactly as QuickBooks' New rule screen holds it. QuickBooks applies one rule per transaction,
+ * the first in its list that matches, so `order` matters. Every condition of the owner's rule is kept;
+ * a rule QuickBooks can't express exactly is rejected with the reason, never exported broader.
  */
-export function bankRuleRows(rules: CategoryRule[]): string[][] {
-  const head = ['Rule Name', 'Apply To', 'Bank Account', 'Condition Field', 'Condition Operator', 'Condition Value', 'Amount Min', 'Amount Max', 'Transaction Type', 'Category', 'Payee', 'Memo', 'Auto-add'];
-  const rows = rules.filter((r) => r.approved && r.action.kind === 'account' && r.payee).map((r) => [
-    `CS ${r.payee}`.slice(0, 50), 'Money out', r.paidFrom ?? 'All', 'Description', r.payeeExact ? 'Is exactly' : 'Contains', r.payee!, r.min != null ? String(r.min) : '', r.max != null ? String(r.max) : '', 'Expense', (r.action as { account: string }).account, r.payee!, '', 'No',
-  ]);
-  return [head, ...rows];
+export interface QboRule {
+  order: number;
+  name: string;
+  applyTo: 'Money out';
+  bankAccount: string;
+  match: 'all';
+  conditions: { field: 'Description' | 'Amount'; op: 'contains' | 'is exactly' | 'equals' | 'is greater than' | 'is less than'; value: string }[];
+  action: { type: 'Expense'; category: string } | { type: 'Transfer'; transferAccount: string };
+  autoAdd: false;
+  ruleId: string;
+}
+
+const money = (v: number) => v.toFixed(2);
+function overlaps(a: CategoryRule, b: CategoryRule): boolean {
+  const pa = norm(a.payee), pb = norm(b.payee);
+  const payee = (a.payeeExact && b.payeeExact) ? pa === pb : a.payeeExact ? pa.includes(pb) : b.payeeExact ? pb.includes(pa) : pa.includes(pb) || pb.includes(pa);
+  const lo = Math.max(a.min ?? 0, b.min ?? 0), hi = Math.min(a.max ?? Infinity, b.max ?? Infinity);
+  const from = !a.paidFrom || !b.paidFrom || norm(a.paidFrom) === norm(b.paidFrom);
+  return payee && lo <= hi + 0.005 && from;
+}
+const sameAction = (a: CategoryRule, b: CategoryRule) => JSON.stringify(a.action) === JSON.stringify(b.action);
+
+/** The owner's approved rules as QuickBooks bank rules, most specific first; and the ones that can't be, with why. */
+export function qboRules(rules: CategoryRule[]): { rules: QboRule[]; rejected: { ruleId: string; rule: string; why: string }[] } {
+  const rejected: { ruleId: string; rule: string; why: string }[] = [];
+  const reject = (r: CategoryRule, why: string) => rejected.push({ ruleId: r.id, rule: describeRule(r), why });
+  const ok: CategoryRule[] = [];
+  for (const r of rules.filter((x) => x.approved)) {
+    if (!r.payee && r.min == null && r.max == null) { reject(r, 'No condition: in QuickBooks it would catch every transaction.'); continue; }
+    if (r.memo) { reject(r, 'A memo condition has no exact equivalent in QuickBooks bank rules (the bank feed has no memo; “Bank text” is different). Not exported rather than made broader.'); continue; }
+    if (r.payee && !norm(r.payee)) { reject(r, 'The payee text has no letters or digits.'); continue; }
+    if (r.min != null && r.max != null && r.min > r.max) { reject(r, 'The amount range is empty (minimum above maximum).'); continue; }
+    if (r.min != null && r.min < 0 || r.max != null && r.max < 0) { reject(r, 'Amounts are positive (money out).'); continue; }
+    if (r.action.kind === 'payment') { reject(r, 'Card and bill payments are matched to the card or bill, which a bank rule can’t do. Match them in QuickBooks.'); continue; }
+    if (r.action.kind === 'financing') { reject(r, 'Loan and lease payments need principal and interest split by amount, which changes each payment. Not a rule.'); continue; }
+    if (r.action.kind === 'transfer' && !r.action.account) { reject(r, 'A transfer rule needs the other account (where the money went).'); continue; }
+    if (r.action.kind === 'account' && !r.action.account.trim()) { reject(r, 'No account to put it in.'); continue; }
+    ok.push(r);
+  }
+  // Conflicts: two rules that can catch the same transaction, do different things, and are equally specific
+  // (so neither clearly comes first): neither is exported until the owner resolves it
+  const conflicted = new Set<string>();
+  for (let i = 0; i < ok.length; i++) for (let j = i + 1; j < ok.length; j++) {
+    const a = ok[i], b = ok[j];
+    if (overlaps(a, b) && !sameAction(a, b) && Math.abs(specificity(a) - specificity(b)) < 1e-9) { conflicted.add(a.id); conflicted.add(b.id); }
+  }
+  for (const r of ok.filter((x) => conflicted.has(x.id))) reject(r, 'Conflicts with another rule that can catch the same transactions and does something else, and neither is more specific. Narrow one of them.');
+  const keep = ok.filter((x) => !conflicted.has(x.id)).sort((a, b) => specificity(b) - specificity(a) || a.createdAt - b.createdAt);
+  const names = new Set<string>();
+  const out = keep.map((r, i): QboRule => {
+    const conditions: QboRule['conditions'] = [];
+    if (r.payee) conditions.push({ field: 'Description', op: r.payeeExact ? 'is exactly' : 'contains', value: r.payee });
+    if (r.min != null && r.max != null && Math.abs(r.min - r.max) < 0.005) conditions.push({ field: 'Amount', op: 'equals', value: money(r.min) });
+    else {
+      // QuickBooks' amount tests are strict; the owner's bounds are inclusive: one cent outside each
+      if (r.min != null && r.min > 0) conditions.push({ field: 'Amount', op: 'is greater than', value: money(r.min - 0.01) });
+      if (r.max != null) conditions.push({ field: 'Amount', op: 'is less than', value: money(r.max + 0.01) });
+    }
+    let name = `CS ${r.payee ?? 'amount'}${r.min != null || r.max != null ? ` ${r.min ?? 0}-${r.max ?? 'up'}` : ''}`.slice(0, 50);
+    for (let k = 2; names.has(name); k++) name = `${name.slice(0, 46)} ${k}`;
+    names.add(name);
+    return { order: i + 1, name, applyTo: 'Money out', bankAccount: r.paidFrom ?? 'All bank accounts', match: 'all', conditions,
+      action: r.action.kind === 'account' ? { type: 'Expense', category: r.action.account } : { type: 'Transfer', transferAccount: (r.action as { account: string }).account }, autoAdd: false, ruleId: r.id };
+  });
+  return { rules: out, rejected };
+}
+
+/** A worksheet of the rules for QuickBooks' New rule screen, in order (and, until the export template is matched, the way to enter them). */
+export function qboRulesCsv(rs: QboRule[]): string {
+  const q = (v: string) => (/[",\r\n]/.test(v) || /^[=+\-@\t\r]/.test(v) ? `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"` : v);
+  const head = ['Order', 'Rule name', 'Apply to', 'Bank account', 'Match', 'Conditions', 'Transaction type', 'Category or transfer account', 'Auto-add'];
+  return [head, ...rs.map((r) => [String(r.order), r.name, r.applyTo, r.bankAccount, 'All conditions', r.conditions.map((c) => `${c.field} ${c.op} ${c.value}`).join('; '), r.action.type, r.action.type === 'Expense' ? r.action.category : r.action.transferAccount, 'No'])].map((l) => l.map(q).join(',')).join('\r\n');
 }
