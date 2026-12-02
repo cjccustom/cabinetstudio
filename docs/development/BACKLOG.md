@@ -36,3 +36,5 @@ In priority order. Every package uses synthetic fixtures in the repository and t
 | CS-650 | Monthly financial dashboard | CS-649 | Read-only; each month's figures say whether the month is reconciled |
 | CS-651 | Year-end accountant package | CS-649 | Reports, open questions, the class C list, the rule changes made, and the audit log, exported privately |
 | CS-652 | Cabinet Studio financial integration | CS-650 | Job costing reads actuals from QuickBooks read-only, with category mapping. Selling prices are never changed |
+
+| CS-653 | Run base (separate platform): model and drawing. Field finding, 2026-12-02. | — | (1) The base runs wall to wall with a set gap at each end (default 1/2"), not only under the cases. (2) It is also the nailer for the baseboard (front rail) and for pilasters: a cross piece under each pilaster and at mid-span of each case. Its sections are identical, or say how they differ. (3) A shop-drawing sheet: plan of a section, an elevation placing the sections under the run, and a cut list. Today the base appears only in the cut list and a note. |
