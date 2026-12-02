@@ -314,7 +314,9 @@ const approve = async (l: ReturnType<typeof memoryLedger>, c: Company, ids: stri
   const sf = analyzeSheet(sx);
   eq('sandbox codes: none unknown; auto-confirm read from 8 only where it was on', !sf.some((x) => x.kind === 'unknownCode') && sf.filter((x) => x.kind === 'autoAdd').map((x) => x.rule).join() === '1', true);
   eq('sandbox codes: an “any” rule is not analyzed for coverage', sf.some((x) => x.rule === 2 && x.kind === 'notAnalyzed'), true);
-  eq('unconfirmed code 1 (on real exports) is kept but not analyzed', analyzeSheet(parseSheet([[...HEADER], ['Old', C([1, 'x'], [10, '-1']), O([0, 'A'])]])).some((x) => x.kind === 'notAnalyzed'), true);
+  const old = analyzeSheet(parseSheet([[...HEADER], ['Old wide', C([1, 'Demo Yard'], [10, '-1']), O([0, 'A'])], ['Old narrow', C([1, 'Demo Yard 7'], [10, '-1']), O([0, 'B'])], ['New narrow', C([6, 'Demo Yard 8'], [10, '-1']), O([0, 'C'])]]));
+  eq('code 1 (Description contains, older form) is analyzed against code 1', old.some((x) => x.rule === 2 && x.kind === 'shadowed' && x.other === 1), true);
+  eq('code 1 isn’t assumed to match like code 6', old.some((x) => x.rule === 3 && ['shadowed', 'redundant'].includes(x.kind)), false);
 }
 
 console.log(failed ? `${failed} of ${failed + passed} bookkeeping checks FAILED` : `All ${passed} bookkeeping checks passed`);

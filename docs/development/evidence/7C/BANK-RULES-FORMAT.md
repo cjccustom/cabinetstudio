@@ -20,7 +20,7 @@ Confirmed means: test rules were made in the sandbox company with known settings
 | condition 8 | Description doesn't contain | confirmed |
 | condition 13 | Description is exactly | confirmed |
 | condition 2 / 3 / 4 | Amount equals / is greater than / is less than. The value is signed as exported: money out is negative (greater than 11.11 on money out → `"-11.11"`) | confirmed |
-| condition 1 | A text condition on real exports (probably Bank text contains) | **unconfirmed**; kept, not analyzed, never generated |
+| condition 1 | Description contains, older form. A live rule with code 1 displays as "Description contains" (owner, 2026-12-02). New rules export as 6. | observed. Analyzed only against other code-1 rules; never generated |
 | `isAndRule` | `true` = All, `false` = Any | confirmed |
 | bank-account limit | **Not in the file.** A Checking-only rule exports the same as an all-accounts one | confirmed absent; the generator refuses account-limited rules |
 | action 0 | Category; on a transfer, the other account | confirmed |

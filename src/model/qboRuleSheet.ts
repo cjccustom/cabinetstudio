@@ -16,7 +16,7 @@ export const SHEET_NAME = 'Worksheet';
 /** What each code means. Confirmed ones come from the sandbox export of test rules made for the purpose (7C,
  *  SANDBOX-RUN section C); the rest are only seen in exports and are kept as found, never generated or interpreted. */
 export const CONDITION_CODES: Record<number, string> = {
-  1: 'Unconfirmed text condition (seen on exported rules; its field and operator are not known)',
+  1: 'Description contains, older form (a live rule with code 1 displays as “Description contains”; never generated, and not assumed to behave exactly like 6)',
   2: 'Amount equals (signed: negative for money out)', 3: 'Amount is greater than (signed as exported)', 4: 'Amount is less than (signed as exported)',
   6: 'Description contains', 8: 'Description doesn’t contain', 13: 'Description is exactly', 10: 'Direction: "-1" money out, "1" money in',
 };
@@ -25,7 +25,7 @@ export const ACTION_CODES: Record<number, string> = {
   1: 'Unconfirmed (seen holding bank text; possibly memo)', 5: 'Unconfirmed (seen holding a payee name)', 10: 'Unconfirmed (seen once, true)', 11: 'Unconfirmed (seen as an empty list)',
 };
 /** Condition codes whose meaning is confirmed, by kind. */
-const TEXT_CONTAINS = 6, TEXT_NOT = 8, TEXT_EXACT = 13, AMOUNT = new Set([2, 3, 4]), DIRECTION = 10;
+const TEXT_CONTAINS_OLD = 1, TEXT_CONTAINS = 6, TEXT_NOT = 8, TEXT_EXACT = 13, AMOUNT = new Set([2, 3, 4]), DIRECTION = 10;
 /** Note: an exported rule does NOT record which bank account it is limited to (a test rule limited to Checking
  *  exported the same as one for all accounts), so a file can't carry that limit either way. */
 
@@ -112,7 +112,7 @@ export interface Finding { rule: number; kind: FindingKind; other?: number; note
  *  shadowed, and nothing it might catch is assumed either way. */
 function notAnalyzable(r: SheetRule): string | null {
   if (!r.isAndRule) return 'it matches when any condition is met (isAndRule false); what such a rule covers isn’t worked out here';
-  const u = r.conditions.find((c) => ![TEXT_CONTAINS, TEXT_NOT, TEXT_EXACT, DIRECTION, ...AMOUNT].includes(c.ruleType));
+  const u = r.conditions.find((c) => ![TEXT_CONTAINS_OLD, TEXT_CONTAINS, TEXT_NOT, TEXT_EXACT, DIRECTION, ...AMOUNT].includes(c.ruleType));
   if (u) return `condition code ${u.ruleType}${u.ruleType in CONDITION_CODES ? ' isn’t confirmed' : ' isn’t known'}`;
   const d = r.conditions.filter((c) => c.ruleType === 10);
   if (d.length > 1 || d.some((c) => c.value !== '-1' && c.value !== '1')) return 'its direction condition isn’t one of the exported forms';
@@ -132,7 +132,9 @@ function covers(a: SheetRule, b: SheetRule): 'all' | 'none' | 'maybe' {
   const at = raw(a), bt = raw(b);
   // each of a's tests must hold for every transaction b catches: a "contains" held by b's contains or exact text;
   // an exact text by the same exact text; anything else (amounts, doesn't contain) only by the identical test in b
-  const holds = (x: { t: number; v: string }) => x.t === TEXT_CONTAINS ? bt.some((y) => (y.t === TEXT_CONTAINS || y.t === TEXT_EXACT) && y.v.includes(x.v))
+  // code 1 is compared only with code 1: that it matches exactly as 6 does isn't confirmed
+  const holds = (x: { t: number; v: string }) => x.t === TEXT_CONTAINS_OLD ? bt.some((y) => y.t === TEXT_CONTAINS_OLD && y.v.includes(x.v))
+    : x.t === TEXT_CONTAINS ? bt.some((y) => (y.t === TEXT_CONTAINS || y.t === TEXT_EXACT) && y.v.includes(x.v))
     : bt.some((y) => y.t === x.t && y.v === x.v);
   return at.length && at.every(holds) ? 'all' : 'maybe';
 }
