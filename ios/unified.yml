@@ -6,7 +6,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
 targets:
   CabinetStudioLab:
     type: application
@@ -24,6 +24,7 @@ targets:
       path: Unified/Info.plist
       properties:
         CFBundleDisplayName: Cabinet Studio Lab
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
@@ -38,7 +39,7 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Owner
             LSItemContentTypes: [com.cjccustomcarpentry.cabinetstudio.exchange]
-        NSCameraUsageDescription: Cabinet Studio uses the camera to take consultation photographs and camera and LiDAR to scan a room you select.
+        NSCameraUsageDescription: Cabinet Studio Lab uses the camera for site photographs and RoomPlan scans.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:
@@ -46,7 +47,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.cjccustomcarpentry.cabinetstudio.lab
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        SUPPORTED_PLATFORMS: iphonesimulator
+        SUPPORTED_PLATFORMS: iphoneos iphonesimulator
+        CODE_SIGN_STYLE: Automatic
   CabinetStudioLabUITests:
     type: bundle.ui-testing
     platform: iOS

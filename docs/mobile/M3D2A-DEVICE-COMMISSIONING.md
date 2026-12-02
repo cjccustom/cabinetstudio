@@ -1,0 +1,49 @@
+# M3-D.2A physical commissioning
+
+Baseline `845e3a501f08dd548f4758fca2a9c8443a6be0fc`. Development branch `mobile/m3d2a-device-commissioning`.
+
+Cabinet Studio Lab Debug build 2 uses `com.cjccustomcarpentry.cabinetstudio.lab`, its own application container and iOS/iPadOS 17.0 or later. It has no shared App Group, shared Keychain access, iCloud, push entitlements or Shop Clock target. Keep Cabinet Consult and Shop Clock installed. This build does not adopt their data. Preserve their originals and working copies when considering a later migration.
+
+## Local installation after owner approval
+
+1. Connect and unlock the iPhone 15 Pro first. Confirm **Trust** if prompted. Select the iPhone in Xcode’s device window and confirm it is ready for development. If Developer Mode is off, enable it in **Settings → Privacy & Security → Developer Mode**, restart and confirm on the device. Repeat for the iPad Air when ready. [Apple Developer Mode instructions](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)
+2. Use the prepared signed app from the Mac’s local commissioning folder. Verify the installed app list first. If Cabinet Studio Lab already exists on either device, confirm approval for that update and keep its local files and history. Install by selecting the prepared `.app` in Xcode’s device-management window, then launch **Cabinet Studio Lab** on the device. From an ordinary owner Terminal session, the equivalent commands are `xcrun devicectl list devices` and `xcrun devicectl device install app --device DEVICE_IDENTIFIER "$LAB_APP"`. Use the device identifier just observed in the list.
+3. To rebuild, generate the Lab project with `xcodegen generate --spec ios/unified.yml`, open **CabinetStudioLab.xcodeproj**, select **CabinetStudioLab** and the existing Apple Developer team in **Signing & Capabilities**. After approval, select the physical device and choose **Product → Run**. Stop if Xcode asks for different signing resources or if the app name or bundle ID does not match. [Apple physical-device instructions](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)
+
+## Hardware checklist
+
+All results start **pending**. Record device model, OS, app build, actual observation and any reproduction steps. Treat room geometry as estimated. Use a fictional project and rooms without customer material.
+
+| Device | Steps and evidence |
+| --- | --- |
+| Both | Save the original `M3D2A-Sample-Project-R1.csx` to local Files. In Lab **Projects → Choose package from Files**, preview `CSX-DEMO-912`, revision `issued-project-912:r1`, and approve. Open **Demo Alder Kitchen** and confirm the proposal, drawing, rendering and fictional photograph. |
+| iPhone 15 Pro | Open **Room scans**, choose **Sample Property → Main Level → Alder Kitchen → Capture with RoomPlan → Start scanning**. Allow camera access, then **Finish scan → Save scan → Done**. Repeat for **Pantry**. Confirm separate **Revision 1** entries, reopen each, and verify the estimated label and both original files. Cancel one extra attempt and confirm it creates no revision. This is two independently saved room captures. |
+| Transfer | From each saved scan, choose **Save scan files to Files** and save both originals in a folder named for that room. In Files use AirDrop with Wi-Fi and Bluetooth enabled to send both room folders and the original R1 CSX to the iPad. Confirm the unchanged R1 imports and the USDZ models open in iPad Files, including after Wi-Fi is off. The iPad Air lacks LiDAR and should show the capability message for live capture. Its Lab does not import the native RoomPlan JSON/USDZ pair into scan history. [Apple iPad Air (M4) specifications](https://support.apple.com/en-us/126472) |
+| iPad Air | Open each issued proposal, drawing and rendering. Choose **Annotate copy**, draw with the paired Apple Pencil, and **Save annotated copy**. Reopen the editor after relaunch to confirm the strokes and compare with the unmarked original. Confirm the iPad workspace shortcuts get to notes, field measurements, selections, photographs and scans. |
+| Both | Under **Site photographs**, choose the correct room, use **Take photograph** on a fictional test scene, then **Import from Photos** and select an available local test image. Confirm the location and image after reopening the project. Import from Photos only grants access to selected items. |
+| Both | Switch on Airplane Mode and turn Wi-Fi off. Change a note and a selection, wait for local recovery feedback, quit the app and relaunch. Confirm notes, ink and photos recover. On the iPhone reopen both scan revisions. |
+| Revision binding | Before recording the R1 meeting, import `M3D2A-Sample-Project-R2.csx`. Confirm **Meeting issued revision** still shows R1 and **Latest approved revision** shows R2. Relaunch and reopen the R1 draft. Record and export it, review the old visit, then **Start separate visit** and confirm the new visit opens on R2 with the additional Loft room and carries unfinished follow-ups forward. |
+| Return to desktop | Use **Record visit return**, then **Export visit** beside the recorded visit. Copy the `visit-*.csx` from **On My iPhone/iPad → Cabinet Studio Lab → Consultation Packages** to the Mac. Review against the exact issued CSX shown for that visit. Verify asset checksums, separate room IDs and originals, three marked PDFs, and linked site photographs as applicable. |
+
+## Standalone review
+
+Run against a new fictional archive. Review and approve R1 before a dependent R2 scan delta. Preserve the exact issued files and the exported returns.
+
+```sh
+node mobile-exchange/adapter.mjs review M3D2A-Sample-Project-R1.csx visit-R1.csx ./lab-return-history
+node mobile-exchange/adapter.mjs approve M3D2A-Sample-Project-R1.csx visit-R1.csx ./lab-return-history APPROVAL_TOKEN
+```
+
+Use the `approvalToken` returned by review after inspecting the records. Replay should show `duplicate`. A review of the R1 return against R2 should be rejected. R1 contains two rooms, and R2 adds a third on another floor. Both are generated from checked-in fictional inputs, with verifiable hashes and unchanged issued attachment bytes.
+
+## Desktop integration boundary for Claude
+
+Read-only inspection covered `main` at `1f2f6b1`, the offline consultation packet at `166fb0f`, and the QuickBooks bookkeeping branch at `dea5358`. The packet builder `scripts/consultation-packet.ts` already copies the as-sent proposal and design and renders offline material. Use those issued sources as the producer input, with the persistent `projectId` and an explicit property/floor/room map. Keep returning packages in a separate review archive. The adapter can validate and extract records before any desktop mapping is designed.
+
+The desktop `src/model/meeting.ts` day-based helper can conflate distinct mobile visits on the same day. A future reviewed import must key by authoritative project, visit and revision IDs. The design writer in `src/jobFiles.ts` already handles backing revision conflicts. Keep it outside initial archive approval. Treat the existing room-scan-to-draft code as a separate opt-in design action. Do not have return approval rewrite a design, re-price a quote or mark LiDAR dimensions as field verified. See the [exchange contract](PROJECT-EXCHANGE-V2.md). No desktop application files or QuickBooks dependencies were modified.
+
+## Verified and pending
+
+- Xcode built and signed the universal device Debug target with the existing Apple Development identity and two-device wildcard profile. The signature, bundle ID, device families and entitlements were checked locally. No device install or launch was attempted. Match the profile’s device registration against each physical device at connection.
+- The focused Swift regression verifies revision and fingerprint binding across relaunch and a newer import, mismatch rejection on record, exact return provenance, and legacy draft preservation. Legacy active meetings with one plausible issued basis are recovered automatically. When multiple bases are plausible, the owner must confirm one before editing or recording.
+- The standalone adapter regression passed. The hardware checks above and measured RoomPlan accuracy remain pending. There is no merged structural model or native iPad intake of shared RoomPlan originals. Track recorded-visit amendments, marked PDF quality and original photo preservation as MS-031–033.

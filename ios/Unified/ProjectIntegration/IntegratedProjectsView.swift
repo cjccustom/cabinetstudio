@@ -24,7 +24,7 @@ struct IntegratedProjectsView: View {
                     Divider()
                     NavigationStack {
                         if let project = projects.first(where: { $0.key == selected }) {
-                            IntegratedProjectView(project: .init(entry: project)).id(project.key + project.source.fingerprint)
+                            IntegratedProjectView(latest: .init(entry: project)).id(project.key + project.source.fingerprint)
                         } else {
                             ContentUnavailableView("Choose a project", systemImage: "folder")
                         }
@@ -156,7 +156,7 @@ struct IntegratedProjectsView: View {
                             selected = entry.key
                         } label: { Label(entry.snapshot.name, systemImage: selected == entry.key ? "folder.fill" : "folder") }
                     } else {
-                        NavigationLink(entry.snapshot.name) { IntegratedProjectView(project: .init(entry: entry)) }
+                        NavigationLink(entry.snapshot.name) { IntegratedProjectView(latest: .init(entry: entry)) }
                     }
                 }
             }

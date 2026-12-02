@@ -22,10 +22,6 @@ struct IntegratedProject {
                      phase: base.phase, property: base.property, fixtureCode: base.fixtureCode, rooms: base.rooms)
     }
 
-    var scanRoot: URL {
-        ConsultationStorage.root.appending(path: "Integrated Project Scans").appending(path: entry.key)
-    }
-
     var scanCatalog: RoomScanCatalog {
         let grouped = Dictionary(grouping: entry.snapshot.rooms) { $0.location.propertyID }
         return RoomScanCatalog(properties: grouped.keys.sorted().compactMap { propertyID in
@@ -67,8 +63,19 @@ struct IntegratedProject {
 }
 
 struct ConsultationMeeting: Codable, Sendable, Identifiable {
+    struct Basis: Codable, Equatable, Sendable {
+        let revisionID: String
+        let fingerprint: String
+
+        init(_ issued: ProjectPackage.Verified) {
+            revisionID = issued.manifest.projectRevisionID
+            fingerprint = issued.fingerprint
+        }
+    }
+
     let id: String
     let usesPreviousDraft: Bool
+    var basis: Basis? = nil
 }
 
 actor IntegratedProjectFiles {
@@ -76,20 +83,30 @@ actor IntegratedProjectFiles {
 
     static let local = IntegratedProjectFiles(root: ConsultationStorage.root.appending(path: "Project Attachments"))
     private let root: URL
+    private let catalog: IntegratedProjectCatalog
+    private let drafts: ConsultationDraftStore
+    private let scanStorage: URL
     private var scanLibraries: [String: RoomScanLibrary] = [:]
     private var recording = Set<String>()
     private var maintained = false
     private var scanArchives: [String: RoomScanArchive] = [:]
 
-    init(root: URL) { self.root = root }
+    init(root: URL, catalog: IntegratedProjectCatalog = .local, drafts: ConsultationDraftStore = .local,
+         scanStorage: URL = ConsultationStorage.root.appending(path: "Integrated Project Scans")) {
+        self.root = root
+        self.catalog = catalog
+        self.drafts = drafts
+        self.scanStorage = scanStorage
+    }
 
     func scanLibrary(_ project: IntegratedProject) -> RoomScanLibrary {
         // A catalog extension has a new issued revision. Its archive directory stays stable.
         let key = project.entry.key + ":" + project.entry.source.manifest.projectRevisionID
         if let existing = scanLibraries[key] { return existing }
-        let archive = scanArchives[project.entry.key] ?? RoomScanArchive(root: project.scanRoot.appending(path: "Revisions"))
+        let root = scanStorage.appending(path: project.entry.key)
+        let archive = scanArchives[project.entry.key] ?? RoomScanArchive(root: root.appending(path: "Revisions"))
         scanArchives[project.entry.key] = archive
-        let library = RoomScanLibrary(root: project.scanRoot, initialCatalog: project.scanCatalog, archive: archive)
+        let library = RoomScanLibrary(root: root, initialCatalog: project.scanCatalog, archive: archive)
         scanLibraries[key] = library
         return library
     }
@@ -100,9 +117,56 @@ actor IntegratedProjectFiles {
         do {
             return try JSONDecoder().decode(ConsultationMeeting.self, from: Data(contentsOf: url))
         } catch CocoaError.fileReadNoSuchFile {
-            let next = ConsultationMeeting(id: UUID().uuidString.lowercased(), usesPreviousDraft: true)
+            let next = ConsultationMeeting(id: UUID().uuidString.lowercased(), usesPreviousDraft: true,
+                                           basis: .init(project.entry.source))
             return try writeMeeting(next, in: project)
         }
+    }
+
+    enum MeetingOpening {
+        case bound(ConsultationMeeting, IntegratedProject)
+        case needsIssuedRevision([IntegratedProjectCatalog.Entry])
+    }
+
+    func openMeeting(in latest: IntegratedProject) async throws -> MeetingOpening {
+        let issued = try await catalog.issuedEntries(for: latest.entry.id)
+        var active = try meeting(in: latest)
+        if let basis = active.basis {
+            guard let entry = issued.first(where: { ConsultationMeeting.Basis($0.source) == basis }) else {
+                throw Package.ManifestError("The meeting’s issued revision is unavailable or changed. Its saved work was kept.")
+            }
+            return .bound(active, IntegratedProject(entry: entry))
+        }
+
+        let recorded = try returns(in: latest).first { $0.manifest.packageID == active.id }?.manifest
+        let candidates = issued.filter { entry in
+            guard let recorded else { return true }
+            return entry.source.manifest.projectRevisionID == recorded.projectRevisionID
+                && (recorded.issuedFingerprint.map { $0 == entry.source.fingerprint } ?? true)
+        }
+        // Earlier versions did not store the basis of open meetings. Only an unambiguous
+        // history can be pinned automatically. Otherwise keep the draft until the owner chooses.
+        if candidates.count == 1, let entry = candidates.first {
+            active.basis = .init(entry.source)
+            return .bound(try writeMeeting(active, in: latest), IntegratedProject(entry: entry))
+        }
+        guard recorded == nil, !candidates.isEmpty else {
+            throw Package.ManifestError("The recorded meeting’s issued revision could not be verified. Its saved work was kept.")
+        }
+        return .needsIssuedRevision(candidates)
+    }
+
+    func chooseIssuedRevision(_ basis: ConsultationMeeting.Basis, in latest: IntegratedProject) async throws -> MeetingOpening {
+        let issued = try await catalog.issuedEntries(for: latest.entry.id)
+        var active = try meeting(in: latest)
+        guard active.basis == nil,
+              !recording.contains(latest.entry.key),
+              let entry = issued.first(where: { ConsultationMeeting.Basis($0.source) == basis }),
+              try !returns(in: latest).contains(where: { $0.manifest.packageID == active.id }) else {
+            throw Package.ManifestError("The meeting or its approved revisions changed. Reopen the project.")
+        }
+        active.basis = basis
+        return .bound(try writeMeeting(active, in: latest), IntegratedProject(entry: entry))
     }
 
     func newMeeting(in project: IntegratedProject, after completed: ConsultationMeeting) async throws -> ConsultationMeeting {
@@ -114,7 +178,8 @@ actor IntegratedProjectFiles {
               let visit = try returns(in: project).first(where: { $0.manifest.packageID == completed.id })?.manifest.visits.first else {
             throw Package.ManifestError("Record the current meeting before starting a separate visit.")
         }
-        let next = ConsultationMeeting(id: UUID().uuidString.lowercased(), usesPreviousDraft: false)
+        let next = ConsultationMeeting(id: UUID().uuidString.lowercased(), usesPreviousDraft: false,
+                                       basis: .init(project.entry.source))
         let workspace = project.workspace(for: next)
         let pending = VisitDraft(
             selections: visit.selections.filter { $0.status != .selected }.map { row in
@@ -125,7 +190,7 @@ actor IntegratedProjectFiles {
                 .init(id: UUID(uuidString: row.id) ?? UUID(), action: row.action, owner: row.owner)
             }
         )
-        try await ConsultationDraftStore.local.save(pending, replacing: VisitDraft(), for: workspace)
+        try await drafts.save(pending, replacing: VisitDraft(), for: workspace)
         return try writeMeeting(next, in: project)
     }
 
@@ -252,10 +317,16 @@ actor IntegratedProjectFiles {
     }
 
     private func requireEditable(_ meeting: ConsultationMeeting, in project: IntegratedProject) throws {
-        guard !recording.contains(project.entry.key), try self.meeting(in: project).id == meeting.id,
+        guard !recording.contains(project.entry.key), try matchesActive(meeting, in: project),
               !FileManager.default.fileExists(atPath: returnFolder(in: project).appending(path: meeting.id + ".csx").path) else {
             throw Package.ManifestError("This meeting is being recorded or is already closed.")
         }
+    }
+
+    private func matchesActive(_ meeting: ConsultationMeeting, in project: IntegratedProject) throws -> Bool {
+        let active = try self.meeting(in: project)
+        return active.id == meeting.id && active.basis == meeting.basis
+            && meeting.basis == ConsultationMeeting.Basis(project.entry.source)
     }
 
     private func records<T: Decodable>(in folder: URL, as type: T.Type) throws -> [T] {
@@ -339,17 +410,20 @@ actor IntegratedProjectFiles {
         }
         defer { recording.remove(project.entry.key) }
         let prior = try returns(in: project)
-        guard try self.meeting(in: project).id == meeting.id,
+        guard try matchesActive(meeting, in: project),
               !prior.contains(where: { $0.manifest.packageID == meeting.id }) else {
-            throw Package.ManifestError("This meeting is already recorded. Start a separate visit to create another record.")
+            throw Package.ManifestError("This meeting is recorded or belongs to a different issued revision. Reopen the project before recording.")
         }
         let workspace = project.workspace(for: meeting)
-        let store = ConsultationDraftStore.local
-        let saved = try await store.read(for: workspace.id)
-        let draft = try await store.recovery(for: workspace.id) ?? saved
+        let saved = try await drafts.read(for: workspace.id)
+        let draft = try await drafts.recovery(for: workspace.id) ?? saved
         try draft.validate(for: workspace)
         let now = Date()
-        let source = project.entry.source.manifest
+        let verified = try Package.inspect(project.entry.source.file)
+        guard ConsultationMeeting.Basis(verified) == meeting.basis else {
+            throw Package.ManifestError("The issued project bytes changed. The meeting was kept.")
+        }
+        let source = verified.manifest
         let documents = source.assets.filter { $0.role == .proposal || $0.role == .drawings }.map(\.id)
         let visit = try ProjectExchange.visit(draft, visitedAt: min(visitedAt, now), recordedAt: now,
                                               issued: documents, visitID: meeting.id, location: project.wireLocation)

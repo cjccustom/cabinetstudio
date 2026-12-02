@@ -2,7 +2,10 @@ import PDFKit
 import SwiftUI
 
 struct IntegratedProjectView: View {
-    let project: IntegratedProject
+    let latest: IntegratedProject
+    @State private var pinnedProject: IntegratedProject?
+    @State private var basisChoices: [IntegratedProjectCatalog.Entry] = []
+    @State private var choosingBasis = false
     @Environment(\.horizontalSizeClass) private var width
     @State private var editing: DraftRoute?
     @State private var meeting: ConsultationMeeting?
@@ -21,6 +24,8 @@ struct IntegratedProjectView: View {
     }
 
     private enum Route: Hashable { case asset(String), photos, scans }
+
+    private var project: IntegratedProject { pinnedProject ?? latest }
 
     private var complete: Bool {
         returns.contains { $0.manifest.packageID == meeting?.id }
@@ -44,6 +49,12 @@ struct IntegratedProjectView: View {
             Section("Project") {
                 Text(project.entry.snapshot.scope)
                 LabeledContent("Phase", value: project.entry.snapshot.phase)
+                if let basis = meeting?.basis {
+                    LabeledContent("Meeting issued revision", value: basis.revisionID)
+                    if basis != ConsultationMeeting.Basis(latest.entry.source) {
+                        LabeledContent("Latest approved revision", value: latest.entry.source.manifest.projectRevisionID)
+                    }
+                }
             }
             Section("Issued documents and images") {
                 ForEach(project.entry.source.manifest.assets) { asset in
@@ -62,12 +73,15 @@ struct IntegratedProjectView: View {
                 if complete {
                     Text("This meeting is recorded.")
                     Button("Start separate visit") { separateVisit = true }.disabled(busy)
+                } else if !basisChoices.isEmpty {
+                    Text("Choose the issued revision used for this saved meeting.")
+                    Button("Choose issued revision") { choosingBasis = true }.disabled(busy)
                 } else if meeting != nil {
                     Button("Edit visit draft") { editing = DraftRoute() }
                     NavigationLink("Site photographs") { screen(.photos) }
                     Button("Record visit return") { date = Date(); recording = true }.disabled(busy)
                 }
-                NavigationLink("Room scans") { screen(.scans) }
+                if meeting != nil { NavigationLink("Room scans") { screen(.scans) } }
             }
             Section("Visit history") {
                 if returns.isEmpty { Text("No visits recorded") }
@@ -112,8 +126,8 @@ struct IntegratedProjectView: View {
         }
         .task {
             do {
-                returns = try await files.returns(in: project)
-                meeting = try await files.meeting(in: project)
+                returns = try await files.returns(in: latest)
+                apply(try await files.openMeeting(in: latest))
             }
             catch { status = error.localizedDescription }
         }
@@ -146,11 +160,24 @@ struct IntegratedProjectView: View {
                 }
             }
         }
+        .confirmationDialog("Choose the issued revision used for this meeting", isPresented: $choosingBasis, titleVisibility: .visible) {
+            ForEach(basisChoices, id: \.source.fingerprint) { choice in
+                Button(choice.source.manifest.projectRevisionID) {
+                    perform {
+                        let basis = ConsultationMeeting.Basis(choice.source)
+                        apply(try await files.chooseIssuedRevision(basis, in: latest))
+                    }
+                }
+            }
+        } message: {
+            Text("This saved meeting predates revision binding. Its notes and attachments will stay with the revision you choose.")
+        }
         .confirmationDialog("Start a separate visit?", isPresented: $separateVisit, titleVisibility: .visible) {
             Button("Start new visit") {
                 perform {
                     guard let meeting else { return }
-                    self.meeting = try await files.newMeeting(in: project, after: meeting)
+                    self.meeting = try await files.newMeeting(in: latest, after: meeting)
+                    pinnedProject = latest
                     status = "New visit started."
                 }
             }
@@ -182,6 +209,19 @@ struct IntegratedProjectView: View {
                 }
             }
             .interactiveDismissDisabled(busy)
+        }
+    }
+
+    private func apply(_ opening: IntegratedProjectFiles.MeetingOpening) {
+        switch opening {
+        case .bound(let active, let issued):
+            meeting = active
+            pinnedProject = issued
+            basisChoices = []
+        case .needsIssuedRevision(let choices):
+            meeting = nil
+            pinnedProject = nil
+            basisChoices = choices
         }
     }
 
@@ -269,6 +309,7 @@ private struct RecordedConsultationView: View {
             ForEach(item.manifest.visits, id: \.revisionID) { visit in
                 Section("Meeting notes") {
                     LabeledContent("Date", value: visit.visitedAt.formatted())
+                    LabeledContent("Issued revision", value: item.manifest.projectRevisionID)
                     if !visit.discussion.isEmpty { Text(visit.discussion) }
                     if !visit.decisions.isEmpty { LabeledContent("Decisions", value: visit.decisions) }
                 }

@@ -93,3 +93,9 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 - Added capability and permission gating, one-attempt capture lifecycle, and explicit room-scoped saving of estimated RoomPlan geometry with separate original JSON and USDZ.
 - Synthetic capture, lifecycle, archive and legacy URL import tests passed. Simulator and device-SDK coverage is in the [M2-C handoff](M2C-HANDOFF.md). Physical Shop Clock tests remain paused.
+
+## M3-D.2A · Physical commissioning preparation · December 1, 2026 Eastern
+
+- Prepared a development-signed universal Cabinet Studio Lab build under its isolated identifier and generated fictional issued revisions for two-room capture and revision-binding checks.
+- Pinned active meetings to exact issued revision fingerprints. Added focused local evidence and tracked amendments, PDF quality and original photo preservation separately.
+- Physical installations and observed hardware results await owner approval. See [M3-D.2A commissioning](M3D2A-DEVICE-COMMISSIONING.md).

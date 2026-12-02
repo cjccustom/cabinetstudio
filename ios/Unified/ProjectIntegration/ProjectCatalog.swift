@@ -48,6 +48,12 @@ actor IntegratedProjectCatalog {
         }.sorted { $0.snapshot.name.localizedStandardCompare($1.snapshot.name) == .orderedAscending }
     }
 
+    func issuedEntries(for project: ConsultationExchange.ProjectID) throws -> [Entry] {
+        try history().filter { $0.manifest.project == project }
+            .sorted { $0.manifest.createdAt > $1.manifest.createdAt }
+            .map { Entry(source: $0) }
+    }
+
     func preview(_ url: URL) throws -> Preview {
         clearPreviousPreviews()
         let scoped = url.startAccessingSecurityScopedResource()

@@ -1,0 +1,71 @@
+{
+  "projectID": "CSX-DEMO-912",
+  "authority": "cabinet-studio.desktop.example",
+  "projectRevisionID": "issued-project-912:r2",
+  "packageID": "desktop-intake-912:r2",
+  "createdAt": "2026-11-30T17:00:00Z",
+  "phase": "Consultation follow-up",
+  "rooms": [
+    {
+      "location": {
+        "propertyID": "property-912",
+        "floorID": "level-main",
+        "roomID": "kitchen-east"
+      },
+      "propertyName": "Sample Property",
+      "floorName": "Main Level",
+      "roomName": "Alder Kitchen"
+    },
+    {
+      "location": {
+        "propertyID": "property-912",
+        "floorID": "level-main",
+        "roomID": "pantry-north"
+      },
+      "propertyName": "Sample Property",
+      "floorName": "Main Level",
+      "roomName": "Pantry"
+    },
+    {
+      "location": {
+        "propertyID": "property-912",
+        "floorID": "level-upper",
+        "roomID": "loft-west"
+      },
+      "propertyName": "Sample Property",
+      "floorName": "Upper Level",
+      "roomName": "Loft"
+    }
+  ],
+  "assets": [
+    {
+      "id": "proposal-912:issued1",
+      "title": "Issued Alder Proposal",
+      "role": "proposal",
+      "mediaType": "application/pdf",
+      "file": "issued-proposal.pdf"
+    },
+    {
+      "id": "drawing-912:issued1",
+      "title": "Issued Kitchen Drawing",
+      "role": "drawings",
+      "mediaType": "application/pdf",
+      "file": "issued-drawings.pdf"
+    },
+    {
+      "id": "render-912:1",
+      "title": "Pantry rendering fixture",
+      "role": "rendering",
+      "mediaType": "image/png",
+      "file": "rendering.png"
+    },
+    {
+      "id": "photo-912:1",
+      "title": "Site photograph fixture",
+      "role": "photograph",
+      "mediaType": "image/png",
+      "file": "photograph.png"
+    }
+  ],
+  "previousProjectRevisionID": "issued-project-912:r1"
+}
