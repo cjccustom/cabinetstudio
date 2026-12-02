@@ -100,3 +100,17 @@ Safeguards from here:
 What the screen showed:
 - The import's step 3 matches each category in the file **by name** to the company's accounts, and asks for any it can't match.
 - For example, "Office Expenses" didn't match; "Advertising" and "Utilities" did.
+
+## Generated workbook import and round trip (section D, 2026-12-02): pass, with one surprise
+
+The v2 test workbook (`tools/qbo-rules/sandbox-test-rules.json`, 6 rules) was imported into the **sandbox** company. Step 3 had no empty category boxes, since every name matched. The company was then exported (file B).
+
+Results:
+- **Round trip:** the 6 imported rules come back **byte-identical** to the generated rows. This covers names, every condition (contains, is exactly, doesn't contain, amounts, any/all, both directions) and every action (category, transfer 7=26).
+- **Priority:** the 6 keep the file's order (Zulu, Alpha, Mike, Bravo, Yankee, Charlie).
+- **Auto-confirm:** absent on all 6, so off, as generated.
+- **The import APPENDED. It did not replace.** The 3 rules already in the company ("CS code 1-3") are still there, unchanged and *ahead of* the imported ones.
+  - Intuit's help says import replaces; observed here, it did not.
+  - Consequence for the live company: importing a corrected set on top of the existing 55 would leave the old rules **in front of** the new ones, and the old ones would still win.
+  - A live rule replacement needs the old rules deleted first, or edited in place. The original export is the rollback.
+  - Whether the "Select rules" step (step 2) changes this was not tested.

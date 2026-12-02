@@ -31,7 +31,7 @@ Confirmed means: test rules were made in the sandbox company with known settings
 The first assumption, that code 1 was "Description contains" and code 10 was auto-confirm, was **wrong**. The sandbox export corrected both.
 
 ## Behaviour (Intuit help articles)
-- Import **replaces** all existing rules. Keep the exported original as the rollback.
+- Intuit's help says import replaces existing rules. **Observed in the sandbox: it appends**, putting the imported rules after the existing ones, which are left unchanged. Keep the exported original as the rollback either way.
 - One rule per transaction: the first match in list order wins.
 
 ## Tools
@@ -44,5 +44,6 @@ The first assumption, that code 1 was "Description contains" and code 10 was aut
 - Tests: `check:bookkeeping`, worksheet section, fictional rules.
 
 ## Not yet verified
-- Whether QuickBooks accepts a file written by `make_xls.py`, keeps its order, and exports it back the same. Test file: `tools/qbo-rules/sandbox-test-rules.json`.
+- ~~Import acceptance, order and round trip~~: **verified 2026-12-02.** Six generated rules imported and exported back byte-identical, in order (SANDBOX-RUN, section D).
+- On import, categories are matched to accounts by name; any name the company lacks has to be picked by hand.
 - Condition 1 and actions 1, 5, 10, 11: a test rule using Bank text, a payee and a memo.

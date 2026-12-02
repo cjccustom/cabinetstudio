@@ -477,3 +477,22 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - SANDBOX-RUN sections A (secrets, Intuit sandbox company, connect, connectors) and C/D (code rules, import, exports);
   - the sandbox worker can't be reached from this container, so the tests run through the claude.ai connectors.
 - **Next action:** run section B when the connectors appear; decode file A; compare file B.
+
+## 2026-12-02 — 7C sandbox commissioning: results
+
+- **Branch:** `sprint/bookkeeping-7c` (see `git log`).
+- **QuickBooks recategorization in the Intuit sandbox: passed.**
+  - Passed: write, split preserved, bulk approval, stale refusal, concurrent executes, and an injected lost response settled by reconcile with no second write.
+  - Not done in the browser: the resubmitted approval page. The synthetic tests cover it.
+- **Rule codes confirmed** from sandbox test rules:
+  - description 6, 8 and 13; amounts 2, 3 and 4 (signed); any/all; transfer 7=26; auto-confirm 8;
+  - a bank-account limit isn't exported;
+  - the live rules' code 1 displays as "Description", operator not yet stated.
+- **Generated workbook:** imported into the sandbox and exported back byte-identical, in order, with auto-confirm off. **The import appended rather than replaced.**
+- **Live company:** all 55 rules have auto-confirm on. A test import was started in the live company by mistake and stopped before Finish; all 55 rules are intact.
+- **Tests:** `check:bookkeeping` 75, `tsc`.
+- **Next action:**
+  - the owner states the operator on the Home Depot rule, to settle code 1;
+  - the owner decides on the held rules and on turning auto-confirm off;
+  - a live rule-replacement plan (delete or edit, then import) for approval;
+  - the sandbox can be torn down or kept.
