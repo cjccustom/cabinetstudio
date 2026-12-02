@@ -87,3 +87,16 @@ Main findings:
 - Code 1 is not Description contains.
 
 Generator and analyzer updated; `check:bookkeeping` 75.
+
+## Near miss (2026-12-02): import started in the live company
+
+The generated **test** workbook was opened in the **live** company's Import rules screen. It was stopped at step 3 of 4 ("Set rule details"), before Finish. The owner confirmed afterwards that all 55 live rules are still there. Nothing was imported.
+
+Safeguards from here:
+- Before any import, check the company name at the top left of QuickBooks.
+- Name the test workbooks "SANDBOX only".
+- No live import without the owner's approval of the exact file, with the original export kept as the rollback.
+
+What the screen showed:
+- The import's step 3 matches each category in the file **by name** to the company's accounts, and asks for any it can't match.
+- For example, "Office Expenses" didn't match; "Advertising" and "Utilities" did.
