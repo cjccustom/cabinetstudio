@@ -57,6 +57,22 @@ Claude checks file B against the generated file:
 - **Round trip:** `make_xls.py same`.
 - **Priority:** the row order matches.
 
-## Results
+## Results (2026-12-02, Intuit sandbox company; company id kept out of the repository)
 
-(filled in as the tests run)
+Expense ids are the sandbox's own. All data is Intuit's sample company, plus test entries.
+
+| Test | What happened | Result |
+|---|---|---|
+| Proposing changes nothing | 4 proposals made; purchases read back unchanged; an execute with nothing approved returned `executed: []` | pass |
+| Write | Purchase 145 ($166.66, 5 lines): the 3 Uncategorized lines moved to Office Expenses; read back by the executor and again independently | pass |
+| Split preserved | Purchase 145's Advertising line ($40) unchanged; the total is still $166.66 | pass |
+| Bulk approval | 145 and 142 approved on one page; both applied | pass |
+| Stale | The owner edited 141 (memo) after proposing, then approved. Refused: "Changed in QuickBooks since the preview (SyncToken 0 → 1)". Read back unchanged apart from the owner's memo | pass |
+| Concurrency / duplicate | Two executes sent together: one applied all; the other returned `executed: []` | pass |
+| Uncertain outcome | Fault armed. Execute: QuickBooks applied, the response was dropped, status `uncertain`. A further execute did nothing. `reconcile` read QuickBooks, found the change present and recorded `applied` without writing. A second reconcile was refused ("only an uncertain one is reconciled") | pass |
+| Resubmitted approval page | Not completed in the browser (the owner went back instead of resubmitting) | covered by the synthetic tests only |
+| Audit log | Shown on `/fin/review` with each step | to be read by the owner |
+
+Notes:
+- The owner entered the four test expenses as **one** purchase with five lines. That suited the split test, so the other tests used three single-line sample purchases (138, 141, 142).
+- There is no separate check that QuickBooks received exactly one write after the dropped response. The settled state rests on reconcile's read-back, which found the after-state and so sent nothing. The audit log's SyncTokens show it.
