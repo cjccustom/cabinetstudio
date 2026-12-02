@@ -1,8 +1,7 @@
 // 7C: QuickBooks Online's bank-rule export/import worksheet. One sheet ("Worksheet"), three columns:
 // Rule Name | Rule Conditions | Rule Outputs, the last two holding compact JSON with numeric codes.
-// Intuit doesn't publish the layout; the codes below are read from a real export, and the ones marked
-// "inferred" still need confirming in QuickBooks. Unknown codes are kept exactly as found and never
-// generated. Importing replaces every existing rule, and QuickBooks applies the first matching rule in
+// Intuit doesn't publish the layout; codes are confirmed by exporting test rules from the sandbox company.
+// Unconfirmed and unknown codes are kept exactly as found and never generated or interpreted. Importing replaces every existing rule, and QuickBooks applies the first matching rule in
 // list order, so this module also finds duplicates, shadowed rules, broad text and auto-add.
 import { type QboRule } from './categoryRules';
 
@@ -14,12 +13,21 @@ export type SheetRow = [name: string, conditions: string, outputs: string];
 export const HEADER: SheetRow = ['Rule Name', 'Rule Conditions', 'Rule Outputs'];
 export const SHEET_NAME = 'Worksheet';
 
-/** What each code means, as far as it is known. */
-export const CONDITION_CODES: Record<number, string> = { 1: 'Description contains', 6: 'Bank text contains (inferred)', 10: 'Direction: "-1" money out, "1" money in' };
-export const ACTION_CODES: Record<number, string> = {
-  0: 'Category, or the other account of a transfer', 1: 'Memo', 5: 'Payee', 7: 'Transaction type ("26" on transfer rules; inferred)',
-  8: 'Unknown; true on every exported rule (kept as found)', 10: 'Automatically confirm (inferred; never generated)', 11: 'Unknown; an empty list (kept as found)',
+/** What each code means. Confirmed ones come from the sandbox export of test rules made for the purpose (7C,
+ *  SANDBOX-RUN section C); the rest are only seen in exports and are kept as found, never generated or interpreted. */
+export const CONDITION_CODES: Record<number, string> = {
+  1: 'Unconfirmed text condition (seen on exported rules; its field and operator are not known)',
+  2: 'Amount equals (signed: negative for money out)', 3: 'Amount is greater than (signed as exported)', 4: 'Amount is less than (signed as exported)',
+  6: 'Description contains', 8: 'Description doesn’t contain', 13: 'Description is exactly', 10: 'Direction: "-1" money out, "1" money in',
 };
+export const ACTION_CODES: Record<number, string> = {
+  0: 'Category, or the other account of a transfer', 7: 'Transaction type: "26" is Transfer', 8: 'Automatically confirm: true when on, absent when off',
+  1: 'Unconfirmed (seen holding bank text; possibly memo)', 5: 'Unconfirmed (seen holding a payee name)', 10: 'Unconfirmed (seen once, true)', 11: 'Unconfirmed (seen as an empty list)',
+};
+/** Condition codes whose meaning is confirmed, by kind. */
+const TEXT_CONTAINS = 6, TEXT_NOT = 8, TEXT_EXACT = 13, AMOUNT = new Set([2, 3, 4]), DIRECTION = 10;
+/** Note: an exported rule does NOT record which bank account it is limited to (a test rule limited to Checking
+ *  exported the same as one for all accounts), so a file can't carry that limit either way. */
 
 /** Every structural problem with one worksheet row (n = its row number in the sheet). Empty when it has the exported shape. */
 export function rowErrors(row: string[], n: number): string[] {
@@ -79,9 +87,9 @@ const act = (r: SheetRule, t: number) => r.actions.find((a) => a.actionType === 
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 export const direction = (r: SheetRule) => ({ '-1': 'out', '1': 'in' } as Record<string, string>)[String(cond(r, 10))] ?? 'any';
 export const category = (r: SheetRule) => String(act(r, 0) ?? '');
-export const autoAdd = (r: SheetRule) => act(r, 10) === true;
+export const autoAdd = (r: SheetRule) => act(r, 8) === true;
 /** The text tests a transaction must pass (field → lowercased text). */
-const texts = (r: SheetRule) => r.conditions.filter((c) => c.ruleType !== 10).map((c) => ({ t: c.ruleType, v: norm(c.value) }));
+const texts = (r: SheetRule) => r.conditions.filter((c) => [1, TEXT_CONTAINS, TEXT_EXACT].includes(c.ruleType)).map((c) => ({ t: c.ruleType, v: norm(c.value) }));
 
 /** Words that say nothing about who was paid: a rule made only of these catches far more than it should. */
 const GENERIC = new Set(['deposit', 'deposits', 'online', 'banking', 'withdrawal', 'transfer', 'transfers', 'payment', 'payments', 'ach', 'debit', 'credit', 'check', 'draft', 'entry', 'pos', 'purchase', 'west', 'east', 'north', 'south', 'web', 'automatic', 'thank', 'you', 'fee', 'from', 'to', 'the', 'inc', 'llc', 'co', 'l']);
@@ -103,12 +111,12 @@ export interface Finding { rule: number; kind: FindingKind; other?: number; note
 /** Why a rule's reach can't be worked out from what is known, or null. Such a rule is never called redundant or
  *  shadowed, and nothing it might catch is assumed either way. */
 function notAnalyzable(r: SheetRule): string | null {
-  if (!r.isAndRule) return 'its conditions are joined by “any” (isAndRule false), which no exported rule shows';
-  const u = r.conditions.find((c) => ![1, 6, 10].includes(c.ruleType));
-  if (u) return `condition code ${u.ruleType} isn’t known`;
+  if (!r.isAndRule) return 'it matches when any condition is met (isAndRule false); what such a rule covers isn’t worked out here';
+  const u = r.conditions.find((c) => ![TEXT_CONTAINS, TEXT_NOT, TEXT_EXACT, DIRECTION, ...AMOUNT].includes(c.ruleType));
+  if (u) return `condition code ${u.ruleType}${u.ruleType in CONDITION_CODES ? ' isn’t confirmed' : ' isn’t known'}`;
   const d = r.conditions.filter((c) => c.ruleType === 10);
   if (d.length > 1 || d.some((c) => c.value !== '-1' && c.value !== '1')) return 'its direction condition isn’t one of the exported forms';
-  if (r.conditions.some((c) => c.ruleType !== 10 && (typeof c.value !== 'string' || !c.value))) return 'a text condition has no text';
+  if (r.conditions.some((c) => c.ruleType !== DIRECTION && (typeof c.value !== 'string' || !c.value))) return 'a condition has no value';
   return null;
 }
 const dir = (r: SheetRule) => { const d = cond(r, 10); return d === '-1' ? 'out' : d === '1' ? 'in' : 'any'; };
@@ -122,7 +130,11 @@ function covers(a: SheetRule, b: SheetRule): 'all' | 'none' | 'maybe' {
   if (da !== 'any' && db !== 'any' && da !== db) return 'none';
   if (da !== 'any' && da !== db) return 'maybe';
   const at = raw(a), bt = raw(b);
-  return at.length && at.every((x) => bt.some((y) => y.t === x.t && y.v.includes(x.v))) ? 'all' : 'maybe';
+  // each of a's tests must hold for every transaction b catches: a "contains" held by b's contains or exact text;
+  // an exact text by the same exact text; anything else (amounts, doesn't contain) only by the identical test in b
+  const holds = (x: { t: number; v: string }) => x.t === TEXT_CONTAINS ? bt.some((y) => (y.t === TEXT_CONTAINS || y.t === TEXT_EXACT) && y.v.includes(x.v))
+    : bt.some((y) => y.t === x.t && y.v === x.v);
+  return at.length && at.every(holds) ? 'all' : 'maybe';
 }
 
 /** Every finding, by rule number (1 = the first rule under the header). */
@@ -140,7 +152,7 @@ export function analyzeSheet(rules: SheetRule[]): Finding[] {
     for (const a of r.actions) if (!(a.actionType in ACTION_CODES)) out.push({ rule: n, kind: 'unknownCode', note: `Action code ${a.actionType} isn’t known; kept as found.` });
     const why = notAnalyzable(r);
     if (why) out.push({ rule: n, kind: 'notAnalyzed', note: `What this rule catches can’t be worked out: ${why}. It is left exactly as it is, and rules around it aren’t called redundant through it.` });
-    if (autoAdd(r)) out.push({ rule: n, kind: 'autoAdd', note: 'Action code 10 is true here (read as automatic confirm, not yet confirmed). Generated files leave it out.' });
+    if (autoAdd(r)) out.push({ rule: n, kind: 'autoAdd', note: 'Automatically confirm is on: matching transactions are added without review. Generated files turn it off.' });
     const tx = texts(r);
     if (!why && tx.length && tx.every((x) => broad(x.v))) out.push({ rule: n, kind: 'broad', note: `“${tx.map((x) => x.v).join(' + ')}” says nothing about who was paid; it catches unrelated transactions.` });
     const payee = act(r, 5);
@@ -171,22 +183,25 @@ export function analyzeSheet(rules: SheetRule[]): Finding[] {
   return out;
 }
 
-/** A Cabinet Studio rule as a worksheet rule, or why it can't be one yet (only codes seen in a real export are written). */
+/** A Cabinet Studio rule as a worksheet rule, or why it can't be one: only confirmed codes are written, and
+ *  automatic confirm is never set. */
 export function sheetRuleOf(r: QboRule): SheetRule | { rejected: string } {
-  if (r.bankAccount !== 'All bank accounts') return { rejected: 'A bank-account condition’s code isn’t known yet (export a test rule that has one).' };
-  const conditions: SheetCondition[] = [];
+  if (r.bankAccount !== 'All bank accounts') return { rejected: 'The rules file doesn’t record a bank-account limit, so this rule would apply to every account. Set the account in QuickBooks after importing, or leave the rule out.' };
+  const conditions: SheetCondition[] = [{ ruleType: DIRECTION, value: '-1' }];
   for (const c of r.conditions) {
-    if (c.field === 'Description' && c.op === 'contains') conditions.push({ ruleType: 1, value: c.value });
-    else return { rejected: `“${c.field} ${c.op}”: its code isn’t known yet (export a test rule that has one).` };
+    if (c.field === 'Description' && c.op === 'contains') conditions.push({ ruleType: TEXT_CONTAINS, value: c.value });
+    else if (c.field === 'Description' && c.op === 'is exactly') conditions.push({ ruleType: TEXT_EXACT, value: c.value });
+    else if (c.field === 'Amount') {
+      const t = c.op === 'equals' ? 2 : c.op === 'is greater than' ? 3 : c.op === 'is less than' ? 4 : 0;
+      if (!t || !/^\d+(\.\d{1,2})?$/.test(c.value)) return { rejected: `“${c.field} ${c.op} ${c.value}” has no confirmed form.` };
+      conditions.push({ ruleType: t, value: `-${c.value}` }); // money out is exported negative
+    } else return { rejected: `“${c.field} ${c.op}” has no confirmed code.` };
   }
-  conditions.push({ ruleType: 10, value: '-1' });
-  if (r.action.type !== 'Expense') return { rejected: 'Transfer rules: the transaction-type code (7) is only inferred from the export; confirm it with a test rule first.' };
-  // action 8 is true on every exported rule; it is written the same way, not interpreted
-  const actions: SheetAction[] = [{ actionType: 0, value: r.action.category }, { actionType: 8, value: true }];
+  const actions: SheetAction[] = r.action.type === 'Expense' ? [{ actionType: 0, value: r.action.category }] : [{ actionType: 0, value: r.action.transferAccount }, { actionType: 7, value: '26' }];
   return { name: r.name, conditions, isAndRule: true, actions };
 }
 
-/** Rows for the generator, with the header. Auto-add is removed from every rule, whatever it said. */
+/** Rows for the generator, with the header. Automatic confirm (action 8) is removed from every rule, whatever it said. */
 export function sheetRows(rules: SheetRule[]): SheetRow[] {
-  return [HEADER, ...rules.map((r) => toRow({ ...r, actions: r.actions.filter((a) => a.actionType !== 10) }))];
+  return [HEADER, ...rules.map((r) => toRow({ ...r, actions: r.actions.filter((a) => a.actionType !== 8) }))];
 }

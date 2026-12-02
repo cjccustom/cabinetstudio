@@ -6,32 +6,32 @@
 ],
 [
 "CS test 1 Zulu",
-"{\"ruleConditions\":[{\"ruleType\":1,\"value\":\"CSTEST ZULU\"},{\"ruleType\":10,\"value\":\"-1\"}],\"isAndRule\":true}",
-"{\"ruleActions\":[{\"actionType\":0,\"value\":\"Advertising\"},{\"actionType\":8,\"value\":true}]}"
+"{\"ruleConditions\":[{\"ruleType\":10,\"value\":\"-1\"},{\"ruleType\":6,\"value\":\"CSTEST ZULU\"}],\"isAndRule\":true}",
+"{\"ruleActions\":[{\"actionType\":0,\"value\":\"Advertising\"}]}"
 ],
 [
 "CS test 2 Alpha",
-"{\"ruleConditions\":[{\"ruleType\":1,\"value\":\"CSTEST ALPHA\"},{\"ruleType\":10,\"value\":\"-1\"}],\"isAndRule\":true}",
-"{\"ruleActions\":[{\"actionType\":0,\"value\":\"Office Expenses\"},{\"actionType\":8,\"value\":true}]}"
+"{\"ruleConditions\":[{\"ruleType\":10,\"value\":\"-1\"},{\"ruleType\":6,\"value\":\"CSTEST ALPHA\"},{\"ruleType\":3,\"value\":\"-10.00\"}],\"isAndRule\":true}",
+"{\"ruleActions\":[{\"actionType\":0,\"value\":\"Office Expenses\"}]}"
 ],
 [
 "CS test 3 Mike",
-"{\"ruleConditions\":[{\"ruleType\":10,\"value\":\"-1\"},{\"ruleType\":1,\"value\":\"CSTEST MIKE\"}],\"isAndRule\":true}",
-"{\"ruleActions\":[{\"actionType\":0,\"value\":\"Utilities\"},{\"actionType\":1,\"value\":\"CS test memo\"},{\"actionType\":8,\"value\":true}]}"
+"{\"ruleConditions\":[{\"ruleType\":10,\"value\":\"-1\"},{\"ruleType\":13,\"value\":\"CSTEST MIKE\"},{\"ruleType\":2,\"value\":\"-25.50\"}],\"isAndRule\":false}",
+"{\"ruleActions\":[{\"actionType\":0,\"value\":\"Utilities\"}]}"
 ],
 [
 "CS test 4 Bravo",
-"{\"ruleConditions\":[{\"ruleType\":1,\"value\":\"CSTEST BRAVO\"},{\"ruleType\":10,\"value\":\"-1\"}],\"isAndRule\":true}",
-"{\"ruleActions\":[{\"actionType\":0,\"value\":\"Bank Charges\"},{\"actionType\":8,\"value\":true}]}"
+"{\"ruleConditions\":[{\"ruleType\":10,\"value\":\"1\"},{\"ruleType\":8,\"value\":\"CSTEST BRAVO\"},{\"ruleType\":4,\"value\":\"40.00\"}],\"isAndRule\":true}",
+"{\"ruleActions\":[{\"actionType\":0,\"value\":\"Checking\"},{\"actionType\":7,\"value\":\"26\"}]}"
 ],
 [
 "CS test 5 Yankee wide",
-"{\"ruleConditions\":[{\"ruleType\":1,\"value\":\"CSTEST\"},{\"ruleType\":10,\"value\":\"-1\"}],\"isAndRule\":true}",
-"{\"ruleActions\":[{\"actionType\":0,\"value\":\"Legal & Professional Fees\"},{\"actionType\":8,\"value\":true}]}"
+"{\"ruleConditions\":[{\"ruleType\":10,\"value\":\"-1\"},{\"ruleType\":6,\"value\":\"CSTEST\"}],\"isAndRule\":true}",
+"{\"ruleActions\":[{\"actionType\":0,\"value\":\"Legal & Professional Fees\"}]}"
 ],
 [
-"CS test 6 Charlie in",
-"{\"ruleConditions\":[{\"ruleType\":1,\"value\":\"CSTEST CHARLIE\"},{\"ruleType\":10,\"value\":\"1\"}],\"isAndRule\":true}",
-"{\"ruleActions\":[{\"actionType\":0,\"value\":\"Insurance\"},{\"actionType\":8,\"value\":true}]}"
+"CS test 6 Charlie",
+"{\"ruleConditions\":[{\"ruleType\":10,\"value\":\"-1\"},{\"ruleType\":6,\"value\":\"CSTEST CHARLIE\"}],\"isAndRule\":true}",
+"{\"ruleActions\":[{\"actionType\":0,\"value\":\"Insurance\"}]}"
 ]
 ]

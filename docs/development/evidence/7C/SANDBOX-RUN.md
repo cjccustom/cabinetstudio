@@ -76,3 +76,14 @@ Expense ids are the sandbox's own. All data is Intuit's sample company, plus tes
 Notes:
 - The owner entered the four test expenses as **one** purchase with five lines. That suited the split test, so the other tests used three single-line sample purchases (138, 141, 142).
 - There is no separate check that QuickBooks received exactly one write after the dropped response. The settled state rests on reconcile's read-back, which found the after-state and so sent nothing. The audit log's SyncTokens show it.
+
+## Rule codes (section C, simplified to three rules)
+
+File A was exported from the sandbox company. Its decoded codes are in `BANK-RULES-FORMAT.md`.
+
+Main findings:
+- Action 8 is automatic confirm. The live export has it on every rule.
+- Bank-account limits are not exported.
+- Code 1 is not Description contains.
+
+Generator and analyzer updated; `check:bookkeeping` 75.

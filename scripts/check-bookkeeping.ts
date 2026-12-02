@@ -252,14 +252,14 @@ const approve = async (l: ReturnType<typeof memoryLedger>, c: Company, ids: stri
   const C = (...c: [number, string][]) => JSON.stringify({ ruleConditions: c.map(([ruleType, value]) => ({ ruleType, value })), isAndRule: true });
   const O = (...a: [number, unknown][]) => JSON.stringify({ ruleActions: a.map(([actionType, value]) => ({ actionType, value })) });
   const rows: string[][] = [[...HEADER],
-    ['Demo lumber', C([1, 'Demo Lumber Yard 12 Main'], [10, '-1']), O([0, 'Materials'], [5, 'Demo Lumber'], [8, true])],
-    ['Demo lumber wide', C([1, 'Demo Lumber'], [10, '-1']), O([0, 'Materials'], [5, 'Demo Lumber'], [8, true])],
-    ['Copy', C([1, 'Demo Lumber'], [10, '-1']), O([0, 'Materials'], [5, 'Demo Lumber'], [8, true])],
-    ['Deposits', C([1, 'Deposit'], [10, '1']), O([0, 'Sales'], [8, true])],
-    ['Square deposits', C([1, 'Deposit Demo Pay'], [10, '1']), O([0, 'Undeposited'], [8, true])],
-    ['Wrong payee', C([1, 'Example Parts Store'], [10, '-1']), O([0, 'Auto'], [5, 'Other Shop'], [8, true])],
-    ['Card', C([10, '-1'], [1, 'Demo Card Services']), O([0, 'Owner Distributions'], [8, true], [10, true])],
-    ['Odd', C([1, 'Demo Thing'], [99, 'x']), O([0, 'Office'], [42, 1])]];
+    ['Demo lumber', C([6, 'Demo Lumber Yard 12 Main'], [10, '-1']), O([0, 'Materials'], [5, 'Demo Lumber'], [8, true])],
+    ['Demo lumber wide', C([6, 'Demo Lumber'], [10, '-1']), O([0, 'Materials'], [5, 'Demo Lumber'], [8, true])],
+    ['Copy', C([6, 'Demo Lumber'], [10, '-1']), O([0, 'Materials'], [5, 'Demo Lumber'], [8, true])],
+    ['Deposits', C([6, 'Deposit'], [10, '1']), O([0, 'Sales'], [8, true])],
+    ['Square deposits', C([6, 'Deposit Demo Pay'], [10, '1']), O([0, 'Undeposited'], [8, true])],
+    ['Wrong payee', C([6, 'Example Parts Store'], [10, '-1']), O([0, 'Auto'], [5, 'Other Shop'], [8, true])],
+    ['Card', C([10, '-1'], [6, 'Demo Card Services']), O([0, 'Owner Distributions'], [8, true])],
+    ['Odd', C([6, 'Demo Thing'], [99, 'x']), O([0, 'Office'], [42, 1])]];
   const rules = parseSheet(rows);
   eq('worksheet: every rule re-serializes byte for byte', rules.every((r, i) => J(toRow(r)) === J(rows[i + 1])), true);
   const f = analyzeSheet(rules), has = (n: number, k: string, o?: number) => f.some((x) => x.rule === n && x.kind === k && (o == null || x.other === o));
@@ -272,37 +272,49 @@ const approve = async (l: ReturnType<typeof memoryLedger>, c: Company, ids: stri
   eq('worksheet: auto-add and owner distributions are flagged', has(7, 'autoAdd') && has(7, 'tax'), true);
   eq('worksheet: unknown codes are reported, and kept as found', f.filter((x) => x.rule === 8 && x.kind === 'unknownCode').length === 2 && toRow(rules[7])[1].includes('"ruleType":99'), true);
   const out = sheetRows(rules);
-  eq('worksheet: generated rows start with the exact header, auto-add removed, everything else kept', J(out[0]) === J(HEADER) && !out[7][2].includes('"actionType":10') && out[7][2].includes('"actionType":8'), true);
+  eq('worksheet: generated rows start with the exact header, automatic confirm (8) removed, everything else kept', J(out[0]) === J(HEADER) && out.slice(1).every((r) => !r[2].includes('"actionType":8')) && out[1][2].includes('"actionType":5'), true);
   eq('worksheet: a header that isn’t QuickBooks’ is refused', (() => { try { parseSheet([['Name', 'Conditions', 'Outputs']]); return false; } catch { return true; } })(), true);
   // priorities: a rule between a specific rule and a wider one doing the same can take its transactions
   const pr = parseSheet([[...HEADER],
-    ['A specific', C([1, 'Demo Supply Yard'], [10, '-1']), O([0, 'Materials'], [8, true])],
-    ['B between', C([1, 'Yard'], [10, '-1']), O([0, 'Equipment rental'], [8, true])],
-    ['C wide', C([1, 'Demo Supply'], [10, '-1']), O([0, 'Materials'], [8, true])],
-    ['D specific, nothing between', C([1, 'Other Shop 9'], [10, '-1']), O([0, 'Tools'], [8, true])],
-    ['E wide', C([1, 'Other Shop'], [10, '-1']), O([0, 'Tools'], [8, true])],
-    ['F money in', C([1, 'Other Shop 9 refund'], [10, '1']), O([0, 'Tools'], [8, true])],
-    ['G case differs', C([1, 'other shop 9 extra'], [10, '-1']), O([0, 'Office'], [8, true])],
-    ['H unknown condition', C([1, 'Lumber'], [77, '5']), O([0, 'Materials'], [8, true])],
-    ['I after unknown', C([1, 'Lumber Co'], [10, '-1']), O([0, 'Office'], [8, true])]]);
+    ['A specific', C([6, 'Demo Supply Yard'], [10, '-1']), O([0, 'Materials'], [8, true])],
+    ['B between', C([6, 'Yard'], [10, '-1']), O([0, 'Equipment rental'], [8, true])],
+    ['C wide', C([6, 'Demo Supply'], [10, '-1']), O([0, 'Materials'], [8, true])],
+    ['D specific, nothing between', C([6, 'Other Shop 9'], [10, '-1']), O([0, 'Tools'], [8, true])],
+    ['E wide', C([6, 'Other Shop'], [10, '-1']), O([0, 'Tools'], [8, true])],
+    ['F money in', C([6, 'Other Shop 9 refund'], [10, '1']), O([0, 'Tools'], [8, true])],
+    ['G case differs', C([6, 'other shop 9 extra'], [10, '-1']), O([0, 'Office'], [8, true])],
+    ['H unknown condition', C([6, 'Lumber'], [77, '5']), O([0, 'Materials'], [8, true])],
+    ['I after unknown', C([6, 'Lumber Co'], [10, '-1']), O([0, 'Office'], [8, true])]]);
   const pf = analyzeSheet(pr), ph = (n: number, k: string, o?: number) => pf.some((x) => x.rule === n && x.kind === k && (o == null || x.other === o));
   eq('priorities: a wider later rule doesn’t make a rule redundant when one between may take its transactions', ph(1, 'overlap', 3) && !ph(1, 'redundant'), true);
   eq('priorities: with nothing between that can catch them, it is redundant', ph(4, 'redundant', 5), true);
   eq('priorities: an opposite-direction rule between doesn’t count', ph(4, 'overlap'), false);
   eq('priorities: case-only containment isn’t treated as certain (“contains” case rules unconfirmed)', ph(7, 'shadowed') || ph(7, 'redundant'), false);
   eq('unknown condition: the rule is reported as not analyzed, and nothing is shadowed through it', ph(8, 'notAnalyzed') && !ph(9, 'shadowed'), true);
-  eq('unknown condition: kept exactly as found', toRow(pr[7])[1], C([1, 'Lumber'], [77, '5']));
+  eq('unknown condition: kept exactly as found', toRow(pr[7])[1], C([6, 'Lumber'], [77, '5']));
   const bad = (rows: string[][]) => { try { parseSheet(rows); return ''; } catch (e) { return (e as Error).message; } };
-  const m = bad([[...HEADER], ['Ok', C([1, 'x'], [10, '-1']), O([0, 'A'])], ['No JSON', '{', O([0, 'A'])], ['Extra key', JSON.stringify({ ruleConditions: [{ ruleType: 1, value: 'x' }], isAndRule: true, more: 1 }), O([0, 'A'])], ['', C([1, 'x']), JSON.stringify({ ruleActions: [] })], ['Extra cell', C([1, 'x']), O([0, 'A']), 'junk'], ['Bad code', JSON.stringify({ ruleConditions: [{ ruleType: '1', value: 'x' }], isAndRule: 'yes' }), O([0, 'A'])]]);
+  const m = bad([[...HEADER], ['Ok', C([6, 'x'], [10, '-1']), O([0, 'A'])], ['No JSON', '{', O([0, 'A'])], ['Extra key', JSON.stringify({ ruleConditions: [{ ruleType: 6, value: 'x' }], isAndRule: true, more: 1 }), O([0, 'A'])], ['', C([6, 'x']), JSON.stringify({ ruleActions: [] })], ['Extra cell', C([6, 'x']), O([0, 'A']), 'junk'], ['Bad code', JSON.stringify({ ruleConditions: [{ ruleType: '1', value: 'x' }], isAndRule: 'yes' }), O([0, 'A'])]]);
   eq('structure: every problem is listed with its row, and the sheet is refused', ['Row 3: Rule Conditions isn’t JSON', 'Row 4: Rule Conditions has keys', 'Row 5: no rule name', 'Row 5: ruleActions is empty', 'Row 6: text beyond the third column', 'Row 7: ruleConditions item 1: ruleType isn’t a whole number', 'Row 7: isAndRule isn’t true or false'].every((x) => m.includes(x)) && !m.includes('Row 2'), true);
-  eq('structure: a blank row is skipped, not an error', bad([[...HEADER], ['', '', ''], ['Ok', C([1, 'x'], [10, '-1']), O([0, 'A'])]]), '');
-  eq('structure: two rules with one name are flagged', analyzeSheet(parseSheet([[...HEADER], ['Same', C([1, 'x']), O([0, 'A'])], ['same', C([1, 'y']), O([0, 'B'])]])).some((x) => x.kind === 'name' && x.rule === 2), true);
+  eq('structure: a blank row is skipped, not an error', bad([[...HEADER], ['', '', ''], ['Ok', C([6, 'x'], [10, '-1']), O([0, 'A'])]]), '');
+  eq('structure: two rules with one name are flagged', analyzeSheet(parseSheet([[...HEADER], ['Same', C([6, 'x']), O([0, 'A'])], ['same', C([6, 'y']), O([0, 'B'])]])).some((x) => x.kind === 'name' && x.rule === 2), true);
   const mk = (over: Record<string, unknown>) => ({ order: 1, name: 'CS demo', applyTo: 'Money out' as const, bankAccount: 'All bank accounts', match: 'all' as const, conditions: [{ field: 'Description' as const, op: 'contains' as const, value: 'DEMO FUEL' }], action: { type: 'Expense' as const, category: 'Fuel' }, autoAdd: false as const, ruleId: 'r', ...over });
   const ok = sheetRuleOf(mk({}));
-  eq('worksheet: a description rule becomes codes 1 and 10, category 0, no auto-add', 'rejected' in ok ? ok.rejected : toRow(ok)[1] + toRow(ok)[2], '{"ruleConditions":[{"ruleType":1,"value":"DEMO FUEL"},{"ruleType":10,"value":"-1"}],"isAndRule":true}{"ruleActions":[{"actionType":0,"value":"Fuel"},{"actionType":8,"value":true}]}');
-  eq('worksheet: an amount condition is refused until its code is confirmed, not dropped', 'rejected' in sheetRuleOf(mk({ conditions: [{ field: 'Description', op: 'contains', value: 'X' }, { field: 'Amount', op: 'is less than', value: '50.00' }] })), true);
-  eq('worksheet: a bank-account condition likewise', 'rejected' in sheetRuleOf(mk({ bankAccount: 'Demo Checking' })), true);
-  eq('worksheet: a transfer rule likewise (its type code is only inferred)', 'rejected' in sheetRuleOf(mk({ action: { type: 'Transfer', transferAccount: 'Savings' } })), true);
+  eq('worksheet: a description rule is written as the sandbox exports it: direction, Description contains (6), category, no automatic confirm', 'rejected' in ok ? ok.rejected : toRow(ok)[1] + toRow(ok)[2], '{"ruleConditions":[{"ruleType":10,"value":"-1"},{"ruleType":6,"value":"DEMO FUEL"}],"isAndRule":true}{"ruleActions":[{"actionType":0,"value":"Fuel"}]}');
+  const am = sheetRuleOf(mk({ conditions: [{ field: 'Description', op: 'contains', value: 'X' }, { field: 'Amount', op: 'is greater than', value: '11.11' }, { field: 'Amount', op: 'is less than', value: '50.00' }] }));
+  eq('worksheet: amounts use the confirmed codes (3 greater, 4 less), negative for money out as exported', 'rejected' in am ? am.rejected : toRow(am)[1], '{"ruleConditions":[{"ruleType":10,"value":"-1"},{"ruleType":6,"value":"X"},{"ruleType":3,"value":"-11.11"},{"ruleType":4,"value":"-50.00"}],"isAndRule":true}');
+  eq('worksheet: a malformed amount is refused, not guessed', 'rejected' in sheetRuleOf(mk({ conditions: [{ field: 'Amount', op: 'equals', value: '1,200' }] })), true);
+  eq('worksheet: a bank-account limit is refused: the file can’t carry it (an exported Checking-only rule shows no account)', 'rejected' in sheetRuleOf(mk({ bankAccount: 'Demo Checking' })), true);
+  const tr = sheetRuleOf(mk({ action: { type: 'Transfer', transferAccount: 'Savings' } }));
+  eq('worksheet: a transfer is the account in 0 plus type 26 in 7 (confirmed)', 'rejected' in tr ? tr.rejected : toRow(tr)[2], '{"ruleActions":[{"actionType":0,"value":"Savings"},{"actionType":7,"value":"26"}]}');
+  // the sandbox export of the three test rules (fictional): every code is now known and analyzable except none
+  const sx = parseSheet([[...HEADER],
+    ['CS code 1', C([10, '-1'], [6, 'CSCODE ONE'], [3, '-11.11']), O([0, 'Advertising'], [8, true])],
+    ['CS code 2', JSON.stringify({ ruleConditions: [{ ruleType: 10, value: '-1' }, { ruleType: 13, value: 'CSCODE TWO' }, { ruleType: 2, value: '-22.22' }], isAndRule: false }), O([0, 'Office Expenses'])],
+    ['CS code 3', C([10, '1'], [8, 'CSCODE THREE'], [4, '33.33']), O([0, 'Checking'], [7, '26'])]]);
+  const sf = analyzeSheet(sx);
+  eq('sandbox codes: none unknown; auto-confirm read from 8 only where it was on', !sf.some((x) => x.kind === 'unknownCode') && sf.filter((x) => x.kind === 'autoAdd').map((x) => x.rule).join() === '1', true);
+  eq('sandbox codes: an “any” rule is not analyzed for coverage', sf.some((x) => x.rule === 2 && x.kind === 'notAnalyzed'), true);
+  eq('unconfirmed code 1 (on real exports) is kept but not analyzed', analyzeSheet(parseSheet([[...HEADER], ['Old', C([1, 'x'], [10, '-1']), O([0, 'A'])]])).some((x) => x.kind === 'notAnalyzed'), true);
 }
 
 console.log(failed ? `${failed} of ${failed + passed} bookkeeping checks FAILED` : `All ${passed} bookkeeping checks passed`);

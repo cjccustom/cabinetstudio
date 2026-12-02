@@ -11,19 +11,24 @@ Read from a real export (kept private, never in this repository) and confirmed b
 
 ## Codes
 
+Confirmed means: test rules were made in the sandbox company with known settings, exported (2026-12-02), and read.
+
 | Code | Meaning | Status |
 |---|---|---|
-| condition 1 | Description contains | seen; meaning clear |
-| condition 6 | Bank text contains | inferred (used only by transfer rules) |
-| condition 10 | Direction: `"-1"` money out, `"1"` money in | seen |
-| amount, bank account | ? | **unknown**: no exported rule has one. The generator refuses them. |
-| action 0 | Category, or the other account of a transfer | seen |
-| action 1 | Memo | seen |
-| action 5 | Payee | seen |
-| action 7 | Transaction type (`"26"` on transfer rules; `"3"` once) | inferred |
-| action 8 | Unknown; `true` on every rule | kept as exported |
-| action 10 | Automatically confirm | inferred from one rule; **never generated** |
-| action 11 | Unknown; an empty list | kept as exported |
+| condition 10 | Direction: `"-1"` money out, `"1"` money in | confirmed |
+| condition 6 | Description contains | confirmed |
+| condition 8 | Description doesn't contain | confirmed |
+| condition 13 | Description is exactly | confirmed |
+| condition 2 / 3 / 4 | Amount equals / is greater than / is less than. The value is signed as exported: money out is negative (greater than 11.11 on money out → `"-11.11"`) | confirmed |
+| condition 1 | A text condition on real exports (probably Bank text contains) | **unconfirmed**; kept, not analyzed, never generated |
+| `isAndRule` | `true` = All, `false` = Any | confirmed |
+| bank-account limit | **Not in the file.** A Checking-only rule exports the same as an all-accounts one | confirmed absent; the generator refuses account-limited rules |
+| action 0 | Category; on a transfer, the other account | confirmed |
+| action 7 | `"26"` = Transfer | confirmed |
+| action 8 | Automatically confirm: `true` when on, **absent** when off | confirmed. Generated files never contain it |
+| action 1, 5, 10, 11 | seen on real exports (bank text, payee name, `true`, `[]`) | **unconfirmed**; kept as found, never generated |
+
+The first assumption, that code 1 was "Description contains" and code 10 was auto-confirm, was **wrong**. The sandbox export corrected both.
 
 ## Behaviour (Intuit help articles)
 - Import **replaces** all existing rules. Keep the exported original as the rollback.
@@ -39,6 +44,5 @@ Read from a real export (kept private, never in this repository) and confirmed b
 - Tests: `check:bookkeeping`, worksheet section, fictional rules.
 
 ## Not yet verified
-- QuickBooks accepting a file written by `make_xls.py`. Test by importing into the **sandbox** company first; it has no rules to lose.
-- The amount and bank-account condition codes: export a test rule that has both.
-- Whether action 10 is "automatically confirm": check that rule in QuickBooks.
+- Whether QuickBooks accepts a file written by `make_xls.py`, keeps its order, and exports it back the same. Test file: `tools/qbo-rules/sandbox-test-rules.json`.
+- Condition 1 and actions 1, 5, 10, 11: a test rule using Bank text, a payee and a memo.
