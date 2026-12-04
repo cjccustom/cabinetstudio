@@ -24,6 +24,8 @@ export interface Env { PORTAL: KV; SHOP_KEY?: string; /** While rotating the sho
   RECAT?: { idFromName(n: string): unknown; get(id: unknown): { fetch(url: string, init?: RequestInit): Promise<Response> } };
   /** "on" lets approved recategorizations be written to the real (non-sandbox) company. */
   RECAT_WRITES?: string;
+  /** Owner lock date (YYYY-MM-DD): no recategorization of anything dated on or before it (filed years, reconciled statements). Writes refuse without it. */
+  RECAT_LOCK_DATE?: string;
   /** Apple push for the iPhone's Live Activity (optional): the .p8 key's text, its key id, the team id, the app's bundle id. */
   APNS_KEY_P8?: string; APNS_KEY_ID?: string; APNS_TEAM_ID?: string; APNS_TOPIC?: string }
 

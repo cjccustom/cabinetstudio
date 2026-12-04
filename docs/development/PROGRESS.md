@@ -496,3 +496,35 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - the owner decides on the held rules and on turning auto-confirm off;
   - a live rule-replacement plan (delete or edit, then import) for approval;
   - the sandbox can be torn down or kept.
+
+## 2026-12-04: FINANCIAL-SAFETY.md (owner commit 20c80c2) implemented in sandbox
+
+- **Server enforcement:** `portal/src/finPolicy.ts`.
+  - The default-deny gateway is required by the ledger. It allows four calls: read a purchase, the fixed
+    accounts query, preferences, and a purchase update.
+  - `NEVER` names the payment, bank, credential and admin entities.
+  - Writes fail closed on the lock date (`RECAT_LOCK_DATE`), the QuickBooks closing date and the emergency
+    stop.
+  - `redact()` applies to the audit and stored errors.
+- **Other code changes:**
+  - `recat.ts`: `changeAllowed()` exact-change check before each write; input validation; redacted audit
+    and errors.
+  - `recatDO.ts`: `gatedFor`, the `killSwitch` op and the KV flag `recat:writes-off`.
+  - `fin.ts`: emergency stop and allow buttons on `/fin`.
+  - `store.ts`: `RECAT_LOCK_DATE`.
+  - `scripts/deploy-portal-sandbox.sh`: sandbox lock date 2026-09-30.
+- **Tests:**
+  - `npm run check:bookkeeping`: 186 pass, including the FINANCIAL-SAFETY negative block.
+  - `npm run check:portal`: clean.
+  - `check:portal5`: 46 pass. `check:expense-review`: 40 pass. Customer portal unchanged.
+- **Sandbox:** worker redeployed (sandbox only). Negative tests in SANDBOX-RUN.md section E. The
+  emergency stop is ON in the sandbox KV for the owner's final step.
+- **Docs:** `evidence/7C/SECURITY-REVIEW.md` covers scopes, tool exposure per client, enforcement and
+  residual risks R1–R7.
+- **Not done:** no production deploy, no live permission change, no live write, no merge.
+- **Next action:**
+  1. Owner runs SANDBOX-RUN.md E, the last three steps.
+  2. Claude records the result and clears the sandbox stop.
+  3. Independent review of SECURITY-REVIEW.md and the implementation before any production deploy.
+  4. Production then needs `RECAT_LOCK_DATE` set by the owner.
+

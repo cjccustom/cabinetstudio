@@ -17,7 +17,7 @@ import { randomToken, sha256 } from './store';
 import { getConn, qb } from './qb';
 import { flattenReport, plByMonth, type FlatReport } from './qbreports';
 import { writesEnabled } from './recat';
-import { currentCompany, ledgerCall } from './recatDO';
+import { currentCompany, KILL_KV, ledgerCall } from './recatDO';
 
 type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -294,7 +294,7 @@ export async function finConnector(request: Request, env: Env, token: string): P
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** /fin: make, list and revoke addresses, with the SHOP_KEY. Returns the page body. */
 export async function finAdmin(request: Request, env: Env, url: URL, keyMatches: (pasted: string) => Promise<boolean>): Promise<{ title: string; body: string }> {
-  const form = (msg = '') => `${msg}<form method="post" action="/fin"><input name="key" type="password" placeholder="SHOP_KEY" autocomplete="off" required><input name="label" placeholder="Which AI (Claude, ChatGPT)" maxlength="60"><label><input type="checkbox" name="propose" value="1"> Propose: may suggest moving posted purchases to another account. Suggestions wait on /fin/review; QuickBooks isn’t changed.</label><label><input type="checkbox" name="execute" value="1"> Execute: may carry out the suggestions you approved on /fin/review. This changes QuickBooks (only when writes are switched on for the company). It can never approve.</label><p><button name="action" value="create">Make an address</button> <button name="action" value="list" style="background:#47525e">Show addresses</button> <button name="action" value="revoke_all" style="background:#8a2a1e">Revoke all</button></p></form>`;
+  const form = (msg = '') => `${msg}<form method="post" action="/fin"><input name="key" type="password" placeholder="SHOP_KEY" autocomplete="off" required><input name="label" placeholder="Which AI (Claude, ChatGPT)" maxlength="60"><label><input type="checkbox" name="propose" value="1"> Propose: may suggest moving posted purchases to another account. Suggestions wait on /fin/review; QuickBooks isn’t changed.</label><label><input type="checkbox" name="execute" value="1"> Execute: may carry out the suggestions you approved on /fin/review. This changes QuickBooks (only when writes are switched on for the company). It can never approve.</label><p><button name="action" value="create">Make an address</button> <button name="action" value="list" style="background:#47525e">Show addresses</button> <button name="action" value="revoke_all" style="background:#8a2a1e">Revoke all</button></p><p><button name="action" value="stop_writes" style="background:#8a2a1e">Emergency stop: no QuickBooks writes</button> <button name="action" value="allow_writes" style="background:#47525e">Allow approved writes again</button></p></form>`;
   const intro = '<p>A separate, <b>read-only</b> connector for asking Claude or ChatGPT about the books in QuickBooks: profit and loss, balance sheet, cash flow, expenses, bills, receivables, payables, accounts and sales by customer. It can’t make invoices or record payments. Make one address per AI and revoke it here any time.</p>';
   if (request.method !== 'POST') return { title: 'Financial reports connector', body: intro + form() };
   const f = await request.formData();
@@ -303,6 +303,13 @@ export async function finAdmin(request: Request, env: Env, url: URL, keyMatches:
   if (action === 'create') {
     const token = await createFinAccess(env, String(f.get('label') || '').trim(), f.get('propose') === '1', f.get('execute') === '1');
     return { title: 'Address made', body: `<p>Copy it now; it isn’t shown again. Add it as a custom connector (no authentication) in ${esc(String(f.get('label') || 'the AI'))}:</p><input readonly value="${url.origin}/fin/${token}" onclick="this.select()"><p class="note">Anyone with this address can read the reports, so keep it private like a password. Revoke it here if it’s ever shared.</p>` };
+  }
+  if (action === 'stop_writes' || action === 'allow_writes') {
+    const on = action === 'stop_writes';
+    if (on) await env.PORTAL.put(KILL_KV, JSON.stringify({ at: Date.now() })); else await env.PORTAL.delete(KILL_KV);
+    let note = '';
+    try { await ledgerCall(env, { op: 'killSwitch', on, by: 'owner' }); } catch (e) { note = on ? ` (The global stop is set; the company ledger wasn’t reached: ${esc(String((e as Error).message))})` : ` (The company ledger wasn’t reached, so its stop may still be on: ${esc(String((e as Error).message))})`; }
+    return { title: on ? 'Writes stopped' : 'Writes allowed', body: `<p>${on ? 'No AI or connector can change QuickBooks until you allow writes again here. Reads and proposals still work.' : 'Approved recategorizations can be carried out again (still only while writes are on for the company).'}${note}</p>` + form() };
   }
   if (action === 'revoke_all') return { title: 'Revoked', body: `<p>${await revokeFinAccess(env, 'all')} address(es) no longer work.</p>` + form() };
   if (action.startsWith('revoke:')) return { title: 'Revoked', body: `<p>${await revokeFinAccess(env, action.slice(7).replace(/[^a-f0-9]/g, '').slice(0, 12) || 'none')} address(es) no longer work.</p>` + form() };

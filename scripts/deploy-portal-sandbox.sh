@@ -24,7 +24,9 @@ const m = { main_module: "portal-worker.js", compatibility_date: "2026-10-25", k
   bindings: [ { type: "kv_namespace", name: "PORTAL", namespace_id: kv },
     { type: "durable_object_namespace", name: "CLOCK", class_name: "ShopClock" },
     { type: "durable_object_namespace", name: "RECAT", class_name: "RecatLedger" },
-    { type: "plain_text", name: "QB_ENV", text: "sandbox" } ] };
+    { type: "plain_text", name: "QB_ENV", text: "sandbox" },
+    // Synthetic owner lock date for the sandbox company: purchases dated on or before it test the protected-period refusal
+    { type: "plain_text", name: "RECAT_LOCK_DATE", text: "2026-09-30" } ] };
 if (!exists) m.migrations = { new_tag: "sandbox-v1", new_sqlite_classes: ["ShopClock", "RecatLedger"] };
 process.stdout.write(JSON.stringify(m));' "$kv" "$exists" > "$meta"
 curl -sS -X PUT "$api/accounts/$acct/workers/scripts/$NAME" -F "metadata=@$meta;type=application/json" -F "portal-worker.js=@$out;filename=portal-worker.js;type=application/javascript+module" | j '"uploaded"' >/dev/null

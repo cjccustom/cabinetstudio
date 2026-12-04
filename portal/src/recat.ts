@@ -24,6 +24,8 @@
 // An AI never approves. "propose" access can propose and list; "execute" access can carry out what the
 // owner approved. Writes to the real company stay off unless RECAT_WRITES is "on".
 
+import { isGated, isRefusal, redact } from './finPolicy';
+
 type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** The QuickBooks call for the connected company, injectable for tests. */
@@ -86,7 +88,7 @@ export function fingerprint(pu: Raw): string {
 }
 const lineAccounts = (pu: Raw) => Object.fromEntries(((pu.Line ?? []) as Raw[]).filter((l) => l.AccountBasedExpenseLineDetail).map((l) => [String(l.Id), String(l.AccountBasedExpenseLineDetail.AccountRef?.value)]));
 
-const audit = (tx: Tx, company: Company, now: number, entry: Raw) => tx.put(`${AUDIT}${String(now).padStart(15, '0')}:${Math.random().toString(36).slice(2, 8)}`, { at: now, company, ...entry });
+const audit = (tx: Tx, company: Company, now: number, entry: Raw) => tx.put(`${AUDIT}${String(now).padStart(15, '0')}:${Math.random().toString(36).slice(2, 8)}`, { at: now, company, ...redact(entry) });
 export async function auditLog(l: Ledger): Promise<Raw[]> { return l.atomic(async (tx) => [...(await tx.list<Raw>(AUDIT)).values()]); }
 export async function getProposal(l: Ledger, id: string): Promise<Proposal | undefined> { return l.atomic((tx) => tx.get<Proposal>(P + id)); }
 export async function listProposals(l: Ledger, status?: RecatStatus): Promise<Proposal[]> {
@@ -95,9 +97,12 @@ export async function listProposals(l: Ledger, status?: RecatStatus): Promise<Pr
 
 /** Read the purchase and accounts, then store the proposal atomically (one open proposal per purchase). */
 export async function propose(qb: QbCall, l: Ledger, company: Company, a: { purchaseId: string; to: string; lineIds?: string[]; reason?: string }, by: string, newId: () => string, now = Date.now()): Promise<Proposal> {
-  if (!/^\d+$/.test(String(a.purchaseId))) throw new Error('purchaseId must be a QuickBooks purchase id (digits).');
+  if (!/^\d{1,12}$/.test(String(a.purchaseId))) throw new Error('purchaseId must be a QuickBooks purchase id (digits).');
+  if (typeof a.to !== 'string' || !a.to.trim() || a.to.length > 100 || /[\u0000-\u001f]/.test(a.to)) throw new Error('to_account must be an account id or name (up to 100 characters).');
+  if (a.lineIds !== undefined && (!Array.isArray(a.lineIds) || a.lineIds.length > 50 || !a.lineIds.every((v) => /^\d{1,6}$/.test(String(v))))) throw new Error('line_ids must be up to 50 line ids (digits).');
   const pu = (await qb('GET', `purchase/${a.purchaseId}`)).Purchase as Raw | undefined;
   if (!pu) throw new Error(`No purchase ${a.purchaseId}.`);
+  if (isGated(qb)) { const why = await qb.periodBlock(pu.TxnDate); if (why) throw new Error(`Not proposed: ${why}`); }
   const accounts = ((await qb('GET', 'query', undefined, { query: 'select * from Account where Active = true startposition 1 maxresults 1000' })).QueryResponse?.Account ?? []) as Raw[];
   const want = String(a.to).trim().toLowerCase();
   const target = accounts.find((x) => String(x.Id) === String(a.to)) ?? accounts.find((x) => String(x.FullyQualifiedName ?? x.Name).toLowerCase() === want) ?? accounts.find((x) => String(x.Name).toLowerCase() === want);
@@ -110,7 +115,7 @@ export async function propose(qb: QbCall, l: Ledger, company: Company, a: { purc
   const moves = lines.filter((x) => String(x.AccountBasedExpenseLineDetail.AccountRef?.value) !== String(target.Id));
   if (!moves.length) throw new Error(`Already in ${target.Name}.`);
   const x: Proposal = {
-    id: newId(), rev: 1, company, createdAt: now, by, reason: String(a.reason ?? '').slice(0, 300), purchaseId: String(pu.Id), syncToken: String(pu.SyncToken), fingerprint: fingerprint(pu), accountsBefore: lineAccounts(pu),
+    id: newId(), rev: 1, company, createdAt: now, by, reason: redact(String(a.reason ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 300)), purchaseId: String(pu.Id), syncToken: String(pu.SyncToken), fingerprint: fingerprint(pu), accountsBefore: lineAccounts(pu),
     txn: { date: pu.TxnDate, payee: pu.EntityRef?.name ?? null, total: Number(pu.TotalAmt) || 0, paidFrom: pu.AccountRef?.name ?? null, type: pu.PaymentType ?? null },
     lines: moves.map((m) => ({ lineId: String(m.Id), amount: Number(m.Amount) || 0, description: m.Description ?? null, from: { id: String(m.AccountBasedExpenseLineDetail.AccountRef?.value), name: String(m.AccountBasedExpenseLineDetail.AccountRef?.name ?? '') }, to: { id: String(target.Id), name: String(target.FullyQualifiedName ?? target.Name) } })),
     status: 'proposed',
@@ -164,6 +169,26 @@ export async function decide(l: Ledger, company: Company, reviewId: string, ids:
 export function writeAllowed(method: string, path: string, body: Raw | undefined, query: Record<string, string> = {}): boolean {
   return method === 'POST' && path === 'purchase' && !!body && typeof body.Id === 'string' && /^\d+$/.test(body.Id) && typeof body.SyncToken === 'string' && !!query.requestid && Object.keys(query).every((k) => k === 'requestid' || k === 'minorversion');
 }
+/**
+ * The exact change an approval allows, checked on the body about to be sent: the same purchase at the same
+ * SyncToken, every field but the moved lines' AccountRef identical (amounts, dates, payee, the paid-from
+ * bank or card account, payment type, memo, line count and order), each moved line in its approved account
+ * and every other line where it was. Anything else is refused and nothing is sent.
+ */
+export function changeAllowed(x: Proposal, before: Raw, body: Raw): string | null {
+  if (String(body.Id) !== x.purchaseId || String(before.Id) !== x.purchaseId) return 'not the approved purchase.';
+  if (String(body.SyncToken) !== String(before.SyncToken) || String(before.SyncToken) !== x.syncToken) return 'not the approved revision of the purchase.';
+  if ('sparse' in body || body.status || body.Active === false) return 'not a plain full update.';
+  if (fingerprint(body) !== fingerprint(before) || fingerprint(before) !== x.fingerprint) return 'a field besides the lines’ accounts would change.';
+  const now = lineAccounts(body), moved = new Map(x.lines.map((m) => [m.lineId, m.to.id]));
+  if (Object.keys(now).length !== Object.keys(x.accountsBefore).length) return 'the lines would change.';
+  for (const id of moved.keys()) if (!(id in x.accountsBefore)) return `line ${id} isn’t an expense line of this purchase.`;
+  for (const [line, acct] of Object.entries(x.accountsBefore)) if (now[line] !== (moved.get(line) ?? acct)) return `line ${line} would go to an account that wasn’t approved.`;
+  const paidFrom = String(before.AccountRef?.value ?? '');
+  if (paidFrom && [...moved.values()].includes(paidFrom)) return 'a line would move to the bank or card account it was paid from.';
+  return null;
+}
+
 /** One requestid per proposal, stable across retries, so QuickBooks applies it at most once. */
 export const requestIdOf = (x: Proposal) => `recat-${x.company.realmId}-${x.id}`;
 
@@ -172,7 +197,7 @@ async function finish(l: Ledger, x: Proposal, executionId: string, s: Settle, by
   return l.atomic(async (tx) => {
     const cur = await tx.get<Proposal>(P + x.id);
     if (!cur || cur.executionId !== executionId) throw new Error('Another execution took this proposal over; nothing recorded from this one.');
-    const y: Proposal = { ...cur, rev: cur.rev + 1, status: s.status, ...(s.error ? { error: s.error } : { error: undefined }), ...(s.status === 'applied' ? { appliedAt: now, newSyncToken: s.newSyncToken } : {}) };
+    const y: Proposal = { ...cur, rev: cur.rev + 1, status: s.status, ...(s.error ? { error: redact(s.error) } : { error: undefined }), ...(s.status === 'applied' ? { appliedAt: now, newSyncToken: s.newSyncToken } : {}) };
     await tx.put(P + x.id, y);
     if (['applied', 'stale', 'failed'].includes(s.status)) await tx.put(OPEN + x.purchaseId, '');
     await audit(tx, x.company, now, { event: s.status, id: x.id, rev: y.rev, by, purchaseId: x.purchaseId, executionId, ...(s.error ? { error: s.error } : {}), ...extra });
@@ -224,9 +249,12 @@ export async function execute(qb: QbCall, l: Ledger, company: Company, id: strin
   const body: Raw = { ...pu, Line: ((pu.Line ?? []) as Raw[]).map((ln) => (moved.has(String(ln.Id)) ? { ...ln, AccountBasedExpenseLineDetail: { ...ln.AccountBasedExpenseLineDetail, AccountRef: { value: moved.get(String(ln.Id))!.to.id, name: moved.get(String(ln.Id))!.to.name } } } : ln)) };
   delete body.MetaData;
   const query = { requestid: requestIdOf(x) };
+  const bad = changeAllowed(x, pu, body);
+  if (bad) return finish(l, x, executionId, { status: 'failed', error: `Refused by the financial safety policy: ${bad} Nothing was sent.` }, by, now);
   if (!writeAllowed('POST', 'purchase', body, query)) return finish(l, x, executionId, { status: 'failed', error: 'Refused: not an update of an existing purchase.' }, by, now);
   try { await qb('POST', 'purchase', body, query); } catch (e) {
     const m = String((e as Error).message);
+    if (isRefusal(e)) return finish(l, x, executionId, { status: e.keep ? 'approved' : 'failed', error: `${m} Nothing was sent.` }, by, now);
     // A definite refusal (stale object, validation) is settled; anything else (network, timeout, 5xx) is uncertain
     if (/stale object|5010/i.test(m)) return finish(l, x, executionId, { status: 'stale', error: `QuickBooks refused it as out of date: ${m}` }, by, now);
     if (/validation|6000|2010|\b4\d\d\b/i.test(m) && !/\b(408|429)\b/.test(m)) return finish(l, x, executionId, { status: 'failed', error: `QuickBooks refused it: ${m}` }, by, now);
@@ -252,6 +280,7 @@ async function settleFromQuickBooks(qb: QbCall, l: Ledger, x: Proposal, executio
  * else → failed, for the owner to look at in QuickBooks.
  */
 export async function reconcile(qb: QbCall, l: Ledger, company: Company, id: string, by: string, newId: () => string, now = Date.now()): Promise<Proposal> {
+  if (!/^[\w-]{1,64}$/.test(String(id))) throw new Error('id must be a proposal id.');
   const executionId = newId();
   const x = await l.atomic(async (tx) => {
     const cur = await tx.get<Proposal>(P + id);
@@ -271,7 +300,9 @@ export async function reconcile(qb: QbCall, l: Ledger, company: Company, id: str
   const body: Raw = { ...pu, Line: ((pu!.Line ?? []) as Raw[]).map((ln) => { const m = x.lines.find((q) => q.lineId === String(ln.Id)); return m ? { ...ln, AccountBasedExpenseLineDetail: { ...ln.AccountBasedExpenseLineDetail, AccountRef: { value: m.to.id, name: m.to.name } } } : ln; }) };
   delete body.MetaData;
   const query = { requestid: requestIdOf(x) };
-  try { await qb('POST', 'purchase', body, query); } catch (e) { return finish(l, x, executionId, { status: 'uncertain', error: `Retried with the same requestid; outcome still unknown (${(e as Error).message}).` }, by, now, { requestid: query.requestid }); }
+  const bad = changeAllowed(x, pu!, body);
+  if (bad) return finish(l, x, executionId, { status: 'failed', error: `Refused by the financial safety policy: ${bad} Nothing was sent.` }, by, now);
+  try { await qb('POST', 'purchase', body, query); } catch (e) { if (isRefusal(e)) return finish(l, x, executionId, { status: e.keep ? 'uncertain' : 'failed', error: `${(e as Error).message} Nothing was sent.` }, by, now); return finish(l, x, executionId, { status: 'uncertain', error: `Retried with the same requestid; outcome still unknown (${(e as Error).message}).` }, by, now, { requestid: query.requestid }); }
   return settleFromQuickBooks(qb, l, x, executionId, by, now, query.requestid);
 }
 
