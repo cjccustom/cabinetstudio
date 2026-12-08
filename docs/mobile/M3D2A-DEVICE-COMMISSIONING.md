@@ -1,8 +1,15 @@
 # M3-D.2A physical commissioning
 
-Baseline `845e3a501f08dd548f4758fca2a9c8443a6be0fc`. Development branch `mobile/m3d2a-device-commissioning`.
+Development branch `mobile/m3d2a-device-commissioning`. Independent review covers changes after `e24184573a4dd34e215bf28e29a2fbe1c95e9ad2`, the source of the installed Lab build. The tested automation is at `a847a1664a579e5901df37cfbc6d67dead1402bd`. This handoff is a documentation-only checkpoint on top of that commit.
 
 Cabinet Studio Lab Debug build 2 uses `com.cjccustomcarpentry.cabinetstudio.lab`, its own application container and iOS/iPadOS 17.0 or later. It has no shared App Group, shared Keychain access, iCloud, push entitlements or Shop Clock target. Keep Cabinet Consult and Shop Clock installed. This build does not adopt their data. Preserve their originals and working copies when considering a later migration.
+
+## Changes since e241845
+
+- Device Hub installed and launched the isolated Lab on both physical devices. The owner confirmed launch on both. Cabinet Consult and Shop Clock were left untouched.
+- Added the project-wide [testing and commissioning policy](MOBILE-ROADMAP.md#testing-and-commissioning-policy). It assigns routine verification and evidence collection to the developer and limits owner involvement to necessary physical actions, Apple credentials or trust, business decisions, and confirmed technical blockers. Hardware acceptance uses one prepared workflow and targets 10–15 minutes or less of owner time. The observed hardware results were reused and the remaining revision-binding and desktop-return checks moved into automation.
+- Extended the host regression to export a fictional R1 visit after R2 approval, verify attachment links and byte preservation, and exercise desktop rejection, approval and replay. The export method accepts a destination for isolated tests. The app still uses its existing export folder by default. The installed devices continue to run build 2 from `e241845`.
+- Documented the distinction between issued CSX import and viewing RoomPlan models in the iPad Files app. Refreshed the desktop integration preflight against the bookkeeping branch without changing desktop or QuickBooks code.
 
 ## Commissioning ownership
 
@@ -51,12 +58,23 @@ The desktop `src/model/meeting.ts` day-based helper can conflate distinct mobile
 ## Verified and pending
 
 - Xcode built and signed the universal device Debug target with the existing Apple Development identity and two-device wildcard profile. The signature, bundle ID, device families and entitlements were checked locally.
-- iPhone 15 Pro, iOS 18.7.8. Device Hub verified build 2 installation, and the owner confirmed the Projects screen opened. The owner saved and reopened separate Alder Kitchen and Pantry scans and reported saving a JSON and USDZ pair for each room in Files. Cancellation, airplane-mode recovery and independent dimension accuracy are pending.
+- iPhone 15 Pro, iOS 18.7.8. Device Hub verified build 2 installation, and the owner confirmed the Projects screen opened. The owner saved and reopened separate Alder Kitchen and Pantry scans and reported saving a JSON and USDZ pair for each room in Files. Capture cancellation, iPhone camera and Photos persistence, iPhone airplane-mode recovery and independent dimension accuracy are unverified.
 - iPad Air 13-inch (M4), iPadOS 26.6. Device Hub verified the Lab installation and sent Launch. The owner confirmed importing R1 and opening **Demo Alder Kitchen** in Lab. The owner reported equal displayed file sizes for the iPhone and iPad copies of Alder Kitchen's USDZ and **Error** thumbnails for scan assets in the Lab project picker. The owner marked and saved the proposal, drawing and rendering with Apple Pencil, then confirmed after reopening Lab that all three marked copies retained their ink and all three issued originals were clean. In Airplane Mode, the owner reopened Lab and confirmed the test note, selection, camera photo and Photos import were still present. Both room models opened offline in Files. Inspection of exported annotated PDFs and physical issued-revision binding remain pending. The existing Cabinet Consult app remained installed.
 - Automated on December 8, 2026. `bash ios/Tests/check-meeting-basis.sh` verified that the meeting stays bound to R1 through an R2 import and storage reopen. It rejected recording that meeting against R2 and preserved the draft and exact issued fingerprint. The exported fictional return included three linked PDF working copies, two room-linked photos, and byte-exact JSON and model payloads across two rooms. Re-export returned the same path. This check used fixture PDFs and opaque model bytes. The owner’s hardware observations cover Pencil input and viewing actual RoomPlan models.
 - The same test verified standalone desktop review and approval against the exact R1 package, rejection against R2, and duplicate detection on replay. `node --test mobile-exchange/adapter.test.mjs` passed the stale-approval checks. These checks used an isolated test archive. No physical-device return was available on the Mac for inspection.
-- Physical R1/R2 binding and physical visit export remain unverified. Carry these checks forward if a device-specific issue warrants them. The recorded hardware and automated results support continuing isolated desktop integration without another owner session. No merged structural model or native iPad intake of shared RoomPlan originals is available. Track recorded-visit amendments, marked PDF quality and original photo preservation as MS-031–033.
+- Physical R1/R2 binding and physical visit export remain unverified. The independent host checks provide integrity evidence for both paths, and the iPad shortcut matrix and explicit no-LiDAR message were not individually observed. The recorded hardware and automated results support continuing isolated desktop integration without another owner session.
+- Shell simulator access still fails at the CoreSimulator service boundary. No fresh simulator UI run was counted for this checkpoint. Earlier simulator evidence is recorded separately in the [M3-D.1 handoff](M3D1-HANDOFF.md). No completed tests were repeated to publish this checkpoint.
+
+## Known issues and limitations
+
+- The Lab project picker accepts issued `.csx` packages. RoomPlan JSON and USDZ files can show **Error** there even when the models open in Files. Shared native scans have no intake into the iPad Lab’s scan history.
+- Scans are independent room records with estimated dimensions. There is no merged structure or measured-accuracy result.
+- [MS-031–033](ISSUE-REGISTER.md) track recorded-visit amendments, rasterization of marked PDF pages, and preservation of original-resolution photographs. The physical Pencil result confirms editable ink survives relaunch. A PDF exported from the owner’s physical visit was not inspected.
 
 ## Desktop integration preflight
 
 Refreshed the read-only consultation and bookkeeping refs on December 8. The packet producer, meeting model and job-file writer are identical between the consultation-ready ref at `166fb0f` and the bookkeeping ref at `b25b68f`. Use the existing packet producer as the issued source and the exact-base review adapter as the return boundary. Keep the next integration increment isolated from those shared desktop files, with fictional fixtures and a separate archive.
+
+## Recommended next milestone
+
+M3-D.2B, isolated desktop exchange integration. Connect the existing offline consultation packet producer to the mobile CSX export path for one fictional project. Route the returned visit into the exact-base review adapter and a separate archive for explicit approval. Automate the complete round trip, including wrong-base and stale-approval rejection, duplicate handling, and preservation of issued documents and scan originals. Keep the implementation isolated from active QuickBooks work. No production merge or deployment is part of this milestone.
