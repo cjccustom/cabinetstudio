@@ -32,3 +32,17 @@ The owner's answer (2026-11-30): the backlog is two things.
   account's lines. The report says so.
 - Matching that depends on unconfirmed QuickBooks behavior is reported as uncertain, never counted as
   covered.
+
+## First run (2026-12-08, checking account; the figures are kept privately)
+
+- **Field.** Rules match the bank's short "Description" column. The long "Extended Description" column fits
+  far fewer lines, so the coverage runs use the short column.
+- **Uncertain lines.** Most differ from a rule only in letter case. Whether QuickBooks' "contains" ignores
+  case is the most valuable thing to confirm next. The owner can see it in "For review": does an
+  upper-case bank line show the rule's suggestion?
+- **The held rules decide most of the money.** The proposed set leaves them out: deposits as sales,
+  drafts, and online-banking withdrawals as draws. They need the owner's decisions, and the accountant's
+  where tax-sensitive.
+- **Uncovered groups** are mostly suppliers with no rule, card and loan payments (class B), payroll and
+  insurance.
+- **Credit card exports** are next.
