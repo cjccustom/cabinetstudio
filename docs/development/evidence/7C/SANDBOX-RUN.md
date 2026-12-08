@@ -133,11 +133,18 @@ execute connectors. The full matrix is in SECURITY-REVIEW.md and `check:bookkeep
 | Emergency stop | stop flag set in the sandbox KV, then execute | "Nothing written: … emergency stop. Approved proposals wait." (took effect after KV propagation, under about a minute) |
 | Payment, bank, arbitrary endpoints | not reachable: no connector tool takes a path, URL, SQL or payload | the gateway refuses them anyway (synthetic tests, no outbound call) |
 
-**Still to run, owner (sandbox only, about 3 minutes).** This shows the stop holding back an *approved*
-write, and the permitted path working once writes are allowed again:
+**Emergency stop with an approved write (2026-12-08): pass.**
 
-1. On the sandbox `/fin/review`, approve proposal `EDkYM8DszA_xqQ`. It moves purchase 138, line 1,
-   from Automobile:Fuel to Automobile, $19.99.
-2. Tell Claude. Execute should write nothing while the stop is on.
-3. On the sandbox `/fin`, press **Allow approved writes again**. Wait a minute, then tell Claude. Execute
-   should apply it once and verify it.
+1. The owner approved `EDkYM8DszA_xqQ`. With the stop on, execute answered "Nothing written: … emergency
+   stop. Approved proposals wait". The approval stayed at revision 2, and nothing was sent.
+2. The owner pressed **Allow approved writes again** on `/fin`. Execute was then refused by the change
+   check, and nothing was sent.
+   - Cause: real QuickBooks records carry `"sparse": false`, and the check rejected the field's mere presence.
+   - The synthetic fixtures had missed it. Fixed in 6e447f7: only `sparse: true` is refused. The fixtures
+     now look like real records, and a test checks that a sparse update is refused.
+   - The sandbox was redeployed.
+3. A new proposal, `lPr2goJnPnuFjw`, was approved by the owner. Execute **applied** it: purchase 138, line 1,
+   Automobile:Fuel to Automobile, $19.99, read back and verified.
+4. A second execute right after did nothing (`executed: []`).
+
+Section E is complete. The sandbox stop flag is cleared.
