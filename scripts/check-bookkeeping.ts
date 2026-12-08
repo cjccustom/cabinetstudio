@@ -11,7 +11,7 @@ import { accessText, createFinAccess, finConnector } from '../portal/src/fin';
 import { bulkApprove, classify, classifyQueue, qboRules, qboRulesCsv, ruleFromDecision, toProposals, type CategoryRule } from '../src/model/categoryRules';
 import { addLines, bankDate, classifyPending, coverage, emptyPending, merchantKey, parseBankCsv } from '../src/model/bankFeed';
 import { newReview, type ExpenseItem } from '../src/model/expenseReview';
-import { analyzeSheet, parseSheet, sheetRuleOf, sheetRows, toRow, HEADER } from '../src/model/qboRuleSheet';
+import { analyzeSheet, lineCoverage, parseSheet, sheetMatch, sheetRuleOf, sheetRows, toRow, HEADER } from '../src/model/qboRuleSheet';
 
 let failed = 0, passed = 0;
 const eq = (what: string, got: unknown, want: unknown) => { if (got !== want) { failed++; console.log(`FAIL ${what}: got ${String(got)}, want ${String(want)}`); } else passed++; };
@@ -441,6 +441,26 @@ const approve = async (l: ReturnType<typeof memoryLedger>, c: Company, ids: stri
   await none('cross-environment: the sandbox ledger run against a production connection', () => runOp(l5, G(SB), SB, { ...SB, env: 'production' }, { op: 'executeApproved', by: 't' }), /connection is/);
   // redaction
   eq('redaction: bearer tokens, OAuth fields, JWTs, emails and long secrets', redact(J({ e: 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop refresh_token=RT1-abc client_secret: s3cr3t a@b.example', access_token: 'z' })), J({ e: 'Bearer [redacted] refresh_token=[redacted] client_secret: [redacted] [email]', access_token: '[redacted]' }));
+}
+
+/* ---------- CS-644: which rule QuickBooks would apply to a pending bank line (fictional) ---------- */
+{
+  const Cn = (...c: [number, string][]) => JSON.stringify({ ruleConditions: c.map(([ruleType, value]) => ({ ruleType, value })), isAndRule: true });
+  const On = (v: string) => JSON.stringify({ ruleActions: [{ actionType: 0, value: v }] });
+  const rs = parseSheet([[...HEADER],
+    ['Fuel big', Cn([10, '-1'], [6, 'DEMO FUEL'], [3, '-50.00']), On('Fuel')],
+    ['Fuel', Cn([10, '-1'], [6, 'DEMO FUEL']), On('Auto')],
+    ['Old yard', Cn([10, '-1'], [1, 'Demo Yard']), On('Materials')],
+    ['Exact', Cn([10, '-1'], [13, 'SAMPLE SOFTWARE CO']), On('Software')],
+    ['Not refund', Cn([10, '1'], [6, 'SAMPLE DEPOSIT'], [8, 'REFUND']), On('Income')]]);
+  const L = (description: string, amount: number) => ({ description, amount });
+  eq('coverage: the first rule that takes a line wins, in order', `${J(lineCoverage(rs, L('POS DEMO FUEL 12', -60)))}|${J(lineCoverage(rs, L('POS DEMO FUEL 12', -20)))}`, `${J({ status: 'rule', rule: 1 })}|${J({ status: 'rule', rule: 2 })}`);
+  eq('coverage: amounts compare by size; money in never matches a money-out rule', `${sheetMatch(rs[0], L('DEMO FUEL', -50))}|${sheetMatch(rs[0], L('DEMO FUEL', -50.01))}|${sheetMatch(rs[1], L('DEMO FUEL', 30))}`, 'no|yes|no');
+  eq('coverage: text that matches only ignoring case is uncertain, never guessed', `${sheetMatch(rs[1], L('demo fuel', -5))}|${J(lineCoverage(rs, L('demo yard 7', -5)))}`, `maybe|${J({ status: 'uncertain', candidates: [3] })}`);
+  eq('coverage: exact text and “doesn’t contain”', `${sheetMatch(rs[3], L('SAMPLE SOFTWARE CO', -9))}|${sheetMatch(rs[3], L('SAMPLE SOFTWARE CO 1', -9))}|${sheetMatch(rs[4], L('SAMPLE DEPOSIT REFUND', 9))}|${sheetMatch(rs[4], L('SAMPLE DEPOSIT 4', 9))}`, 'yes|no|no|yes');
+  eq('coverage: no rule', lineCoverage(rs, L('SOMETHING ELSE', -5)).status, 'none');
+  const anyR = parseSheet([[...HEADER], ['Any', JSON.stringify({ ruleConditions: [{ ruleType: 10, value: '-1' }, { ruleType: 6, value: 'A1' }, { ruleType: 6, value: 'B2' }], isAndRule: false }), On('X')]])[0];
+  eq('coverage: an any-rule takes either text; the wrong direction makes it uncertain (not confirmed), not certain', `${sheetMatch(anyR, L('xx B2', -1))}|${sheetMatch(anyR, L('xx B2', 1))}|${sheetMatch(anyR, L('zz', -1))}`, 'yes|maybe|no');
 }
 
 console.log(failed ? `${failed} of ${failed + passed} bookkeeping checks FAILED` : `All ${passed} bookkeeping checks passed`);

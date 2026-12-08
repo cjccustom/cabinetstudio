@@ -528,3 +528,40 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   3. Independent review of SECURITY-REVIEW.md and the implementation before any production deploy.
   4. Production then needs `RECAT_LOCK_DATE` set by the owner.
 
+
+## 2026-12-08: 7C commissioning resumed at b25b68f
+
+- **Emergency-stop sandbox test:** still open.
+  - Proposal `EDkYM8DszA_xqQ` (sandbox) has not been approved yet. Only the owner can approve; that is by design.
+  - The sandbox stop flag is still on.
+  - The steps are in SANDBOX-RUN.md section E.
+- **Security re-review:** SECURITY-REVIEW.md §6 confirms the safeguards and adds R8–R10. R8: production
+  deploy metadata has no `RECAT` binding, so it fails closed.
+- **Production commissioning:** `evidence/7C/PRODUCTION-CHECKLIST.md`, Gates 0 to 3, each needing owner
+  approval. It covers:
+  - `RECAT_LOCK_DATE`;
+  - writes off;
+  - the RECAT binding and migration, prepared but not applied;
+  - rollback.
+- **Bank rules:** `evidence/7C/BANK-RULES-CORRECTION.md`. It allows for verified append-only import,
+  categories matched by name and bank-account limits missing from the file:
+  - a sandbox rehearsal (S1 to S3);
+  - limited rules edited in place;
+  - automatic confirm off first;
+  - replaced rules deleted before import;
+  - verification by re-export;
+  - rollback.
+- **2026 backlog (CS-644):** `evidence/7C/BACKLOG-2026.md` and the offline coverage tool
+  `tools/qbo-rules/coverage.ts`.
+  - `sheetMatch` and `lineCoverage` in `src/model/qboRuleSheet.ts` answer yes, no or maybe in QuickBooks'
+    rule order. Unconfirmed behavior is reported as uncertain.
+  - The tool sets aside already-posted lines when given the posted purchases.
+- **Tests:**
+  - `npm run check:bookkeeping`: 192 pass (6 new coverage checks).
+  - `npm run check:portal` and `npx tsc --noEmit -p .`: clean.
+  - The tool was smoke-run on synthetic CSVs.
+- **Not done:** no live writes, no live rule import, no permission change, no production deploy.
+- **Next action:**
+  1. The owner approves the sandbox proposal and finishes E. Claude records it and clears the stop.
+  2. The owner sends the 2026 bank and card CSVs. Claude runs the coverage report privately.
+  3. The owner runs rehearsal S1 to S3 and decides the 11 held rules.

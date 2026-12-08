@@ -207,3 +207,56 @@ export function sheetRuleOf(r: QboRule): SheetRule | { rejected: string } {
 export function sheetRows(rules: SheetRule[]): SheetRow[] {
   return [HEADER, ...rules.map((r) => toRow({ ...r, actions: r.actions.filter((a) => a.actionType !== 8) }))];
 }
+
+/* ---------- Coverage of bank lines by a rule sheet, in QuickBooks' order (CS-644) ---------- */
+
+export type Match = 'yes' | 'no' | 'maybe';
+/**
+ * Whether a rule takes a bank line. "maybe" wherever QuickBooks' behavior isn't confirmed: text that
+ * matches only when letter case is ignored, code 1 beyond plain containment, unknown codes. Amount tests
+ * compare the size of the amount (the UI's "greater than 11.11" is exported as -11.11 for money out).
+ * Bank-account limits aren't in the export, so a rule limited to one account may not apply to another:
+ * the report says so; it can't tell.
+ */
+export function sheetMatch(r: SheetRule, line: { description: string; amount: number }): Match {
+  const out = line.amount < 0, size = Math.abs(line.amount), d = line.description;
+  const one = (c: SheetCondition): Match => {
+    const v = String(c.value ?? '');
+    switch (c.ruleType) {
+      case DIRECTION: return c.value === '-1' ? (out ? 'yes' : 'no') : c.value === '1' ? (out ? 'no' : 'yes') : 'maybe';
+      case TEXT_CONTAINS: case TEXT_CONTAINS_OLD: return !v ? 'maybe' : d.includes(v) ? 'yes' : d.toLowerCase().includes(v.toLowerCase()) ? 'maybe' : 'no';
+      case TEXT_EXACT: return d === v ? 'yes' : d.toLowerCase() === v.toLowerCase() ? 'maybe' : 'no';
+      case TEXT_NOT: return !v ? 'maybe' : d.includes(v) ? 'no' : d.toLowerCase().includes(v.toLowerCase()) ? 'maybe' : 'yes';
+      case 2: case 3: case 4: {
+        const n = Math.abs(Number(v));
+        if (!Number.isFinite(n) || v === '') return 'maybe';
+        const cents = Math.round(size * 100), want = Math.round(n * 100);
+        return (c.ruleType === 2 ? cents === want : c.ruleType === 3 ? cents > want : cents < want) ? 'yes' : 'no';
+      }
+      default: return 'maybe';
+    }
+  };
+  const all = r.conditions.map(one);
+  if (r.isAndRule) return all.includes('no') ? 'no' : all.every((m) => m === 'yes') ? 'yes' : 'maybe';
+  // "Any": the direction is set apart from the conditions in QuickBooks' form, but whether it still binds an
+  // any-rule isn't confirmed, so a wrong direction makes the line uncertain, not excluded
+  const di = r.conditions.findIndex((c) => c.ruleType === DIRECTION);
+  const rest = all.filter((_, i) => i !== di), dm = di < 0 ? 'yes' : all[di];
+  const any: Match = rest.includes('yes') ? 'yes' : rest.length && rest.every((m) => m === 'no') ? 'no' : 'maybe';
+  return any === 'no' ? 'no' : dm === 'yes' ? any : 'maybe';
+}
+
+export interface LineCoverage { status: 'rule' | 'uncertain' | 'none'; rule?: number; candidates?: number[] }
+/**
+ * Which rule QuickBooks would apply to each line: the first rule (1 = first under the header) that takes it.
+ * A "maybe" before the first certain match makes the line uncertain (listing the candidates), never guessed.
+ */
+export function lineCoverage(rules: SheetRule[], line: { description: string; amount: number }): LineCoverage {
+  const maybe: number[] = [];
+  for (let i = 0; i < rules.length; i++) {
+    const m = sheetMatch(rules[i], line);
+    if (m === 'yes') return maybe.length ? { status: 'uncertain', candidates: [...maybe, i + 1] } : { status: 'rule', rule: i + 1 };
+    if (m === 'maybe') maybe.push(i + 1);
+  }
+  return maybe.length ? { status: 'uncertain', candidates: maybe } : { status: 'none' };
+}

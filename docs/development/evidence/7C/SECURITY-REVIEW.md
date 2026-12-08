@@ -144,3 +144,33 @@ see SANDBOX-RUN.md, section E.
 | R5 | Anyone holding the SHOP_KEY can approve. | Same trust as the rest of the portal. Rotation is supported (`SHOP_KEY_NEXT`). |
 | R6 | The shop connector (owner-only) has `create_invoice`, `record_payment` and `qb_connect_link`. | Flagged in section 2. It is not exposed to bookkeeping clients. |
 | R7 | The production worker still runs the 7B code until a separately approved deployment. Production doesn't yet have `RECAT_LOCK_DATE`. | Once deployed, production proposals and writes refuse until the owner sets `RECAT_LOCK_DATE`, and writes stay off until `RECAT_WRITES=on`. |
+
+## 6. Re-review (2026-12-08)
+
+The release safeguards were confirmed against the code at b25b68f and after it:
+
+- **Default-deny gateway.** `runOp` refuses an ungated call. The gateway is built only in `RecatLedger`
+  (`gatedFor`).
+- **Exact change only.** `changeAllowed` runs before both the execute and reconcile writes.
+- **Protected periods fail closed.** This applies at proposal and at write: no lock date, an unreadable
+  closing date, or a date on or before the protected date are all refused.
+- **Emergency stop fails closed.** A stop flag that can't be read counts as on. It is checked before any
+  claim in execute and reconcile, and again at the gateway.
+- **No approval tool.** Approval exists only on `/fin/review`, which needs the SHOP_KEY (checked by hash
+  comparison against every accepted key). Each review page is single-use, expires after one hour and is
+  bound to the revisions shown.
+- **Untrusted text is inert.** Agent text is stored as plain text, redacted, and HTML-escaped on the review
+  page (`esc`), so it can't change the page.
+- **Read tools are fixed.** `finAllowed` permits fixed reports and code-built queries only; agents supply
+  dates, not SQL.
+
+New residual risks:
+
+| # | Risk | Mitigation / owner decision |
+|---|---|---|
+| R8 | Production `deploy-meta.json` has no `RECAT` Durable Object binding, so the deployed ledger is absent. | Fails closed: every recategorization call answers "not set up". Adding the binding and migration is a reviewed step of PRODUCTION-CHECKLIST.md Gate 1. |
+| R9 | The backlog coverage tool reads real bank CSVs. | It runs offline and read-only. Inputs and reports stay in private folders and are never committed; the tool holds no data. |
+| R10 | The emergency stop doesn't block proposals or reads. | By design: proposals don't change QuickBooks. To cut AI access entirely, use **Revoke all** on `/fin`. |
+
+**Production release still needs** the independent review, SANDBOX-RUN.md section E complete, and
+PRODUCTION-CHECKLIST.md Gates 0 to 3, each separately approved by the owner.
