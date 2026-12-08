@@ -178,7 +178,8 @@ export function writeAllowed(method: string, path: string, body: Raw | undefined
 export function changeAllowed(x: Proposal, before: Raw, body: Raw): string | null {
   if (String(body.Id) !== x.purchaseId || String(before.Id) !== x.purchaseId) return 'not the approved purchase.';
   if (String(body.SyncToken) !== String(before.SyncToken) || String(before.SyncToken) !== x.syncToken) return 'not the approved revision of the purchase.';
-  if ('sparse' in body || body.status || body.Active === false) return 'not a plain full update.';
+  // QuickBooks returns sparse: false on every record; a sparse update (true) would let fields drop out silently
+  if (body.sparse === true || before.sparse === true) return 'not a plain full update.';
   if (fingerprint(body) !== fingerprint(before) || fingerprint(before) !== x.fingerprint) return 'a field besides the lines’ accounts would change.';
   const now = lineAccounts(body), moved = new Map(x.lines.map((m) => [m.lineId, m.to.id]));
   if (Object.keys(now).length !== Object.keys(x.accountsBefore).length) return 'the lines would change.';

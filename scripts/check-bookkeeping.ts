@@ -30,7 +30,7 @@ const line = (Id: string, Amount: number, acc: Raw) => ({ Id, Amount, DetailType
 let book: Record<string, Raw> = {};
 const reset = () => {
   book = {
-    '201': { Id: '201', SyncToken: '0', TxnDate: '2026-10-02', TotalAmt: 515, EntityRef: { name: 'Example Lumber Supply' }, AccountRef: { name: 'Example Card' }, PaymentType: 'CreditCard', PrivateNote: 'plywood', Line: [line('1', 515, A[0])] },
+    '201': { Id: '201', sparse: false, domain: 'QBO', SyncToken: '0', TxnDate: '2026-10-02', TotalAmt: 515, EntityRef: { name: 'Example Lumber Supply' }, AccountRef: { name: 'Example Card' }, PaymentType: 'CreditCard', PrivateNote: 'plywood', Line: [line('1', 515, A[0])] },
     '202': { Id: '202', SyncToken: '3', TxnDate: '2026-10-26', TotalAmt: 80, EntityRef: { name: 'Sample Hardware Co' }, AccountRef: { name: 'Example Card' }, PaymentType: 'CreditCard', Line: [line('1', 30, A[2]), line('2', 50, A[0])] },
     '203': { Id: '203', SyncToken: '1', TxnDate: '2026-10-07', TotalAmt: 71.4, EntityRef: { name: 'Demo Fuel Stop' }, AccountRef: { name: 'Example Card' }, PaymentType: 'CreditCard', Line: [line('1', 71.4, A[4])] },
   };
@@ -351,6 +351,7 @@ const approve = async (l: ReturnType<typeof memoryLedger>, c: Company, ids: stri
   // the ledger refuses to run without the gateway at all
   eq('the ledger refuses an ungated QuickBooks call', /financial safety gateway/.test(await err(() => runOp(memoryLedger(), qb as never, SB, SB, { op: 'list' }))), true);
 
+  await none('a sparse update (fields could drop out)', async () => { const l9 = memoryLedger(); const s9 = await propose(g, l9, SB, { purchaseId: '201', to: 'Job Materials' }, 'Claude', id); await approve(l9, SB, [s9.id]); book['201'].sparse = true; const r9 = await execute(g, l9, SB, s9.id, 't', id); book['201'].sparse = false; if (r9.status !== 'applied') throw new Error(`Refused by the financial safety policy: ${r9.status}`); }, /Refused by the financial safety policy: (failed|stale)/, true);
   // permitted read, propose and approved recategorization still work through the gateway
   const l = memoryLedger();
   const x = (await runOp(l, g, SB, SB, { op: 'propose', args: { purchaseId: '201', to: 'Job Materials', reason: 'lumber for a job' }, by: 'Claude' })) as Raw;

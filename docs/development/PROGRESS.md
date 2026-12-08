@@ -565,3 +565,17 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   1. The owner approves the sandbox proposal and finishes E. Claude records it and clears the stop.
   2. The owner sends the 2026 bank and card CSVs. Claude runs the coverage report privately.
   3. The owner runs rehearsal S1 to S3 and decides the 11 held rules.
+
+## 2026-12-08: emergency-stop sandbox test (SANDBOX-RUN.md E)
+
+- **Stop held an approved write.** The owner approved `EDkYM8DszA_xqQ`. With the stop on, execute
+  answered "Nothing written: … emergency stop. Approved proposals wait", and the approval stayed at revision 2.
+- **Allow pressed.** The owner pressed Allow on `/fin`. The next execute was **refused by the new change
+  check**, and nothing was sent.
+  - Cause: real QuickBooks records carry `"sparse": false`, and the check rejected the field's mere presence.
+  - Fix: refuse only `sparse: true`. The fixtures now carry `sparse: false` and `domain`, plus a test that a
+    sparse update is refused.
+  - `check:bookkeeping`: 193 pass.
+  - The sandbox worker was redeployed (sandbox only).
+- **Re-run.** The new proposal `lPr2goJnPnuFjw` waits for the owner's approval. Execute then completes the
+  allowed path.
