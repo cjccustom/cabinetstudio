@@ -99,3 +99,9 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 - Prepared a development-signed universal Cabinet Studio Lab build under its isolated identifier and generated fictional issued revisions for two-room capture and revision-binding checks.
 - Pinned active meetings to exact issued revision fingerprints. Added focused local evidence and tracked amendments, PDF quality and original photo preservation separately.
 - Physical installations and observed hardware results await owner approval. See [M3-D.2A commissioning](M3D2A-DEVICE-COMMISSIONING.md).
+
+## M3-D.2B · Isolated desktop/mobile integration · December 8, 2026 Eastern
+
+- Branch `mobile/m3d2b-desktop-exchange` from accepted `2798ec1`. The existing desktop consultation producer connects to CSX through its checksum manifest and an authoritative identity map. Return review uses the exact issued file and the existing explicit local approval workflow.
+- Native Lab scan intake previews and approves iPhone returns by project, property, floor and room. Original files and visit provenance are retained in a separate project inbox. Imported JPEG and PNG originals are retained within existing exchange limits.
+- Targeted Node, Swift and Lab simulator build verification completed independently. Simulator runtime and new physical runtime are still unverified. See the [handoff and test evidence](M3D2B-DESKTOP-INTEGRATION.md).

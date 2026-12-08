@@ -197,3 +197,9 @@ See [M2-B handoff](M2B-HANDOFF.md) for evidence and remaining coverage.
 - **MS-017 and MS-018 (M3):** a stolen hash and an unverified peer both fail to obtain customer data. An authorized nearby transfer verifies both devices, the selected project and encrypted transport.
 - **MS-019 (M3, M8):** a revoked credential cannot access the server. A device kept offline may retain its copy. Recovery documentation states that limit.
 - **MS-020 (M2, M5, M7):** parseable legacy text without sufficient provenance enters verification review. Only a separately verified measurement can advance toward release approval.
+
+## M3-D.2B · Isolated integration
+
+- **Verified with synthetic data.** Producer-format outbox to issued CSX, exact issued document bytes, dated visit return, explicit desktop review approval and replay protection.
+- **Verified at persistence and validation level.** iPad-targeted scan inbox requires the exact issued base and approval, retains two checksum-verified scan pairs under authoritative room IDs and reopens its local inventory. The iPad Files route and Quick Look runtime await simulator/device evidence.
+- **Verified with local assets.** JPEG and PNG bytes retained through return. PDF vector quality, original camera/HEIC capture, cross-device drafts, shared-coordinate merge and production sender authentication remain open.

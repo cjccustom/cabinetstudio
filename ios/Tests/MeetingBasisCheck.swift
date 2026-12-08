@@ -30,12 +30,17 @@ struct MeetingBasisCheck {
         precondition(annotations.count == 3)
         let pdf = try Data(contentsOf: URL(fileURLWithPath: arguments[4]))
         let photo = try Data(contentsOf: URL(fileURLWithPath: arguments[5]))
+        let png = try Data(contentsOf: URL(fileURLWithPath: arguments[6]))
         let library = await files.scanLibrary(first)
         for annotation in annotations {
             try await files.saveAnnotation(pdf, against: annotation, in: first, meeting: active)
         }
         for (index, room) in rooms.enumerated() {
-            try await files.savePhoto(photo, location: room.location, project: first, meeting: active)
+            if index == 0 {
+                try await files.savePhoto(photo, location: room.location, project: first, meeting: active)
+            } else {
+                try await files.savePhoto(png, mediaType: "image/png", location: room.location, project: first, meeting: active)
+            }
             let transform: [Double] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
             let geometry = RoomPlanGeometry(roomID: UUID(), story: 0, surfaces: [
                 .init(id: UUID(), kind: .wall, parentID: nil, dimensions: [4, 2.5, 0],
@@ -80,7 +85,10 @@ struct MeetingBasisCheck {
         precondition(photoRecords.count == 2 && Set(photoRecords.map(\.location)) == Set(rooms.map(\.location)))
         for sitePhoto in photoRecords {
             precondition(sitePhoto.visitID == active.id)
-            try checkBytes(assets[sitePhoto.assetID]!, photo)
+            let asset = assets[sitePhoto.assetID]!
+            let useJPEG = sitePhoto.location == rooms[0].location
+            precondition(asset.mediaType == (useJPEG ? "image/jpeg" : "image/png"))
+            try checkBytes(asset, useJPEG ? photo : png)
         }
         precondition(saved.scans.count == 2 && Set(saved.scans.map(\.location)) == Set(rooms.map(\.location)))
         for (index, room) in rooms.enumerated() {
@@ -92,6 +100,56 @@ struct MeetingBasisCheck {
         precondition(saved.projectRevisionID == first.entry.source.manifest.projectRevisionID)
         precondition(saved.issuedFingerprint == first.entry.source.fingerprint)
         precondition(saved.visits.first?.discussion == draft.discussion)
+
+        let inboxRoot = root.appending(path: "Received")
+        let projector = first.entry.id
+        let inbox = ReceivedScanReturns(root: inboxRoot, catalog: catalog)
+        let emptyCatalog = IntegratedProjectCatalog(root: root.appending(path: "No Issued History"))
+        let emptyInbox = ReceivedScanReturns(root: root.appending(path: "No Project Inbox"), catalog: emptyCatalog)
+        do {
+            _ = try await emptyInbox.preview(exported, for: projector)
+            fatalError("Imported scans without the exact issued base")
+        } catch is ProjectPackage.ManifestError { }
+        do {
+            _ = try await inbox.preview(URL(fileURLWithPath: arguments[1]), for: projector)
+            fatalError("Imported an issued package in the scan intake")
+        } catch is ProjectPackage.ManifestError { }
+        let damaged = output.appending(path: "damaged")
+        var corrupt = try Data(contentsOf: exported)
+        corrupt[corrupt.count - 1] ^= 1
+        try corrupt.write(to: damaged)
+        do {
+            _ = try await inbox.preview(damaged, for: projector)
+            fatalError("Imported damaged scan payload")
+        } catch is ProjectPackage.ManifestError { }
+        let cancelled = try await inbox.preview(exported, for: projector)
+        await inbox.dismiss(cancelled)
+        let beforeApproval = try await inbox.rooms(for: projector)
+        precondition(beforeApproval.isEmpty)
+        let preview = try await inbox.preview(exported, for: projector)
+        precondition(preview.rooms.count == 2)
+        try await inbox.approve(preview, for: projector)
+        let restoredInbox = ReceivedScanReturns(root: inboxRoot, catalog: catalog)
+        let restoredRooms = try await restoredInbox.rooms(for: projector)
+        precondition(restoredRooms.count == 2)
+        for room in restoredRooms {
+            let index = rooms.firstIndex(where: { $0.location == room.scan.location })!
+            precondition(room.name == rooms[index].roomName && room.source.manifest.packageID == active.id)
+            let model = room.assets.first { $0.role == .scanUSDZ }!
+            let modelURL = try await reopened.historicalCopy(model, from: room.source)
+            let modelBytes = try Data(contentsOf: modelURL)
+            precondition(modelURL.pathExtension == "usdz" && modelBytes == Data("fictional USDZ \(index)".utf8))
+            try Data("damaged cache".utf8).write(to: modelURL)
+            let repaired = try await reopened.historicalCopy(model, from: room.source)
+            let repairedBytes = try Data(contentsOf: repaired)
+            precondition(repairedBytes == modelBytes)
+        }
+        do {
+            _ = try await restoredInbox.preview(exported, for: projector)
+            fatalError("Accepted duplicate scan return")
+        } catch is ProjectPackage.ManifestError { }
+        print("PASS approved-only RoomPlan intake, missing base and corrupt input rejection, offline restart, cache repair and replay protection")
+
 
         // Simulate the old metadata schema, which had no revision fields.
         let activeFile = attachments.appending(path: "Active Meetings").appending(path: second.entry.key + ".json")

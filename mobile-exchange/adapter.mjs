@@ -214,19 +214,59 @@ function fixturePath(file, base) {
 }
 
 function pack(designPath, configPath, output) {
-  const design = readJSON(designPath);
+  return packIssued(readJSON(designPath), readJSON(configPath), dirname(resolve(configPath)), output);
+}
+
+function packConsultation(packet, configPath, output) {
+  const manifest = readJSON(fixturePath('manifest.json', packet));
+  list(manifest.files);
+  const descriptions = new Map(manifest.files.map(entry => [entry.name, entry.sha256]));
+  requireThat(descriptions.size === manifest.files.length, 'The consultation outbox repeats a file name');
+  const designName = 'Cabinet Studio design (as sent).json';
+  const proposalName = '1 Proposal v1 as sent.html';
+  const verify = (name, expected, read) => {
+    requireThat(typeof expected === 'string' && checksum.test(expected) && descriptions.get(name) === expected,
+      'Missing consultation packet source checksum');
+    const file = fixturePath(name, packet);
+    if (read) {
+      requireThat(lstatSync(file).size <= 8 * MiB, 'Consultation design exceeds 8 MiB');
+      const bytes = readFileSync(file);
+      requireThat(hash(bytes) === expected, 'Consultation source changed after packet creation');
+      return bytes;
+    }
+    const fd = openSync(file, 'r');
+    try {
+      const size = fstatSync(fd).size;
+      requireThat(size > 0 && size <= 128 * MiB && transfer(fd, size, 0) === expected,
+        'Consultation source changed after packet creation');
+    } finally { closeSync(fd); }
+  };
+  const design = JSON.parse(verify(designName, manifest.design?.sha256, true));
+  verify(proposalName, manifest.proposal?.sha256, false);
   const config = readJSON(configPath);
+  list(config.assets);
+  requireThat(config.assets.some(a => a.role === 'proposal' && a.file === '1 Proposal v1 as sent.pdf') &&
+    config.assets.some(a => a.role === 'drawings' && a.file === '2 Drawings.pdf') &&
+    config.assets.every(a => a.role !== 'proposal' || a.file === '1 Proposal v1 as sent.pdf'),
+    'Map the producer’s issued proposal and customer drawings');
+  return packIssued(design, config, packet, output, descriptions);
+}
+
+function packIssued(design, config, base, output, expectedHashes) {
   id(design.projectId);
   requireThat(design.projectId === config.projectID, 'Export map does not match the authoritative design project ID');
   list(config.assets);
   const inputs = config.assets.map(input => {
-    const file = fixturePath(input.file, dirname(resolve(configPath)));
+    const file = fixturePath(input.file, base);
     const fd = openSync(file, 'r');
     try {
       const byteCount = fstatSync(fd).size;
       requireThat(byteCount > 0 && byteCount <= 128 * MiB, 'Attachment size limit exceeded');
       const { id, title, role, mediaType } = input;
-      return { file, asset: { id, title, role, mediaType, byteCount, sha256: transfer(fd, byteCount, 0) } };
+      const sha256 = transfer(fd, byteCount, 0);
+      requireThat(!expectedHashes || expectedHashes.get(input.file) === sha256,
+        'Issued attachment changed or is missing from the consultation packet manifest');
+      return { file, asset: { id, title, role, mediaType, byteCount, sha256 } };
     } finally { closeSync(fd); }
   });
   const client = design.client ?? {};
@@ -370,6 +410,7 @@ try {
   const [command, ...args] = process.argv.slice(2);
   let result;
   if (command === 'pack' && args.length === 3) result = pack(...args);
+  else if (command === 'pack-consultation' && args.length === 3) result = packConsultation(...args);
   else if (command === 'verify' && args.length === 1) result = summarize(inspect(args[0]).manifest);
   else if (command === 'extract' && args.length === 3) result = extract(...args);
   else if (command === 'review' && args.length === 3) result = review(...args);
@@ -381,7 +422,7 @@ try {
     try {
       result = review(issued, returned, archive, reviewedToken);
     } finally { rmdirSync(lock); }
-  } else throw new Error('Usage: pack DESIGN MAP OUT | verify FILE | extract FILE ASSET_ID OUT | review ISSUED RETURN ARCHIVE | approve ISSUED RETURN ARCHIVE APPROVAL_TOKEN');
+  } else throw new Error('Usage: pack DESIGN MAP OUT | pack-consultation PACKET MAP OUT | verify FILE | extract FILE ASSET_ID OUT | review ISSUED RETURN ARCHIVE | approve ISSUED RETURN ARCHIVE APPROVAL_TOKEN');
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 } catch (error) {
   console.error('Exchange: ' + error.message);

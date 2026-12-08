@@ -71,3 +71,49 @@ test('approved review binds issued bytes, return bytes, and archive inventory', 
   assert.equal(run('approve', issued, returned, archive, refreshed.approvalToken).status, 'approved');
   assert.equal(run('review', issued, returned, archive).status, 'duplicate');
 });
+
+test('consultation producer outbox exports exact issued PDFs and rejects changed source files', t => {
+  const root = mkdtempSync(join(tmpdir(), 'cabinet-consultation-outbox-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const design = 'Cabinet Studio design (as sent).json';
+  const sent = '1 Proposal v1 as sent.html';
+  const proposal = '1 Proposal v1 as sent.pdf';
+  const drawings = '2 Drawings.pdf';
+  const sources = {
+    [design]: readFileSync(fixture('cabinet-studio-design.json')),
+    [sent]: Buffer.from('<h1>Fictional as-sent proposal</h1>'),
+    [proposal]: readFileSync(fixture('issued-proposal.pdf')),
+    [drawings]: readFileSync(fixture('issued-drawings.pdf')),
+  };
+  for (const [name, data] of Object.entries(sources)) writeFileSync(join(root, name), data);
+  writeFileSync(join(root, 'manifest.json'), JSON.stringify({
+    madeOn: '2026-11-30',
+    design: { sha256: sha(sources[design]) },
+    proposal: { sha256: sha(sources[sent]) },
+    files: Object.entries(sources).map(([name, bytes]) => ({ name, sha256: sha(bytes), note: 'Fictional outbox fixture' })),
+  }));
+  const map = JSON.parse(readFileSync(fixture('desktop-export-map.json')));
+  map.assets = map.assets.filter(a => ['proposal', 'drawings'].includes(a.role));
+  for (const asset of map.assets) asset.file = asset.role === 'proposal' ? proposal : drawings;
+  const mapPath = join(root, 'map.json');
+  writeFileSync(mapPath, JSON.stringify(map));
+  const issued = join(root, 'issued.csx');
+  const result = run('pack-consultation', root, mapPath, issued);
+  assert.equal(result.project.id, map.projectID);
+  assert.equal(result.projectRevisionID, map.projectRevisionID);
+  for (const asset of map.assets) {
+    const extracted = join(root, asset.role + '.pdf');
+    run('extract', issued, asset.id, extracted);
+    assert.deepEqual(readFileSync(extracted), sources[asset.file]);
+  }
+  const attempted = join(root, 'attempt.csx');
+  writeFileSync(join(root, sent), 'changed as-sent markup');
+  rejects(/source changed/, 'pack-consultation', root, mapPath, attempted);
+  writeFileSync(join(root, sent), sources[sent]);
+  writeFileSync(join(root, proposal), 'changed issued PDF');
+  rejects(/attachment changed/, 'pack-consultation', root, mapPath, attempted);
+  writeFileSync(join(root, proposal), sources[proposal]);
+  writeFileSync(mapPath, JSON.stringify({ ...map, projectID: 'another-project' }));
+  rejects(/authoritative design project ID/, 'pack-consultation', root, mapPath, attempted);
+  assert.ok(!readdirSync(root).includes('attempt.csx'));
+});

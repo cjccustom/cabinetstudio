@@ -4,16 +4,44 @@ cd "$(dirname "$0")/../.."
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 fixtures=mobile-exchange/fixtures
-node mobile-exchange/adapter.mjs pack "$fixtures/cabinet-studio-design.json" "$fixtures/desktop-export-map.json" "$scratch/r1.csx" >/dev/null
+# Mirror the existing producer's output without depending on Chromium in the Swift test.
+node --input-type=module - "$fixtures" "$scratch" <<'JS'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+
+const [fixtures, scratch] = process.argv.slice(2);
+const packet = join(scratch, 'packet');
+mkdirSync(packet);
+const map = JSON.parse(readFileSync(join(fixtures, 'desktop-export-map.json')));
+const names = { proposal: '1 Proposal v1 as sent.pdf', drawings: '2 Drawings.pdf' };
+const files = [];
+function retain(name, bytes) {
+  writeFileSync(join(packet, name), bytes);
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  files.push({ name, sha256, note: 'Fictional consultation packet' });
+  return { sha256 };
+}
+const design = retain('Cabinet Studio design (as sent).json',
+  readFileSync(join(fixtures, 'cabinet-studio-design.json')));
+const proposal = retain('1 Proposal v1 as sent.html', '<h1>Fictional issued proposal</h1>');
+for (const asset of map.assets) {
+  retain(names[asset.role] ?? asset.file, readFileSync(join(fixtures, asset.file)));
+  asset.file = names[asset.role] ?? asset.file;
+}
+writeFileSync(join(packet, 'manifest.json'), JSON.stringify({ madeOn: '2026-11-30', design, proposal, files }));
+writeFileSync(join(scratch, 'issue-map.json'), JSON.stringify(map));
+JS
+node mobile-exchange/adapter.mjs pack-consultation "$scratch/packet" "$scratch/issue-map.json" "$scratch/r1.csx" >/dev/null
 node mobile-exchange/adapter.mjs pack "$fixtures/cabinet-studio-design.json" "$fixtures/commissioning-revision-map.json" "$scratch/r2.csx" >/dev/null
 swiftc -module-cache-path "$scratch/modules" \
     ios/Unified/ProjectWorkspace.swift ios/Unified/Exchange/{ConsultationExchange,ProjectExchange}.swift \
-    ios/Unified/ProjectIntegration/{ProjectPackage,ProjectCatalog,IntegratedProject}.swift \
+    ios/Unified/ProjectIntegration/{ProjectPackage,ProjectCatalog,IntegratedProject,ReceivedScanReturns}.swift \
     ios/Mobile/Scan/{LegacyRoomScan,RoomPlanGeometry,RoomScanArchive,RoomScanLibrary,RoomScanPlanLayout}.swift \
     ios/Tests/MeetingBasisCheck.swift -o "$scratch/check"
 sips -s format jpeg "$fixtures/photograph.png" --out "$scratch/photograph.jpg" >/dev/null
 "$scratch/check" "$scratch/r1.csx" "$scratch/r2.csx" "$scratch/storage" \
-    "$fixtures/issued-proposal.pdf" "$scratch/photograph.jpg"
+    "$fixtures/issued-proposal.pdf" "$scratch/photograph.jpg" "$fixtures/photograph.png"
 returned=$(find "$scratch/storage/Exported" -name '*.csx' -print)
 archive="$scratch/desktop-review"
 if node mobile-exchange/adapter.mjs review "$scratch/r2.csx" "$returned" "$archive" >/dev/null 2>&1; then

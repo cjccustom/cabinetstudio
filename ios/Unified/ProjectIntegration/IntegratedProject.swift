@@ -213,7 +213,14 @@ actor IntegratedProjectFiles {
         maintainStorage()
         let directory = root.appending(path: "Issued Copies")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let suffix = asset.mediaType == "application/pdf" ? ".pdf" : asset.mediaType == "image/png" ? ".png" : ".jpg"
+        let suffix: String
+        switch asset.mediaType {
+        case "application/pdf": suffix = ".pdf"
+        case "image/png": suffix = ".png"
+        case "application/json": suffix = ".json"
+        case "model/vnd.usdz+zip": suffix = ".usdz"
+        default: suffix = ".jpg"
+        }
         let url = directory.appending(path: asset.sha256 + suffix)
         if FileManager.default.fileExists(atPath: url.path) {
             do {
@@ -287,26 +294,30 @@ actor IntegratedProjectFiles {
     }
 
     func photoFile(_ photo: Photo, project: IntegratedProject, meeting: ConsultationMeeting) throws -> URL {
-        let file = photoFolder(in: project, meeting: meeting).appending(path: photo.id + ".jpg")
+        let suffix = photo.asset.mediaType == "image/png" ? ".png" : ".jpg"
+        let file = photoFolder(in: project, meeting: meeting).appending(path: photo.id + suffix)
         try Package.verify(photo.asset, at: file)
         return file
     }
 
-    func savePhoto(_ jpeg: Data, location: ConsultationExchange.Location,
+    func savePhoto(_ bytes: Data, mediaType: String = "image/jpeg", location: ConsultationExchange.Location,
                    project: IntegratedProject, meeting: ConsultationMeeting) throws {
         try requireEditable(meeting, in: project)
         guard project.entry.snapshot.rooms.contains(where: { $0.location == location }) else {
             throw Package.ManifestError("Choose a room before saving the photograph.")
         }
+        guard Package.Asset.Role.photograph.accepts(mediaType), (1...Package.assetLimit).contains(bytes.count) else {
+            throw Package.ManifestError("Choose a JPEG or PNG photograph no larger than 128 MiB.")
+        }
         let folder = photoFolder(in: project, meeting: meeting)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let id = UUID().uuidString.lowercased()
-        let url = folder.appending(path: id + ".jpg")
-        try jpeg.write(to: url, options: .atomic)
+        let url = folder.appending(path: id + (mediaType == "image/png" ? ".png" : ".jpg"))
+        try bytes.write(to: url, options: .atomic)
         do {
             let room = project.entry.snapshot.rooms.first { $0.location == location }?.roomName ?? "Room"
             let asset = try Package.asset(id: id, title: room + " · site photograph", role: .photograph,
-                                          mediaType: "image/jpeg", file: url)
+                                          mediaType: mediaType, file: url)
             let photo = Photo(metadata: .init(assetID: id, visitID: meeting.id, location: location, recordedAt: Date()),
                               asset: asset.asset)
             try JSONEncoder().encode(photo).write(to: folder.appending(path: id + ".json"), options: .atomic)

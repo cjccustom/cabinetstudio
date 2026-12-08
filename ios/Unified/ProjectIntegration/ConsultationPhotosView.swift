@@ -1,4 +1,6 @@
+import ImageIO
 import PhotosUI
+import UniformTypeIdentifiers
 import SwiftUI
 
 struct ConsultationPhotosView: View {
@@ -23,10 +25,12 @@ struct ConsultationPhotosView: View {
                     }
                 }
                 .accessibilityIdentifier("photo-room")
-                PhotosPicker(selection: $picked, matching: .images) {
+                PhotosPicker(selection: $picked, matching: .images, preferredItemEncoding: .current) {
                     Label("Import from Photos", systemImage: "photo.on.rectangle")
                 }
                 .disabled(room == nil || busy)
+                Text("Imported JPEG and PNG files keep their original bytes, including any location metadata. A visit export includes these files.")
+                    .font(.footnote).foregroundStyle(.secondary)
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
                     Button("Take photograph", systemImage: "camera") { showCamera = true }
                         .disabled(room == nil || busy)
@@ -73,7 +77,7 @@ struct ConsultationPhotosView: View {
                 guard let photo = try await item.loadTransferable(type: ImportedPhotograph.self) else {
                     throw ProjectPackage.ManifestError("The selected photograph is unavailable offline.")
                 }
-                return photo.jpeg
+                return photo
             }
         }
         .fullScreenCover(isPresented: $showCamera) {
@@ -86,9 +90,10 @@ struct ConsultationPhotosView: View {
                         let size = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
                         let format = UIGraphicsImageRendererFormat()
                         format.scale = 1
-                        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.86) { _ in
+                        let bytes = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.86) { _ in
                             image.draw(in: CGRect(origin: .zero, size: size))
                         }
+                        return ImportedPhotograph(jpeg: bytes)
                     }
                 }
             }.ignoresSafeArea()
@@ -99,42 +104,61 @@ struct ConsultationPhotosView: View {
         [room.propertyName, room.floorName, room.roomName].joined(separator: " / ")
     }
 
-    private func save(_ load: @escaping () async throws -> Data) {
+    private func save(_ load: @escaping () async throws -> ImportedPhotograph) {
         guard let room, !busy else { return }
         busy = true
         error = nil
         Task {
             defer { busy = false }
             do {
-                try await files.savePhoto(load(), location: room, project: project, meeting: meeting)
+                let image = try await load()
+                try await files.savePhoto(image.bytes, mediaType: image.mediaType, location: room, project: project, meeting: meeting)
                 photos = try await files.photos(in: project, meeting: meeting)
             } catch { self.error = error.localizedDescription }
         }
     }
 
     #if DEBUG && targetEnvironment(simulator)
-    private func photoFixture() throws -> Data {
+    private func photoFixture() throws -> ImportedPhotograph {
         let sample = project.entry.source.manifest.assets.first { $0.role == .photograph }
         guard let sample else { throw ProjectPackage.ManifestError("The fictional project has no photograph.") }
         let scratch = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: scratch) }
         try project.entry.source.extract(asset: sample, to: scratch)
-        return try ImportedPhotograph(url: scratch).jpeg
+        return try ImportedPhotograph(url: scratch)
     }
     #endif
 }
 
 private struct ImportedPhotograph: Transferable {
-    let jpeg: Data
+    let bytes: Data
+    let mediaType: String
+
+    private init(bytes: Data, mediaType: String) {
+        self.bytes = bytes
+        self.mediaType = mediaType
+    }
+
+    init(jpeg: Data) { self.init(bytes: jpeg, mediaType: "image/jpeg") }
 
     init(url: URL) throws {
         let info = try url.resourceValues(forKeys: [.fileSizeKey])
         guard let size = info.fileSize, (1...ProjectPackage.assetLimit).contains(size),
-              let image = ConsultationImages.thumbnail(url),
-              let bytes = image.jpegData(compressionQuality: 0.86) else {
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let type = CGImageSourceGetType(source),
+              let image = ConsultationImages.thumbnail(url) else {
             throw ProjectPackage.ManifestError("Choose a readable photograph under 128 MiB.")
         }
-        jpeg = bytes
+        switch type as String {
+        case UTType.jpeg.identifier, UTType.png.identifier:
+            self.init(bytes: try Data(contentsOf: url),
+                      mediaType: type as String == UTType.png.identifier ? "image/png" : "image/jpeg")
+        default:
+            guard let converted = image.jpegData(compressionQuality: 0.86) else {
+                throw ProjectPackage.ManifestError("The photograph could not be converted to JPEG.")
+            }
+            self.init(jpeg: converted)
+        }
     }
 
     static var transferRepresentation: some TransferRepresentation {

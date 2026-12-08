@@ -23,7 +23,7 @@ struct IntegratedProjectView: View {
         var part: VisitDraftView.Part? = nil
     }
 
-    private enum Route: Hashable { case asset(String), photos, scans }
+    private enum Route: Hashable { case asset(String), photos, scans, receivedScans }
 
     private var project: IntegratedProject { pinnedProject ?? latest }
 
@@ -82,6 +82,9 @@ struct IntegratedProjectView: View {
                     Button("Record visit return") { date = Date(); recording = true }.disabled(busy)
                 }
                 if meeting != nil { NavigationLink("Room scans") { screen(.scans) } }
+            }
+            Section("Transferred scans") {
+                NavigationLink("Received room scans") { screen(.receivedScans) }
             }
             Section("Visit history") {
                 if returns.isEmpty { Text("No visits recorded") }
@@ -149,6 +152,7 @@ struct IntegratedProjectView: View {
                             Button(asset.title) { destination = .asset(asset.id) }
                         }
                         Button("Room scans") { destination = .scans }
+                        Button("Received room scans") { destination = .receivedScans }
                     }
                 }
             }
@@ -236,6 +240,8 @@ struct IntegratedProjectView: View {
             if let meeting { ConsultationPhotosView(project: project, meeting: meeting) }
         case .scans:
             IntegratedRoomScanView(project: project)
+        case .receivedScans:
+            ReceivedScanReturnsView(project: latest.entry.id)
         }
     }
 
