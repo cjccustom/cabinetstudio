@@ -383,12 +383,11 @@ actor IntegratedProjectFiles {
             .sorted { $0.manifest.createdAt > $1.manifest.createdAt }
     }
 
-    func export(_ saved: Package.Verified) throws -> URL {
+    func export(_ saved: Package.Verified, to folder: URL = IntegratedProjectCatalog.incomingFolder) throws -> URL {
         let approved = try Package.inspect(saved.file)
         guard approved.fingerprint == saved.fingerprint else {
             throw Package.ManifestError("The local visit history changed before export.")
         }
-        let folder = IntegratedProjectCatalog.incomingFolder
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appending(path: "visit-" + approved.fingerprint.prefix(16) + ".csx")
         if FileManager.default.fileExists(atPath: file.path) {

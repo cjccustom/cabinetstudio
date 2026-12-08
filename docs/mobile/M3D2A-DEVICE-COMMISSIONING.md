@@ -4,13 +4,17 @@ Baseline `845e3a501f08dd548f4758fca2a9c8443a6be0fc`. Development branch `mobile/
 
 Cabinet Studio Lab Debug build 2 uses `com.cjccustomcarpentry.cabinetstudio.lab`, its own application container and iOS/iPadOS 17.0 or later. It has no shared App Group, shared Keychain access, iCloud, push entitlements or Shop Clock target. Keep Cabinet Consult and Shop Clock installed. This build does not adopt their data. Preserve their originals and working copies when considering a later migration.
 
+## Commissioning ownership
+
+Use the [testing and commissioning policy](MOBILE-ROADMAP.md#testing-and-commissioning-policy). Build 2 is already installed. Reuse the owner-observed iPhone RoomPlan captures and iPad Pencil, camera, Photos and offline recovery results. The developer owns the remaining revision-binding and desktop-return checks using synthetic fixtures and the automated host suite. The device checklist is a coverage reference. Any further owner session should use one short consultation workflow and target newly identified hardware risks.
+
 ## Local installation after owner approval
 
 1. Connect and unlock the iPhone 15 Pro first. Confirm **Trust** if prompted. Select the iPhone in Xcode’s device window and confirm it is ready for development. If Developer Mode is off, enable it in **Settings → Privacy & Security → Developer Mode**, restart and confirm on the device. Repeat for the iPad Air when ready. [Apple Developer Mode instructions](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)
 2. Use the prepared signed app from the Mac’s local commissioning folder. Verify the installed app list first. If Cabinet Studio Lab already exists on either device, confirm approval for that update and keep its local files and history. Install by selecting the prepared `.app` in Xcode’s device-management window, then launch **Cabinet Studio Lab** on the device. From an ordinary owner Terminal session, the equivalent commands are `xcrun devicectl list devices` and `xcrun devicectl device install app --device DEVICE_IDENTIFIER "$LAB_APP"`. Use the device identifier just observed in the list.
 3. To rebuild, generate the Lab project with `xcodegen generate --spec ios/unified.yml`, open **CabinetStudioLab.xcodeproj**, select **CabinetStudioLab** and the existing Apple Developer team in **Signing & Capabilities**. After approval, select the physical device and choose **Product → Run**. Stop if Xcode asks for different signing resources or if the app name or bundle ID does not match. [Apple physical-device instructions](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)
 
-## Hardware checklist
+## Verification coverage
 
 Record device model, OS, app build, actual observation and any reproduction steps. Treat room geometry as estimated. Use a fictional project and rooms without customer material.
 
@@ -26,6 +30,8 @@ Record device model, OS, app build, actual observation and any reproduction step
 | Return to desktop | Use **Record visit return**, then **Export visit** beside the recorded visit. Copy the `visit-*.csx` from **On My iPhone/iPad → Cabinet Studio Lab → Consultation Packages** to the Mac. Review against the exact issued CSX shown for that visit. Verify asset checksums, separate room IDs and originals, three marked PDFs, and linked site photographs as applicable. |
 
 ## Standalone review
+
+**Choose package from Files** is the project picker. Select the issued `.csx` there. Use the standalone iPad **Files** app to open each `room.usdz` for 3D review. An **Error** thumbnail for a scan inside the project picker does not establish a transfer failure.
 
 Run against a new fictional archive. Review and approve R1 before a dependent R2 scan delta. Preserve the exact issued files and the exported returns.
 
@@ -46,6 +52,11 @@ The desktop `src/model/meeting.ts` day-based helper can conflate distinct mobile
 
 - Xcode built and signed the universal device Debug target with the existing Apple Development identity and two-device wildcard profile. The signature, bundle ID, device families and entitlements were checked locally.
 - iPhone 15 Pro, iOS 18.7.8. Device Hub verified build 2 installation, and the owner confirmed the Projects screen opened. The owner saved and reopened separate Alder Kitchen and Pantry scans and reported saving a JSON and USDZ pair for each room in Files. Cancellation, airplane-mode recovery and independent dimension accuracy are pending.
-- iPad Air 13-inch (M4), iPadOS 26.6. Device Hub verified the Lab installation and sent Launch. In-app launch confirmation, project import, transfer and offline model viewing, Pencil, camera and Photos checks are pending. The existing Cabinet Consult app remained installed.
-- The focused Swift regression verifies revision and fingerprint binding across relaunch and a newer import, mismatch rejection on record, exact return provenance, and legacy draft preservation. Legacy active meetings with one plausible issued basis are recovered automatically. When multiple bases are plausible, the owner must confirm one before editing or recording.
-- The standalone adapter regression passed. The physical revision-binding, visit export and desktop review workflow is pending. There is no merged structural model or native iPad intake of shared RoomPlan originals. Track recorded-visit amendments, marked PDF quality and original photo preservation as MS-031–033.
+- iPad Air 13-inch (M4), iPadOS 26.6. Device Hub verified the Lab installation and sent Launch. The owner confirmed importing R1 and opening **Demo Alder Kitchen** in Lab. The owner reported equal displayed file sizes for the iPhone and iPad copies of Alder Kitchen's USDZ and **Error** thumbnails for scan assets in the Lab project picker. The owner marked and saved the proposal, drawing and rendering with Apple Pencil, then confirmed after reopening Lab that all three marked copies retained their ink and all three issued originals were clean. In Airplane Mode, the owner reopened Lab and confirmed the test note, selection, camera photo and Photos import were still present. Both room models opened offline in Files. Inspection of exported annotated PDFs and physical issued-revision binding remain pending. The existing Cabinet Consult app remained installed.
+- Automated on December 8, 2026. `bash ios/Tests/check-meeting-basis.sh` verified that the meeting stays bound to R1 through an R2 import and storage reopen. It rejected recording that meeting against R2 and preserved the draft and exact issued fingerprint. The exported fictional return included three linked PDF working copies, two room-linked photos, and byte-exact JSON and model payloads across two rooms. Re-export returned the same path. This check used fixture PDFs and opaque model bytes. The owner’s hardware observations cover Pencil input and viewing actual RoomPlan models.
+- The same test verified standalone desktop review and approval against the exact R1 package, rejection against R2, and duplicate detection on replay. `node --test mobile-exchange/adapter.test.mjs` passed the stale-approval checks. These checks used an isolated test archive. No physical-device return was available on the Mac for inspection.
+- Physical R1/R2 binding and physical visit export remain unverified. Carry these checks forward if a device-specific issue warrants them. The recorded hardware and automated results support continuing isolated desktop integration without another owner session. No merged structural model or native iPad intake of shared RoomPlan originals is available. Track recorded-visit amendments, marked PDF quality and original photo preservation as MS-031–033.
+
+## Desktop integration preflight
+
+Refreshed the read-only consultation and bookkeeping refs on December 8. The packet producer, meeting model and job-file writer are identical between the consultation-ready ref at `166fb0f` and the bookkeeping ref at `b25b68f`. Use the existing packet producer as the issued source and the exact-base review adapter as the return boundary. Keep the next integration increment isolated from those shared desktop files, with fictional fixtures and a separate archive.

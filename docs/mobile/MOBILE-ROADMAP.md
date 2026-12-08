@@ -5,8 +5,18 @@ A separate native Apple track, apart from desktop Phase 6. Every package is on i
 **Hardware assumed:** the owner's MacBook Air with Xcode, an active Apple Developer membership, a LiDAR iPhone, and an iPad without LiDAR (which must stay fully useful).
 
 **Where work happens:**
-- **Mac and devices:** Swift code is written anywhere, but only the owner's Mac can compile, sign and run it. Each package from M1 onward ends with a build-and-device session on the Mac.
+- **Mac and devices:** Use the available Mac, Xcode, and simulators for independent builds and functional checks. Schedule physical acceptance only for relevant hardware and platform risks.
 - **Portal changes:** they're made on a branch and tested locally (`wrangler dev`, the `check:*` suites). Deploying them is a separate approval.
+
+## Testing and commissioning policy
+
+Applies to all Cabinet Studio development, including mobile, desktop, integrations and backend work. This policy governs how the milestone checks below are executed.
+
+- The development agent owns builds, integration, regression, functional testing and diagnostics. Use existing evidence for unchanged behavior and independently exercise changed behavior using Xcode, simulators, automated UI tests, device management and command-line checks wherever available.
+- Involve the owner only for physical interactions that automation cannot perform, Apple authentication or device trust or authorization, business and usability decisions requiring owner judgment, or a confirmed technical limitation on a necessary test. Give the owner the exact remaining action and why it matters.
+- Prepare builds, synthetic fixtures and evidence collection in advance. Combine hardware checks into one realistic workflow per milestone and target 10–15 minutes or less of owner time wherever practical. Reuse simulator results unless a specific hardware risk warrants repeating a check. Collect diagnostics directly and avoid asking the owner to shuttle fixtures, capture screenshots or document results as routine work.
+- Record the scope and evidence of each result, including whether it was automated, directly observed, owner-reported or unverified. Carry forward noncritical gaps and keep working. Critical data integrity, security and production release requirements remain gates and need verified evidence.
+- Use fictional data and isolated test environments. Preserve existing data, apps and credentials. Deployment and production merges require explicit authorization after applicable gates pass.
 
 | Package | Goal | Depends on |
 |---|---|---|

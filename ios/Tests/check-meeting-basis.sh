@@ -11,8 +11,10 @@ swiftc -module-cache-path "$scratch/modules" \
     ios/Unified/ProjectIntegration/{ProjectPackage,ProjectCatalog,IntegratedProject}.swift \
     ios/Mobile/Scan/{LegacyRoomScan,RoomPlanGeometry,RoomScanArchive,RoomScanLibrary,RoomScanPlanLayout}.swift \
     ios/Tests/MeetingBasisCheck.swift -o "$scratch/check"
-"$scratch/check" "$scratch/r1.csx" "$scratch/r2.csx" "$scratch/storage"
-returned=$(find "$scratch/storage/Attachments/Visit History" -name '*.csx' -print)
+sips -s format jpeg "$fixtures/photograph.png" --out "$scratch/photograph.jpg" >/dev/null
+"$scratch/check" "$scratch/r1.csx" "$scratch/r2.csx" "$scratch/storage" \
+    "$fixtures/issued-proposal.pdf" "$scratch/photograph.jpg"
+returned=$(find "$scratch/storage/Exported" -name '*.csx' -print)
 archive="$scratch/desktop-review"
 if node mobile-exchange/adapter.mjs review "$scratch/r2.csx" "$returned" "$archive" >/dev/null 2>&1; then
     echo "Desktop incorrectly approved the newer issued revision for the R1 return" >&2
@@ -23,3 +25,6 @@ token=$(node mobile-exchange/adapter.mjs review "$scratch/r1.csx" "$returned" "$
 node mobile-exchange/adapter.mjs approve "$scratch/r1.csx" "$returned" "$archive" "$token" |
     node -e 'if (JSON.parse(require("fs").readFileSync(0)).status !== "approved") process.exit(1)'
 echo "PASS standalone desktop review rejected the newer issue and accepted the exact issued base"
+node mobile-exchange/adapter.mjs review "$scratch/r1.csx" "$returned" "$archive" |
+    node -e 'if (JSON.parse(require("fs").readFileSync(0)).status !== "duplicate") process.exit(1)'
+echo "PASS desktop replay is a duplicate"

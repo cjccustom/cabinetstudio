@@ -25,6 +25,27 @@ struct MeetingBasisCheck {
         }
         let draft = VisitDraft(discussion: "Fictional notes from the first issue")
         try await drafts.recover(draft, replacing: VisitDraft(), for: first.workspace(for: active).id)
+        let rooms = first.entry.snapshot.rooms
+        let annotations = first.entry.source.manifest.assets.filter { [.proposal, .drawings, .rendering].contains($0.role) }
+        precondition(annotations.count == 3)
+        let pdf = try Data(contentsOf: URL(fileURLWithPath: arguments[4]))
+        let photo = try Data(contentsOf: URL(fileURLWithPath: arguments[5]))
+        let library = await files.scanLibrary(first)
+        for annotation in annotations {
+            try await files.saveAnnotation(pdf, against: annotation, in: first, meeting: active)
+        }
+        for (index, room) in rooms.enumerated() {
+            try await files.savePhoto(photo, location: room.location, project: first, meeting: active)
+            let transform: [Double] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+            let geometry = RoomPlanGeometry(roomID: UUID(), story: 0, surfaces: [
+                .init(id: UUID(), kind: .wall, parentID: nil, dimensions: [4, 2.5, 0],
+                      transform: transform, polygonCorners: [], curve: nil),
+            ])
+            // Opaque originals test preservation. Physical RoomPlan validates capture and model rendering.
+            _ = try await library.saveRoomPlan(Data("{\"fictionalRoom\":\(index)}".utf8),
+                                               model: Data("fictional USDZ \(index)".utf8),
+                                               geometry: geometry, into: first.nativeLocation(room.location))
+        }
         let second = try await approve(arguments[2])
         let reopened = IntegratedProjectFiles(root: attachments, catalog: catalog, drafts: drafts, scanStorage: scans)
         guard case .bound(let same, let pinned) = try await reopened.openMeeting(in: second) else {
@@ -39,7 +60,35 @@ struct MeetingBasisCheck {
         try await reopened.record(pinned, meeting: same, visitedAt: Date())
         let returns = try await reopened.returns(in: second)
         precondition(returns.count == 1)
-        let saved = try ProjectPackage.inspect(returns[0].file).manifest
+        let output = root.appending(path: "Exported")
+        let exported = try await reopened.export(returns[0], to: output)
+        let retry = try await reopened.export(returns[0], to: output)
+        precondition(retry == exported)
+        let returnFile = try ProjectPackage.inspect(exported)
+        let saved = returnFile.manifest
+        let assets = Dictionary(uniqueKeysWithValues: saved.assets.map { ($0.id, $0) })
+        func checkBytes(_ asset: ProjectPackage.Asset, _ expected: Data) throws {
+            let target = output.appending(path: asset.id)
+            try returnFile.extract(asset: asset, to: target)
+            let extracted = try Data(contentsOf: target)
+            precondition(extracted == expected)
+        }
+        let marked = saved.assets.filter { $0.role == .annotatedPDF }
+        precondition(Set(marked.compactMap(\.sourceRevisionID)) == Set(annotations.map(\.id)) && marked.count == 3)
+        for markedCopy in marked { try checkBytes(markedCopy, pdf) }
+        let photoRecords = saved.sitePhotos ?? []
+        precondition(photoRecords.count == 2 && Set(photoRecords.map(\.location)) == Set(rooms.map(\.location)))
+        for sitePhoto in photoRecords {
+            precondition(sitePhoto.visitID == active.id)
+            try checkBytes(assets[sitePhoto.assetID]!, photo)
+        }
+        precondition(saved.scans.count == 2 && Set(saved.scans.map(\.location)) == Set(rooms.map(\.location)))
+        for (index, room) in rooms.enumerated() {
+            let scan = saved.scans.first { $0.location == room.location }!
+            precondition(scan.standing == .estimated)
+            try checkBytes(assets[scan.jsonAssetID]!, Data("{\"fictionalRoom\":\(index)}".utf8))
+            try checkBytes(assets[scan.usdzAssetID!]!, Data("fictional USDZ \(index)".utf8))
+        }
         precondition(saved.projectRevisionID == first.entry.source.manifest.projectRevisionID)
         precondition(saved.issuedFingerprint == first.entry.source.fingerprint)
         precondition(saved.visits.first?.discussion == draft.discussion)
@@ -71,6 +120,7 @@ struct MeetingBasisCheck {
         }
         let recoveredDraft = try await drafts.recovery(for: first.workspace(for: chosen).id)
         precondition(chosen.id == legacyID && recoveredDraft == draft)
+        print("PASS return export, idempotent copy, three annotated PDFs, two linked photos, and byte-exact originals for two rooms")
         print("PASS exact basis across relaunch, rejecting the newer basis on record, preserved return bytes and notes, and explicit legacy binding")
     }
 }
