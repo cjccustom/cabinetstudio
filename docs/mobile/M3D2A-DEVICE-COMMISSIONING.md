@@ -12,7 +12,7 @@ Cabinet Studio Lab Debug build 2 uses `com.cjccustomcarpentry.cabinetstudio.lab`
 
 ## Hardware checklist
 
-All results start **pending**. Record device model, OS, app build, actual observation and any reproduction steps. Treat room geometry as estimated. Use a fictional project and rooms without customer material.
+Record device model, OS, app build, actual observation and any reproduction steps. Treat room geometry as estimated. Use a fictional project and rooms without customer material.
 
 | Device | Steps and evidence |
 | --- | --- |
@@ -44,6 +44,8 @@ The desktop `src/model/meeting.ts` day-based helper can conflate distinct mobile
 
 ## Verified and pending
 
-- Xcode built and signed the universal device Debug target with the existing Apple Development identity and two-device wildcard profile. The signature, bundle ID, device families and entitlements were checked locally. No device install or launch was attempted. Match the profile’s device registration against each physical device at connection.
+- Xcode built and signed the universal device Debug target with the existing Apple Development identity and two-device wildcard profile. The signature, bundle ID, device families and entitlements were checked locally.
+- iPhone 15 Pro, iOS 18.7.8. Device Hub verified build 2 installation, and the owner confirmed the Projects screen opened. The owner saved and reopened separate Alder Kitchen and Pantry scans and reported saving a JSON and USDZ pair for each room in Files. Cancellation, airplane-mode recovery and independent dimension accuracy are pending.
+- iPad Air 13-inch (M4), iPadOS 26.6. Device Hub verified the Lab installation and sent Launch. In-app launch confirmation, project import, transfer and offline model viewing, Pencil, camera and Photos checks are pending. The existing Cabinet Consult app remained installed.
 - The focused Swift regression verifies revision and fingerprint binding across relaunch and a newer import, mismatch rejection on record, exact return provenance, and legacy draft preservation. Legacy active meetings with one plausible issued basis are recovered automatically. When multiple bases are plausible, the owner must confirm one before editing or recording.
-- The standalone adapter regression passed. The hardware checks above and measured RoomPlan accuracy remain pending. There is no merged structural model or native iPad intake of shared RoomPlan originals. Track recorded-visit amendments, marked PDF quality and original photo preservation as MS-031–033.
+- The standalone adapter regression passed. The physical revision-binding, visit export and desktop review workflow is pending. There is no merged structural model or native iPad intake of shared RoomPlan originals. Track recorded-visit amendments, marked PDF quality and original photo preservation as MS-031–033.
