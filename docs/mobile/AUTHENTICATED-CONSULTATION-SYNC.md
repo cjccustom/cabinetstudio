@@ -41,3 +41,7 @@ Separate nonce expiry and durable idempotency retention. Idempotency records bin
 - Start with an isolated harness using fictional accounts, local files and generated disposable keys. Test wrong account/project/key, revocation after staging, nonce replay and forgery, concurrent approval, failed transaction rollback and resumed uploads.
 - Review retention, local cache deletion, lost-device recovery, cross-organization permissions, key rotation, receipt verification and object-store access before creating persistent staging resources.
 - Agree on the authority, deployment architecture and reviewer role ownership with desktop development. Production services and live project access require separate approval. See the [CSX contract](PROJECT-EXCHANGE-V2.md).
+
+## M3-D.7 implementation checkpoint
+
+The isolated [sync lab handoff](M3D7-SYNC-LAB-HANDOFF.md) records the in-process P-256 challenge, resumable staging, CSX validation and approval path. The public interoperability vector uses generated disposable credentials. Lab and Exchange Desk still use offline CSX in their normal entry points. The prototype retains its transactional state only for its own process lifetime.

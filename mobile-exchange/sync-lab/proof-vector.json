@@ -1,0 +1,6 @@
+{
+  "canonicalUTF8": "{\"actorID\":\"fictional-reviewer\",\"audience\":\"cabinet-studio.consultation.sync-lab\",\"deviceKeyID\":\"fictional-enrollment\",\"expiresAt\":\"2026-12-08T18:01:00.000Z\",\"issuedAt\":\"2026-12-08T18:00:00.000Z\",\"nonce\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"operation\":\"enroll\",\"organizationID\":\"fictional-shop\",\"publicKeyDigest\":\"77da1ed1512f4bd4c65ce86503368c8ddb3001f8b16f0b986fb867ef1f818708\",\"version\":1}",
+  "publicSPKI": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAESfSCms1TsDU3vc1hzkutMK2JjlimeHHnTpjxEDcvwKDFx2b5/coW2dEv5kCI6RdgrJQzmJcR8lJUSv5tOo5qLw==",
+  "publicX963": "BEn0gprNU7A1N73NYc5LrTCtiY5Ypnhx506Y8RA3L8Cgxcdm+f3KFtnRL+ZAiOkXYKyUM5iXEfJSVEr+bTqOai8=",
+  "signature": "9djOsmCkBaS2PJxaq/IVza5F3XVmVcvZQ+Rpnr5eSksX1TdWimQX1fY5iDloid7FHufo8lJ+uSVp9qk/VsIklA=="
+}

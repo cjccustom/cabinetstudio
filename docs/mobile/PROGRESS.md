@@ -129,3 +129,8 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 - Updated Lab Build 3 in place on the physical iPhone and iPad using Device Hub. Device screen mirroring was unavailable. One fictional hardware walkthrough is outstanding.
 - Reproduced and fixed a cross-issue approval blocker in source. The regression covers unchanged bytes, exact issue approval, preserved revision history and same-issue replay rejection. The installed reviewed Build 3 remains the commissioning artifact.
 - See the [commissioning checkpoint](M3D6-DEVICE-COMMISSIONING.md). Hardware acceptance gates the consolidated baseline and authenticated synchronization implementation.
+
+## M3-D.7 · Authenticated sync lab and signed Build 4 · December 8, 2026 Eastern
+
+- Built and verified signed Lab Build 4 with the cross-issue approval fix. Kept installed Build 3 in place for the remaining one-session native RoomPlan check.
+- Implemented the isolated, in-process authenticated return workflow and verified it with Node and Swift proof tests. See the [handoff](M3D7-SYNC-LAB-HANDOFF.md) for results and the pending hardware evidence.
