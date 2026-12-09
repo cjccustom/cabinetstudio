@@ -1,0 +1,11 @@
+{
+  "tab:Dashboard": "rail button Home (also ⌘K Go to Home)",
+  "tab:Clients": "rail button Clients (also ⌘K Go to Clients)",
+  "tab:Quote": "Project stage tab Estimate (⌘K Go to Estimate; keyword quote)",
+  "tab:Rendering": "Project stage tab Present (⌘K Go to Present; keywords rendering, pictures)",
+  "tab:Part builder": "Project stage tab Parts; moves to Design's Add menu in W2 (D3)",
+  "tab:Furniture builder": "Project stage tab Furniture; moves to Design's Add menu in W2 (D3)",
+  "tab:Sheet cutlist": "Shop stage tab Cut lists (⌘K Go to Cut lists; keywords sheet, cutlist)",
+  "tab:Business": "Business stage tab Planning & books (⌘K Go to Planning & books; keyword business)",
+  "button:Project file": "File menu item Project file… (⌘K Project file)"
+}

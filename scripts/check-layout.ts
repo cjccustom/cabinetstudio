@@ -13,6 +13,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Page } from 'playwright';
+import { goTo } from './nav';
 
 const DIR = 'docs/development/ui-workspace';
 const BASE = `${DIR}/layout-baseline.json`;
@@ -30,7 +31,9 @@ interface Layout { header: number; stage: [number, number]; covered: number; out
  *  past the window's edge, and controls whose middle is under another element. */
 function measure(page: Page): Promise<Layout> {
   return page.evaluate(() => {
-    const vis = (e: Element) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+    // Content of a closed <details> has a size in Chrome but isn't drawn: not on screen, not under anything
+    const shut = (e: Element) => { const d = e.closest('details:not([open])'); return !!d && !e.closest('summary'); };
+    const vis = (e: Element) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && !shut(e); };
     const header = Math.round(document.querySelector('.topbar')?.getBoundingClientRect().height ?? 0);
     const stageEl = document.querySelector('.stage');
     const sr = stageEl?.getBoundingClientRect();
@@ -93,8 +96,10 @@ async function main() {
     await page.waitForTimeout(2500);
     return page;
   };
-  const tabs = ['Dashboard', 'Clients', 'Design', 'Sheet cutlist', 'Solid wood', 'Quote', 'Drawings', 'Rendering', 'Part builder', 'Furniture builder', 'Job & clock', 'Money', 'Business'];
-  const goTab = (page: Page, t: string) => page.locator('.seg.mode button', { hasText: new RegExp(`^${t.replace(/[&]/g, '\\$&')}$`) }).first().click();
+  // Screens keep the names the W0 baseline recorded them under; the shell reaches them by mode
+  const screens: [string, string][] = [['Dashboard', 'dash'], ['Clients', 'clients'], ['Design', 'design'], ['Sheet cutlist', 'cutlist'], ['Solid wood', 'faceframe'], ['Quote', 'quote'], ['Drawings', 'drawings'], ['Rendering', 'render'], ['Part builder', 'parts'], ['Furniture builder', 'furniture'], ['Job & clock', 'job'], ['Money', 'money'], ['Business', 'biz'], ['Settings', 'settings']];
+  const tabs = screens.map(([t]) => t);
+  const goTab = (page: Page, t: string) => goTo(page, screens.find(([n]) => n === t)![1], 0);
 
   // ── Layout ─────────────────────────────────────────────────────────────────
   const layout: Record<string, Record<string, Layout>> = {};

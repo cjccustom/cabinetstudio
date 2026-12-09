@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { fileMenu, goTo } from './nav';
 
 const { chromium } = createRequire(resolve('package.json'))('playwright') as typeof import('playwright');
 let failed = 0, passed = 0;
@@ -26,7 +27,7 @@ page.on('request', (r) => { if (!/^(file|data|blob):/.test(r.url())) sent.push(`
 page.on('dialog', (d) => void d.accept());
 await page.addInitScript(() => { try { localStorage.setItem('cabinet-studio.biz.part.v1', 'expenses'); } catch { /* */ } });
 await page.goto(`${pathToFileURL(resolve('dist-preview/index.html')).href}?graphics=2d`);
-await page.getByRole('tab', { name: 'Business' }).click();
+await goTo(page, 'biz', 0);
 await page.getByLabel('Company this review is for').fill('Example Co');
 await page.getByRole('button', { name: 'Start the review' }).click();
 const input = page.getByLabel('Financial connector expense_transactions (JSON)');
@@ -47,7 +48,7 @@ eq('a tampered file is refused with its reason, the review unchanged', `${await 
 await page.screenshot({ path: resolve('docs/development/evidence/7A/expense-review-smoke.png'), fullPage: false });
 const stored = await page.evaluate((k) => localStorage.getItem(k), KEY);
 await page.reload();
-await page.getByRole('tab', { name: 'Business' }).click();
+await goTo(page, 'biz', 0);
 await rows.first().waitFor();
 eq('after a reload: the review and the decision are still here, from this computer', `${await rows.count()}|${await page.getByLabel('Account for Purchase:103').inputValue()}|${!!stored}`, '7|Job Materials|true');
 eq('no request carried the review anywhere', sent.filter((s) => /Example Lumber|Purchase:|expense/i.test(s)).length, 0);

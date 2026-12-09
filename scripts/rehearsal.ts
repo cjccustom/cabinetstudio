@@ -18,6 +18,7 @@ import { proposalSummary, withOptions } from '../src/model/proposal';
 import { cabinetFromPreset, presets } from '../src/model/defaults';
 import { priceQuote } from '../src/model/quote';
 import { CJC_TERMS } from '../src/model/terms';
+import { fileMenu, goTo } from './nav';
 
 let failed = 0;
 const check = (what: string, ok: boolean, detail = '') => {
@@ -230,7 +231,8 @@ async function app() {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(file.href);
   await page.waitForTimeout(2500);
-  const tab = (name: string) => page.getByRole('tab', { name, exact: true }).first();
+  const modeOf: Record<string, string> = { Clients: 'clients', 'Sheet cutlist': 'cutlist', 'Solid wood': 'faceframe', Quote: 'quote', Drawings: 'drawings', Rendering: 'render', 'Part builder': 'parts', 'Furniture builder': 'furniture', 'Job & clock': 'job', Design: 'design' };
+  const tab = (name: string) => ({ click: () => goTo(page, modeOf[name], 0) });
   const visitAll = async (label: string) => {
     for (const v of ['3D', 'Plan', 'Back', 'Left', 'Right', 'Front']) { await page.getByRole('tab', { name: v, exact: true }).first().click(); await page.waitForTimeout(400); }
     for (const t of ['Clients', 'Sheet cutlist', 'Solid wood', 'Quote', 'Drawings', 'Rendering', 'Part builder', 'Furniture builder', 'Job & clock', 'Design']) {
@@ -245,7 +247,7 @@ async function app() {
   };
   await visitAll('sample kitchen');
   // A blank room with one of everything in the library, along whichever wall has room
-  await page.getByRole('button', { name: 'New', exact: true }).click(); await page.waitForTimeout(400);
+  await fileMenu(page, 'New job'); await page.waitForTimeout(400);
   await page.getByRole('button', { name: 'Blank room' }).click(); await page.waitForTimeout(600);
   const items = await page.locator('.lib-item').count();
   for (let i = 0; i < items; i++) {

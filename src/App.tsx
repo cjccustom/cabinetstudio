@@ -27,6 +27,8 @@ import { SaveStatus } from './ui/SaveStatus';
 import { AltTabs } from './ui/AltTabs';
 import { CommandSearch } from './ui/Commands';
 import { action, actionForKey, tooltip, type ActionContext } from './ui/actions';
+import { FileMenu, Rail, SearchButton, SettingsPage, StageTabs } from './ui/Shell';
+import { workspaceOf } from './ui/shell';
 import { usePrefs } from './ui/workspacePrefs';
 import { DashMain, DashSide } from './ui/Dashboard';
 import { startAutoTrack } from './shop/autoTrack';
@@ -70,7 +72,6 @@ export default function App() {
   const nav = useNav();
   const setView = useStore((s) => s.setView);
   const mode = useStore((s) => s.mode);
-  const setMode = useStore((s) => s.setMode);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   const [panel, setPanel] = useState<'cabinet' | 'cutlist' | 'order'>('cabinet');
@@ -96,6 +97,12 @@ export default function App() {
 
   useEffect(() => { if (selectedId) setPanel('cabinet'); }, [selectedId]);
   useKeyboard(ctx);
+  // The stage last shown in each workspace: the rail goes back to it
+  useEffect(() => {
+    const ws = workspaceOf(mode).id;
+    const last = usePrefs.getState().lastStage;
+    if (last[ws] !== mode) usePrefs.getState().setPrefs({ lastStage: { ...last, [ws]: mode } });
+  }, [mode]);
   const present = useStore((s) => s.present);
   const meeting = useStore((s) => s.meeting);
   if (meeting) return <Meeting />;
@@ -103,47 +110,38 @@ export default function App() {
 
   return (
     <div className={`app mode-${mode}`}>
+      <Rail />
       <header className="topbar">
-        <div className="brand">
-          <span className="mark" aria-hidden="true" />
-          <span className="brand-name" title={`Build ${__BUILD__}`}>Cabinet Studio</span>
-          <span className="job">{project.name}</span>
+        <div className="crumbs">
+          <span className="job" title={`This job · Cabinet Studio build ${__BUILD__}`}>{project.name}</span>
           <RoomTabs />
           <AltTabs />
         </div>
-        <div className="seg mode" role="tablist" aria-label="Workspace">
-          <button role="tab" aria-selected={mode === 'dash'} className={mode === 'dash' ? 'on' : ''} onClick={() => setMode('dash')}>Dashboard</button>
-          <button role="tab" aria-selected={mode === 'clients'} className={mode === 'clients' ? 'on' : ''} onClick={() => setMode('clients')}>Clients</button>
-          <button role="tab" aria-selected={mode === 'design'} className={mode === 'design' ? 'on' : ''} onClick={() => setMode('design')}>Design</button>
-          <button role="tab" aria-selected={mode === 'cutlist'} className={mode === 'cutlist' ? 'on' : ''} onClick={() => setMode('cutlist')}>Sheet cutlist</button>
-          <button role="tab" aria-selected={mode === 'faceframe'} className={mode === 'faceframe' ? 'on' : ''} onClick={() => setMode('faceframe')}>Solid wood</button>
-          <button role="tab" aria-selected={mode === 'quote'} className={mode === 'quote' ? 'on' : ''} onClick={() => setMode('quote')}>Quote</button>
-          <button role="tab" aria-selected={mode === 'drawings'} className={mode === 'drawings' ? 'on' : ''} onClick={() => setMode('drawings')}>Drawings</button>
-          <button role="tab" aria-selected={mode === 'render'} className={mode === 'render' ? 'on' : ''} onClick={() => setMode('render')}>Rendering</button>
-          <button role="tab" aria-selected={mode === 'parts'} className={mode === 'parts' ? 'on' : ''} onClick={() => setMode('parts')}>Part builder</button>
-          <button role="tab" aria-selected={mode === 'furniture'} className={mode === 'furniture' ? 'on' : ''} onClick={() => setMode('furniture')}>Furniture builder</button>
-          <button role="tab" aria-selected={mode === 'job'} className={mode === 'job' ? 'on' : ''} onClick={() => setMode('job')}>Job & clock</button>
-          <button role="tab" aria-selected={mode === 'money'} className={mode === 'money' ? 'on' : ''} onClick={() => setMode('money')}>Money</button>
-          <button role="tab" aria-selected={mode === 'biz'} className={mode === 'biz' ? 'on' : ''} onClick={() => setMode('biz')}>Business</button>
-        </div>
-        {mode === 'design' && <div className="seg views" role="tablist" aria-label="View">
-          {views.map((v, i) => (
-            <button key={v.v} role="tab" aria-selected={view === v.v} className={`${view === v.v ? 'on' : ''}${i === 2 ? ' sep' : ''}`} onClick={() => setView(v.v)}>
-              {v.label}
-            </button>
-          ))}
-        </div>}
+        <StageTabs />
+        <span className="spacer" />
         <div className="actions">
           <SaveStatus />
           <button onClick={() => action('act:undo').run(ctx)} disabled={!canUndo} title={tooltip(action('act:undo'))}>Undo</button>
           <button onClick={() => action('act:redo').run(ctx)} disabled={!canRedo} title={tooltip(action('act:redo'))}>Redo</button>
-          <button onClick={() => action('act:present').run(ctx)} title={tooltip(action('act:present'))}>Present</button>
-          <button onClick={() => action('act:file').run(ctx)} title={tooltip(action('act:file'))}>Project file</button>
-          <button onClick={() => action('act:new').run(ctx)} title={tooltip(action('act:new'))}>New</button>
+          <SearchButton ctx={ctx} />
+          <FileMenu ctx={ctx} />
         </div>
       </header>
+      {mode === 'design' && (
+        <div className="toolbar" role="toolbar" aria-label="Design tools">
+          <div className="seg views" role="tablist" aria-label="View">
+            {views.map((v, i) => (
+              <button key={v.v} role="tab" aria-selected={view === v.v} className={`${view === v.v ? 'on' : ''}${i === 2 ? ' sep' : ''}`} onClick={() => setView(v.v)}>
+                {v.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
-      {mode === 'parts' ? (
+      {mode === 'settings' ? (
+        <SettingsPage />
+      ) : mode === 'parts' ? (
         <PartBuilder />
       ) : mode === 'furniture' ? (
         <FurnitureBuilder />
@@ -300,7 +298,19 @@ function useKeyboard(ctx: ActionContext) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      const inField = !!el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA');
+      // An open dialog owns the keyboard: no app shortcuts reach the design behind it. Escape
+      // closes the top dialog the way a click outside it does (a busy dialog ignores both).
+      const modal = Array.from(document.querySelectorAll('[aria-modal="true"]')).pop();
+      if (modal) {
+        if (e.key === 'Escape' && !e.defaultPrevented) {
+          const back = modal.closest('.modal-back');
+          if (back instanceof HTMLElement) { e.preventDefault(); back.click(); }
+        }
+        // ⌘K still toggles its own search box shut
+        if (modal.classList.contains('cmd') && actionForKey(e, true)?.id === 'act:search') { e.preventDefault(); ctx.toggleSearch(); }
+        return;
+      }
+      const inField = !!el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
       // Listed keys (undo, redo, ⌘K, duplicate, delete, Escape) come from the action list
       const a = actionForKey(e, inField);
       if (a) { if (!a.keepDefault) e.preventDefault(); a.run(ctx); return; }

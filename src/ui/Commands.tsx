@@ -64,7 +64,7 @@ export function CommandSearch({ open, onClose, ctx }: { open: boolean; onClose: 
       <div className="modal cmd" role="dialog" aria-modal="true" aria-label="Command search" onClick={(e) => e.stopPropagation()}>
         <input ref={input} className="cmd-q" placeholder="Add a cabinet, go to a tab, run an action…" value={q} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') onClose();
+            if (e.key === 'Escape') { e.preventDefault(); onClose(); }
             else if (e.key === 'ArrowDown') { e.preventDefault(); setAt((i) => Math.min(shown.length - 1, i + 1)); }
             else if (e.key === 'ArrowUp') { e.preventDefault(); setAt((i) => Math.max(0, i - 1)); }
             else if (e.key === 'Enter' && shown[at]) shown[at].run();

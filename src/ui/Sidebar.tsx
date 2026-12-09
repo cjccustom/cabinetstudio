@@ -303,7 +303,7 @@ const shopFields: { title: string; fields: [NumKey, string][] }[] = [
   { title: 'Shelves & counters', fields: [['shelfClearance', 'Shelf clearance (total)'], ['shelfSetback', 'Shelf setback'], ['counterThickness', 'Counter thickness'], ['counterOverhang', 'Counter overhang']] },
 ];
 
-function ShopPanel() {
+export function ShopPanel() {
   const settings = useStore((s) => s.project.settings);
   const commit = useStore((s) => s.commit);
   const set = (patch: Partial<ShopSettings>) => commit((p) => ({ ...p, settings: { ...p.settings, ...patch } }));

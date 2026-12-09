@@ -53,7 +53,8 @@
     "check:kiosk": "esbuild scripts/browser-kiosk.ts --bundle --platform=node --format=esm --external:playwright --log-level=warning --outfile=node_modules/.cache/browser-kiosk.mjs && NODE_PATH=/usr/local/lib/node_modules_global node node_modules/.cache/browser-kiosk.mjs",
     "check:browser-clock": "esbuild scripts/browser-clock.ts --bundle --platform=node --format=esm --external:playwright --log-level=warning --outfile=node_modules/.cache/browser-clock.mjs && NODE_PATH=/usr/local/lib/node_modules_global node node_modules/.cache/browser-clock.mjs",
     "check:workspace": "esbuild scripts/check-workspace.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/check-workspace.mjs && node node_modules/.cache/check-workspace.mjs",
-    "check:layout": "esbuild scripts/check-layout.ts --bundle --platform=node --format=esm --external:playwright --log-level=warning --outfile=node_modules/.cache/check-layout.mjs && NODE_PATH=/usr/local/lib/node_modules_global node node_modules/.cache/check-layout.mjs"
+    "check:layout": "esbuild scripts/check-layout.ts --bundle --platform=node --format=esm --external:playwright --log-level=warning --outfile=node_modules/.cache/check-layout.mjs && NODE_PATH=/usr/local/lib/node_modules_global node node_modules/.cache/check-layout.mjs",
+    "check:shell": "esbuild scripts/browser-shell.ts --bundle --platform=node --format=esm --external:playwright --log-level=warning --outfile=node_modules/.cache/browser-shell.mjs && NODE_PATH=/usr/local/lib/node_modules_global node node_modules/.cache/browser-shell.mjs"
   },
   "dependencies": {
     "@react-three/drei": "9.114.0",

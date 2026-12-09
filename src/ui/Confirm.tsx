@@ -15,7 +15,7 @@ export function ConfirmHost() {
   if (!q) return null;
   return (
     <div className="modal-back" onClick={() => q.done(false)}>
-      <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="cf-msg" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') q.done(false); }}>
+      <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="cf-msg" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); q.done(false); } }}>
         <p id="cf-msg">{q.message}</p>
         <div className="modal-actions">
           <button onClick={() => q.done(false)}>Cancel</button>

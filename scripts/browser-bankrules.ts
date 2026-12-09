@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { fileMenu, goTo } from './nav';
 
 const { chromium } = createRequire(resolve('package.json'))('playwright') as typeof import('playwright');
 let failed = 0, passed = 0;
@@ -22,7 +23,7 @@ page.on('request', (r) => { if (!/^(file|data|blob):/.test(r.url())) sent.push(`
 page.on('dialog', (d) => void d.accept());
 await page.addInitScript(() => { try { localStorage.setItem('cabinet-studio.biz.part.v1', 'bankrules'); } catch { /* */ } });
 await page.goto(`${pathToFileURL(resolve('dist-preview/index.html')).href}?graphics=2d`);
-await page.getByRole('tab', { name: 'Business' }).click();
+await goTo(page, 'biz', 0);
 const file = page.getByLabel('Bank statement CSV');
 eq('the file waits until the account is named', await file.isDisabled(), true);
 await page.getByLabel('Bank or card account the file is from').fill('Example Card');
@@ -39,7 +40,7 @@ eq('coverage after the rule: both fuel lines caught', await page.getByText(/2 of
 eq('ready for QuickBooks: one rule', await page.getByText(/1 rule ready/).count(), 1);
 await page.screenshot({ path: resolve('docs/development/evidence/7B/bank-rules-smoke.png') });
 await page.reload();
-await page.getByRole('tab', { name: 'Business' }).click();
+await goTo(page, 'biz', 0);
 await page.getByText(/2 of 3/).waitFor();
 eq('after a reload the rule and lines are still here, from this computer', !!(await page.evaluate((k) => localStorage.getItem(k), KEY)), true);
 eq('no request carried any of it', sent.filter((s) => /DEMO FUEL|MYSTERY|Vehicle/i.test(s)).length, 0);

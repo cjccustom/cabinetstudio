@@ -11,6 +11,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { multiRoom } from './review/samples';
 import { normalize } from '../src/store';
+import { allModes, goTo } from './nav';
 
 const sizes = [{ name: 'desktop', width: 1440, height: 900 }, { name: 'iPad landscape', width: 1180, height: 820 }, { name: 'iPad portrait', width: 820, height: 1180 }];
 type Found = { tab: string; size: string; overflow: number; small: string[]; unnamed: string[]; unlabelled: string[]; noAlt: number; saveHidden: number; tabsCut: number; errors: string[] };
@@ -27,13 +28,11 @@ type Found = { tab: string; size: string; overflow: number; small: string[]; unn
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript((proj) => { if (!sessionStorage.getItem('seeded')) { localStorage.clear(); localStorage.setItem('cabinet-studio.project.v1', JSON.stringify(proj)); sessionStorage.setItem('seeded', '1'); } }, p);
     await page.goto(pathToFileURL(resolve('dist-preview/index.html')).href);
-    await page.waitForSelector('[role=tablist] [role=tab]', { timeout: 30000 });
-    const bar = page.locator('[role=tablist][aria-label=Workspace]');
-    const names = await bar.locator('[role=tab]').allTextContents();
-    for (const name of names) {
+    await page.waitForSelector('.rail', { timeout: 30000 });
+    // Every screen, reached through the rail and its stage tabs (CS-654 shell)
+    for (const name of allModes) {
       errors.length = 0;
-      await bar.locator('[role=tab]', { hasText: name }).first().click();
-      await page.waitForTimeout(700);
+      await goTo(page, name, 700);
       const r = await page.evaluate(() => {
         // Shown: laid out, not hidden, and not inside a collapsed <details> (whose content still has boxes)
         const vis = (e: Element) => { const b = e.getBoundingClientRect(); const s = getComputedStyle(e); const shut = e.closest('details:not([open])'); return b.width > 0 && b.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && !(shut && !e.closest('summary')); };
@@ -54,7 +53,7 @@ type Found = { tab: string; size: string; overflow: number; small: string[]; unn
         // Where the design is saved stays in sight, and every workspace tab can be reached (on screen, or by scrolling the bar)
         const st = document.querySelector('.save-status')?.getBoundingClientRect();
         const saveHidden = !st || st.width === 0 || st.right > window.innerWidth + 1 || st.bottom < 0 || st.top > window.innerHeight ? 1 : 0;
-        const bar = document.querySelector('[role=tablist][aria-label=Workspace]') as HTMLElement | null;
+        const bar = document.querySelector('.stages[role=tablist]') as HTMLElement | null;
         const tabsCut = bar && bar.scrollWidth > bar.clientWidth + 1 && !/auto|scroll/.test(getComputedStyle(bar).overflowX) ? 1 : 0;
         return { overflow: Math.max(0, document.documentElement.scrollWidth - window.innerWidth), small, unnamed, unlabelled, noAlt, saveHidden, tabsCut };
       });

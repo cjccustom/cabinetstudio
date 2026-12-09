@@ -37,8 +37,8 @@ check('every action has a label, a group and a place', actions.every((a) => a.la
 // Command search favorites are stored by id: the ids it had before W0 must still exist
 const before = ['act:undo', 'act:redo', 'act:save', 'act:file', 'act:present', 'act:alt', ...workspaces.map(([, m]) => `tab:${m}`), ...designViews.map(([, v]) => `view:${v}`)];
 check('every command-search id from before is still listed', before.every((i) => ids.includes(i) && action(i).where.includes('palette')), before.filter((i) => !ids.includes(i)).join(', '));
-check('labels command search is tested by are unchanged', action('act:present').label === 'Present to the client' && action('tab:quote').label === 'Go to Quote' && action('view:plan').label === 'Show Plan');
-check('13 workspaces and 6 views', workspaces.length === 13 && designViews.length === 6);
+check('command search names follow the shell; old names stay searchable', action('act:present').label === 'Present to the client' && action('tab:quote').label === 'Go to Estimate' && /quote/.test(action('tab:quote').keywords ?? '') && action('view:plan').label === 'Show Plan');
+check('every screen in command search (13 + Settings) and 6 views', workspaces.length === 14 && designViews.length === 6);
 check('an action with a key shows it in its tooltip', actions.filter((a) => a.keyLabel).every((a) => tooltip(a).includes(`(${a.keyLabel})`)));
 check('tooltip form: label (key) · hint', tooltip(action('act:undo')) === 'Undo (⌘Z)' && tooltip(action('act:present')).startsWith('Present to the client · '));
 // No two actions answer the same key

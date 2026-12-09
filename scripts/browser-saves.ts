@@ -12,6 +12,7 @@ import { sampleProject } from '../src/model/defaults';
 import { normalize } from '../src/store';
 import { folderName } from '../src/model/client';
 import type { Project } from '../src/model/types';
+import { fileMenu, goTo } from './nav';
 
 let failed = 0, passed = 0;
 const check = (what: string, ok: boolean, detail = '') => { if (ok) passed++; else failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? `: ${detail}` : ''}`); };
@@ -106,7 +107,7 @@ async function main() {
   {
     const t = await open({ project: base(), remote: { [DESIGN]: { rev: 'r1', content: '{}' } } });
     await t.setFake({ full: true });
-    await t.page.getByRole('button', { name: 'Project file' }).click();
+    await fileMenu(t.page, /^Project file/);
     const text = await t.page.locator('#pf-text').inputValue();
     await t.page.locator('#pf-text').fill(text.replace('"Browser save test"', '"Browser save test, edited"'));
     await t.page.getByRole('button', { name: 'Open pasted project' }).click();

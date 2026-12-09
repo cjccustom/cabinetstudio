@@ -44,7 +44,8 @@ const st = () => useStore.getState();
 const oneInDesign = () => { const s = st(); return !!s.selectedId && s.mode === 'design' && !s.editing && picked(s).length <= 1; };
 const anyInDesign = () => { const s = st(); return !!s.selectedId && s.mode === 'design' && !s.editing; };
 
-export const workspaces: [string, Mode][] = [['Dashboard', 'dash'], ['Clients', 'clients'], ['Design', 'design'], ['Sheet cutlist', 'cutlist'], ['Solid wood', 'faceframe'], ['Quote', 'quote'], ['Drawings', 'drawings'], ['Rendering', 'render'], ['Part builder', 'parts'], ['Furniture builder', 'furniture'], ['Job & clock', 'job'], ['Money', 'money'], ['Business', 'biz']];
+/** Every screen, by its name in the new shell; the old tab names stay searchable (⌘K "go quote" still works). */
+export const workspaces: [string, Mode, string][] = [['Home', 'dash', 'dashboard'], ['Clients', 'clients', ''], ['Design', 'design', 'project'], ['Cut lists', 'cutlist', 'sheet cutlist shop'], ['Solid wood', 'faceframe', 'face frame shop'], ['Estimate', 'quote', 'quote price project'], ['Drawings', 'drawings', 'project'], ['Present', 'render', 'rendering pictures presentation project'], ['Part builder', 'parts', 'parts project'], ['Furniture builder', 'furniture', 'furniture project'], ['Job & clock', 'job', 'shop'], ['Money', 'money', 'business'], ['Planning & books', 'biz', 'business bank rules expense review pipeline'], ['Settings', 'settings', 'shop standards layout reset']];
 export const designViews: [string, ViewMode][] = [['3D', '3d'], ['Plan', 'plan'], ['Back wall elevation', 'elev-back'], ['Left wall elevation', 'elev-left'], ['Right wall elevation', 'elev-right'], ['Front wall elevation', 'elev-front']];
 
 export const actions: Action[] = [
@@ -61,7 +62,7 @@ export const actions: Action[] = [
   { id: 'sel:duplicate', label: 'Duplicate', group: 'Selection', keyLabel: '⌘D', keys: [{ key: 'd', mod: true }], where: ['shortcut'], when: oneInDesign, run: () => { const id = st().selectedId; if (id) st().duplicateCabinet(id); } },
   { id: 'sel:delete', label: 'Delete', group: 'Selection', keyLabel: '⌫', keys: [{ key: 'delete', mod: 'any' }, { key: 'backspace', mod: 'any' }], where: ['shortcut'], when: oneInDesign, run: () => { const id = st().selectedId; if (id) st().removeCabinet(id); } },
   { id: 'sel:clear', label: 'Deselect', group: 'Selection', keyLabel: 'Esc', keys: [{ key: 'escape', mod: 'any' }], keepDefault: true, where: ['shortcut'], when: anyInDesign, run: () => st().select(null) },
-  ...workspaces.map(([label, mode]): Action => ({ id: `tab:${mode}`, label: `Go to ${label}`, group: 'Tab', where: ['palette'], run: () => st().setMode(mode) })),
+  ...workspaces.map(([label, mode, keywords]): Action => ({ id: `tab:${mode}`, label: `Go to ${label}`, group: 'Tab', keywords: keywords || undefined, where: ['palette'], run: () => st().setMode(mode) })),
   ...designViews.map(([label, v]): Action => ({ id: `view:${v}`, label: `Show ${label}`, group: 'View', where: ['palette'], run: () => { st().setMode('design'); st().setView(v); } })),
 ];
 

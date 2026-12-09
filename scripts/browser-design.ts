@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { fileMenu, goTo } from './nav';
 
 let failed = 0, passed = 0;
 const check = (what: string, ok: boolean, detail = '') => { if (ok) passed++; else failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? `: ${detail}` : ''}`); };
@@ -41,7 +42,7 @@ async function main() {
   await cmd('show plan');
   check('⌘K: "show plan" shows the plan', (await page.getByRole('tab', { name: 'Plan', exact: true }).getAttribute('aria-selected')) === 'true');
   await cmd('go quote');
-  check('⌘K: "go quote" opens the Quote tab', (await page.getByRole('tab', { name: 'Quote', exact: true }).getAttribute('aria-selected')) === 'true');
+  check('⌘K: "go quote" opens the Estimate (was Quote)', (await page.getByRole('tab', { name: 'Estimate', exact: true }).getAttribute('aria-selected')) === 'true');
   // A starred command comes first
   await page.keyboard.press('Control+k');
   await page.locator('.cmd-q').fill('present');
@@ -82,7 +83,7 @@ async function main() {
   const alts = await page.locator('.alts select option').allInnerTexts();
   check('alternative: a second one, on screen', alts.length === 2 && alts.includes('Option B'), alts.join(', '));
   // Drawings: the installation set and the checks
-  await page.getByRole('tab', { name: 'Drawings', exact: true }).click();
+  await goTo(page, 'drawings', 0);
   await page.waitForTimeout(1200);
   await page.getByRole('radio', { name: 'Installation' }).click();
   await page.waitForTimeout(1500);
@@ -106,7 +107,7 @@ async function main() {
   }
   await page.reload();
   await page.waitForTimeout(1500);
-  await page.getByRole('tab', { name: 'Drawings', exact: true }).click();
+  await goTo(page, 'drawings', 0);
   await page.getByRole('radio', { name: 'For the customer' }).click();
   // The measurement runs after the sheets are laid out: give it time on a slow machine
   let long = '';

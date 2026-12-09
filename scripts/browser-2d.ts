@@ -9,10 +9,11 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { sampleProject } from '../src/model/defaults';
 import { normalize } from '../src/store';
+import { allModes, fileMenu, goTo } from './nav';
 
 let failed = 0, passed = 0;
 const eq = (what: string, got: unknown, want: unknown) => { if (got !== want) { failed++; console.log(`FAIL ${what}: got ${String(got)}, want ${String(want)}`); } else { passed++; console.log(`ok   ${what}`); } };
-const TABS = ['Dashboard', 'Clients', 'Design', 'Sheet cutlist', 'Solid wood', 'Quote', 'Drawings', 'Rendering', 'Part builder', 'Furniture builder', 'Job & clock', 'Money', 'Business'];
+const TABS = allModes;
 
 (async () => {
   const { chromium } = createRequire(resolve('package.json'))('playwright') as typeof import('playwright');
@@ -51,12 +52,11 @@ const TABS = ['Dashboard', 'Clients', 'Design', 'Sheet cutlist', 'Solid wood', '
   eq('Shift-click makes a group (the group panel opens)', await page.locator('.design-2d-pick .chip.on').count() >= 2, true);
   // Every tab
   for (const t of TABS) {
-    await page.locator(`nav button:text-is("${t}"), [role=tablist] button:text-is("${t}"), button:text-is("${t}")`).first().click().catch(() => {});
-    await page.waitForTimeout(700);
+    await goTo(page, t, 700).catch(() => {});
   }
   eq(`every tab opens with no script error (${TABS.length} tabs)`, errors.join(' / '), '');
   // Furniture without 3D
-  await page.locator('button:text-is("Furniture builder")').first().click();
+  await goTo(page, 'furniture', 0);
   await page.waitForTimeout(600);
   await page.locator('button:has-text("Dining table")').first().click().catch(() => {});
   await page.waitForTimeout(600);
@@ -66,9 +66,9 @@ const TABS = ['Dashboard', 'Clients', 'Design', 'Sheet cutlist', 'Solid wood', '
   eq('the furniture builder draws the piece in 2D and lists its parts to pick', furn, '1|true');
   if (furn === '1|true') { await page.locator('.part-3d .design-2d-pick .chip').first().click(); await page.waitForTimeout(400); eq('…a part picked from the list opens its editor', await page.locator('.part-3d .design-2d-pick .chip.on').count(), 1); }
   // Present mode
-  await page.locator('button:text-is("Design")').first().click();
+  await goTo(page, 'design', 0);
   await page.waitForTimeout(500);
-  await page.locator('button:text-is("Present")').first().click();
+  await fileMenu(page, /^Present/);
   await page.waitForSelector('.present', { timeout: 10000 });
   eq('Present mode shows the design in 2D instead of 3D', await page.locator('.present .design-2d-dwg svg').count() >= 1, true);
   await page.keyboard.press('Escape');
