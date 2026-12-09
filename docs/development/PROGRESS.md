@@ -602,3 +602,15 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
      and payroll recording.
   2. After the accountant confirms 2025 is final, the owner approves setting the closing date.
   3. Independent review (PRODUCTION-CHECKLIST.md Gate 0) is still pending.
+
+
+## 2026-12-09: CS-654 desktop workspace audit and proposal (sprint/ui-workspace)
+
+- **Base:** 82f92c4. **Last safe commit:** 409e85f (audit, proposal, plan, mockup).
+- **Changed files:** docs/development/ui-workspace/ (UI-AUDIT.md, PROPOSED-WORKSPACE.md, IMPLEMENTATION-PLAN.md,
+  mockups/, current/), CURRENT-SPRINT.md, BACKLOG.md, ISSUE-REGISTER.md, VERIFICATION.md, HANDOFF.md, this note.
+  No application code changed.
+- **Tests:** none of the suites (no code change). Evidence runs: Playwright captures of all 13 workspaces at
+  1440×900 and 1280×800 against `npx vite --port 5199`, in-page bounds and timings, and the mockup rendered at
+  1280×800 and 1440×900 (recorded in VERIFICATION.md).
+- **Next action:** the owner reviews the layout and decisions D1–D5; independent review; then W0.
