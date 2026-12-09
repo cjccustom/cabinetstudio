@@ -133,12 +133,16 @@ actor ReceivedScanReturns {
         }
         let candidates = scanRooms(source, base: base)
         var revisions: [String: Room] = [:]
+        var approvedForBase = Set<String>()
         for prior in previous {
             for room in scanRooms(prior, base: try exactBase(prior, issued: issued)) {
                 revisions[room.id] = room
+                if prior.manifest.issuedFingerprint == base.fingerprint { approvedForBase.insert(room.id) }
             }
         }
-        if source.manifest.direction == .scanTransfer, candidates.allSatisfy({ revisions[$0.id] != nil }) {
+        // Revision bytes are unique project-wide. Approval to include them in a
+        // return is scoped to the exact issued base.
+        if source.manifest.direction == .scanTransfer, candidates.allSatisfy({ approvedForBase.contains($0.id) }) {
             if candidates.allSatisfy({ revisions[$0.id]?.scan == $0.scan && revisions[$0.id]?.assets == $0.assets }) {
                 throw Package.ManifestError("These scan revisions have already been imported.")
             }

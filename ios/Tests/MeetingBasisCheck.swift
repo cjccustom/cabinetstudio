@@ -183,6 +183,40 @@ struct MeetingBasisCheck {
         precondition(scanned.manifest.assets == transfer.manifest.assets)
         print("PASS iPad recorded one desktop return with the approved iPhone originals and stable scan IDs")
 
+        // An issue update can be issued without a new LiDAR capture. The same immutable
+        // revisions need their own reviewed association to the new exact issue.
+        let updatedTransfer = try await reopened.exportScans(second, to: transferFolder)
+        let incomingR2 = try ProjectPackage.inspect(updatedTransfer)
+        precondition(incomingR2.manifest.scans == transfer.manifest.scans)
+        let beforeR2 = try await ipadInbox.acceptedScans(for: second.entry.source)
+        precondition(beforeR2.isEmpty)
+        let approvalR2 = try await ipadInbox.preview(updatedTransfer, for: projector)
+        try await ipadInbox.approve(approvalR2, for: projector)
+        let forR1 = try await ipadInbox.acceptedScans(for: first.entry.source)
+        let forR2 = try await ipadInbox.acceptedScans(for: second.entry.source)
+        let displayHistory = try await ipadInbox.rooms(for: projector)
+        precondition(forR1.count == 2 && forR2.count == 2 && displayHistory.count == 2)
+        precondition(forR1.map(\.scan) == forR2.map(\.scan))
+        let sameIssueReplay = try await reopened.exportScans(second, to: transferFolder)
+        do {
+            _ = try await ipadInbox.preview(sameIssueReplay, for: projector)
+            fatalError("Accepted unchanged scan revisions twice for the same exact issue")
+        } catch let error as ProjectPackage.ManifestError {
+            precondition(error.reason.contains("already been imported"))
+        }
+        let updatedVisit = try await ipadFiles.newMeeting(in: second, after: ipadMeeting)
+        let ipadDrafts = ConsultationDraftStore(folder: root.appending(path: "iPad Drafts"))
+        try await ipadDrafts.recover(VisitDraft(discussion: "Fictional follow-up under R2"), replacing: VisitDraft(),
+                                     for: second.workspace(for: updatedVisit).id)
+        try await ipadFiles.record(second, meeting: updatedVisit, visitedAt: Date(), receivedInbox: ipadInbox,
+                                   receivedRevisionIDs: Set(forR2.map(\.id)))
+        let updatedReturns = try await ipadFiles.returns(in: second)
+        let updatedReturn = updatedReturns.first { $0.manifest.packageID == updatedVisit.id }!
+        precondition(updatedReturn.manifest.issuedFingerprint == second.entry.source.fingerprint)
+        precondition(updatedReturn.manifest.scans.isEmpty)
+        print("PASS cross-issue scan approval preserved immutable history and blocked same-issue replay")
+
+
 
         // Two independent inbox instances preview accepted bytes before either can publish.
         let raceRoot = root.appending(path: "Concurrent Inbox")

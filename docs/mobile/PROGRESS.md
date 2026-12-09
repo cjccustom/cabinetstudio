@@ -123,3 +123,9 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 - Hardened RoomPlan tracking eligibility and added estimated opening and dimension presentation with explicit floor separation. Closed the synthetic workflow in one iPad visit return carrying approved iPhone capture originals.
 - Protected Exchange Desk against stale archive recovery. Completed the [authenticated sync design](AUTHENTICATED-CONSULTATION-SYNC.md) without service changes.
 - Built and verified local development build 3. See the [handoff](M3D5-INTEGRATION-VERIFICATION.md) for independent evidence and the single future hardware acceptance workflow.
+
+## M3-D.6 · Device commissioning checkpoint · December 8, 2026 Eastern
+
+- Updated Lab Build 3 in place on the physical iPhone and iPad using Device Hub. Device screen mirroring was unavailable. One fictional hardware walkthrough is outstanding.
+- Reproduced and fixed a cross-issue approval blocker in source. The regression covers unchanged bytes, exact issue approval, preserved revision history and same-issue replay rejection. The installed reviewed Build 3 remains the commissioning artifact.
+- See the [commissioning checkpoint](M3D6-DEVICE-COMMISSIONING.md). Hardware acceptance gates the consolidated baseline and authenticated synchronization implementation.
