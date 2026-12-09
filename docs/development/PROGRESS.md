@@ -614,3 +614,17 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   1440×900 and 1280×800 against `npx vite --port 5199`, in-page bounds and timings, and the mockup rendered at
   1280×800 and 1440×900 (recorded in VERIFICATION.md).
 - **Next action:** the owner reviews the layout and decisions D1–D5; independent review; then W0.
+
+
+## 2026-12-09: CS-654 W0 (owner approved the layout and D1–D5)
+
+- **Last safe commit:** 03f2fa3 (W0 code 06890a2, baseline 03f2fa3), plus this note.
+- **Changed files:** src/ui/actions.ts (new), src/ui/workspacePrefs.ts (new), src/App.tsx, src/ui/Commands.tsx,
+  scripts/check-workspace.ts (new), scripts/check-layout.ts (new), package.json, ui-workspace/layout-baseline.json,
+  ui-workspace/function-inventory.json, PROPOSED-WORKSPACE.md, UI-AUDIT.md, ISSUE-REGISTER.md, VERIFICATION.md.
+- **Tests:** `check:workspace` 38/0; `npm test` passed; `check:design` 72; `check:browser-design` 15/15 on rerun
+  (one unexplained failure on the first run, not repeated; pre-W0 15/15); `check:layout` on the pre-W0 build against
+  the W0 baseline 68/0, so no visual change.
+- **Note:** `check:layout` takes about 15 minutes (five sizes plus the inventory).
+- **Next action:** W1, the shell: rail, one-row header with breadcrumb and stage tabs, Shop and Business sub-tabs,
+  every old workspace reachable within two clicks; `check:layout` and the inventory must pass.

@@ -324,3 +324,14 @@ Audit evidence only; no application code changed, so no regression suite was run
 | Workspace switch and selection timing (dev build, software GL; indicative only) | Switch 4–82 ms, Quote 343 ms; selecting a cabinet 260–505 ms; a no-op edit 472 ms. To be re-measured in the production build (W8) |
 | Mockup states rendered (`mockups/workspace.html`) | Viewport 668×690 at 1280×800 with nothing over it; 1232×690 in focus mode; 828×790 at 1440×900; no sideways scroll |
 | `mobile/m3d10-app-sync` at f80ce47 reviewed read-only | No desktop `src/` changes; integration points recorded in UI-AUDIT.md. Not merged |
+
+### CS-654 W0 (action registry, workspace preferences, layout check)
+
+| Check | Command | Result |
+|---|---|---|
+| Preferences and action list | `npm run check:workspace` | 38 passed, 0 failed |
+| Model | `npm test` | all model checks passed |
+| Design | `npm run check:design` | 72 passed |
+| Browser design | `npm run build:preview && npm run check:browser-design` | First run on W0: 1 of 15 failed (only the summary line was kept, so which check is not known). Rerun on the same build: 15/15. Pre-W0 build (39f3fed): 15/15. Recorded as one unexplained failure that didn't repeat |
+| Layout baseline and inventory | `npm run check:layout -- --write` (W0 build) | 5 sizes × 13 workspaces; inventory 34 places, 1,838 entries, 1,014 distinct controls; Design at 1280×800: header 135 px, view 628×665, 38% covered |
+| No visual change from W0 | `npm run check:layout` on the pre-W0 build (39f3fed) against the W0 baseline | 68 passed, 0 failed; identical inventory counts and layout figures |
