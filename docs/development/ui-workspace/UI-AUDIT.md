@@ -19,7 +19,7 @@ CS-627 fixed control sizes (24 px minimum, 40 px on touch), labels, keyboard acc
 |---|---|---|
 | Header height | **135 px (17% of the screen)** | Three rows: brand + room/alternative buttons; 13 workspace tabs; view tabs + Undo/Redo/Present/Project file/New |
 | 3D viewport | 628 × 665 px | 41% of the screen. At 1440×900 it is 788 × 765 |
-| Overlays on the viewport | Two rows of view tools (77 px, 18 controls); the add toolbar (105 px, 13 buttons, two rows); the issue bar | About **27% of the viewport's height is covered** with nothing selected |
+| Overlays on the viewport | Two rows of view tools (77 px, 18 controls); the add toolbar (105 px, 13 buttons, two rows); the issue bar | About 27% of the viewport's height. `check:layout` (W0), sampling the area, measures **38% of the viewport covered** (the issue bar included) |
 | Header buttons | 26 | Plus 13 workspace tabs |
 | Controls on the Design screen | 100 | With a cabinet selected, the right panel adds 39 controls and scrolls to 1,168 px |
 | Workspace switch | 4–82 ms; **Quote 343 ms** | Dev build, second visit, software GL. To re-measure in the production build |

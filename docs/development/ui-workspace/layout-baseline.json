@@ -1,0 +1,835 @@
+{
+ "recorded": "2026-12-09",
+ "layout": {
+  "MacBook 1280×800": {
+   "Dashboard": {
+    "header": 135,
+    "stage": [
+     628,
+     665
+    ],
+    "covered": 77,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 31
+   },
+   "Clients": {
+    "header": 135,
+    "stage": [
+     628,
+     665
+    ],
+    "covered": 100,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 84
+   },
+   "Design": {
+    "header": 135,
+    "stage": [
+     628,
+     665
+    ],
+    "covered": 38,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 100
+   },
+   "Sheet cutlist": {
+    "header": 135,
+    "stage": [
+     628,
+     665
+    ],
+    "covered": 35,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 230
+   },
+   "Solid wood": {
+    "header": 135,
+    "stage": [
+     628,
+     665
+    ],
+    "covered": 63,
+    "outside": 0,
+    "hidden": 1,
+    "hiddenNames": [
+     "Pieces"
+    ],
+    "controls": 36
+   },
+   "Quote": {
+    "header": 135,
+    "stage": [
+     628,
+     665
+    ],
+    "covered": 86,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 355
+   },
+   "Drawings": {
+    "header": 135,
+    "stage": [
+     628,
+     665
+    ],
+    "covered": 36,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 51
+   },
+   "Rendering": {
+    "header": 135,
+    "stage": [
+     628,
+     665
+    ],
+    "covered": 35,
+    "outside": 0,
+    "hidden": 1,
+    "hiddenNames": [
+     "Add photo"
+    ],
+    "controls": 46
+   },
+   "Part builder": {
+    "header": 135,
+    "stage": [
+     265,
+     665
+    ],
+    "covered": 6,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 22
+   },
+   "Furniture builder": {
+    "header": 135,
+    "stage": [
+     628,
+     665
+    ],
+    "covered": 70,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 36
+   },
+   "Job & clock": {
+    "header": 135,
+    "stage": [
+     628,
+     665
+    ],
+    "covered": 83,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 37
+   },
+   "Money": {
+    "header": 135,
+    "stage": [
+     1008,
+     665
+    ],
+    "covered": 6,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 21
+   },
+   "Business": {
+    "header": 135,
+    "stage": [
+     628,
+     665
+    ],
+    "covered": 15,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 36
+   }
+  },
+  "MacBook 1440×900": {
+   "Dashboard": {
+    "header": 135,
+    "stage": [
+     788,
+     765
+    ],
+    "covered": 92,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 31
+   },
+   "Clients": {
+    "header": 135,
+    "stage": [
+     788,
+     765
+    ],
+    "covered": 100,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 84
+   },
+   "Design": {
+    "header": 135,
+    "stage": [
+     788,
+     765
+    ],
+    "covered": 32,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 100
+   },
+   "Sheet cutlist": {
+    "header": 135,
+    "stage": [
+     788,
+     765
+    ],
+    "covered": 31,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 230
+   },
+   "Solid wood": {
+    "header": 135,
+    "stage": [
+     788,
+     765
+    ],
+    "covered": 58,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 36
+   },
+   "Quote": {
+    "header": 135,
+    "stage": [
+     788,
+     765
+    ],
+    "covered": 82,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 355
+   },
+   "Drawings": {
+    "header": 135,
+    "stage": [
+     788,
+     765
+    ],
+    "covered": 32,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 51
+   },
+   "Rendering": {
+    "header": 135,
+    "stage": [
+     788,
+     765
+    ],
+    "covered": 24,
+    "outside": 0,
+    "hidden": 1,
+    "hiddenNames": [
+     "Add photo"
+    ],
+    "controls": 46
+   },
+   "Part builder": {
+    "header": 135,
+    "stage": [
+     265,
+     765
+    ],
+    "covered": 3,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 22
+   },
+   "Furniture builder": {
+    "header": 135,
+    "stage": [
+     788,
+     765
+    ],
+    "covered": 68,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 36
+   },
+   "Job & clock": {
+    "header": 135,
+    "stage": [
+     788,
+     765
+    ],
+    "covered": 79,
+    "outside": 0,
+    "hidden": 5,
+    "hiddenNames": [
+     "INPUT",
+     "INPUT",
+     "INPUT",
+     "INPUT",
+     "INPUT"
+    ],
+    "controls": 37
+   },
+   "Money": {
+    "header": 135,
+    "stage": [
+     1168,
+     765
+    ],
+    "covered": 6,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 21
+   },
+   "Business": {
+    "header": 135,
+    "stage": [
+     788,
+     765
+    ],
+    "covered": 19,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 36
+   }
+  },
+  "MacBook Pro 14 1512×982": {
+   "Dashboard": {
+    "header": 135,
+    "stage": [
+     860,
+     847
+    ],
+    "covered": 82,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 31
+   },
+   "Clients": {
+    "header": 135,
+    "stage": [
+     860,
+     847
+    ],
+    "covered": 100,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 84
+   },
+   "Design": {
+    "header": 135,
+    "stage": [
+     860,
+     847
+    ],
+    "covered": 28,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 100
+   },
+   "Sheet cutlist": {
+    "header": 135,
+    "stage": [
+     860,
+     847
+    ],
+    "covered": 32,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 230
+   },
+   "Solid wood": {
+    "header": 135,
+    "stage": [
+     860,
+     847
+    ],
+    "covered": 51,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 36
+   },
+   "Quote": {
+    "header": 135,
+    "stage": [
+     860,
+     847
+    ],
+    "covered": 89,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 355
+   },
+   "Drawings": {
+    "header": 135,
+    "stage": [
+     860,
+     847
+    ],
+    "covered": 32,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 51
+   },
+   "Rendering": {
+    "header": 135,
+    "stage": [
+     860,
+     847
+    ],
+    "covered": 20,
+    "outside": 0,
+    "hidden": 1,
+    "hiddenNames": [
+     "Add photo"
+    ],
+    "controls": 46
+   },
+   "Part builder": {
+    "header": 135,
+    "stage": [
+     265,
+     847
+    ],
+    "covered": 3,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 22
+   },
+   "Furniture builder": {
+    "header": 135,
+    "stage": [
+     860,
+     847
+    ],
+    "covered": 73,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 36
+   },
+   "Job & clock": {
+    "header": 135,
+    "stage": [
+     860,
+     847
+    ],
+    "covered": 71,
+    "outside": 0,
+    "hidden": 5,
+    "hiddenNames": [
+     "INPUT",
+     "INPUT",
+     "INPUT",
+     "INPUT",
+     "INPUT"
+    ],
+    "controls": 37
+   },
+   "Money": {
+    "header": 135,
+    "stage": [
+     1240,
+     847
+    ],
+    "covered": 6,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 21
+   },
+   "Business": {
+    "header": 135,
+    "stage": [
+     860,
+     847
+    ],
+    "covered": 16,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 36
+   }
+  },
+  "iPad landscape 1180×820": {
+   "Dashboard": {
+    "header": 135,
+    "stage": [
+     528,
+     685
+    ],
+    "covered": 78,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 31
+   },
+   "Clients": {
+    "header": 135,
+    "stage": [
+     528,
+     685
+    ],
+    "covered": 100,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 84
+   },
+   "Design": {
+    "header": 135,
+    "stage": [
+     528,
+     685
+    ],
+    "covered": 38,
+    "outside": 0,
+    "hidden": 1,
+    "hiddenNames": [
+     "Shop standards"
+    ],
+    "controls": 100
+   },
+   "Sheet cutlist": {
+    "header": 135,
+    "stage": [
+     528,
+     685
+    ],
+    "covered": 41,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 230
+   },
+   "Solid wood": {
+    "header": 135,
+    "stage": [
+     528,
+     685
+    ],
+    "covered": 63,
+    "outside": 0,
+    "hidden": 1,
+    "hiddenNames": [
+     "Pieces"
+    ],
+    "controls": 36
+   },
+   "Quote": {
+    "header": 135,
+    "stage": [
+     528,
+     685
+    ],
+    "covered": 86,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 355
+   },
+   "Drawings": {
+    "header": 135,
+    "stage": [
+     528,
+     685
+    ],
+    "covered": 36,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 51
+   },
+   "Rendering": {
+    "header": 135,
+    "stage": [
+     528,
+     685
+    ],
+    "covered": 40,
+    "outside": 0,
+    "hidden": 1,
+    "hiddenNames": [
+     "Add photo"
+    ],
+    "controls": 46
+   },
+   "Part builder": {
+    "header": 135,
+    "stage": [
+     265,
+     685
+    ],
+    "covered": 6,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 22
+   },
+   "Furniture builder": {
+    "header": 135,
+    "stage": [
+     528,
+     685
+    ],
+    "covered": 69,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 36
+   },
+   "Job & clock": {
+    "header": 135,
+    "stage": [
+     528,
+     685
+    ],
+    "covered": 84,
+    "outside": 0,
+    "hidden": 3,
+    "hiddenNames": [
+     "INPUT",
+     "INPUT",
+     "INPUT"
+    ],
+    "controls": 37
+   },
+   "Money": {
+    "header": 135,
+    "stage": [
+     908,
+     685
+    ],
+    "covered": 3,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 21
+   },
+   "Business": {
+    "header": 135,
+    "stage": [
+     528,
+     685
+    ],
+    "covered": 21,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 36
+   }
+  },
+  "iPad portrait 820×1180": {
+   "Dashboard": {
+    "header": 164,
+    "stage": [
+     820,
+     842
+    ],
+    "covered": 82,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 31
+   },
+   "Clients": {
+    "header": 164,
+    "stage": [
+     820,
+     2728
+    ],
+    "covered": 100,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 84
+   },
+   "Design": {
+    "header": 164,
+    "stage": [
+     820,
+     732
+    ],
+    "covered": 25,
+    "outside": 0,
+    "hidden": 3,
+    "hiddenNames": [
+     "Cabinet",
+     "Cut list",
+     "Orders"
+    ],
+    "controls": 100
+   },
+   "Sheet cutlist": {
+    "header": 164,
+    "stage": [
+     820,
+     5546
+    ],
+    "covered": 38,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 230
+   },
+   "Solid wood": {
+    "header": 164,
+    "stage": [
+     820,
+     508
+    ],
+    "covered": 82,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 36
+   },
+   "Quote": {
+    "header": 164,
+    "stage": [
+     820,
+     1331
+    ],
+    "covered": 87,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 355
+   },
+   "Drawings": {
+    "header": 164,
+    "stage": [
+     820,
+     2916
+    ],
+    "covered": 0,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 51
+   },
+   "Rendering": {
+    "header": 164,
+    "stage": [
+     820,
+     446
+    ],
+    "covered": 39,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 46
+   },
+   "Part builder": {
+    "header": 164,
+    "stage": [
+     265,
+     69
+    ],
+    "covered": 45,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 22
+   },
+   "Furniture builder": {
+    "header": 164,
+    "stage": [
+     820,
+     1120
+    ],
+    "covered": 74,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 36
+   },
+   "Job & clock": {
+    "header": 164,
+    "stage": [
+     820,
+     756
+    ],
+    "covered": 83,
+    "outside": 0,
+    "hidden": 5,
+    "hiddenNames": [
+     "INPUT",
+     "INPUT",
+     "INPUT",
+     "INPUT",
+     "INPUT"
+    ],
+    "controls": 37
+   },
+   "Money": {
+    "header": 229,
+    "stage": [
+     375,
+     98
+    ],
+    "covered": 44,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 21
+   },
+   "Business": {
+    "header": 164,
+    "stage": [
+     820,
+     208
+    ],
+    "covered": 63,
+    "outside": 0,
+    "hidden": 0,
+    "hiddenNames": [],
+    "controls": 36
+   }
+  }
+ }
+}
