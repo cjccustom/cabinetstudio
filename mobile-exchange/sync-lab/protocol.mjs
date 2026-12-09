@@ -1,15 +1,16 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
 
 export const audience = 'cabinet-studio.consultation.sync-lab';
-export const maxPayloadBytes = 8 * 1024 * 1024;
+export const maxPayloadBytes = 256 * 1024 * 1024;
 export const chunkBytes = 128 * 1024;
 const id = /^[A-Za-z0-9._:-]{1,128}$/;
 const hex = /^[a-f0-9]{64}$/;
 const token = /^[A-Za-z0-9_-]{43}$/;
-const operations = ['enroll', 'begin', 'finalize', 'approve', 'reject', 'cancel'];
+const operations = ['enroll', 'begin', 'finalize', 'approve', 'reject', 'cancel', 'renew-credential'];
 const base = ['actorID', 'audience', 'deviceKeyID', 'expiresAt', 'issuedAt', 'nonce', 'operation', 'organizationID', 'version'];
 const project = ['projectAuthority', 'projectID', 'direction', 'issueFingerprint', 'packageID', 'manifestDigest', 'fileDigest', 'byteLength'];
 const fields = {
+  "renew-credential": base,
   enroll: [...base, 'publicKeyDigest'],
   begin: [...base, ...project],
   finalize: [...base, ...project, 'uploadID'],
@@ -38,7 +39,7 @@ export function canonicalEnvelope(value) {
   }
   if (value.operation === 'enroll') {
     insist(typeof value.publicKeyDigest === 'string' && hex.test(value.publicKeyDigest), 'Invalid enrollment key digest');
-  } else {
+  } else if (value.operation !== 'renew-credential') {
     for (const key of ['projectAuthority', 'projectID', 'packageID']) {
       insist(typeof value[key] === 'string' && id.test(value[key]), 'Invalid project identity');
     }

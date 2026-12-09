@@ -74,6 +74,9 @@ function routeTable(lab) {
       return lab.enroll(t, binary(data.spki, 200), ...proof(data));
     },
     'POST /v1/session': (_, __, t) => lab.renew(t),
+    'GET /v1/projects': (_, __, t) => ({projects: lab.projects(t)}),
+    'POST /v1/credential/challenge': (_, __, t) => ({challenge: encoded(lab.credentialChallenge(t))}),
+    'POST /v1/credential/renew': async (r, _, t) => lab.renewCredential(t, ...proof(await object(r))),
     'POST /v1/upload/challenge': async (r, _, t) => ({challenge: encoded(lab.beginChallenge(t, await object(r)))}),
     'POST /v1/upload/begin': async (r, _, t) => ({upload: lab.begin(t, ...proof(await object(r)))}),
     'GET /v1/upload/offset': (_, u, t) => ({offset: lab.offset(t, id(query(u, ['upload']).upload))}),
@@ -155,7 +158,7 @@ export function privateIPv4(host) {
   return host === '127.0.0.1' || a === 10 || a === 192 && b === 168 || a === 172 && b >= 16 && b <= 31;
 }
 
-export function createNetworkLab(lab, {key, cert, requestBudget = 600, now = Date.now, dropResponse = () => false, bindHost = '127.0.0.1', port = 0}) {
+export function createNetworkLab(lab, {key, cert, requestBudget = 6000, now = Date.now, dropResponse = () => false, bindHost = '127.0.0.1', port = 0}) {
   if (!privateIPv4(bindHost)) throw new Error("Bind to loopback or a specific private IPv4 interface");
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid local listening port");
   const routes = routeTable(lab);

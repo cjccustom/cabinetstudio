@@ -60,10 +60,10 @@ async function setup(t, options = {}) {
     advance(ms) { offset += ms; }};
 }
 
-function scanTransfer(s, name) {
+function scanTransfer(s, name, size = chunkBytes + 389) {
   const base = inspect(s.issue);
   const source = Buffer.from('{"name":"Fictional kitchen"}');
-  const model = Buffer.alloc(chunkBytes + 389, 30);
+  const model = Buffer.alloc(size, 30);
   const attach = (id, title, role, mediaType, bytes) =>
     ({id,title,role,mediaType,byteCount:bytes.length,sha256:sha256(bytes)});
   const body = Buffer.from(JSON.stringify({
@@ -153,7 +153,7 @@ test('scoped routes, bound invitations, strict TLS, request and enrollment limit
   await assert.rejects(() => request('POST','/v1/session','X'.repeat(43)), error => error.status === 401);
   await assert.rejects(() => enrollNetworkDevice(s.transport,s.workInvite,paired()),error=>error.status===401);
   const sameKey = s.lab.invite(s.scope.organizationID,s.actor,'review');
-  await assert.rejects(() => enrollNetworkDevice(s.transport,sameKey,s.a),error=>error.status === 400 || error.status===429);
+  await assert.rejects(() => enrollNetworkDevice(s.transport,sameKey,s.a),error=>error.status === 403);
   const auth = (await request('POST','/v1/session',s.work.refresh)).token;
   await assert.rejects(() => request('GET','/v1/feed',auth,undefined,{projectAuthority:s.scope.projectAuthority,
     projectID:'other-project',after:0,limit:1}),error=>error.status===403);
@@ -231,6 +231,42 @@ test('loopback request budget rejects excess requests and resets', async t => {
   await req();
 });
 
+test('provable lifetime renewal, same-key recovery, and pinned project membership stay scoped', async t => {
+  const s = await setup(t);
+  const second = {...s.scope, projectID: 'fictional-second'};
+  const hidden = {...s.scope, projectID: 'fictional-hidden'};
+  s.lab.addProject(s.scope.organizationID, second, [{actor: s.actor, role: 'owner'}]);
+  s.lab.addProject(s.scope.organizationID, hidden, []);
+  s.lab.addProject('other-fictional', {...second, projectID: 'different-organization'}, [{actor: s.actor, role: 'owner'}]);
+  const request = (...args) => s.transport.send(...args);
+  s.advance(12 * 3600_000);
+  const old = (await request('POST', '/v1/session', s.work.refresh)).token;
+  const projects = (await request('GET', '/v1/projects', old)).projects;
+  assert.deepEqual(new Set(projects.map(project => project.projectID)), new Set([s.scope.projectID, second.projectID]));
+  assert.ok(projects.every(project => project.organizationID === s.scope.organizationID));
+  const {challenge} = await request('POST', '/v1/credential/challenge', old);
+  const envelope = Buffer.from(challenge, 'base64url');
+  const signed = key => ({envelope: challenge, signature: signChallenge(envelope, key).toString('base64url')});
+  await assert.rejects(() => request('POST', '/v1/credential/renew', old, signed(s.b.privateKey)), error => error.status === 401);
+  await request('POST', '/v1/credential/renew', old, signed(s.a.privateKey));
+  await assert.rejects(() => request('POST', '/v1/credential/renew', old, signed(s.a.privateKey)), error => error.status === 401);
+  s.advance(13 * 3600_000);
+  await request('POST', '/v1/session', s.work.refresh);
+  s.advance(12 * 3600_000);
+  await assert.rejects(() => request('POST', '/v1/session', s.work.refresh), error => error.status === 401);
+  const recovery = () => enrollNetworkDevice(s.transport, s.lab.invite(s.scope.organizationID, s.actor, 'work'), s.a);
+  const recovered = await recovery();
+  assert.equal(recovered.device, s.work.device);
+  assert.notEqual(recovered.refresh, s.work.refresh);
+  const checked = (await request('POST', '/v1/session', recovered.refresh)).token;
+  await assert.rejects(() => request('POST', '/v1/session', s.work.refresh), error => error.status === 401);
+  await assert.rejects(() => request('GET','/v1/feed',checked,undefined,
+    {projectAuthority: second.projectAuthority, projectID: hidden.projectID, after:0, limit:1}), error => error.status === 403);
+  s.lab.revoke(s.work.device);
+  await assert.rejects(recovery, error => error.status === 401);
+  await assert.rejects(() => request('GET','/v1/projects',checked), error => error.status === 401);
+});
+
 test('Swift queue and verified cursor interoperate with real Node TLS routes after client recreation',
   {skip: !process.env.CABINET_SWIFT_NETWORK_CHECK}, async t => {
   let dropChunk = false, dropFinish = false, dropApproval = false;
@@ -243,14 +279,17 @@ test('Swift queue and verified cursor interoperate with real Node TLS routes aft
   const issued = await submit(s,'work-client',s.issue);
   const desk = s.client('review-client',s.review,s.b);
   await desk.approve((await desk.review(issued)).challenge);
-  const path = scanTransfer(s,'swift-origin');
+  const secondary = {...s.scope, projectID:'fictional-swift-second'};
+  s.lab.addProject(s.scope.organizationID, secondary, [{actor:s.actor, role:'owner'}]);
+  const path = scanTransfer(s,'swift-origin', 12 * 1024 * 1024 + 389);
   const invitation = purpose => ({
     endpoint: s.origin.toString(), scope: s.scope, actorID: s.actor, purpose,
     invitation: s.lab.invite(s.scope.organizationID, s.actor, purpose),
     receiptSPKI: s.signing.publicKey.export({type:'spki', format:'der'}).toString('base64'),
     authorityCertificate: execFileSync('openssl',['x509','-in',s.cert,'-outform','DER']).toString('base64'),
   });
-  const fixture = {work: invitation('work'), review: invitation('review'), source: pathToFileURL(path).toString()};
+  const fixture = {work: invitation('work'), review: invitation('review'), recovery: invitation('work'),
+    secondary, source: pathToFileURL(path).toString()};
   writeFileSync(join(s.root,'fixture.json'), JSON.stringify(fixture), {mode: 0o600});
   dropChunk = dropFinish = dropApproval = true;
   const {stdout} = await promisify(execFile)(process.env.CABINET_SWIFT_NETWORK_CHECK,[s.root],{timeout:30000});
@@ -259,5 +298,11 @@ test('Swift queue and verified cursor interoperate with real Node TLS routes aft
   const submitted = verifyReceipt(result.submissions[0],s.signing.publicKey);
   assert.equal(submitted.packageID,'swift-origin');
   assert.equal(dropApproval, false);
+  assert.ok(submitted.byteLength > 8 * 1024 * 1024);
+  const receivingDevice = s.client('second-device',s.work,s.a);
+  await receivingDevice.pull((entry, downloaded) => {
+    if (entry.direction === 'scanTransfer') assert.deepEqual(readFileSync(downloaded),readFileSync(path));
+  });
+  assert.equal(receivingDevice.cursor,2);
 
 });

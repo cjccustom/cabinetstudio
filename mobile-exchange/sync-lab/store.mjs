@@ -108,14 +108,16 @@ export class LabStore {
 
   transaction(perform) {
     this.db.exec('BEGIN IMMEDIATE');
+    let result;
     try {
       if (this.before) this.before();
-      const result = perform();
+      result = perform();
       this.db.exec('COMMIT');
-      return result;
     } catch (error) {
       this.db.exec('ROLLBACK');
       throw error;
     }
+    if (this.after) this.after();
+    return result;
   }
 }

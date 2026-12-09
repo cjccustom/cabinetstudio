@@ -11,7 +11,7 @@ import { RestoreFence } from './restore-fence.mjs';
 export { chunkBytes };
 const minute = 60_000;
 const day = 24 * 60 * minute;
-const defaults = { bytes: 64 * 1024 * 1024, uploads: 8, objects: 256, sessions: 64, challenges: 128 };
+const defaults = { bytes: 2 * 1024 * 1024 * 1024, uploads: 8, objects: 256, sessions: 64, challenges: 128 };
 const id = /^[A-Za-z0-9._:-]{1,128}$/;
 const pack = JSON.stringify;
 const decode = JSON.parse;
@@ -30,6 +30,7 @@ export class DurableSyncLab {
   #limits;
   #checkpoint;
   #fence;
+  #reserved = null;
 
   constructor(root, { signer, now = Date.now, limits = {}, checkpoint = () => {}, authorityDirectory = null }) {
     insist(signer?.type === 'private', 'A disposable server signing key is required');
@@ -47,22 +48,34 @@ export class DurableSyncLab {
     try {
       this.#store.transaction(() => {
         this.#pin('server', this.#keyID);
+        const priorLimits = this.#store.get("SELECT value FROM config WHERE name='limits'");
+        if (priorLimits?.value === stable({...defaults, bytes: 64 * 1024 * 1024}) &&
+            stable(this.#limits) === stable(defaults)) {
+          this.#store.run("UPDATE config SET value=? WHERE name='limits'", stable(defaults));
+        }
         this.#pin('limits', stable(this.#limits));
         const saved = this.#trustMark();
         if (authorityDirectory) {
-          this.#fence = new RestoreFence(resolve(authorityDirectory));
+          this.#fence = new RestoreFence(resolve(authorityDirectory), join(root, 'sync.sqlite'));
           const outside = realpathSync(this.#fence.path);
           const database = realpathSync(root);
           insist(outside !== database && !outside.startsWith(database + sep) && !database.startsWith(outside + sep),
             'Authority directory must be separate from database backups');
-          if (saved === null) {
-            this.#store.run("INSERT INTO config VALUES ('restore-mark',?)", this.#fence.advance(null));
-          } else this.#assertRestoreMark();
+          if (saved === null && this.#fence.latest() === null) {
+            this.#pendingMark(this.#fence.reserve(null));
+          } else {
+            const pending = this.#fence.repair(saved);
+            if (pending !== null) this.#pendingMark(pending);
+          }
         } else insist(saved === null, 'The original restore authority directory is required');
         rmSync(this.#scratch, { force: true });
         this.#cleanup();
       });
-      if (this.#fence) this.#store.before = () => this.#assertRestoreMark();
+      this.#sealRestoreMark();
+      if (this.#fence) {
+        this.#store.before = () => this.#assertRestoreMark();
+        this.#store.after = () => this.#sealRestoreMark();
+      }
     } catch (error) {
       this.close();
       throw error;
@@ -93,6 +106,31 @@ export class DurableSyncLab {
       }
       this.#pin('provisioned', '1');
       this.#advanceRestoreMark();
+    });
+  }
+
+  prepareFixture({organization, actor, projects}) {
+    // Local tooling only. A known fixture never restores a removed project role.
+    const initialized = this.#store.transaction(() =>
+      this.#store.get("SELECT 1 FROM config WHERE name='provisioned'") !== undefined);
+    if (initialized) {
+      for (const project of projects) this.addProject(organization, project, [{actor, role: 'owner'}]);
+    } else {
+      this.provision({accounts: [{organization, actor}],
+        projects: projects.map(project => ({organization, ...project, members: [{actor, role: 'owner'}]}))});
+    }
+  }
+
+  addProject(organization, project, members) {
+    return this.#store.transaction(() => {
+      const scope = scopeOf(organization, project);
+      insist(id.test(organization) && id.test(project.projectAuthority) && id.test(project.projectID) &&
+        this.#store.get('SELECT 1 FROM accounts WHERE org=?', organization), 'Invalid fictional project scope');
+      if (this.#store.get('SELECT 1 FROM projects WHERE scope=?', scope)) return false;
+      this.#store.run('INSERT INTO projects(scope) VALUES (?)', scope);
+      for (const {actor, role} of members) this.#setRole(organization, scope, actor, role);
+      this.#advanceRestoreMark();
+      return true;
     });
   }
 
@@ -149,12 +187,42 @@ export class DurableSyncLab {
     });
   }
 
+  projects(token) {
+    return this.#store.transaction(() => {
+      const owner = this.#device(token);
+      return this.#store.all(`SELECT scope FROM members WHERE actor=? AND json_extract(scope,'$[0]')=?
+        AND (role<>'owner' OR ?<>'legacy') ORDER BY scope LIMIT 64`, owner.actor, owner.org, owner.purpose)
+        .map(({scope}) => {
+          const [organizationID, projectAuthority, projectID] = decode(scope);
+          return {organizationID, projectAuthority, projectID};
+        });
+    });
+  }
+
+  credentialChallenge(token) {
+    return this.#store.transaction(() => this.#challenge(this.#device(token), 'renew-credential', {}));
+  }
+
+  renewCredential(token, bytes, signature) {
+    return this.#store.transaction(() => {
+      const owner = this.#device(token);
+      const signed = this.#verify(owner, 'renew-credential', bytes, signature);
+      const expiresAt = this.#now() + day;
+      const renewed = this.#store.run('UPDATE devices SET refresh_expires=max(refresh_expires,?) WHERE device=? AND refresh_expires>?',
+        expiresAt, owner.device, this.#now());
+      insist(renewed.changes === 1, 'Expired credential requires a new local invitation');
+      this.#consume(signed);
+      return {expiresAt};
+    });
+  }
+
   enrollmentChallenge(token, spki) {
     return this.#store.transaction(() => {
       const owner = this.#session(token);
       insist(!owner.device, 'Enrollment requires the fixture identity session');
       parsePublicKey(spki);
-      return this.#challenge(owner, 'enroll', {publicKeyDigest: sha256(spki)}, randomUUID());
+      const existing = this.#store.get('SELECT device FROM devices WHERE org=? AND spki=?', owner.org, spki);
+      return this.#challenge(owner, 'enroll', {publicKeyDigest: sha256(spki)}, existing?.device ?? randomUUID());
     });
   }
 
@@ -164,6 +232,18 @@ export class DurableSyncLab {
       insist(!owner.device, 'Enrollment requires the fixture identity session');
       const signed = this.#verify(owner, 'enroll', bytes, signature, parsePublicKey(spki));
       insist(signed.publicKeyDigest === sha256(spki), 'Enrollment key changed');
+      const existing = this.#store.get('SELECT * FROM devices WHERE org=? AND spki=?', owner.org, spki);
+      if (existing && owner.purpose !== 'legacy') {
+        insist(!existing.revoked, 'Device key revoked');
+        insist(existing.actor === owner.actor && existing.purpose === owner.purpose &&
+          signed.deviceKeyID === existing.device, 'Unauthorized recovery of a different owner or purpose');
+        const refresh = opaque();
+        this.#store.run('UPDATE devices SET refresh=?,refresh_expires=? WHERE device=?', digestToken(refresh),
+          this.#now() + day, existing.device);
+        this.#store.run('DELETE FROM sessions WHERE token=? OR device=?', owner.token, existing.device);
+        this.#advanceRestoreMark();
+        return {device: existing.device, refresh, purpose: owner.purpose};
+      }
       const enrollmentLimit = this.#store.get('SELECT count(*) n FROM devices WHERE org=? AND actor=? AND revoked=0',
         owner.org, owner.actor);
       insist(enrollmentLimit.n < 4, 'Enrollment limit reached');
@@ -217,7 +297,7 @@ export class DurableSyncLab {
         bytes.length === Math.min(chunkBytes, row.size - row.offset), 'Invalid upload offset or chunk size');
       this.#store.run('INSERT INTO chunks VALUES (?,?,?)', upload, offset, bytes);
       const next = offset + bytes.length;
-      this.#store.run('UPDATE uploads SET offset=? WHERE id=?', next, upload);
+      this.#store.run('UPDATE uploads SET offset=?,expires=? WHERE id=?', next, this.#now() + 5 * minute, upload);
       this.#checkpoint('append-before-commit');
       return next;
     });
@@ -392,13 +472,27 @@ export class DurableSyncLab {
   }
 
   #assertRestoreMark() {
-    insist(this.#trustMark() === this.#fence.current(), 'Backup is stale or conflicts with the restore authority');
+    const mark = this.#fence.latest();
+    insist(this.#trustMark() === mark && this.#fence.isSealed(mark),
+      'Backup is stale or authority update is interrupted or conflicting');
   }
 
   #advanceRestoreMark() {
     if (!this.#fence) return;
-    const value = this.#fence.advance(this.#trustMark());
-    this.#store.run("UPDATE config SET value=? WHERE name='restore-mark'", value);
+    this.#pendingMark(this.#fence.reserve(this.#trustMark()));
+    this.#checkpoint('authority-before-db-commit');
+  }
+
+  #pendingMark(value) {
+    this.#reserved = value;
+    this.#store.run("INSERT INTO config VALUES ('restore-mark',?) ON CONFLICT(name) DO UPDATE SET value=excluded.value", value);
+  }
+
+  #sealRestoreMark() {
+    if (this.#reserved === null) return;
+    this.#checkpoint('authority-after-db-commit');
+    this.#fence.seal(this.#reserved);
+    this.#reserved = null;
   }
 
   #pin(name, value) {

@@ -13,7 +13,7 @@ struct LabSyncInvitation: Decodable {
     let authorityCertificate: Data
     let invitation: String
 
-    struct Credential: Codable {
+    struct Credential: Codable, Sendable {
         let endpoint: URL
         let scope: SyncFeedProof.Scope
         let purpose: String
@@ -23,10 +23,19 @@ struct LabSyncInvitation: Decodable {
         let privateKey: Data
         let refresh: String
 
-        func client(in root: URL) throws -> NetworkSyncLab {
-            try NetworkSyncLab(root: root, endpoint: endpoint, scope: scope, serverKey: receiptSPKI,
+        func workspace(in root: URL, for project: SyncFeedProof.Scope) -> URL {
+            guard project != scope else { return root }
+            let identity = [project.organizationID, project.projectAuthority, project.projectID].joined(separator: "\u{0}")
+            let digest = SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
+            return root.appending(path: "Projects/" + digest)
+        }
+
+        func client(in root: URL, for project: SyncFeedProof.Scope? = nil) throws -> NetworkSyncLab {
+            let project = project ?? scope
+            guard project.organizationID == scope.organizationID else { throw Error.invalid }
+            return try NetworkSyncLab(root: workspace(in: root, for: project), endpoint: endpoint, scope: project, serverKey: receiptSPKI,
                                deviceKey: P256.Signing.PrivateKey(rawRepresentation: privateKey),
-                               refreshCredential: refresh,
+                               refreshCredential: refresh, deviceID: deviceID,
                                session: LabSyncTLS.session(for: endpoint, ca: authorityCertificate))
         }
     }
@@ -42,15 +51,21 @@ struct LabSyncInvitation: Decodable {
         }
     }
 
-    func enroll(for expectedPurpose: String, vault: LabSyncVault) async throws -> Credential {
+    func enroll(for expectedPurpose: String, vault: LabSyncVault, recovering: Bool = false) async throws -> Credential {
         guard ["work", "review"].contains(expectedPurpose), purpose == expectedPurpose,
               LabSyncTLS.valid(endpoint), invitation.utf8.count == 43,
               !actorID.isEmpty, !scope.organizationID.isEmpty,
               (try? P256.Signing.PublicKey(derRepresentation: receiptSPKI)) != nil else { throw Error.invalid }
-        guard try vault.load(purpose) == nil else { throw Error.replacement }
+        let previous = try vault.load(purpose)
+        if recovering {
+            guard let previous, previous.endpoint == endpoint, previous.scope.organizationID == scope.organizationID,
+                  previous.receiptSPKI == receiptSPKI, previous.authorityCertificate == authorityCertificate else {
+                throw Error.invalid
+            }
+        } else if previous != nil { throw Error.replacement }
         let session = try LabSyncTLS.session(for: endpoint, ca: authorityCertificate)
         defer { session.finishTasksAndInvalidate() }
-        let key = P256.Signing.PrivateKey()
+        let key = try previous.map { try P256.Signing.PrivateKey(rawRepresentation: $0.privateKey) } ?? P256.Signing.PrivateKey()
         let publicKey = key.publicKey.derRepresentation
         func send(_ route: String, _ fields: [String: String]) async throws -> [String: String] {
             var url = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
@@ -81,16 +96,18 @@ struct LabSyncInvitation: Decodable {
         guard challenge.version == 1, challenge.operation == "enroll",
               challenge.audience == "cabinet-studio.consultation.sync-lab",
               challenge.organizationID == scope.organizationID,
-              challenge.actorID == actorID, challenge.publicKeyDigest == digest else { throw Error.invalid }
+              challenge.actorID == actorID, challenge.publicKeyDigest == digest,
+              previous.map({ $0.deviceID == challenge.deviceKeyID }) ?? true else { throw Error.invalid }
         let proof = try key.signature(for: bytes).rawRepresentation
         let result = try await send("/v1/enroll/complete", ["spki": Self.wire(publicKey), "envelope": encoded,
                                                             "signature": Self.wire(proof)])
         guard result["purpose"] == purpose, let device = result["device"], device == challenge.deviceKeyID,
               let refresh = result["refresh"], refresh.utf8.count == 43 else { throw Error.invalid }
-        let credential = Credential(endpoint: endpoint, scope: scope, purpose: purpose, receiptSPKI: receiptSPKI,
+        let credential = Credential(endpoint: endpoint, scope: previous?.scope ?? scope, purpose: purpose, receiptSPKI: receiptSPKI,
                                     authorityCertificate: authorityCertificate, deviceID: device,
                                     privateKey: key.rawRepresentation, refresh: refresh)
-        try vault.save(credential)
+        if recovering { try vault.replace(credential) }
+        else { try vault.save(credential) }
         return credential
     }
 
@@ -110,9 +127,14 @@ struct LabSyncInvitation: Decodable {
 protocol LabSyncVault {
     func load(_ purpose: String) throws -> LabSyncInvitation.Credential?
     func save(_ credential: LabSyncInvitation.Credential) throws
+    func replace(_ credential: LabSyncInvitation.Credential) throws
 }
 
-struct LabSyncKeychain: LabSyncVault {
+extension LabSyncVault {
+    func replace(_ credential: LabSyncInvitation.Credential) throws { throw LabSyncInvitation.Error.replacement }
+}
+
+struct LabSyncKeychain: LabSyncVault, Sendable {
     let service: String
 
     private func query(_ purpose: String) -> [String: Any] {
@@ -129,6 +151,14 @@ struct LabSyncKeychain: LabSyncVault {
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess, let bytes = data as? Data else { throw LabSyncInvitation.Error.keychain(status) }
         return try JSONDecoder().decode(LabSyncInvitation.Credential.self, from: bytes)
+    }
+
+    func replace(_ credential: LabSyncInvitation.Credential) throws {
+        guard let previous = try load(credential.purpose), previous.deviceID == credential.deviceID,
+              previous.privateKey == credential.privateKey else { throw LabSyncInvitation.Error.replacement }
+        let status = SecItemUpdate(query(credential.purpose) as CFDictionary,
+            [kSecValueData as String: try JSONEncoder().encode(credential)] as CFDictionary)
+        guard status == errSecSuccess else { throw LabSyncInvitation.Error.keychain(status) }
     }
 
     func save(_ credential: LabSyncInvitation.Credential) throws {

@@ -149,3 +149,8 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 - Added compact sync controls in Cabinet Studio Lab and Exchange Desk with separate work and owner-review enrollment, persistent queues, verified feed import and manual CSX fallback.
 - Verified native builds, shared Swift client interoperability over TLS, idempotent scan intake, terminal quota recovery and rollback protection. See the [handoff](M3D10-APP-SYNC-HANDOFF.md) for the fictional commissioning setup, exact verification scope and remaining hardware gates.
+
+## M3-D.11 · Signed consolidation and commissioning · December 9, 2026 Eastern
+
+- Prepared signed Lab Build 5 and Exchange Desk 0.2 with multi-project sync, larger bounded transfers, same-key credential recovery and authenticated owner review.
+- Verified interrupted authority recovery and a fictional four-enrollment Mac/iPhone/iPad-role round trip. See the [handoff and consolidated hardware workflow](M3D11-COMMISSIONING-HANDOFF.md).

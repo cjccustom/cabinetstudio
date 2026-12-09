@@ -115,7 +115,7 @@ struct IntegratedProjectView: View {
                     .accessibilityIdentifier("recorded-consultation")
                     if sync.supports(project.entry.id) {
                         Button("Queue visit for sync", systemImage: "arrow.up.circle") {
-                            Task { await sync.queue(item.file) }
+                            Task { await sync.queue(item.file, for: project.entry.id) }
                         }.disabled(sync.busy)
                     }
                     Button {
@@ -445,7 +445,7 @@ private struct IntegratedRoomScanView: View {
                 HStack {
                     ShareLink(item: scanExport) { Label("Share scans to iPad", systemImage: "square.and.arrow.up") }
                     if sync.supports(project.entry.id) {
-                        Button("Queue scans", systemImage: "arrow.up.circle") { Task { await sync.queue(scanExport) } }
+                        Button("Queue scans", systemImage: "arrow.up.circle") { Task { await sync.queue(scanExport, for: project.entry.id) } }
                             .disabled(sync.busy)
                     }
                 }.padding().background(.regularMaterial)

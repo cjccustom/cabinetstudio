@@ -4,7 +4,7 @@ import { DurableSyncLab } from './durable.mjs';
 
 const input = JSON.parse(readFileSync(0, 'utf8'));
 const signer = createPrivateKey(Buffer.from(input.signer, 'base64').toString());
-const lab = new DurableSyncLab(input.root, {signer, limits: input.limits, now: () => input.time, checkpoint: point => {
+const lab = new DurableSyncLab(input.root, {signer, limits: input.limits, authorityDirectory: input.authorityDirectory, now: () => input.time, checkpoint: point => {
   if (point === input.kill) process.kill(process.pid, 'SIGKILL');
 }});
 try {

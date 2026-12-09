@@ -138,7 +138,7 @@ export class DesktopNetworkSync {
       return job;
     }
     const staged = Object.values(this.#state.outbox);
-    insist(staged.length < 16 && staged.reduce((sum, item) => sum + item.binding.byteLength, binding.byteLength) <= 32 * 1024 * 1024,
+    insist(staged.length < 16 && staged.reduce((sum, item) => sum + item.binding.byteLength, binding.byteLength) <= 512 * 1024 * 1024,
       'Local outbox quota exhausted');
     const path = join(this.root, job + '.outbox.csx');
     try { copyFileSync(file, path, constants.COPYFILE_EXCL); } catch (error) { if (error.code !== 'EEXIST') throw error; }

@@ -1,11 +1,12 @@
 // Fictional single-owner fixture. All private material stays in the supplied local directory.
 import { execFileSync } from 'node:child_process';
-import { createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID } from 'node:crypto';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { packSelected, readJSON } from '../adapter.mjs';
+import { inspect, readJSON } from '../adapter.mjs';
+import { workspace } from '../desktop/workspace.mjs';
 import { DurableSyncLab } from './durable.mjs';
 import { createNetworkLab, privateIPv4 } from './network.mjs';
 
@@ -49,27 +50,52 @@ if (!existsSync(signerPath)) {
 const signer = createPrivateKey(readFileSync(signerPath));
 const fixtures = fileURLToPath(new URL('../fixtures/', import.meta.url));
 const design = readJSON(join(fixtures, 'cabinet-studio-design.json'));
-const map = readJSON(join(fixtures, 'desktop-export-map.json'));
-const scope = {organizationID: 'fictional-device-lab', projectAuthority: map.authority, projectID: design.projectId};
+const organizationID = 'fictional-device-lab';
 const actorID = 'fictional-owner';
+const packagePath = i => join(directory, i === 1 ? 'fictional-issue.csx' : 'fictional-issue-2.csx');
+const fixtureIdentity = join(directory, 'commissioning-fixture.json');
+if (!existsSync(fixtureIdentity)) {
+  if (existsSync(packagePath(1))) throw new Error('Use a new directory for the two-project commissioning fixture');
+  writeFileSync(fixtureIdentity, JSON.stringify({id: randomUUID()}), {flag:'wx'});
+}
+const batch = readJSON(fixtureIdentity).id;
+function prepareWorkspace(i) {
+  const folder = join(directory, 'Workspace ' + i);
+  const source = join(directory, 'fictional-design-' + i + '.json');
+  const projectId = 'LAB-' + batch + '-' + i;
+  if (!existsSync(source)) writeFileSync(source, JSON.stringify({...design, projectId,
+    name: i === 1 ? 'Lab Commissioning Kitchen' : 'Lab Commissioning Office'}), {flag:'wx'});
+  mkdirSync(folder, {recursive: true, mode: 0o700});
+  if (!existsSync(packagePath(i))) {
+    const catalog = workspace(folder, 'catalog');
+    for (const roomName of i === 1 ? ['Kitchen', 'Pantry'] : ['Office']) {
+      if (!catalog.locations.some(room => room.roomName === roomName)) {
+        workspace(folder, 'add-room', 'Fictional commissioning property', 'Main floor', roomName);
+      }
+    }
+    const result = workspace(folder, 'issue-files', source, join(fixtures, 'issued-proposal.pdf'),
+      join(fixtures, 'issued-drawings.pdf'));
+    copyFileSync(result.path, packagePath(i));
+  }
+  const {project} = inspect(packagePath(i)).manifest;
+  return {organizationID, projectAuthority: project.authority, projectID: project.id};
+}
+if (!process.env.CABINET_EXCHANGE_INDEX) process.env.CABINET_EXCHANGE_INDEX = join(directory, 'fixture-workspaces.json');
+const scopes = [prepareWorkspace(1), prepareWorkspace(2)];
+const [scope] = scopes;
 const lab = new DurableSyncLab(join(directory, 'database'), {signer, authorityDirectory: join(directory, 'authority')});
 try {
-  const issue = join(directory, 'fictional-issue.csx');
-  if (!existsSync(issue)) {
-    lab.provision({accounts: [{organization: scope.organizationID, actor: actorID}],
-      projects: [{organization: scope.organizationID, ...scope, members: [{actor: actorID, role: 'owner'}]}]});
-    packSelected(design, map, ['issued-proposal.pdf', 'issued-drawings.pdf'].map(name => join(fixtures, name)), issue);
-  }
+  lab.prepareFixture({organization: organizationID, actor: actorID, projects: scopes});
   const server = createNetworkLab(lab, {key: readFileSync(serverKey), cert: readFileSync(leaf), bindHost, port});
   const endpoint = await server.listen();
   const invites = () => {
-    for (const [name, purpose] of [['desktop-work', 'work'], ['mobile-work', 'work'], ['owner-review', 'review']]) {
+    for (const [name, purpose] of [['desktop-work', 'work'], ['iphone-work', 'work'], ['ipad-work', 'work'], ['owner-review', 'review']]) {
       writeFileSync(join(directory, name + '.json'), JSON.stringify({endpoint, scope, actorID, purpose,
         receiptSPKI: createPublicKey(signer).export({format: 'der', type: 'spki'}).toString('base64'),
         authorityCertificate: run(['x509', '-in', ca, '-outform', 'DER']).toString('base64'),
         invitation: lab.invite(scope.organizationID, actorID, purpose)}));
     }
-    console.log('Wrote three five-minute invitations in the private lab directory.');
+    console.log('Wrote four five-minute invitations in the private lab directory.');
   };
   invites();
   console.log('Fictional Lab listening at ' + endpoint);

@@ -47,9 +47,12 @@ struct IntegratedProjectsView: View {
         }
         .environmentObject(sync)
         .task {
-            await sync.restore()
             do { projects = try await catalog.catalog() }
             catch { feedback = error.localizedDescription }
+        }
+        .task {
+            await sync.restore()
+            projects = (try? await catalog.catalog()) ?? projects
         }
         .task(id: phase) {
             guard phase == .active else { return }

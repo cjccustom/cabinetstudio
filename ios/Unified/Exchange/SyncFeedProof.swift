@@ -3,7 +3,7 @@ import Foundation
 
 /// Verifies the local sync lab protocol without registering any service or credentials.
 enum SyncFeedProof {
-    struct Scope: Codable, Equatable, Sendable {
+    struct Scope: Codable, Hashable, Sendable {
         let organizationID: String
         let projectAuthority: String
         let projectID: String
@@ -49,7 +49,7 @@ enum SyncFeedProof {
         "packageID", "manifestDigest", "fileDigest", "byteLength",
     ]
     private static let purposeFields = fields.union(["actorDeviceID", "reviewerDeviceID"])
-    private static let maximumBytes = 8 * 1024 * 1024
+    private static let maximumBytes = 256 * 1024 * 1024
 
     static func verifyPage(_ entries: [Envelope], keySPKI: Data, scope: Scope, after cursor: Int) throws -> [Claims] {
         guard cursor >= 0, entries.count <= 64 else { throw Failure.invalidFeed }

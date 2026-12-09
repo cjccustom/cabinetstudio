@@ -16,7 +16,9 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>ExchangeDesk</string>
   <key>CFBundleName</key><string>Cabinet Studio Exchange</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>0.2</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Exchange Desk connects to the owner’s isolated local exchange lab.</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
 </dict></plist>
 PLIST

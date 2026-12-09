@@ -10,7 +10,7 @@ actor NetworkSyncLab {
     enum Failure: Error { case configuration, invalidResponse, invalidPackage, busy, http(Int) }
 
     private static let chunkSize = 128 * 1024
-    private static let packageLimit = 8 * 1024 * 1024
+    private static let packageLimit = 256 * 1024 * 1024
 
     private struct Binding: Codable, Equatable {
         let projectAuthority: String
@@ -86,13 +86,15 @@ actor NetworkSyncLab {
     private let serverKey: Data
     private let key: P256.Signing.PrivateKey
     private let refresh: String
+    private let deviceID: String?
+    private var renewAfter = Date.distantPast
     private var auth: Session?
     private var state: State
     private var running = false
     private var stateFile: URL { root.appending(path: "sync-state.json") }
 
     init(root: URL, endpoint: URL, scope: Scope, serverKey: Data, deviceKey: P256.Signing.PrivateKey,
-         refreshCredential: String, session: URLSession = .shared) throws {
+         refreshCredential: String, deviceID: String? = nil, session: URLSession = .shared) throws {
         guard LabSyncTLS.valid(endpoint), endpoint.host == "127.0.0.1" || session !== URLSession.shared else {
             throw Failure.configuration
         }
@@ -102,6 +104,7 @@ actor NetworkSyncLab {
         self.serverKey = serverKey
         key = deviceKey
         refresh = refreshCredential
+        self.deviceID = deviceID
         http = session
         let fm = FileManager.default
         try fm.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -122,6 +125,26 @@ actor NetworkSyncLab {
         }
     }
 
+    func renewCredentialIfNeeded() async throws {
+        guard let deviceID, renewAfter <= Date() else { return }
+        let data = try await call("POST", "/v1/credential/challenge")
+        let challenge = try JSONDecoder().decode(Challenge.self, from: data)
+        let _: CredentialExpiry = try await signed("/v1/credential/renew", challenge, action: "renew-credential",
+                                                   expected: ["deviceKeyID": deviceID])
+        renewAfter = Date().addingTimeInterval(6 * 3600)
+    }
+
+    private struct CredentialExpiry: Decodable { let expiresAt: Int64 }
+
+    func projects() async throws -> [Scope] {
+        struct Projects: Decodable { let projects: [Scope] }
+        let reply = try JSONDecoder().decode(Projects.self, from: await call("GET", "/v1/projects"))
+        guard reply.projects.allSatisfy({ $0.organizationID == scope.organizationID }), reply.projects.count <= 64 else {
+            throw Failure.invalidResponse
+        }
+        return reply.projects
+    }
+
     var cursor: Int { state.cursor }
     var pendingCount: Int { state.jobs.count }
 
@@ -138,7 +161,7 @@ actor NetworkSyncLab {
             return existing.id
         }
         guard state.jobs.count < 16,
-              state.jobs.reduce(binding.byteLength, { $0 + $1.binding.byteLength }) <= 32 * 1024 * 1024 else {
+              state.jobs.reduce(binding.byteLength, { $0 + $1.binding.byteLength }) <= 512 * 1024 * 1024 else {
             throw Failure.invalidPackage
         }
         let job = Job(id: UUID(), binding: binding)
@@ -277,12 +300,27 @@ actor NetworkSyncLab {
         let input = try FileHandle(forReadingFrom: review.file)
         defer { try? input.close() }
         try input.seek(toOffset: UInt64(offset))
-        let bytes = try Self.read(input, asset.byteCount)
-        guard Self.hex(SHA256.hash(data: bytes)) == asset.sha256 else { throw Failure.invalidPackage }
         let types = ["application/pdf": "pdf", "application/json": "json", "model/vnd.usdz+zip": "usdz",
                      "image/jpeg": "jpg", "image/png": "png", "image/heic": "heic"]
         let output = root.appending(path: asset.sha256 + "." + (types[asset.mediaType] ?? "data"))
-        try bytes.write(to: output, options: .atomic)
+        let temporary = root.appending(path: UUID().uuidString + ".preview")
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: temporary) }
+        guard fm.createFile(atPath: temporary.path, contents: nil) else { throw Failure.invalidPackage }
+        let staged = try FileHandle(forWritingTo: temporary)
+        defer { try? staged.close() }
+        var remaining = asset.byteCount
+        var hash = SHA256()
+        while remaining > 0 {
+            let bytes = try Self.read(input, min(remaining, Self.chunkSize))
+            try staged.write(contentsOf: bytes)
+            hash.update(data: bytes)
+            remaining -= bytes.count
+        }
+        guard Self.hex(hash.finalize()) == asset.sha256 else { throw Failure.invalidPackage }
+        try staged.close()
+        if fm.fileExists(atPath: output.path) { try fm.removeItem(at: output) }
+        try fm.moveItem(at: temporary, to: output)
         return output
     }
 
@@ -450,6 +488,12 @@ actor NetworkSyncLab {
             }
         }
         throw Failure.invalidResponse
+    }
+
+    static func packageDirection(_ file: URL) throws -> String {
+        struct Header: Decodable { let direction: String }
+        let (data, _) = try manifest(at: file)
+        return try JSONDecoder().decode(Header.self, from: data).direction
     }
 
     private static func describe(_ file: URL) throws -> Binding {

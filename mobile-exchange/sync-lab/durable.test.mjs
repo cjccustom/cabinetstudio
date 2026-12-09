@@ -56,7 +56,7 @@ function setup(t, limits = {}, guarded = false) {
     },
     worker(call) {
       const child = spawn(process.execPath, [worker], {stdio: ['pipe', 'pipe', 'pipe']});
-      const input = {...call, root: db, limits, time: now,
+      const input = {...call, root: db, limits, time: now, authorityDirectory,
         signer: Buffer.from(keys.privateKey.export({format:'pem', type:'pkcs8'})).toString('base64')};
       return new Promise((resolve, reject) => {
         let stdout = '', stderr = '';
@@ -337,4 +337,27 @@ test('separate restore authority blocks revocation rollback and conflicting publ
     assert.deepEqual(latest.feed(reviewer.token, s.scope).map(receipt => verifyReceipt(receipt, s.keys.publicKey).packageID),
       ['issue-1', 'issue-2']);
   } finally { latest.close(); }
+});
+
+test('original SQLite file recovers both sides of an interrupted authority commit', async t => {
+  const s = setup(t, {}, true);
+  const issuer = s.actor('issuer'), reviewer = s.actor('reviewer');
+  publishedIssue(s, issuer, reviewer);
+  const previous = join(s.root, 'previous');
+  mkdirSync(previous, {mode: 0o700});
+  s.lab.backup(join(previous, 'sync.sqlite'));
+  const id = candidate(s.lab, issuer, s.issue('issue-2', 'issue-1'));
+  const proof = s.lab.review(reviewer.token, id).challenge;
+  const call = {operation: 'approve', token: reviewer.token, envelope: proof.toString('base64'),
+    signature: signChallenge(proof, reviewer.key).toString('base64')};
+  assert.equal((await s.worker({...call, kill: 'authority-before-db-commit'})).signal, 'SIGKILL');
+  assert.throws(() => s.open(previous), /original database file/);
+  assert.throws(() => s.lab.feed(reviewer.token, s.scope), /interrupted/);
+  s.restart();
+  assert.equal(s.lab.feed(reviewer.token, s.scope).length, 1);
+  assert.equal((await s.worker({...call, kill: 'authority-after-db-commit'})).signal, 'SIGKILL');
+  assert.throws(() => s.open(previous), /original database file/);
+  s.restart();
+  assert.deepEqual(s.lab.feed(reviewer.token, s.scope).map(row => verifyReceipt(row, s.keys.publicKey).sequence), [1, 2]);
+  assert.throws(() => s.open(previous), /stale|conflicting/);
 });
