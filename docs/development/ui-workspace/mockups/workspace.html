@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workspace Layout Mockup</title>
+<!-- Proposed Cabinet Studio workspace (sprint/ui-workspace). Static mockup, fictional sample kitchen.
+     States: #design (default), #add, #focus, #inbox, #estimate. Not wired to the app. -->
+<style>
+:root{--bg:#eef0f2;--surface:#fbfbfc;--sunk:#e4e7eb;--line:#d3d8de;--fg:#1d2127;--muted:#646d78;--accent:#2f62d6;--accent-ink:#fff;--accent-soft:#e3ebfb;--warn:#b5341f;--warn-soft:#fbe9e5;--ok:#2f7a45;--canvas:#f6f5f2;
+--ui:'IBM Plex Sans',-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font:13px/1.35 var(--ui);overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.app{height:100vh;display:grid;grid-template-columns:48px var(--left,248px) minmax(0,1fr) var(--right,316px);grid-template-rows:44px 40px minmax(0,1fr) 26px;grid-template-areas:"rail top top top" "rail left tool right" "rail left stage right" "rail status status status"}
+body.focus .app{--left:0px;--right:0px}
+body.focus .app .left,body.focus .app .right{display:none}
+/* rail */
+.rail{grid-area:rail;background:#1f242b;display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:4px}
+.rail .mark{width:22px;height:22px;border-radius:5px;background:var(--accent);margin-bottom:10px}
+.rail button{width:38px;height:44px;border-radius:8px;color:#aeb7c2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:9.5px}
+.rail button svg{width:18px;height:18px}
+.rail button.on{background:#323a45;color:#fff}
+.rail .grow{flex:1}
+/* top */
+.top{grid-area:top;background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:6px;padding:0 10px 0 12px;white-space:nowrap}
+.crumb{display:flex;align-items:center;gap:2px}
+.crumb button{padding:5px 7px;border-radius:6px;font-weight:500}
+.crumb button:hover{background:var(--sunk)}
+.crumb .sep{color:var(--muted)}
+.crumb .dd::after{content:"▾";font-size:9px;color:var(--muted);margin-left:4px}
+.stages{display:flex;margin-left:14px;background:var(--sunk);border-radius:8px;padding:2px}
+.stages button{padding:5px 12px;border-radius:6px;color:var(--muted)}
+.stages button.on{background:var(--surface);color:var(--fg);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.spacer{flex:1}
+.ib{height:30px;min-width:30px;padding:0 7px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;gap:5px;color:var(--fg)}
+.ib:hover{background:var(--sunk)}
+.ib svg{width:16px;height:16px}
+.ib.dis{color:#a8b0ba}
+.save{color:var(--ok);font-size:12px;margin-right:4px}
+.kbd{font:11px var(--mono);border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--muted)}
+.search{width:180px;height:28px;border:1px solid var(--line);border-radius:7px;background:var(--bg);display:flex;align-items:center;justify-content:space-between;padding:0 8px;color:var(--muted)}
+.badge{position:relative}
+.badge i{position:absolute;top:2px;right:1px;background:var(--warn);color:#fff;font:600 9px/14px var(--ui);min-width:14px;height:14px;border-radius:7px;font-style:normal}
+.primary{background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:5px 12px;font-weight:600}
+/* design toolbar */
+.tool{grid-area:tool;background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:2px;padding:0 6px}
+.grp{display:flex;align-items:center;gap:1px;padding:0 4px;border-right:1px solid var(--line)}
+.grp:last-child{border-right:0}
+.tb{height:30px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;gap:5px}
+.tb:hover,.tb.open{background:var(--sunk)}
+.tb.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.tb svg{width:16px;height:16px}
+.tb.dd::after{content:"▾";font-size:9px;color:var(--muted)}
+.seg{display:flex;background:var(--sunk);border-radius:7px;padding:2px}
+.seg .tb{height:26px;padding:0 9px}
+.seg .tb.on{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+/* panels */
+.left,.right{background:var(--surface);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.left{grid-area:left;border-right:1px solid var(--line)}
+.right{grid-area:right;border-left:1px solid var(--line)}
+.resize{position:absolute;top:0;bottom:0;width:5px;cursor:col-resize}
+.left .resize{right:-3px}.right .resize{left:-3px}
+.resize::after{content:"";position:absolute;top:50%;left:2px;width:1px;height:28px;background:var(--line);transform:translateY(-50%)}
+.ph{display:flex;align-items:center;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.ph .seg{flex:1}.ph .seg .tb{flex:1;justify-content:center}
+.ph .ib{height:26px;min-width:26px}
+.tree{padding:6px 4px;overflow:auto;flex:1}
+.tree .row{display:flex;align-items:center;gap:6px;height:26px;padding:0 6px;border-radius:5px;white-space:nowrap}
+.tree .row:hover{background:var(--sunk)}
+.tree .row.sel{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.tree .row .id{font:11.5px var(--mono);color:var(--muted);width:26px}
+.tree .row.sel .id{color:var(--accent)}
+.tree .row .warn{margin-left:auto;width:7px;height:7px;border-radius:50%;background:var(--warn)}
+.tree .row .eye{margin-left:auto;color:var(--muted);font-size:11px}
+.tree .l1{padding-left:6px;font-weight:600}.tree .l2{padding-left:20px}.tree .l3{padding-left:34px}
+.tw{color:var(--muted);font-size:9px;width:10px}
+.tree .hint{color:var(--muted);font-size:11.5px;padding:8px 8px 2px}
+/* inspector */
+.ih{padding:10px 12px 8px;border-bottom:1px solid var(--line)}
+.ih .t{display:flex;align-items:center;gap:8px}
+.ih b{font:600 17px var(--ui)}
+.ih .k{color:var(--muted)}
+.ih .nav{margin-left:auto;display:flex;align-items:center;gap:2px;color:var(--muted);font-size:12px}
+.ih .acts{display:flex;gap:4px;margin-top:8px}
+.ih .acts .ib{border:1px solid var(--line);height:26px;font-size:12px}
+.acc{overflow:auto;flex:1}
+.sec{border-bottom:1px solid var(--line)}
+.sec>h4{display:flex;align-items:center;gap:6px;padding:9px 12px;font:600 11px var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.sec>h4::before{content:"▸";font-size:10px}
+.sec.open>h4::before{content:"▾"}
+.sec>h4 span{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400}
+.sec .bd{padding:0 12px 12px;display:none}
+.sec.open .bd{display:block}
+.f3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.f2{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.fld label{display:block;font-size:11.5px;color:var(--muted);margin-bottom:2px}
+.fld .in{height:28px;border-radius:6px;background:var(--sunk);display:flex;align-items:center;padding:0 8px;font:12.5px var(--mono)}
+.fld .in.sel::after{content:"▾";margin-left:auto;font:9px var(--ui);color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.chip{border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:12px;background:var(--surface)}
+.opn{display:grid;grid-template-columns:18px 1fr 64px 52px;gap:6px;align-items:center;margin-top:5px;font-size:12.5px}
+.opn .n{color:var(--muted);font:11px var(--mono)}
+/* stage */
+.stage{grid-area:stage;position:relative;background:var(--canvas) url(scene.jpg) center/cover no-repeat;overflow:hidden}
+.navhint{position:absolute;left:10px;bottom:8px;color:var(--muted);font-size:11.5px;background:rgba(246,245,242,.85);padding:2px 6px;border-radius:5px}
+.vcube{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:2px;background:rgba(251,251,252,.92);border:1px solid var(--line);border-radius:8px;padding:3px}
+.vcube .ib{height:28px;min-width:28px}
+/* status */
+.status{grid-area:status;background:var(--surface);border-top:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:0 10px;font-size:12px;color:var(--muted);white-space:nowrap}
+.status .iss{color:var(--warn);font-weight:600;display:flex;align-items:center;gap:5px}
+.status .iss::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--warn)}
+.status .price{margin-left:auto;color:var(--fg)}
+.status .price b{font:600 12px var(--mono)}
+/* popovers */
+.pop{position:absolute;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(20,30,45,.18);z-index:5}
+.palette{left:6px;top:36px;width:520px;display:grid;grid-template-columns:120px 1fr}
+.palette .cats{border-right:1px solid var(--line);padding:6px}
+.palette .cats div{padding:6px 8px;border-radius:6px}
+.palette .cats .on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.palette .items{padding:8px;display:grid;grid-template-columns:repeat(2,1fr);gap:4px;align-content:start}
+.palette .it{display:flex;gap:8px;align-items:center;padding:6px;border-radius:6px}
+.palette .it:hover{background:var(--sunk)}
+.palette .it svg{width:28px;height:28px;flex:none}
+.palette .it small{display:block;color:var(--muted);font:11px var(--mono)}
+.palette .foot{grid-column:1/3;border-top:1px solid var(--line);padding:6px 10px;color:var(--muted);font-size:11.5px;display:flex;justify-content:space-between}
+.ctx{width:210px;padding:4px}
+.ctx div{display:flex;justify-content:space-between;padding:5px 8px;border-radius:5px}
+.ctx div:hover,.ctx .hi{background:var(--accent-soft)}
+.ctx hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.ctx .k{color:var(--muted);font:11px var(--mono)}
+.ctx .del{color:var(--warn)}
+.focuschip{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:rgba(31,36,43,.85);color:#fff;border-radius:16px;padding:5px 12px;font-size:12px}
+/* drawer */
+.drawer{position:absolute;right:0;top:44px;bottom:26px;width:420px;background:var(--surface);border-left:1px solid var(--line);box-shadow:-10px 0 30px rgba(20,30,45,.12);z-index:6;display:flex;flex-direction:column}
+.drawer h3{font:600 15px var(--ui);padding:12px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center}
+.drawer h3 .ib{margin-left:auto}
+.inb{padding:10px 14px;border-bottom:1px solid var(--line)}
+.inb .r{display:flex;justify-content:space-between;align-items:center}
+.inb .m{color:var(--muted);font-size:12px;margin-top:2px}
+.pill{font-size:11px;border-radius:10px;padding:1px 8px;background:var(--accent-soft);color:var(--accent);font-weight:600}
+.pill.w{background:#fff3d6;color:#8a5a00}
+.rv{padding:12px 14px;overflow:auto;flex:1}
+.rv h5{font:600 11px var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:12px 0 6px}
+.rv .li{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed var(--line);font-size:12.5px}
+.rv .ok{color:var(--ok)}
+.rv .btns{display:flex;gap:8px;margin-top:14px}
+.rv .btns button{border:1px solid var(--line);border-radius:6px;padding:6px 12px}
+.rv .note{font-size:12px;color:var(--muted);margin-top:8px}
+/* estimate stage */
+.est{grid-area:tool/left/stage/right;grid-column:2/5;grid-row:2/4;display:grid;grid-template-columns:248px 1fr 316px;background:var(--bg)}
+.est>div{background:var(--surface);border-right:1px solid var(--line);padding:12px;overflow:hidden}
+.est .mid{background:var(--bg)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.card .v{font:600 20px var(--mono)}
+.card .s{color:var(--muted);font-size:11.5px}
+.card.on{border:2px solid var(--accent)}
+table{width:100%;border-collapse:collapse;margin-top:12px;background:var(--surface);border-radius:10px;overflow:hidden}
+td,th{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:12.5px}
+th{color:var(--muted);font-weight:500}
+td.n{text-align:right;font-family:var(--mono)}
+.legend{position:fixed;left:56px;bottom:32px;background:#1f242b;color:#fff;font-size:11.5px;padding:6px 10px;border-radius:7px;opacity:.92;z-index:9;max-width:520px}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <nav class="rail" aria-label="Workspaces">
+    <div class="mark"></div>
+    <button title="Home: today, pipeline, schedule (Dashboard)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l9-7 9 7v9H5v-9"/></svg>Home</button>
+    <button title="Clients: contacts, leads, consultations"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-4 3.4-6 6.5-6s5.7 2 6.5 6M16 4.5a3.5 3.5 0 010 7M18 14c2 .7 3.2 2.6 3.5 6"/></svg>Clients</button>
+    <button class="on" title="Project: design, estimate, drawings, present"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 12h18M12 4v16"/></svg>Project</button>
+    <button title="Shop: cut lists, solid wood, orders, job &amp; clock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V9l8-5 8 5v11M9 20v-6h6v6"/></svg>Shop</button>
+    <button title="Business: money, costs, QuickBooks review"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Business</button>
+    <div class="grow"></div>
+    <button title="Settings and shop standards"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Settings</button>
+  </nav>
+
+  <header class="top">
+    <div class="crumb">
+      <button class="dd" title="Switch job">Sample kitchen</button><span class="sep">/</span>
+      <button class="dd" title="Rooms of this job (also in the outline)">Kitchen</button><span class="sep">/</span>
+      <button class="dd" title="Alternatives: compare, duplicate, rename">Design A</button>
+    </div>
+    <div class="stages" role="tablist" aria-label="Project stage">
+      <button id="st-design" class="on">Design</button><button id="st-est">Estimate</button><button>Drawings</button><button>Present</button>
+    </div>
+    <div class="spacer"></div>
+    <span class="save">● Saved on this device</span>
+    <button class="ib" title="Undo ⌘Z"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
+    <button class="ib dis" title="Redo ⇧⌘Z"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg></button>
+    <div class="search">Search or run… <span class="kbd">⌘K</span></div>
+    <button class="ib badge" id="inboxBtn" title="Inbox: returns from the iPad and portal, waiting for your review"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5"/></svg><i>2</i></button>
+    <button class="ib" title="Project file: open, save, export, new">File ▾</button>
+  </header>
+
+  <div class="tool" role="toolbar" aria-label="Design tools">
+    <div class="grp"><button class="tb dd" id="addBtn" title="Add (A): cabinets, room items, sections"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+      <button class="tb on" title="Select (V)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 3l14 8-6 2-2 6z"/></svg></button>
+      <button class="tb" title="Measure (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button></div>
+    <div class="grp"><div class="seg"><button class="tb on" title="3D (1)">3D</button><button class="tb" title="Plan (2)">Plan</button><button class="tb dd" title="Elevations (3–6): Back, Left, Right, Front">Elevation</button></div></div>
+    <div class="grp"><button class="tb dd" title="Camera: orbit, pan, walk the room, zoom, reset, mouse or trackpad">Orbit</button>
+      <button class="tb dd" title="Show: walls, plain, open doors, room scan overlay, issues">Show</button></div>
+    <div class="spacer"></div>
+    <div class="grp"><button class="tb dd" title="Capture: save this view, photo render, use as cover, add to drawings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>Capture</button></div>
+    <div class="grp"><button class="tb" id="focusBtn" title="Focus mode (F): hide panels"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+      <button class="tb" title="Outline panel ( [ )"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M9 4v16"/></svg></button>
+      <button class="tb" title="Inspector panel ( ] )"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M15 4v16"/></svg></button></div>
+  </div>
+
+  <aside class="left" aria-label="Outline">
+    <div class="ph"><div class="seg"><button class="tb on">Outline</button><button class="tb">Library</button></div><button class="ib" title="Collapse panel">«</button></div>
+    <div class="tree">
+      <div class="row l1"><span class="tw">▾</span>Kitchen <span class="eye">11</span></div>
+      <div class="row l2"><span class="tw">▾</span>Back wall</div>
+      <div class="row l3"><span class="id">B1</span>Drawer base, 3</div>
+      <div class="row l3"><span class="id">B2</span>Base, drawer / 2 doors</div>
+      <div class="row l3"><span class="id">B3</span>Sink base</div>
+      <div class="row l3 sel"><span class="id">B4</span>Base, drawer / door</div>
+      <div class="row l3"><span class="id">W1</span>Wall, 2 doors</div>
+      <div class="row l3"><span class="id">W2</span>Wall, 2 doors</div>
+      <div class="row l3"><span class="id">W3</span>Over-range wall</div>
+      <div class="row l2"><span class="tw">▾</span>Left wall</div>
+      <div class="row l3"><span class="id">T1</span>Tall pantry<span class="warn" title="2 issues"></span></div>
+      <div class="row l2"><span class="tw">▸</span>Right wall <span class="eye">3</span></div>
+      <div class="row l2"><span class="tw">▸</span>Room items <span class="eye">4</span></div>
+      <div class="row l2"><span class="tw">▸</span>Reference scans <span class="eye">0</span></div>
+      <div class="row l1"><span class="tw">▸</span>Pantry <span class="eye">6</span></div>
+      <div class="hint">Click to select · double-click to frame · right-click for actions · drag to reorder along a wall</div>
+    </div>
+    <div class="resize" title="Drag to resize"></div>
+  </aside>
+
+  <main class="stage" aria-label="3D view">
+    <div class="vcube"><button class="ib" title="Zoom in">+</button><button class="ib" title="Zoom out">−</button><button class="ib" title="Frame selection (Z)">⤢</button><button class="ib" title="Reset view">⟲</button></div>
+    <div class="navhint">Drag to orbit · scroll to zoom at the cursor · right-click for actions</div>
+  </main>
+
+  <aside class="right" aria-label="Inspector">
+    <div class="ih">
+      <div class="t"><b>B4</b><span class="k">Base cabinet</span><span class="nav"><button class="ib">‹</button>4 of 11<button class="ib">›</button></span></div>
+      <div class="acts"><button class="ib">Duplicate</button><button class="ib">Hide</button><button class="ib">Open doors</button><button class="ib" title="More: save to My cabinets, select run, delete">⋯</button></div>
+    </div>
+    <div class="acc">
+      <div class="sec open"><h4>Size &amp; placement</h4><div class="bd">
+        <div class="f3"><div class="fld"><label>Width</label><div class="in">24"</div></div><div class="fld"><label>Height</label><div class="in">34 1/2"</div></div><div class="fld"><label>Depth</label><div class="in">24"</div></div></div>
+        <div class="f3" style="margin-top:6px"><div class="fld"><label>Wall</label><div class="in sel">Back</div></div><div class="fld"><label>From left</label><div class="in">84"</div></div><div class="fld"><label>Off floor</label><div class="in">0"</div></div></div>
+        <div class="chips"><span class="chip">Fill right: 54"</span><span class="chip">Match 4 bases: 34 1/2"</span><span class="chip">Lock…</span></div>
+      </div></div>
+      <div class="sec open"><h4>Openings <span>2</span></h4><div class="bd">
+        <div class="opn"><span class="n">1</span><span>Drawer</span><div class="fld"><div class="in">6"</div></div><div class="fld"><div class="in sel">1</div></div></div>
+        <div class="opn"><span class="n">2</span><span>Doors</span><div class="fld"><div class="in">rest</div></div><div class="fld"><div class="in sel">1 L</div></div></div>
+        <div class="chips"><span class="chip">+ Opening</span><span class="chip">Door style…</span></div>
+      </div></div>
+      <div class="sec"><h4>Finish <span>Same as job</span></h4></div>
+      <div class="sec"><h4>How it’s built</h4></div>
+      <div class="sec"><h4>Top, base &amp; mouldings</h4></div>
+      <div class="sec"><h4>Proposal, notes &amp; drawings</h4></div>
+      <div class="sec"><h4>Cut parts <span>14</span></h4></div>
+      <div class="sec"><h4>Issues <span>none</span></h4></div>
+    </div>
+    <div class="resize" title="Drag to resize"></div>
+  </aside>
+
+  <footer class="status">
+    <span class="iss" title="Click to list; each issue selects and frames its cabinet">2 layout issues</span>
+    <span>1 selected · B4</span>
+    <span>3D · Orbit · Mouse</span>
+    <span class="price" title="Live quote total from the Estimate (display only; pricing unchanged)">Quote <b>$—</b> · opens Estimate</span>
+  </footer>
+</div>
+<div class="legend" id="legend"></div>
+<script>
+(function(){
+  var s=(location.hash||'#design').slice(1), app=document.getElementById('app'), lg=document.getElementById('legend');
+  var notes={design:'Proposed Design workspace at 1280×800: one header row, one tool row, outline left, docked inspector right, status bar. Nothing floats over the model.',
+    add:'Add (A) opens a categorized palette; right-click a cabinet for the same actions as the inspector.',
+    focus:'Focus mode (F): panels hidden, tools stay; Esc or F returns. Panel widths are remembered.',
+    inbox:'Inbox: one header icon. Returns from the iPad wait for your explicit review; nothing changes the design until you approve.',
+    estimate:'Estimate stage (was Quote): same three columns, inside the Project workspace.'};
+  lg.textContent=notes[s]||'';
+  if(s==='focus'){document.body.classList.add('focus');var c=document.createElement('div');c.className='focuschip';c.textContent='Focus mode · F or Esc to exit';document.querySelector('.stage').appendChild(c);}
+  if(s==='add'){
+    document.getElementById('addBtn').classList.add('open');
+    var p=document.createElement('div');p.className='pop palette';
+    var box='<svg viewBox="0 0 28 28" fill="none" stroke="#646d78" stroke-width="1.4"><rect x="6" y="3" width="16" height="20"/><path d="M6 9h16M14 9v14M6 23v2h16v-2"/></svg>';
+    p.innerHTML='<div class="cats"><div>Recent</div><div class="on">Base</div><div>Wall</div><div>Tall</div><div>Corner</div><div>My cabinets</div><div>Room items</div><div>Openings</div><div>Ceiling</div><div>Sections</div></div><div class="items">'+
+      ['Drawer over door|18" × 34 1/2" × 24"','Drawer over 2 doors|30" × 34 1/2" × 24"','3 drawers|18" × 34 1/2" × 24"','Sink base|36" × 34 1/2" × 24"','Full-height doors|24" × 34 1/2" × 24"','Island|freestanding'].map(function(t){var a=t.split('|');return '<div class="it">'+box+'<div>'+a[0]+'<small>'+a[1]+'</small></div></div>'}).join('')+
+      '</div><div class="foot"><span>Goes to: <b>Back wall</b>, next open spot ▾</span><span>Drag into the view to place · Enter adds</span></div>';
+    document.querySelector('.tool').style.position='relative';document.querySelector('.tool').appendChild(p);
+    var m=document.createElement('div');m.className='pop ctx';m.style.cssText='left:430px;top:300px';
+    m.innerHTML='<div class="hi">Edit openings…<span class="k">O</span></div><div>Duplicate<span class="k">⌘D</span></div><div>Save to My cabinets</div><hr><div>Select this run</div><div>Select everything on this wall</div><div>Frame<span class="k">Z</span></div><hr><div>Hide in view<span class="k">H</span></div><div>Open doors</div><div>Add section to drawings</div><hr><div class="del">Delete<span class="k">⌫</span></div>';
+    document.querySelector('.stage').appendChild(m);
+  }
+  if(s==='inbox'){
+    var d=document.createElement('div');d.className='drawer';
+    d.innerHTML='<h3>Inbox <button class="ib" title="Close">✕</button></h3>'+
+      '<div class="inb"><div class="r"><b>Room scan return · Kitchen</b><span class="pill w">Needs review</span></div><div class="m">From the iPad · visit of 12/02 · against issued revision 3</div></div>'+
+      '<div class="inb"><div class="r"><b>Consultation notes · Pantry</b><span class="pill">New</span></div><div class="m">2 photos, 1 annotated drawing copy, 4 measurements</div></div>'+
+      '<div class="rv"><h5>Checks</h5><div class="li"><span>Issued base matches revision 3</span><span class="ok">✓</span></div><div class="li"><span>Files verified (checksums)</span><span class="ok">✓</span></div><div class="li"><span>Signed by enrolled device</span><span class="ok">✓</span></div><div class="li"><span>Rooms match this job</span><span class="ok">✓</span></div>'+
+      '<h5>What arrives</h5><div class="li"><span>RoomPlan scan, Kitchen (estimated)</span><span>JSON + 3D</span></div><div class="li"><span>Visit notes and 1 decision</span><span>text</span></div>'+
+      '<div class="note">Approving files the return with the job and shows the scan under Outline → Reference scans as an overlay. It never changes the design, pricing or issued documents.</div>'+
+      '<div class="btns"><button class="primary">Approve</button><button>Reject…</button><button>Open full review</button></div></div>';
+    document.body.appendChild(d);
+  }
+  if(s==='estimate'){
+    document.getElementById('st-design').classList.remove('on');document.getElementById('st-est').classList.add('on');
+    ['.tool','.left','.right','.stage'].forEach(function(q){document.querySelector(q).style.display='none'});
+    var e=document.createElement('div');e.className='est';
+    e.innerHTML='<div><b>Pricing method</b><p style="color:var(--muted);margin-top:6px">Inputs as today (method, rates, workload, prices to fill in), in collapsible groups.</p></div>'+
+      '<div class="mid"><div class="cards"><div class="card"><div class="s">Your cost</div><div class="v">$—</div></div><div class="card on"><div class="s">Cost × multiplier</div><div class="v">$—</div></div><div class="card"><div class="s">Hourly + markup</div><div class="v">$—</div></div><div class="card"><div class="s">Quote</div><div class="v">$—</div></div></div>'+
+      '<table><tr><th>Item</th><th>For</th><th class="n">Qty</th><th class="n">Hours</th></tr><tr><td>Drawings, ordering &amp; setup</td><td>Cabinets</td><td class="n">1</td><td class="n">—</td></tr><tr><td>Case</td><td>Cabinets</td><td class="n">11</td><td class="n">—</td></tr><tr><td>Face frame</td><td>Cabinets</td><td class="n">11</td><td class="n">—</td></tr></table></div>'+
+      '<div><b>Purchase agreement</b><p style="color:var(--muted);margin-top:6px">Lines, adjustment, rounding and payment schedule as today. Figures are placeholders in this mockup; the pricing engine is unchanged.</p></div>';
+    app.appendChild(e);
+  }
+})();
+</script>
+</body>
+</html>

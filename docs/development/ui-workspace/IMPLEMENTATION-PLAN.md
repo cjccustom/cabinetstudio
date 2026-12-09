@@ -1,0 +1,55 @@
+# Incremental implementation plan (sprint/ui-workspace)
+
+The plan starts after the owner reviews the layout (`PROPOSED-WORKSPACE.md`, decisions D1–D5). Each increment is one or a few coherent commits on this branch. Each leaves the app fully working, with every existing function reachable.
+
+## Guarantees in every increment
+
+- **Project files:** no schema change in W0–W6. Old project files open and save unchanged. Layout preferences live in `localStorage` (`cabinet-studio.workspace.v1`), never in the project.
+- **Engineering and outputs:**
+  - no change to engineering, pricing, cut lists, shop drawings, production or the presentation contract;
+  - the selling estimates of the ten benchmarks stay identical (`npm run bench`, `verify-costs.py`);
+  - drawings are byte-compared (`check:drawings`).
+- **Records and connectors:** customer records, Dropbox, the portal and the QuickBooks connector are untouched. No live data in tests; the sample kitchen and synthetic fixtures only.
+- **Function inventory:** a checked list of every action, field and tab in today's app (built in W0 from the UI tree). Each increment must show every inventory item still reachable, with its new path. This is the guard against "hiding" or losing functions.
+
+## Increments
+
+| # | Scope | Main files | Targeted checks |
+|---|---|---|---|
+| **W0** | **Foundations, no visual change:** the function inventory; a workspace-preferences store (versioned, tolerant of bad or old values, reset); an **action registry** (`src/ui/actions.ts`: id, label, icon, key, enabled, run, contexts) with the existing actions moved into it; a new `check:layout` script | new `src/ui/actions.ts`, `src/ui/workspacePrefs.ts`, `scripts/check-layout.ts` | unit tests for prefs parsing and the registry; `check:layout` baseline numbers recorded (today's values in `UI-AUDIT.md`) |
+| **W1** | **Shell:** the rail (Home, Clients, Project, Shop, Business, Settings); a one-row header (breadcrumb with job, room and alternative; stage tabs; save, undo/redo, ⌘K, File ▾); Shop and Business sub-tabs. Old workspaces render unchanged inside the new shell. Rooms and alternatives move to the breadcrumb; the room tabs stay until W5 | `App.tsx`, `RoomTabs.tsx`, `AltTabs.tsx`, `styles.css` | `check:usability` (all views, MacBook sizes and iPad); inventory; every old tab reachable at ≤ 2 clicks |
+| **W2** | **Design toolbar and status bar:** one 40 px tool row (Add ▾, Select, Measure; 3D, Plan, Elevation ▾; Orbit ▾, Show ▾; Capture ▾; Focus and panel toggles); zoom, frame and reset in the corner; the status bar (issues list that selects and frames, selection, view and pointer, the price chip per D4). Removes the floating view tools, the add toolbar overlay and the issue overlay | `ViewTools.tsx`, `AddToolbar.tsx`, `App.tsx`, new `StatusBar.tsx` | `check:layout`: nothing overlaps the viewport except the corner cluster; no control outside the viewport at 1280×800; `check:browser-design` |
+| **W3** | **Panels:** collapsible and resizable Outline and inspector slots; focus mode (F); `[` and `]`; widths and visibility persisted; breakpoints as specified | `App.tsx`, new `Panel.tsx`, `styles.css` | resize, persist, reload and reset in a browser test; viewport ≥ 668×690 at 1280×800 and full width in focus mode |
+| **W4** | **One inspector:** merge the right-panel Inspector and the floating Editor into one docked inspector with collapsible sections (Size & placement, Openings, Finish, How it's built, Top/base & mouldings, Proposal/notes & drawings, Cut parts, Issues). Nothing selected shows Room, ceiling, openings and Job actions; a group shows the group panel. Double-click opens and scrolls to a section. The Editor window is retired after the parity check (D2) | `Inspector.tsx`, `Editor.tsx`, `PanelInspector.tsx`, `GroupPanel.tsx`, `RoomDetails.tsx` | **field parity:** every field and button in each Editor tab is present in the inspector (automated by DOM labels per cabinet kind: base, wall, tall, corner, pilaster, shelf, mantel, panel, opening, coffer, ladder); `npm test`; `check:design` |
+| **W5** | **Outline and Library:** a project hierarchy (rooms → walls → cabinets; room items; reference scans), with click to select, double-click to frame, issue dots and right-click; the Library (catalog and My cabinets, drag to place); the Add palette; the **context menu** from the action registry | new `Outline.tsx`, `Library.tsx`, `AddPalette.tsx`, `ContextMenu.tsx`; `Sidebar.tsx` retired | keyboard navigation of the tree; context-menu actions equal the inspector's; inventory |
+| **W6** | **Other workspaces:** move Orders and the job cut list into Shop; Present stage (Rendering + Present + Issue); Estimate (Quote) open time; Drawings toolbar one row (UX-31); Business right column (UX-30); Clients timeline column (UX-34); Part and Furniture builders per D3; Shop standards into Settings | `Rendering.tsx`, `Present.tsx`, `Quote.tsx`, `Drawings.tsx`, `Business.tsx`, `Clients.tsx`, `PartsTable.tsx`, `Sidebar.tsx` | `check:presentation`, `check:browser-present`, `check:drawings`, `check:costs`; quote figures identical before and after |
+| **W7** | **Consistency pass:** tooltips (label · key · one sentence), icons from one set, the `?` shortcut sheet, ⌘K showing shortcuts | `actions.ts`, `Commands.tsx` | lint-style check that every registry action has a label, and that keyed actions show their key in the tooltip |
+| **W8** | **Responsiveness:** profile selection (260–505 ms measured in the dev build with software GL) and the Quote open (343 ms) in the production build; memoize the scene rebuild on selection-only changes; virtualize long tables if profiling shows a need | `three/Scene.tsx`, `store.ts` selectors, `Quote.tsx` | before and after timings in the production build at 1280×800, recorded in `benchmark-results.csv`; no visual change in the render tests |
+| **W9** | **Mobile integration, behind a flag, after the identity decisions:** the `src/exchange/` port; the manual-file adapter (open a `.csx` and review against the issued base); Inbox and review drawer; reference-scan overlay; "Also send to the iPad" in the issue flow. The sync-lab adapter is a later increment | new `src/exchange/*`, `Inbox.tsx` | the fictional fixtures from `mobile-exchange/fixtures`; review, approve and reject; replay adds nothing; the design, pricing and issued files are byte-identical after approval |
+
+**Integration gate after W4, W6 and W9:** the full suites (`npm test`, `check:design`, `check:browser-design`, `check:drawings`, `check:costs`, `check:presentation`, `check:browser-present`, `check:usability`, `check:browser`, `check:failures`, `bench`, `verify-*.py`). Exact commands and counts go in `VERIFICATION.md`.
+
+## Independent testing and visual verification
+
+- **`check:layout` (new):**
+  - at 1280×800, 1440×900, 1512×982 and iPad landscape and portrait, it measures the header and chrome height, the viewport rectangle and the fraction of it covered by other elements;
+  - it checks for controls outside the window and for overlapping toolbars and panels (bounding boxes);
+  - it reports the number of controls per workspace;
+  - thresholds come from `PROPOSED-WORKSPACE.md`.
+- **Screenshot set per increment:** the same states as `current/`, compared side by side by a reviewer (not pixel diffs; the 3D uses software GL).
+- **Independent review** on GitHub before each integration gate. The reviewer re-runs `check:layout` and the inventory check.
+- **Not covered by synthetic tests:** real MacBook trackpad gestures, a Retina display's real GPU performance, and physical iPad touch. These are stated as unverified until the owner tries the build.
+
+## Risks and how they are handled
+
+| Risk | Handling |
+|---|---|
+| Losing a function in the move | The W0 inventory is checked at every increment |
+| Muscle memory (13 tabs, the editor window) | ⌘K finds every old name ("Sheet cutlist", "Rendering", "Quote" all resolve). For W1–W4 a temporary "Classic layout" preference is offered if the owner wants it, removed after W6 |
+| Inspector merge regressions (the largest file, 1,727 lines) | Field-parity test per cabinet kind before the Editor is removed; the old Editor stays reachable until parity passes |
+| Price visible to a customer during a meeting (D4) | Hidden in Present and Meeting; a per-device toggle |
+| Mobile scope creep | W9 only after the identity decisions; behind a flag; no permanent UI while off |
+
+## Not in this sprint
+
+New financial features, QuickBooks work (CS-642 to CS-652 stay in `BACKLOG.md`), native iOS changes, merging the mobile branch, deployment.

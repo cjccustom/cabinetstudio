@@ -1,3 +1,12 @@
+# Desktop handoff — CS-654 workspace refinement: audit and proposal
+
+- **Branch:** `sprint/ui-workspace` from 82f92c4. Not merged or deployed. No application code changed.
+- **Read first:** `ui-workspace/PROPOSED-WORKSPACE.md` (the layout and decisions D1–D5), then `UI-AUDIT.md` and `IMPLEMENTATION-PLAN.md`. Open `ui-workspace/mockups/workspace.html#design` (also `#add`, `#focus`, `#inbox`, `#estimate`) in a browser.
+- **Next:** owner layout review (D1–D5), independent review, then W0 (inventory, preferences store, action registry, `check:layout`).
+- **Mobile:** `mobile/m3d10-app-sync` (f80ce47) reviewed, not merged; desktop integration is W9, behind a flag, after the identity decisions.
+
+---
+
 # Desktop handoff — 7C (QuickBooks automation): current state
 
 - **Branch:** `sprint/bookkeeping-7c`.

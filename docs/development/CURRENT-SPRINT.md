@@ -1,3 +1,7 @@
+# Current work package — CS-654 desktop workspace refinement (UI/UX), audit and proposal
+
+On `sprint/ui-workspace` from 82f92c4 (the latest desktop checkpoint, containing all earlier desktop sprints). Deliverables for independent review and owner layout approval, before any restructuring: `ui-workspace/UI-AUDIT.md` (findings UX-01 to UX-42, measurements, review of `mobile/m3d10-app-sync` at f80ce47), `ui-workspace/PROPOSED-WORKSPACE.md` (information architecture, layouts, workflow step comparison, mobile integration, decisions D1–D5), `ui-workspace/IMPLEMENTATION-PLAN.md` (increments W0–W9), and the mockup `ui-workspace/mockups/workspace.html` with screenshots. No application code changed. QuickBooks packages CS-642 to CS-652 and the accountant-dependent items stay in BACKLOG.md.
+
 # Backlog priorities (owner, 2026-12-01)
 
 1. **CS-637:** root-cause the short case parts on Job P. Measurements first; no correction before the cause is confirmed.

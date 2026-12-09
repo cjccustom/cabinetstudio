@@ -312,3 +312,15 @@ Base 19cbdd8 (the synchronization checkpoint; 74a9e14..19cbdd8 is one documentat
 | `git diff 166fb0f -- src` | No change to the quote engine or price book |
 
 **Not run:** the broad regression, and a browser pass of the costs panel.
+
+## CS-654 desktop workspace audit (sprint/ui-workspace, base 82f92c4, 2026-12-09)
+
+Audit evidence only; no application code changed, so no regression suite was run.
+
+| Check | Result |
+|---|---|
+| All 13 workspaces captured at 1440×900 and 1280×800 (Vite dev build, sample kitchen, Chromium with software WebGL) | 26 screenshots; 0 page errors. A selection in `ui-workspace/current/` |
+| Element bounds in the page (Design, 1280×800) | Header 135 px; viewport 628×665; view tools 77 px and add toolbar 105 px over the viewport; view tools start at x = 247, over the left sidebar |
+| Workspace switch and selection timing (dev build, software GL; indicative only) | Switch 4–82 ms, Quote 343 ms; selecting a cabinet 260–505 ms; a no-op edit 472 ms. To be re-measured in the production build (W8) |
+| Mockup states rendered (`mockups/workspace.html`) | Viewport 668×690 at 1280×800 with nothing over it; 1232×690 in focus mode; 828×790 at 1440×900; no sideways scroll |
+| `mobile/m3d10-app-sync` at f80ce47 reviewed read-only | No desktop `src/` changes; integration points recorded in UI-AUDIT.md. Not merged |
