@@ -365,10 +365,8 @@ function validateChains(records, series, origin) {
   requireThat(count === records.length, 'Circular revision history');
 }
 
-function review(issued, returned, archive, reviewedToken) {
-  const { manifest: project, fingerprint: issuedFingerprint } = inspect(issued);
-  const { manifest: m, fingerprint } = inspect(returned);
-  requireThat(project.direction === 'project' && m.direction === 'visitReturn' && sameProject(project.project, m.project) &&
+function validateReturnAgainst({ manifest: project, fingerprint: issuedFingerprint }, m) {
+  requireThat(project.direction === 'project' && ['visitReturn', 'scanTransfer'].includes(m.direction) && sameProject(project.project, m.project) &&
     project.projectRevisionID === m.projectRevisionID, 'Return does not belong to the selected issued project revision');
   requireThat(m.issuedFingerprint == null || m.issuedFingerprint === issuedFingerprint, 'Return was recorded against different issued package bytes');
   const rooms = new Set(project.snapshot.rooms.map(r => location(r.location)));
@@ -380,6 +378,28 @@ function review(issued, returned, archive, reviewedToken) {
     (m.sitePhotos ?? []).every(p => rooms.has(location(p.location))) &&
     m.assets.filter(a => a.role === 'annotatedPDF').every(a => annotatable.has(a.sourceRevisionID)),
   'Return references an unknown room or issued document');
+}
+
+function validateReturnHistory(history, m) {
+  for (const prior of history.filter(r => r.packageID === m.packageID)) {
+    requireThat(equal(prior, m), 'An existing package ID has different content');
+  }
+  const visits = combine(history.flatMap(x => x.visits), m.visits, 'revisionID');
+  const scans = combine(history.flatMap(x => x.scans), m.scans, 'revisionID');
+  const assets = combine(history.flatMap(x => x.assets), m.assets, 'id');
+  validateChains(visits.records, 'visitID', v => v.visitedAt);
+  validateChains(scans.records, 'scanID', s => location(s.location));
+  const photos = combine(history.flatMap(x => x.sitePhotos ?? []), m.sitePhotos ?? [], 'assetID');
+  const duplicate = visits.added + scans.added + assets.added + photos.added === 0;
+  return { duplicate, additions: { visits: visits.added, scans: scans.added, assets: assets.added } };
+}
+
+function review(issued, returned, archive, reviewedToken) {
+  const base = inspect(issued);
+  const { manifest: m, fingerprint } = inspect(returned);
+  requireThat(m.direction === 'visitReturn', 'Expected a recorded visit return');
+  validateReturnAgainst(base, m);
+  const issuedFingerprint = base.fingerprint;
   const inventory = existsSync(archive) ? readdirSync(archive).filter(n => n.endsWith('.csx')).sort()
     .map(name => ({ name, ...inspect(resolve(archive, name)) })) : [];
   requireThat(inventory.every(item => item.manifest.direction === 'visitReturn'), 'Unexpected package in return archive');
@@ -393,16 +413,7 @@ function review(issued, returned, archive, reviewedToken) {
   const approve = reviewedToken !== undefined;
   if (approve) requireThat(reviewedToken === approvalToken, 'Issued project, return or archive changed since review');
   const history = inventory.map(item => item.manifest).filter(r => sameProject(r.project, m.project));
-  for (const prior of history.filter(r => r.packageID === m.packageID)) {
-    requireThat(equal(prior, m), 'An existing package ID has different content');
-  }
-  const visits = combine(history.flatMap(x => x.visits), m.visits, 'revisionID');
-  const scans = combine(history.flatMap(x => x.scans), m.scans, 'revisionID');
-  const assets = combine(history.flatMap(x => x.assets), m.assets, 'id');
-  validateChains(visits.records, 'visitID', v => v.visitedAt);
-  validateChains(scans.records, 'scanID', s => location(s.location));
-  const photos = combine(history.flatMap(x => x.sitePhotos ?? []), m.sitePhotos ?? [], 'assetID');
-  const duplicate = visits.added + scans.added + assets.added + photos.added === 0;
+  const { duplicate, additions } = validateReturnHistory(history, m);
   if (approve && !duplicate) {
     mkdirSync(archive, { recursive: true });
     const target = resolve(archive, fingerprint + '.csx');
@@ -414,7 +425,7 @@ function review(issued, returned, archive, reviewedToken) {
     } finally { if (existsSync(pending)) unlinkSync(pending); }
   }
   return { ...summarize(m), status: duplicate ? 'duplicate' : approve ? 'approved' : 'preview',
-    additions: { visits: visits.added, scans: scans.added, assets: assets.added }, fingerprint, approvalToken,
+    additions, fingerprint, approvalToken,
     visitRecords: m.visits, scanRecords: m.scans, sitePhotos: m.sitePhotos ?? [] };
 }
 function extract(file, assetID, output) {
@@ -451,7 +462,7 @@ function withLock(path, action) {
   finally { rmdirSync(path); }
 }
 
-export { approve, hash, inspect, packPacket, packSelected, readJSON, review, stable, withLock };
+export { approve, hash, inspect, packPacket, packSelected, readJSON, review, stable, validateReturnAgainst, validateReturnHistory, withLock };
 
 function main() {
   try {

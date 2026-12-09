@@ -45,3 +45,7 @@ Separate nonce expiry and durable idempotency retention. Idempotency records bin
 ## M3-D.7 implementation checkpoint
 
 The isolated [sync lab handoff](M3D7-SYNC-LAB-HANDOFF.md) records the in-process P-256 challenge, resumable staging, CSX validation and approval path. The public interoperability vector uses generated disposable credentials. Lab and Exchange Desk still use offline CSX in their normal entry points. The prototype retains its transactional state only for its own process lifetime.
+
+## M3-D.8 durable checkpoint
+
+The [durable sync handoff](M3D8-DURABLE-SYNC-HANDOFF.md) documents the local transactional implementation, signed ordered feed, and cross-platform evidence. The original in-process lab remains available for its regression tests. The newer lab tests restart and process interruption independently of devices and uses neither a network listener nor the production identity provider.

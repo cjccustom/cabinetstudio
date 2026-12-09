@@ -2,6 +2,7 @@ import { createHash, createPublicKey, verify } from 'node:crypto';
 
 export const audience = 'cabinet-studio.consultation.sync-lab';
 export const maxPayloadBytes = 8 * 1024 * 1024;
+export const chunkBytes = 128 * 1024;
 const id = /^[A-Za-z0-9._:-]{1,128}$/;
 const hex = /^[a-f0-9]{64}$/;
 const token = /^[A-Za-z0-9_-]{43}$/;
@@ -42,7 +43,7 @@ export function canonicalEnvelope(value) {
     for (const key of ['issueFingerprint', 'manifestDigest', 'fileDigest']) {
       insist(typeof value[key] === 'string' && hex.test(value[key]), 'Invalid package digest');
     }
-    insist(value.direction === 'visitReturn' && Number.isSafeInteger(value.byteLength) &&
+    insist(['project', 'scanTransfer', 'visitReturn'].includes(value.direction) && Number.isSafeInteger(value.byteLength) &&
       value.byteLength > 0 && value.byteLength <= maxPayloadBytes, 'Invalid lab package direction or size');
     for (const key of ['uploadID', 'candidateID']) {
       if (key in value) insist(typeof value[key] === 'string' && id.test(value[key]), 'Invalid staged object ID');
@@ -72,4 +73,8 @@ export function parsePublicKey(spki) {
   insist(key.asymmetricKeyType === 'ec' && key.asymmetricKeyDetails.namedCurve === 'prime256v1' &&
     key.export({format: 'der', type: 'spki'}).equals(spki), 'Expected a P-256 SPKI public key');
   return key;
+}
+
+export function packageDescriptor(value) {
+  return Object.fromEntries(project.map(field => [field, value[field]]));
 }

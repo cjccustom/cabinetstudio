@@ -91,6 +91,7 @@ export class SyncLab {
   beginChallenge(token, fields) {
     const owner = this.#device(token);
     const binding = descriptor(fields);
+    insist(binding.direction === "visitReturn", "This prototype accepts only visit returns");
     this.#project(owner, binding, 'submit');
     return this.#challenge(owner, 'begin', binding);
   }

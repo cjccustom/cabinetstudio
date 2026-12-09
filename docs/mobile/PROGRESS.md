@@ -134,3 +134,8 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 - Built and verified signed Lab Build 4 with the cross-issue approval fix. Kept installed Build 3 in place for the remaining one-session native RoomPlan check.
 - Implemented the isolated, in-process authenticated return workflow and verified it with Node and Swift proof tests. See the [handoff](M3D7-SYNC-LAB-HANDOFF.md) for results and the pending hardware evidence.
+
+## M3-D.8 · Durable authenticated synchronization lab · December 9, 2026 Eastern
+
+- Added SQLite-backed resumable staging, approval transactions, scoped replay protection, expiring credentials and resource limits. Issued projects, scan transfers and visit returns publish signed ordered feed entries.
+- Verified process kills, lost acknowledgments, cross-process races, access controls, quotas and Swift/desktop interoperability. See the [handoff and test evidence](M3D8-DURABLE-SYNC-HANDOFF.md). RoomPlan hardware acceptance is tracked separately.
