@@ -159,3 +159,8 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 - Reproduced the Device Hub presentation failure with a static label that bypassed Lab startup. The original iPad process and the label control both rendered after returning to the foreground.
 - The fixture-independent cold-launch regression passed in native Xcode on iPhone and iPad, including navigation and a process restart. The existing signed Build 5 passed signature verification and remains staged. See the [diagnostic handoff](MS034-LAUNCH-HANDOFF.md) for evidence, the W9 boundary and the pending combined hardware session.
+
+## M3-D.11 · Build 5 physical checkpoint · December 9, 2026 Eastern
+
+- Updated the iPhone Lab in place first. The owner verified Projects, navigation and a saved fictional record. Updated the iPad in place after that check. Device Hub then received a security denial trying to launch the iPad app.
+- Verified the signed artifact and iPad profile registration. Opened the exact fictional Workspace 1 in the signed desktop application. The [remaining hardware gates](M3D11-PHYSICAL-COMMISSIONING.md) and [W9 exchange requirements](W9-SCAN-TO-DESIGN-REQUIREMENTS.md) are recorded.
