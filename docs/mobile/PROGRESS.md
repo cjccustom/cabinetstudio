@@ -105,3 +105,9 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 - Branch `mobile/m3d2b-desktop-exchange` from accepted `2798ec1`. The existing desktop consultation producer connects to CSX through its checksum manifest and an authoritative identity map. Return review uses the exact issued file and the existing explicit local approval workflow.
 - Native Lab scan intake previews and approves iPhone returns by project, property, floor and room. Original files and visit provenance are retained in a separate project inbox. Imported JPEG and PNG originals are retained within existing exchange limits.
 - Targeted Node, Swift and Lab simulator build verification completed independently. Simulator runtime and new physical runtime are still unverified. See the [handoff and test evidence](M3D2B-DESKTOP-INTEGRATION.md).
+
+## M3-D.3 · Desktop workspace and scan-only transfer · December 8, 2026 Eastern
+
+- Added a standalone macOS export and return-review window, backed by a persistent location catalog and the existing approval adapter. Exact issues are retained and recovered from the workspace by fingerprint.
+- Added scan-only iPhone export and iPad import approval, with a project-scoped filesystem lock. Added declared shared-coordinate eligibility and a separate native derived preview, plus PDF ink overlay and HEIC/HEIF original support.
+- Ran the [targeted independent checks](M3D3-EXCHANGE-WORKSPACE.md). The next checkpoint is native UI verification and proven shared-session capture. No owner handoff or physical testing was required.

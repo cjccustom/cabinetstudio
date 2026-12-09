@@ -10,15 +10,16 @@ struct ReceivedScanReturnsView: View {
     @State private var rooms: [ReceivedScanReturns.Room] = []
     @State private var preview: ReceivedScanReturns.Preview?
     @State private var picker = false
+    @State private var structure: URL?
     @State private var busy = false
     @State private var feedback: String?
 
     var body: some View {
         List {
             Section {
-                Button("Choose scan return from Files", systemImage: "folder") { picker = true }
+                Button("Choose scan transfer from Files", systemImage: "folder") { picker = true }
                     .disabled(busy)
-                Text("Choose the visit .csx exported from the iPhone for this project.")
+                Text("Choose a scan transfer or visit .csx from the iPhone for this project.")
                     .font(.footnote).foregroundStyle(.secondary)
                 if busy { ProgressView() }
                 if let feedback { Text(feedback).font(.footnote) }
@@ -30,12 +31,12 @@ struct ReceivedScanReturnsView: View {
                         LabeledContent("Visit", value: visit.visitedAt.formatted(date: .abbreviated, time: .shortened))
                     }
                     ForEach(preview.rooms) { room in roomLabel(room) }
-                    Button("Approve scan return") {
+                    Button("Approve scan import") {
                         perform {
                             try await inbox.approve(preview, for: project)
                             self.preview = nil
                             rooms = try await inbox.rooms(for: project)
-                            feedback = "Scan return imported."
+                            feedback = "Scans imported."
                         }
                     }.disabled(busy)
                     Button("Cancel preview", role: .cancel) {
@@ -44,6 +45,17 @@ struct ReceivedScanReturnsView: View {
                             self.preview = nil
                         }
                     }.disabled(busy)
+                }
+            }
+            let alignedGroups = ProjectPackage.sharedCoordinateGroups(in: rooms.map(\.scan))
+            if !alignedGroups.isEmpty {
+                Section("Shared-coordinate captures") {
+                    ForEach(alignedGroups.indices, id: \.self) { index in
+                        let scans = alignedGroups[index]
+                        Button("Preview combined model (\(scans.count) rooms)", systemImage: "cube") {
+                            perform { structure = try await combinedModel(scans) }
+                        }.disabled(busy)
+                    }
                 }
             }
             let floors = Dictionary(grouping: rooms) { $0.scan.location.propertyID + "/" + $0.scan.location.floorID }
@@ -58,6 +70,10 @@ struct ReceivedScanReturnsView: View {
             }
         }
         .navigationTitle("Received room scans")
+        .quickLookPreview($structure)
+        .onChange(of: structure) { previous, _ in
+            if let previous { try? FileManager.default.removeItem(at: previous) }
+        }
         .task {
             do { rooms = try await inbox.rooms(for: project) }
             catch { feedback = error.localizedDescription }
@@ -69,6 +85,25 @@ struct ReceivedScanReturnsView: View {
                 preview = try await inbox.preview(result.get(), for: project)
             }
         }
+    }
+
+    private func combinedModel(_ scans: [ProjectPackage.Scan]) async throws -> URL {
+        var originals: [CapturedRoom] = []
+        for scan in scans {
+            guard let room = rooms.first(where: { $0.scan == scan }),
+                  let asset = room.assets.first(where: { $0.role == .scanJSON }) else {
+                throw ProjectPackage.ManifestError("A shared-coordinate room has no original capture.")
+            }
+            let url = try await IntegratedProjectFiles.local.historicalCopy(asset, from: room.source)
+            originals.append(try JSONDecoder().decode(CapturedRoom.self, from: Data(contentsOf: url, options: .mappedIfSafe)))
+        }
+        let built = try await StructureBuilder(options: []).capturedStructure(from: originals)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "Combined RoomPlan")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // The viewer gets a derived file. Originals stay under their immutable package IDs.
+        let file = folder.appending(path: UUID().uuidString + ".usdz")
+        try built.export(to: file)
+        return file
     }
 
     private func roomLabel(_ room: ReceivedScanReturns.Room) -> some View {

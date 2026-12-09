@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants, closeSync, copyFileSync, existsSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync,
          readdirSync, readSync, realpathSync, rmdirSync, unlinkSync, writeSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const MiB = 1024 * 1024;
 const magic = Buffer.from('CSX2\n');
@@ -12,7 +13,7 @@ const checksum = /^[0-9a-f]{64}$/;
 const stamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const media = {
   proposal: ['application/pdf'], drawings: ['application/pdf'], annotatedPDF: ['application/pdf'],
-  rendering: ['image/png', 'image/jpeg'], photograph: ['image/png', 'image/jpeg'],
+  rendering: ['image/png', 'image/jpeg'], photograph: ['image/png', 'image/jpeg', 'image/heic', 'image/heif'],
   scanJSON: ['application/json'], scanUSDZ: ['model/vnd.usdz+zip'],
 };
 
@@ -86,8 +87,11 @@ function validate(m) {
     requireThat(rooms.size, 'Project has no locations');
     return;
   }
-  requireThat(m.direction === 'visitReturn' && m.snapshot == null && m.previousProjectRevisionID == null && m.visits.length &&
-    m.assets.every(a => ['annotatedPDF', 'scanJSON', 'scanUSDZ', 'photograph'].includes(a.role)), 'Invalid visit return');
+  const transferOnly = m.direction === 'scanTransfer';
+  const allowedAssets = transferOnly ? ['scanJSON', 'scanUSDZ'] : ['annotatedPDF', 'scanJSON', 'scanUSDZ', 'photograph'];
+  requireThat((transferOnly || m.direction === 'visitReturn') && m.snapshot == null && m.previousProjectRevisionID == null &&
+    (transferOnly ? !m.visits.length && m.issuedFingerprint != null && m.scans.some(s => s.format === 'roomPlan') : m.visits.length) &&
+    m.assets.every(a => allowedAssets.includes(a.role)), 'Invalid visit return or scan-only transfer');
   if (m.issuedFingerprint != null) requireThat(typeof m.issuedFingerprint === 'string' && checksum.test(m.issuedFingerprint), 'Invalid issued fingerprint');
   unique(m.visits.map(v => v.revisionID));
   unique(m.scans.map(s => s.revisionID));
@@ -133,6 +137,10 @@ function validate(m) {
   const referenced = [];
   for (const s of m.scans) {
     id(s.scanID); location(s.location); date(s.recordedAt);
+    if (s.captureSpace != null) {
+      id(s.captureSpace.id);
+      requireThat(s.format === 'roomPlan' && s.captureSpace.method === 'continuousARSession', 'Invalid AR coordinate-space provenance');
+    }
     if (s.previousRevisionID != null) id(s.previousRevisionID);
     requireThat(s.standing === 'estimated' && s.previousRevisionID !== s.revisionID &&
       descriptors.get(s.jsonAssetID)?.role === 'scanJSON' &&
@@ -218,6 +226,10 @@ function pack(designPath, configPath, output) {
 }
 
 function packConsultation(packet, configPath, output) {
+  return packPacket(packet, readJSON(configPath), output);
+}
+
+function packPacket(packet, config, output) {
   const manifest = readJSON(fixturePath('manifest.json', packet));
   list(manifest.files);
   const descriptions = new Map(manifest.files.map(entry => [entry.name, entry.sha256]));
@@ -243,7 +255,6 @@ function packConsultation(packet, configPath, output) {
   };
   const design = JSON.parse(verify(designName, manifest.design?.sha256, true));
   verify(proposalName, manifest.proposal?.sha256, false);
-  const config = readJSON(configPath);
   list(config.assets);
   requireThat(config.assets.some(a => a.role === 'proposal' && a.file === '1 Proposal v1 as sent.pdf') &&
     config.assets.some(a => a.role === 'drawings' && a.file === '2 Drawings.pdf') &&
@@ -252,21 +263,33 @@ function packConsultation(packet, configPath, output) {
   return packIssued(design, config, packet, output, descriptions);
 }
 
+function packSelected(design, config, files, output) {
+  const assets = [
+    { role: 'proposal', title: 'Issued proposal', mediaType: 'application/pdf', file: files[0] },
+    { role: 'drawings', title: 'Issued drawings', mediaType: 'application/pdf', file: files[1] },
+  ];
+  requireThat(assets.every(asset => isAbsolute(asset.file) && lstatSync(asset.file).isFile()),
+    'Choose two regular issued PDF files.');
+  return packIssued(design, { ...config, assets }, null, output);
+}
+
 function packIssued(design, config, base, output, expectedHashes) {
   id(design.projectId);
   requireThat(design.projectId === config.projectID, 'Export map does not match the authoritative design project ID');
   list(config.assets);
   const inputs = config.assets.map(input => {
-    const file = fixturePath(input.file, base);
+    const file = base == null ? input.file : fixturePath(input.file, base);
     const fd = openSync(file, 'r');
     try {
       const byteCount = fstatSync(fd).size;
       requireThat(byteCount > 0 && byteCount <= 128 * MiB, 'Attachment size limit exceeded');
-      const { id, title, role, mediaType } = input;
+      const { title, role, mediaType } = input;
+      if (base == null) requireThat(readExact(fd, 5, 0).toString() === "%PDF-", "An issued file is not a PDF");
       const sha256 = transfer(fd, byteCount, 0);
       requireThat(!expectedHashes || expectedHashes.get(input.file) === sha256,
         'Issued attachment changed or is missing from the consultation packet manifest');
-      return { file, asset: { id, title, role, mediaType, byteCount, sha256 } };
+      const assetID = base == null ? role + ":" + sha256 : input.id;
+      return { file, asset: { id: assetID, title, role, mediaType, byteCount, sha256 } };
     } finally { closeSync(fd); }
   });
   const client = design.client ?? {};
@@ -406,25 +429,39 @@ function summarize(m) {
     visits: m.visits.length, scans: m.scans.length, attachments: m.assets.map(a => ({ id: a.id, role: a.role, sha256: a.sha256 })) };
 }
 
-try {
-  const [command, ...args] = process.argv.slice(2);
-  let result;
-  if (command === 'pack' && args.length === 3) result = pack(...args);
-  else if (command === 'pack-consultation' && args.length === 3) result = packConsultation(...args);
-  else if (command === 'verify' && args.length === 1) result = summarize(inspect(args[0]).manifest);
-  else if (command === 'extract' && args.length === 3) result = extract(...args);
-  else if (command === 'review' && args.length === 3) result = review(...args);
-  else if (command === 'approve' && args.length === 4) {
-    const [issued, returned, archive, reviewedToken] = args;
-    mkdirSync(archive, { recursive: true });
-    const lock = resolve(archive, '.approval-lock');
-    mkdirSync(lock);
-    try {
-      result = review(issued, returned, archive, reviewedToken);
-    } finally { rmdirSync(lock); }
-  } else throw new Error('Usage: pack DESIGN MAP OUT | pack-consultation PACKET MAP OUT | verify FILE | extract FILE ASSET_ID OUT | review ISSUED RETURN ARCHIVE | approve ISSUED RETURN ARCHIVE APPROVAL_TOKEN');
-  process.stdout.write(JSON.stringify(result, null, 2) + '\n');
-} catch (error) {
-  console.error('Exchange: ' + error.message);
-  process.exitCode = 1;
+function approve(issued, returned, archive, reviewedToken) {
+  return withLock(archive + '.approval-lock', () => review(issued, returned, archive, reviewedToken));
 }
+
+function withLock(path, action) {
+  mkdirSync(dirname(resolve(path)), { recursive: true });
+  try { mkdirSync(path); }
+  catch (error) {
+    if (error.code === 'EEXIST') throw new Error('An operation is already active for this archive. Try again.');
+    throw error;
+  }
+  try { return action(); }
+  finally { rmdirSync(path); }
+}
+
+export { approve, hash, inspect, packPacket, packSelected, readJSON, review, stable, withLock };
+
+function main() {
+  try {
+    const [command, ...args] = process.argv.slice(2);
+    let result;
+    if (command === 'pack' && args.length === 3) result = pack(...args);
+    else if (command === 'pack-consultation' && args.length === 3) result = packConsultation(...args);
+    else if (command === 'verify' && args.length === 1) result = summarize(inspect(args[0]).manifest);
+    else if (command === 'extract' && args.length === 3) result = extract(...args);
+    else if (command === 'review' && args.length === 3) result = review(...args);
+    else if (command === 'approve' && args.length === 4) result = approve(...args);
+    else throw new Error('Usage: pack DESIGN MAP OUT | pack-consultation PACKET MAP OUT | verify FILE | extract FILE ASSET_ID OUT | review ISSUED RETURN ARCHIVE | approve ISSUED RETURN ARCHIVE APPROVAL_TOKEN');
+    process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+  } catch (error) {
+    console.error('Exchange: ' + error.message);
+    process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main();

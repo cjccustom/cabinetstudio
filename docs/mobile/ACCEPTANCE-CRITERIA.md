@@ -203,3 +203,9 @@ See [M2-B handoff](M2B-HANDOFF.md) for evidence and remaining coverage.
 - **Verified with synthetic data.** Producer-format outbox to issued CSX, exact issued document bytes, dated visit return, explicit desktop review approval and replay protection.
 - **Verified at persistence and validation level.** iPad-targeted scan inbox requires the exact issued base and approval, retains two checksum-verified scan pairs under authoritative room IDs and reopens its local inventory. The iPad Files route and Quick Look runtime await simulator/device evidence.
 - **Verified with local assets.** JPEG and PNG bytes retained through return. PDF vector quality, original camera/HEIC capture, cross-device drafts, shared-coordinate merge and production sender authentication remain open.
+
+## M3-D.3 · Desktop workspace and scan transfer
+
+- **Verified independently.** Desktop engine can generate and retain identities, export a project without an export map, and approve an exact verified return. Competing mobile imports produce one approval. Scan export keeps its draft open.
+- **Verified independently.** A rotated/cropped synthetic PDF retains its displayed page size and searchable text with the working-copy overlay. Issued files remain separate.
+- **Pending.** Full native UI run, iPad share/picker and derived model runtime, native HEIC import, continuous AR capture alignment and full-resolution camera acquisition.

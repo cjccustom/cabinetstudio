@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Approved incoming packages are a read-only collection, separate from local meetings and captures.
@@ -26,7 +27,7 @@ actor ReceivedScanReturns {
     private let root: URL
     private let catalog: IntegratedProjectCatalog
     private let manager = FileManager.default
-    private var removedStalePreviews = false
+    private var prunedOldPreviews = false
     private var staging: URL { root.appending(path: "Preview") }
 
     init(root: URL, catalog: IntegratedProjectCatalog) {
@@ -35,14 +36,21 @@ actor ReceivedScanReturns {
     }
 
     func preview(_ url: URL, for project: ProjectID) async throws -> Preview {
-        if !removedStalePreviews {
-            try? manager.removeItem(at: staging)
-            removedStalePreviews = true
-        }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let incoming = try Package.inspect(url)
         try manager.createDirectory(at: staging, withIntermediateDirectories: true)
+        if !prunedOldPreviews {
+            prunedOldPreviews = true
+            let expiration = Date().addingTimeInterval(-86_400)
+            let files = try manager.contentsOfDirectory(at: staging, includingPropertiesForKeys: [.contentModificationDateKey])
+            for file in files where file.pathExtension == "csx" {
+                if let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                   modified < expiration {
+                    try? manager.removeItem(at: file)
+                }
+            }
+        }
         let pending = staging.appending(path: UUID().uuidString + ".csx")
         do {
             try manager.copyItem(at: url, to: pending)
@@ -50,7 +58,8 @@ actor ReceivedScanReturns {
             guard staged.fingerprint == incoming.fingerprint else {
                 throw Package.ManifestError("The scan return changed while it was being copied.")
             }
-            let rooms = try await validate(staged, for: project)
+            let issued = try await catalog.issuedEntries(for: project)
+            let rooms = try validate(staged, for: project, issued: issued)
             return Preview(source: staged, rooms: rooms)
         } catch {
             try? manager.removeItem(at: pending)
@@ -63,14 +72,21 @@ actor ReceivedScanReturns {
     }
 
     func approve(_ preview: Preview, for project: ProjectID) async throws {
-        let staged = try Package.inspect(preview.source.file)
-        guard staged.fingerprint == preview.source.fingerprint else {
-            throw Package.ManifestError("The scan return changed after preview.")
-        }
-        _ = try await validate(staged, for: project)
+        let issued = try await catalog.issuedEntries(for: project)
         let destination = approvedFolder(project)
         try manager.createDirectory(at: destination, withIntermediateDirectories: true)
+        // No suspension between lock acquisition, conflict review, and publication.
+        let fd = open(destination.appending(path: ".approval.lock").path, O_CREAT | O_RDWR, 0o600)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(fd) }
+        guard flock(fd, LOCK_EX) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let staged = try Package.inspect(preview.source.file)
+        guard staged.fingerprint == preview.source.fingerprint else {
+            throw Package.ManifestError("The scan transfer changed after preview.")
+        }
+        _ = try validate(staged, for: project, issued: issued)
         try manager.moveItem(at: staged.file, to: destination.appending(path: staged.manifest.packageID + ".csx"))
+
     }
 
     func rooms(for project: ProjectID) async throws -> [Room] {
@@ -78,17 +94,19 @@ actor ReceivedScanReturns {
         let rooms = try history(project).flatMap { source in
             scanRooms(source, base: try exactBase(source, issued: issued)).filter { $0.scan.format == .roomPlan }
         }
-        return Dictionary(grouping: rooms, by: \.id).values.compactMap(\.first).sorted {
+        return Dictionary(grouping: rooms, by: \.id).values.compactMap { copies in
+            copies.first { $0.source.manifest.direction == .visitReturn } ?? copies.first
+        }.sorted {
             if $0.scan.recordedAt == $1.scan.recordedAt { return $0.id < $1.id }
             return $0.scan.recordedAt > $1.scan.recordedAt
         }
     }
 
-    private func validate(_ source: Package.Verified, for project: ProjectID) async throws -> [Room] {
-        guard source.manifest.direction == .visitReturn, source.manifest.project == project else {
-            throw Package.ManifestError("Choose a visit return for this project.")
+    private func validate(_ source: Package.Verified, for project: ProjectID,
+                          issued: [IntegratedProjectCatalog.Entry]) throws -> [Room] {
+        guard source.manifest.direction != .project, source.manifest.project == project else {
+            throw Package.ManifestError("Choose a scan transfer or visit return for this project.")
         }
-        let issued = try await catalog.issuedEntries(for: project)
         let base = try exactBase(source, issued: issued)
         try source.manifest.validateReturn(against: base.manifest)
         let previous = try history(project)
@@ -108,6 +126,11 @@ actor ReceivedScanReturns {
         for prior in previous {
             for room in scanRooms(prior, base: try exactBase(prior, issued: issued)) {
                 revisions[room.id] = room
+            }
+        }
+        if source.manifest.direction == .scanTransfer, candidates.allSatisfy({ revisions[$0.id] != nil }) {
+            if candidates.allSatisfy({ revisions[$0.id]?.scan == $0.scan && revisions[$0.id]?.assets == $0.assets }) {
+                throw Package.ManifestError("These scan revisions have already been imported.")
             }
         }
         for room in candidates {

@@ -145,6 +145,21 @@ struct ConsultationInkView: View {
         for (index, data) in marks.ink {
             guard let sheet = document.page(at: index) else { continue }
             let drawing = try PKDrawing(data: data)
+            if asset.mediaType == "application/pdf", let page = sheet.pageRef {
+                let bounds = PDFInkOverlay.displayedBounds(page)
+                guard bounds.width > 0, bounds.height > 0 else {
+                    throw ProjectPackage.ManifestError("The source PDF page has invalid bounds.")
+                }
+                let inkBounds = CGRect(x: 0, y: 0, width: 1000, height: 1000 * bounds.height / bounds.width)
+                guard let ink = drawing.image(from: inkBounds, scale: 1.5).cgImage,
+                      let bytes = PDFInkOverlay.pageData(page, ink: ink),
+                      let marked = PDFDocument(data: bytes)?.page(at: 0) else {
+                    throw ProjectPackage.ManifestError("The PDF ink overlay could not be saved.")
+                }
+                document.removePage(at: index)
+                document.insert(marked, at: index)
+                continue
+            }
             let paper = sheet.thumbnail(of: CGSize(width: 1800, height: 1800), for: .cropBox)
             let size = paper.size
             let inkBounds = CGRect(origin: .zero, size: CGSize(width: 1000, height: 1000 * size.height / size.width))

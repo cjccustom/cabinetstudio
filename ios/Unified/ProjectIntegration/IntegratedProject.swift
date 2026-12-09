@@ -213,15 +213,8 @@ actor IntegratedProjectFiles {
         maintainStorage()
         let directory = root.appending(path: "Issued Copies")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let suffix: String
-        switch asset.mediaType {
-        case "application/pdf": suffix = ".pdf"
-        case "image/png": suffix = ".png"
-        case "application/json": suffix = ".json"
-        case "model/vnd.usdz+zip": suffix = ".usdz"
-        default: suffix = ".jpg"
-        }
-        let url = directory.appending(path: asset.sha256 + suffix)
+        let suffix = Package.Asset.fileExtension(for: asset.mediaType)
+        let url = directory.appending(path: asset.sha256 + "." + suffix)
         if FileManager.default.fileExists(atPath: url.path) {
             do {
                 try Package.verify(asset, at: url)
@@ -294,7 +287,7 @@ actor IntegratedProjectFiles {
     }
 
     func photoFile(_ photo: Photo, project: IntegratedProject, meeting: ConsultationMeeting) throws -> URL {
-        let suffix = photo.asset.mediaType == "image/png" ? ".png" : ".jpg"
+        let suffix = "." + Package.Asset.fileExtension(for: photo.asset.mediaType)
         let file = photoFolder(in: project, meeting: meeting).appending(path: photo.id + suffix)
         try Package.verify(photo.asset, at: file)
         return file
@@ -307,12 +300,12 @@ actor IntegratedProjectFiles {
             throw Package.ManifestError("Choose a room before saving the photograph.")
         }
         guard Package.Asset.Role.photograph.accepts(mediaType), (1...Package.assetLimit).contains(bytes.count) else {
-            throw Package.ManifestError("Choose a JPEG or PNG photograph no larger than 128 MiB.")
+            throw Package.ManifestError("Choose a supported photograph no larger than 128 MiB.")
         }
         let folder = photoFolder(in: project, meeting: meeting)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let id = UUID().uuidString.lowercased()
-        let url = folder.appending(path: id + (mediaType == "image/png" ? ".png" : ".jpg"))
+        let url = folder.appending(path: id + "." + Package.Asset.fileExtension(for: mediaType))
         try bytes.write(to: url, options: .atomic)
         do {
             let room = project.entry.snapshot.rooms.first { $0.location == location }?.roomName ?? "Room"
@@ -454,10 +447,54 @@ actor IntegratedProjectFiles {
                 }
         }
         let recordedScanIDs = Set(prior.flatMap { $0.manifest.scans.map(\.revisionID) })
-        var scans: [Package.Scan] = []
         let temp = root.appending(path: "Return Staging").appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temp) }
+        let captured = try await scanInputs(project, excluding: recordedScanIDs, staging: temp)
+        let scans = captured.scans
+        inputs += captured.assets
+        guard draft != VisitDraft() || !inputs.isEmpty else {
+            throw Package.ManifestError("Add meeting notes, a saved annotated copy, a photo or a new room scan before recording.")
+        }
+        let package = Package(direction: .visitReturn, packageID: meeting.id, createdAt: now,
+                              project: source.project, projectRevisionID: source.projectRevisionID,
+                              previousProjectRevisionID: nil, snapshot: nil, assets: inputs.map(\.asset), visits: [visit], scans: scans,
+                              sitePhotos: photos.isEmpty ? nil : photos.map(\.metadata),
+                              issuedFingerprint: project.entry.source.fingerprint)
+        try package.validateReturn(against: source)
+        let folder = returnFolder(in: project)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try package.write(folder.appending(path: package.packageID + ".csx"), inputs: inputs)
+    }
+
+    func exportScans(_ project: IntegratedProject, to folder: URL = IntegratedProjectCatalog.incomingFolder) async throws -> URL {
+        let base = try Package.inspect(project.entry.source.file)
+        guard base.fingerprint == project.entry.source.fingerprint else {
+            throw Package.ManifestError("The issued project changed. Reopen it before exporting scans.")
+        }
+        let temp = root.appending(path: "Return Staging").appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let captured = try await scanInputs(project, excluding: [], staging: temp)
+        guard captured.scans.contains(where: { $0.format == .roomPlan }) else {
+            throw Package.ManifestError("Capture a RoomPlan scan before exporting.")
+        }
+        let id = UUID().uuidString.lowercased()
+        let package = Package(direction: .scanTransfer, packageID: id, createdAt: Date(),
+                              project: base.manifest.project, projectRevisionID: base.manifest.projectRevisionID,
+                              previousProjectRevisionID: nil, snapshot: nil, assets: captured.assets.map(\.asset),
+                              visits: [], scans: captured.scans, issuedFingerprint: base.fingerprint)
+        try package.validateReturn(against: base.manifest)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let target = folder.appending(path: "scans-" + id + ".csx")
+        try package.write(target, inputs: captured.assets)
+        return target
+    }
+
+    private func scanInputs(_ project: IntegratedProject, excluding excluded: Set<String>, staging: URL) async throws
+        -> (scans: [Package.Scan], assets: [Package.Input]) {
+        var scans: [Package.Scan] = []
+        var inputs: [Package.Input] = []
         let library = scanLibrary(project)
         for room in project.entry.snapshot.rooms {
             let history = try await library.history(in: project.nativeLocation(room.location))
@@ -465,12 +502,12 @@ actor IntegratedProjectFiles {
             guard let first = history.revisions.first else { continue }
             for revision in history.revisions {
                 let id = revision.id.uuidString.lowercased()
-                guard !recordedScanIDs.contains(id) else { continue }
+                guard !excluded.contains(id) else { continue }
                 let json: URL
                 let usd: URL?
                 switch revision.source {
                 case .legacy(let data, _):
-                    json = temp.appending(path: id + ".json")
+                    json = staging.appending(path: id + ".json")
                     try data.write(to: json)
                     usd = nil
                 case .roomPlan(_, let originalJSON, let usdz):
@@ -494,19 +531,9 @@ actor IntegratedProjectFiles {
                                    jsonAssetID: jsonID, usdzAssetID: modelID))
             }
         }
-        guard draft != VisitDraft() || !inputs.isEmpty else {
-            throw Package.ManifestError("Add meeting notes, a saved annotated copy, a photo or a new room scan before recording.")
-        }
-        let package = Package(direction: .visitReturn, packageID: meeting.id, createdAt: now,
-                              project: source.project, projectRevisionID: source.projectRevisionID,
-                              previousProjectRevisionID: nil, snapshot: nil, assets: inputs.map(\.asset), visits: [visit], scans: scans,
-                              sitePhotos: photos.isEmpty ? nil : photos.map(\.metadata),
-                              issuedFingerprint: project.entry.source.fingerprint)
-        try package.validateReturn(against: source)
-        let folder = returnFolder(in: project)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try package.write(folder.appending(path: package.packageID + ".csx"), inputs: inputs)
+        return (scans, inputs)
     }
+
 
     private func returnFolder(in project: IntegratedProject) -> URL {
         root.appending(path: "Visit History").appending(path: project.entry.key)

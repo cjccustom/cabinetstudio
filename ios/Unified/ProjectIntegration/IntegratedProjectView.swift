@@ -366,6 +366,9 @@ private struct RecordedConsultationView: View {
 private struct IntegratedRoomScanView: View {
     let project: IntegratedProject
     @State private var library: RoomScanLibrary?
+    @State private var scanExport: URL?
+    @State private var exporting = false
+    @State private var exportFeedback: String?
 
     var body: some View {
         Group {
@@ -377,6 +380,29 @@ private struct IntegratedRoomScanView: View {
             }
         }
         .task { library = await IntegratedProjectFiles.local.scanLibrary(project) }
+        .toolbar {
+            Button("Prepare scan transfer", systemImage: "square.and.arrow.up") {
+                exporting = true
+                scanExport = nil
+                exportFeedback = nil
+                Task {
+                    defer { exporting = false }
+                    do { scanExport = try await IntegratedProjectFiles.local.exportScans(project) }
+                    catch { exportFeedback = error.localizedDescription }
+                }
+            }
+            .disabled(library == nil || exporting)
+        }
+        .safeAreaInset(edge: .bottom) {
+            if exporting {
+                ProgressView("Preparing scan transfer").padding().background(.regularMaterial)
+            } else if let scanExport {
+                ShareLink(item: scanExport) { Label("Share scans to iPad", systemImage: "square.and.arrow.up") }
+                    .padding().background(.regularMaterial)
+            } else if let exportFeedback {
+                Text(exportFeedback).font(.footnote).padding().background(.regularMaterial)
+            }
+        }
     }
 
     private var fixture: URL? {

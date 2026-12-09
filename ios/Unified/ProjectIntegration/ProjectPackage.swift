@@ -8,7 +8,7 @@ struct ProjectPackage: Codable, Equatable, Sendable {
     static let fileLimit = 512 * 1024 * 1024
     static let fileExtension = "csx"
 
-    enum Direction: String, Codable, Sendable { case project, visitReturn }
+    enum Direction: String, Codable, Sendable { case project, visitReturn, scanTransfer }
 
     var format = "cabinet-studio.project-exchange"
     var version = 2
@@ -65,12 +65,25 @@ struct ProjectPackage: Codable, Equatable, Sendable {
             func accepts(_ type: String) -> Bool {
                 switch self {
                 case .proposal, .drawings, .annotatedPDF: type == "application/pdf"
-                case .rendering, .photograph: ["image/jpeg", "image/png"].contains(type)
+                case .rendering: ["image/jpeg", "image/png"].contains(type)
+                case .photograph: ["image/jpeg", "image/png", "image/heic", "image/heif"].contains(type)
                 case .scanJSON: type == "application/json"
                 case .scanUSDZ: type == "model/vnd.usdz+zip"
                 }
             }
         }
+        static func fileExtension(for mediaType: String) -> String {
+            switch mediaType {
+            case "application/pdf": "pdf"
+            case "image/png": "png"
+            case "image/heic": "heic"
+            case "image/heif": "heif"
+            case "application/json": "json"
+            case "model/vnd.usdz+zip": "usdz"
+            default: "jpg"
+            }
+        }
+
         let id: String
         let title: String
         let role: Role
@@ -88,6 +101,12 @@ struct ProjectPackage: Codable, Equatable, Sendable {
         let recordedAt: Date
     }
 
+    struct CaptureSpace: Codable, Equatable, Sendable {
+        enum Method: String, Codable, Sendable { case continuousARSession }
+        let id: String
+        let method: Method
+    }
+
     struct Scan: Codable, Equatable, Sendable {
         let scanID: String
         let revisionID: String
@@ -98,6 +117,19 @@ struct ProjectPackage: Codable, Equatable, Sendable {
         let standing: ConsultationExchange.Scan.Standing
         let jsonAssetID: String
         let usdzAssetID: String?
+        var captureSpace: CaptureSpace? = nil
+    }
+
+    /// Only explicit common origins can qualify. Floor names and capture times do not establish alignment.
+    static func sharedCoordinateGroups(in scans: [Scan]) -> [[Scan]] {
+        let declared = scans.filter { $0.format == .roomPlan && $0.captureSpace != nil }
+        let bySpace = Dictionary(grouping: declared) { $0.captureSpace?.id ?? "" }
+        return bySpace.keys.sorted().compactMap { id in
+            guard let members = bySpace[id], members.count > 1,
+                  Set(members.map(\.location.propertyID)).count == 1,
+                  Set(members.map(\.location)).count == members.count else { return nil }
+            return members.sorted { $0.revisionID < $1.revisionID }
+        }
     }
 
     struct ManifestError: LocalizedError {
@@ -286,10 +318,13 @@ struct ProjectPackage: Codable, Equatable, Sendable {
                     throw ManifestError("The project repeats a location or labels one ID inconsistently.")
                 }
             }
-        case .visitReturn:
-            guard snapshot == nil, previousProjectRevisionID == nil, !visits.isEmpty,
-                  assets.allSatisfy({ [.annotatedPDF, .scanJSON, .scanUSDZ, .photograph].contains($0.role) }) else {
-                throw ManifestError("A visit return must reference a project revision and contain visit records.")
+        case .visitReturn, .scanTransfer:
+            let isTransfer = direction == .scanTransfer
+            let allowed: Set<Asset.Role> = isTransfer ? [.scanJSON, .scanUSDZ] : [.annotatedPDF, .scanJSON, .scanUSDZ, .photograph]
+            guard snapshot == nil, previousProjectRevisionID == nil, assets.allSatisfy({ allowed.contains($0.role) }),
+                  isTransfer ? (visits.isEmpty && issuedFingerprint != nil && scans.contains { $0.format == .roomPlan })
+                             : !visits.isEmpty else {
+                throw ManifestError("Invalid visit return or scan-only transfer.")
             }
             if let issuedFingerprint {
                 guard issuedFingerprint.utf8.count == 64, issuedFingerprint.utf8.allSatisfy({
@@ -314,6 +349,12 @@ struct ProjectPackage: Codable, Equatable, Sendable {
             for scan in scans {
                 try Self.checkIDs([scan.scanID] + [scan.previousRevisionID].compactMap { $0 })
                 try Self.checkLocation(scan.location)
+                if let space = scan.captureSpace {
+                    try Self.checkIDs([space.id])
+                    guard scan.format == .roomPlan else {
+                        throw ManifestError("Only RoomPlan scans can declare an AR coordinate space.")
+                    }
+                }
                 guard roles[scan.jsonAssetID] == .scanJSON, scan.previousRevisionID != scan.revisionID,
                       scan.format == .legacy ? scan.usdzAssetID == nil : scan.usdzAssetID.flatMap({ roles[$0] }) == .scanUSDZ else {
                     throw ManifestError("A scan has an invalid predecessor or original asset reference.")
@@ -324,7 +365,7 @@ struct ProjectPackage: Codable, Equatable, Sendable {
 
     func validateReturn(against source: ProjectPackage) throws {
         try validate()
-        guard direction == .visitReturn, source.direction == .project, let snapshot = source.snapshot,
+        guard direction != .project, source.direction == .project, let snapshot = source.snapshot,
               project == source.project, projectRevisionID == source.projectRevisionID else {
             throw ManifestError("This visit return belongs to another issued project revision.")
         }
@@ -333,7 +374,9 @@ struct ProjectPackage: Codable, Equatable, Sendable {
         let annotatable = issued.union(source.assets.filter { $0.role == .rendering }.map(\.id))
         let envelope = ConsultationExchange(packageID: packageID, createdAt: createdAt, project: project,
                                             documents: [], visits: visits, scans: [])
-        try envelope.validate(in: .init(project: project, locations: locations))
+        if direction == .visitReturn {
+            try envelope.validate(in: .init(project: project, locations: locations))
+        }
         guard visits.allSatisfy({ Set($0.issuedDocumentRevisionIDs).isSubset(of: issued) }),
               scans.allSatisfy({ locations.contains($0.location) }),
               (sitePhotos ?? []).allSatisfy({ locations.contains($0.location) }),

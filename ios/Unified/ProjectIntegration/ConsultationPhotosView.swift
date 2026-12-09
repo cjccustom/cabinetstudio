@@ -29,7 +29,7 @@ struct ConsultationPhotosView: View {
                     Label("Import from Photos", systemImage: "photo.on.rectangle")
                 }
                 .disabled(room == nil || busy)
-                Text("Imported JPEG and PNG files keep their original bytes, including any location metadata. A visit export includes these files.")
+                Text("Imported JPEG, PNG and HEIF files keep their original bytes, including any location metadata. A visit export includes these files.")
                     .font(.footnote).foregroundStyle(.secondary)
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
                     Button("Take photograph", systemImage: "camera") { showCamera = true }
@@ -149,11 +149,13 @@ private struct ImportedPhotograph: Transferable {
               let image = ConsultationImages.thumbnail(url) else {
             throw ProjectPackage.ManifestError("Choose a readable photograph under 128 MiB.")
         }
-        switch type as String {
-        case UTType.jpeg.identifier, UTType.png.identifier:
-            self.init(bytes: try Data(contentsOf: url),
-                      mediaType: type as String == UTType.png.identifier ? "image/png" : "image/jpeg")
-        default:
+        let originalTypes = [
+            UTType.jpeg.identifier: "image/jpeg", UTType.png.identifier: "image/png",
+            UTType.heic.identifier: "image/heic", UTType.heif.identifier: "image/heif",
+        ]
+        if let type = originalTypes[type as String] {
+            self.init(bytes: try Data(contentsOf: url), mediaType: type)
+        } else {
             guard let converted = image.jpegData(compressionQuality: 0.86) else {
                 throw ProjectPackage.ManifestError("The photograph could not be converted to JPEG.")
             }

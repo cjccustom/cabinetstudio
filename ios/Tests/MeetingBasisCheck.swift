@@ -62,6 +62,17 @@ struct MeetingBasisCheck {
             try await reopened.record(second, meeting: same, visitedAt: Date())
             fatalError("Allowed recording using the newer issued revision")
         } catch is ProjectPackage.ManifestError { }
+        let transferFolder = root.appending(path: "Scan Transfer")
+        let transferURL = try await reopened.exportScans(pinned, to: transferFolder)
+        let transfer = try ProjectPackage.inspect(transferURL)
+        precondition(transfer.manifest.direction == .scanTransfer && transfer.manifest.visits.isEmpty &&
+                     transfer.manifest.assets.allSatisfy { [.scanJSON, .scanUSDZ].contains($0.role) })
+        guard case .bound(let afterExport, _) = try await reopened.openMeeting(in: second) else {
+            fatalError("Scan export closed the meeting")
+        }
+        let unpublished = try await reopened.returns(in: second)
+        precondition(afterExport.id == same.id && unpublished.isEmpty)
+
         try await reopened.record(pinned, meeting: same, visitedAt: Date())
         let returns = try await reopened.returns(in: second)
         precondition(returns.count == 1)
@@ -149,6 +160,49 @@ struct MeetingBasisCheck {
             fatalError("Accepted duplicate scan return")
         } catch is ProjectPackage.ManifestError { }
         print("PASS approved-only RoomPlan intake, missing base and corrupt input rejection, offline restart, cache repair and replay protection")
+
+        // Two independent inbox instances preview accepted bytes before either can publish.
+        let raceRoot = root.appending(path: "Concurrent Inbox")
+        let left = ReceivedScanReturns(root: raceRoot, catalog: catalog)
+        let right = ReceivedScanReturns(root: raceRoot, catalog: catalog)
+        let firstPreview = try await left.preview(transferURL, for: projector)
+        var conflictingScans = transfer.manifest.scans
+        let space = ProjectPackage.CaptureSpace(id: "fictional-shared-origin", method: .continuousARSession)
+        precondition(ProjectPackage.sharedCoordinateGroups(in: conflictingScans).isEmpty)
+        for index in conflictingScans.indices { conflictingScans[index].captureSpace = space }
+        precondition(ProjectPackage.sharedCoordinateGroups(in: conflictingScans).map(\.count) == [2])
+        precondition(ProjectPackage.sharedCoordinateGroups(in: [conflictingScans[0], conflictingScans[0]]).isEmpty)
+        let conflicting = ProjectPackage(direction: .scanTransfer, packageID: "conflicting-transfer", createdAt: Date(),
+                                         project: projector, projectRevisionID: transfer.manifest.projectRevisionID,
+                                         previousProjectRevisionID: nil, snapshot: nil, assets: transfer.manifest.assets,
+                                         visits: [], scans: conflictingScans, issuedFingerprint: transfer.manifest.issuedFingerprint)
+        let variant = transferFolder.appending(path: "variant.csx")
+        try conflicting.write(variant, inputs: transfer.manifest.assets.map { ($0, output.appending(path: $0.id)) })
+        let secondPreview = try await right.preview(variant, for: projector)
+        @Sendable func attempt(_ store: ReceivedScanReturns, _ preview: ReceivedScanReturns.Preview) async throws -> Bool {
+            do {
+                try await store.approve(preview, for: projector)
+                return true
+            } catch is ProjectPackage.ManifestError {
+                await store.dismiss(preview)
+                return false
+            }
+        }
+        func race() async throws -> [Bool] {
+            async let first = attempt(left, firstPreview)
+            async let second = attempt(right, secondPreview)
+            return try await [first, second]
+        }
+        let approvals = try await race()
+        let approvedRooms = try await left.rooms(for: projector)
+        precondition(approvals.filter { $0 }.count == 1 && approvedRooms.count == 2)
+        let winningBytes = approvals[0] ? transferURL : variant
+        do {
+            _ = try await left.preview(winningBytes, for: projector)
+            fatalError("Accepted a duplicate scan-only transfer")
+        } catch is ProjectPackage.ManifestError { }
+        print("PASS scan-only export left the draft open, shared-space eligibility, and concurrent conflicting approval with one winner")
+
 
 
         // Simulate the old metadata schema, which had no revision fields.
