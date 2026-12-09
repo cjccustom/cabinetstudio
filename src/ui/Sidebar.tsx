@@ -43,27 +43,35 @@ export function Sidebar() {
   );
 }
 
+/** The catalog's sections: the left panel's library and the Add palette list the same ones. */
+export const catalogGroups = [
+  { kind: 'base', title: 'Base', corner: false },
+  { kind: 'wall', title: 'Wall', corner: false },
+  { kind: 'tall', title: 'Tall', corner: false },
+  { kind: 'corner', title: 'Corners', corner: true },
+  { kind: 'mudroom', title: 'Mudroom & built-ins', corner: true },
+  { kind: 'library', title: 'Library & pilasters', corner: true },
+  { kind: 'fireplace', title: 'Fireplaces & mantels', corner: true },
+  { kind: 'closet', title: 'Closets', corner: true },
+] as const;
+
+/** The catalog presets of one section. */
+export const presetsIn = (g: (typeof catalogGroups)[number]) => presets.filter((p) => (g.corner ? p.group === g.kind : p.kind === g.kind && !p.group));
+
+/** A beadboard backsplash: between what's picked and the cabinets above or below it (a bench and its cubbies), else over the one cabinet, else on the wall. */
+export function addBacksplash(wall: WallId) {
+  const st = useStore.getState();
+  const cab = st.project.cabinets.find((c) => c.id === st.selectedId);
+  const picked = st.project.cabinets.filter((c) => c.id === st.selectedId || st.group.includes(c.id));
+  st.addPanel((picked.length ? panelBetween(st.project, picked) : null) ?? (cab ? panelAbove(st.project, cab) : newPanel(wall, 0, 48, 18.5, 30, st.project.panels ?? [])));
+}
+
 function Library() {
   const view = useStore((s) => s.view);
   const add = useStore((s) => s.addFromPreset);
-  const addBeadboard = () => {
-    const st = useStore.getState();
-    const cab = st.project.cabinets.find((c) => c.id === st.selectedId);
-    // Between what's picked and the cabinets above or below it (a bench and its cubbies), else over the one cabinet
-    const picked = st.project.cabinets.filter((c) => c.id === st.selectedId || st.group.includes(c.id));
-    st.addPanel((picked.length ? panelBetween(st.project, picked) : null) ?? (cab ? panelAbove(st.project, cab) : newPanel(wall, 0, 48, 18.5, 30, st.project.panels ?? [])));
-  };
+  const addBeadboard = () => addBacksplash(wall);
   const [wall, setWall] = useState<WallId>(view.startsWith('elev-') ? (view.slice(5) as WallId) : 'back');
-  const groups = [
-    { kind: 'base', title: 'Base', corner: false },
-    { kind: 'wall', title: 'Wall', corner: false },
-    { kind: 'tall', title: 'Tall', corner: false },
-    { kind: 'corner', title: 'Corners', corner: true },
-    { kind: 'mudroom', title: 'Mudroom & built-ins', corner: true },
-    { kind: 'library', title: 'Library & pilasters', corner: true },
-    { kind: 'fireplace', title: 'Fireplaces & mantels', corner: true },
-    { kind: 'closet', title: 'Closets', corner: true },
-  ] as const;
+  const groups = catalogGroups;
   return (
     <div>
       <Field label="Add to" htmlFor="lib-wall">
@@ -76,7 +84,7 @@ function Library() {
       {groups.map((g) => (
         <Section key={g.kind} title={g.title}>
           <div className="lib">
-            {presets.filter((p) => (g.corner ? p.group === g.kind : p.kind === g.kind && !p.group)).map((p) => (
+            {presetsIn(g).map((p) => (
               <button key={p.id} className="lib-item" onClick={() => add(p.id, wall)}>
                 <PresetGlyph rows={p.rows().map((r) => ({ type: r.type, doors: r.doors, h: r.height }))} w={p.width} h={p.height} kind={p.kind} />
                 <span className="lib-text">

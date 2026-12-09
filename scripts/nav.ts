@@ -16,3 +16,10 @@ export async function fileMenu(page: Page, item: RegExp | string): Promise<void>
   await page.locator('.file-menu .menu-btn').click();
   await page.getByRole('menuitem', { name: item }).click();
 }
+
+/** A button of Design's Capture popover (Use as cover, Add to drawings, Photo render, Save this view). */
+export async function capture(page: Page, label: string): Promise<void> {
+  const btn = page.locator('.capture-list button', { hasText: label }).first();
+  if (!(await btn.isVisible())) await page.locator('.capture-menu .menu-btn').click();
+  await btn.click();
+}

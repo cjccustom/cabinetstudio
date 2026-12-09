@@ -10,16 +10,20 @@ export const LEGACY_SIDEBAR_ALL = 'cabinet-studio.sidebarAll';
 
 export interface WorkspacePrefs {
   version: 1;
-  leftWidth: number;
-  rightWidth: number;
-  leftOpen: boolean;
-  rightOpen: boolean;
+  /** Panel widths in px; null follows the window size (see `autoLayout`) until a divider is dragged. */
+  leftWidth: number | null;
+  rightWidth: number | null;
+  /** Panels open or closed; null follows the window size (the outline folds away below 1280 px). */
+  leftOpen: boolean | null;
+  rightOpen: boolean | null;
   focus: boolean;
   /** Inspector sections by id: true open, false closed; a missing id uses the section's own default. */
   sections: Record<string, boolean>;
   /** The stage or sub-page last shown in each workspace, by workspace id. */
   lastStage: Record<string, string>;
   addCategory: string;
+  /** Catalog ids added last from the Add palette, newest first (its Recent list). */
+  recent: string[];
   /** The live quote total in the design status bar (owner decision D4: on, hidden in Present and Meeting). */
   showPrice: boolean;
   /** Every cabinet setting in the sidebar (today's checkbox), until the one inspector replaces it. */
@@ -29,12 +33,25 @@ export interface WorkspacePrefs {
 export const LIMITS = { left: [200, 360], right: [280, 440] } as const;
 
 export const defaultPrefs: WorkspacePrefs = {
-  version: 1, leftWidth: 248, rightWidth: 316, leftOpen: true, rightOpen: true, focus: false,
-  sections: {}, lastStage: {}, addCategory: 'base', showPrice: true, sidebarAll: false,
+  version: 1, leftWidth: null, rightWidth: null, leftOpen: null, rightOpen: null, focus: false,
+  sections: {}, lastStage: {}, addCategory: 'recent', recent: [], showPrice: true, sidebarAll: false,
 };
 
-const clamp = (v: unknown, [lo, hi]: readonly [number, number], d: number) =>
-  typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d;
+/** The panels when the person hasn't set them, by window width (PROPOSED-WORKSPACE.md, "Panels"). */
+export function autoLayout(width: number): { left: number; right: number; leftOpen: boolean; rightOpen: boolean } {
+  if (width >= 1440) return { left: 248, right: 316, leftOpen: true, rightOpen: true };
+  if (width >= 1280) return { left: 232, right: 300, leftOpen: true, rightOpen: true };
+  return { left: 232, right: 300, leftOpen: false, rightOpen: true };
+}
+
+/** What the panels are on this window: the person's choice where they made one, else the automatic one. */
+export function panelLayout(p: Pick<WorkspacePrefs, 'leftWidth' | 'rightWidth' | 'leftOpen' | 'rightOpen' | 'focus'>, width: number) {
+  const a = autoLayout(width);
+  const leftOpen = !p.focus && (p.leftOpen ?? a.leftOpen);
+  const rightOpen = !p.focus && (p.rightOpen ?? a.rightOpen);
+  return { left: p.leftWidth ?? a.left, right: p.rightWidth ?? a.right, leftOpen, rightOpen };
+}
+
 const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
 const id = /^[a-z0-9:_-]{1,40}$/i;
 function record<T>(v: unknown, ok: (x: unknown) => x is T): Record<string, T> {
@@ -44,6 +61,8 @@ function record<T>(v: unknown, ok: (x: unknown) => x is T): Record<string, T> {
   return out;
 }
 const isBool = (x: unknown): x is boolean => typeof x === 'boolean';
+const width = (v: unknown, [lo, hi]: readonly [number, number]) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : null);
+const maybe = (v: unknown) => (typeof v === 'boolean' ? v : null);
 const isId = (x: unknown): x is string => typeof x === 'string' && id.test(x);
 
 /** Reads stored preferences field by field. `legacySidebarAll` is the old key's value, used only when the new
@@ -56,14 +75,15 @@ export function parsePrefs(raw: string | null, legacySidebarAll: string | null =
   const d = defaultPrefs;
   return {
     version: 1,
-    leftWidth: clamp(v.leftWidth, LIMITS.left, d.leftWidth),
-    rightWidth: clamp(v.rightWidth, LIMITS.right, d.rightWidth),
-    leftOpen: bool(v.leftOpen, d.leftOpen),
-    rightOpen: bool(v.rightOpen, d.rightOpen),
+    leftWidth: width(v.leftWidth, LIMITS.left),
+    rightWidth: width(v.rightWidth, LIMITS.right),
+    leftOpen: maybe(v.leftOpen),
+    rightOpen: maybe(v.rightOpen),
     focus: bool(v.focus, d.focus),
     sections: record(v.sections, isBool),
     lastStage: record(v.lastStage, isId),
     addCategory: isId(v.addCategory) ? v.addCategory : d.addCategory,
+    recent: Array.isArray(v.recent) ? [...new Set(v.recent.filter(isId))].slice(0, 8) : [],
     showPrice: bool(v.showPrice, d.showPrice),
     sidebarAll: bool(v.sidebarAll, legacySidebarAll === '1'),
   };
@@ -86,7 +106,7 @@ interface PrefsStore extends WorkspacePrefs {
 
 const pick = (s: PrefsStore): WorkspacePrefs => ({
   version: 1, leftWidth: s.leftWidth, rightWidth: s.rightWidth, leftOpen: s.leftOpen, rightOpen: s.rightOpen, focus: s.focus,
-  sections: s.sections, lastStage: s.lastStage, addCategory: s.addCategory, showPrice: s.showPrice, sidebarAll: s.sidebarAll,
+  sections: s.sections, lastStage: s.lastStage, addCategory: s.addCategory, recent: s.recent, showPrice: s.showPrice, sidebarAll: s.sidebarAll,
 });
 
 export const usePrefs = create<PrefsStore>((set, get) => ({

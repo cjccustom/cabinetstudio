@@ -40,7 +40,7 @@ async function main() {
 
   // Command search goes to a view and a tab
   await cmd('show plan');
-  check('⌘K: "show plan" shows the plan', (await page.getByRole('tab', { name: 'Plan', exact: true }).getAttribute('aria-selected')) === 'true');
+  check('⌘K: "show plan" shows the plan', (await page.locator('.toolbar .views > button', { hasText: 'Plan' }).getAttribute('aria-pressed')) === 'true');
   await cmd('go quote');
   check('⌘K: "go quote" opens the Estimate (was Quote)', (await page.getByRole('tab', { name: 'Estimate', exact: true }).getAttribute('aria-selected')) === 'true');
   // A starred command comes first

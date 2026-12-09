@@ -1,16 +1,13 @@
 import { FurnitureBuilder } from './ui/FurnitureBuilder';
 import { roomProjects } from './model/rooms';
 import { RoomTabs } from './ui/RoomTabs';
-import { CoverButton, ShotButton, DrawingsMain, DrawingsPanel, DrawingsSide } from './ui/Drawings';
+import { DrawingsMain, DrawingsPanel, DrawingsSide } from './ui/Drawings';
 import { ConfirmHost } from './ui/Confirm';
 import { ClientMain, ClientPanel, ClientsSide } from './ui/Clients';
-import { ViewTools, navHint } from './ui/ViewTools';
-import { useNav } from './three/navigation';
-import { DesignRenderButton } from './ui/DesignRender';
 import { RenderInputs, RenderSide, RenderStage } from './ui/Rendering';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { startShop } from './shop/shop';
-import { freeStanding, picked, useStore, type ViewMode } from './store';
+import { freeStanding, picked, useStore } from './store';
 import { shiftInRoom, wallAxes } from './model/layout';
 import type { WallId } from './model/types';
 import { GroupPanel } from './ui/GroupPanel';
@@ -20,7 +17,8 @@ import { useGraphics } from './graphics';
 import { Sidebar } from './ui/Sidebar';
 import { Inspector } from './ui/Inspector';
 import { Editor } from './ui/Editor';
-import { AddToolbar } from './ui/AddToolbar';
+import { DesignToolbar, ViewCorner } from './ui/DesignToolbar';
+import { StatusBar } from './ui/StatusBar';
 import { OrderList, PartsTable } from './ui/PartsTable';
 import { ReleasePanel } from './ui/Release';
 import { SaveStatus } from './ui/SaveStatus';
@@ -51,16 +49,11 @@ import { DoorOrderList, MoldingOrder } from './ui/MoldingOrder';
 import { QuoteBreakdown, QuoteInputs, QuoteSummary } from './ui/Quote';
 import { CutlistInputs, CutlistLayouts, CutlistSummary } from './ui/Cutlist';
 import { FaceFrameBreakdown, FaceFrameInputs, FaceFrameSummary } from './ui/FaceFrames';
-import { findIssues, wallNames, wallOrder, type Issue } from './model/layout';
+import { findIssues, type Issue } from './model/layout';
 import { sampleProject } from './model/defaults';
 import { Present } from './ui/Present';
 import { Meeting } from './ui/Meeting';
 
-const views: { v: ViewMode; label: string }[] = [
-  { v: '3d', label: '3D' },
-  { v: 'plan', label: 'Plan' },
-  ...wallOrder.map((w) => ({ v: `elev-${w}` as ViewMode, label: wallNames[w].replace(' wall', '') })),
-];
 
 export default function App() {
   const has3d = useGraphics().mode === '3d';
@@ -69,8 +62,6 @@ export default function App() {
   const project = useStore((s) => s.project);
   const selectedId = useStore((s) => s.selectedId);
   const view = useStore((s) => s.view);
-  const nav = useNav();
-  const setView = useStore((s) => s.setView);
   const mode = useStore((s) => s.mode);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
@@ -90,7 +81,6 @@ export default function App() {
     ...project.cabinets.flatMap((c) => cabinetChecksCached(project, c)).map((x) => ({ cabinetId: x.cabinetId!, message: x.level === 'block' ? `Can’t be ordered: ${x.message}` : x.message })),
     ...findIssues(project.room, project.cabinets, project.settings), ...openingIssues(project), ...ladderIssues(project), ...doorSwingIssues(project)], [project]);
   const issueIds = useMemo(() => new Set(issues.map((i) => i.cabinetId)), [issues]);
-  const summary = issues.filter((i) => !i.echo).map((i) => i.message);
   const selectedPanel = (project.panels ?? []).find((w) => w.id === selectedId) ?? null;
   const selected = project.cabinets.find((c) => c.id === selectedId) ?? null;
   const groupCount = picked({ selectedId, group: useStore((s) => s.group) }).length;
@@ -127,17 +117,8 @@ export default function App() {
           <FileMenu ctx={ctx} />
         </div>
       </header>
-      {mode === 'design' && (
-        <div className="toolbar" role="toolbar" aria-label="Design tools">
-          <div className="seg views" role="tablist" aria-label="View">
-            {views.map((v, i) => (
-              <button key={v.v} role="tab" aria-selected={view === v.v} className={`${view === v.v ? 'on' : ''}${i === 2 ? ' sep' : ''}`} onClick={() => setView(v.v)}>
-                {v.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {mode === 'design' && <DesignToolbar has3d={has3d} />}
+      {mode === 'design' && <StatusBar issues={issues} has3d={has3d} />}
 
       {mode === 'settings' ? (
         <SettingsPage />
@@ -207,18 +188,8 @@ export default function App() {
       <Sidebar />
 
       <main className="stage">
-        <div className="view-caption">
-          {view === 'plan' ? 'Plan view · back wall at top · ' : view === '3d' ? '' : `${wallNames[view.slice(5) as keyof typeof wallNames]} elevation · `}{has3d ? navHint(view, nav.pointer, nav.mode, nav.walk) : ''}
-        </div>
         <Viewport3D what="Showing the design" fallback={<Design2D view={view} />}><Scene issueIds={issueIds} /></Viewport3D>
-        <div className="render-view">{has3d && <ViewTools />}{view !== 'plan' && has3d && <CoverButton />}{view !== 'plan' && has3d && <ShotButton />}{view !== 'plan' && has3d && <DesignRenderButton />}</div>
-        <AddToolbar />
-        {issues.length > 0 && (
-          <div className="issue-bar" role="status">
-            <strong>{summary.length} layout issue{summary.length > 1 ? 's' : ''}</strong>
-            <span>{summary.slice(0, 3).join(' · ')}{summary.length > 3 ? ' …' : ''}</span>
-          </div>
-        )}
+        {has3d && <ViewCorner />}
       </main>
 
       <aside className="panel">
@@ -310,6 +281,8 @@ function useKeyboard(ctx: ActionContext) {
         if (modal.classList.contains('cmd') && actionForKey(e, true)?.id === 'act:search') { e.preventDefault(); ctx.toggleSearch(); }
         return;
       }
+      // An open menu or popover keeps its keys (arrows, Enter; Escape closes it): no shortcut runs underneath
+      if (document.querySelector('.menu-pop, .pop-panel:not([hidden])')) return;
       const inField = !!el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
       // Listed keys (undo, redo, ⌘K, duplicate, delete, Escape) come from the action list
       const a = actionForKey(e, inField);

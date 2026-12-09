@@ -1,6 +1,6 @@
 // W0 (CS-654): the workspace preferences and the action list, without a browser.
 //   npm run check:workspace
-import { parsePrefs, defaultPrefs, LIMITS } from '../src/ui/workspacePrefs';
+import { parsePrefs, defaultPrefs, LIMITS, autoLayout, panelLayout } from '../src/ui/workspacePrefs';
 import { actions, action, actionForKey, keyMatches, tooltip, workspaces, designViews } from '../src/ui/actions';
 import { useStore } from '../src/store';
 
@@ -12,11 +12,15 @@ const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 check('nothing stored gives the defaults', eq(parsePrefs(null), defaultPrefs));
 check('unreadable JSON gives the defaults', eq(parsePrefs('{nope'), defaultPrefs));
 check('an array or a number gives the defaults', eq(parsePrefs('[1,2]'), defaultPrefs) && eq(parsePrefs('7'), defaultPrefs));
+check('the Recent list keeps known ids, no repeats, at most 8', JSON.stringify(parsePrefs(JSON.stringify({ recent: ['preset:a', 'preset:a', 7, 'bad id!', ...Array.from({ length: 12 }, (_, i) => `x${i}`)] })).recent) === JSON.stringify(['preset:a', 'x0', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6']));
+check('panels follow the window until set: 1440 → 248/316, 1280 → 232/300, 1100 → outline folded', JSON.stringify([autoLayout(1440), autoLayout(1280), autoLayout(1100)].map((a) => [a.left, a.right, a.leftOpen, a.rightOpen])) === JSON.stringify([[248, 316, true, true], [232, 300, true, true], [232, 300, false, true]]));
+check('a width or open state the person set wins over the window', (() => { const l = panelLayout({ ...defaultPrefs, leftWidth: 300, leftOpen: true }, 1100); return l.left === 300 && l.leftOpen && l.right === 300; })());
+check('focus mode closes both panels whatever they were', (() => { const l = panelLayout({ ...defaultPrefs, leftOpen: true, rightOpen: true, focus: true }, 1512); return !l.leftOpen && !l.rightOpen; })());
 check('a later version is not guessed at', eq(parsePrefs(JSON.stringify({ version: 2, leftWidth: 300 })), defaultPrefs));
 {
   const p = parsePrefs(JSON.stringify({ leftWidth: 9999, rightWidth: 10, leftOpen: 'yes', focus: true, addCategory: 'wall' }));
   check('widths are held to their limits', p.leftWidth === LIMITS.left[1] && p.rightWidth === LIMITS.right[0], `${p.leftWidth}, ${p.rightWidth}`);
-  check('a wrong type falls back for that field only', p.leftOpen === true && p.focus === true && p.addCategory === 'wall');
+  check('a wrong type falls back for that field only (an unknown open/closed means automatic)', p.leftOpen === null && p.focus === true && p.addCategory === 'wall');
 }
 check('a width that is not a number falls back', parsePrefs(JSON.stringify({ leftWidth: 'wide', rightWidth: null })).leftWidth === defaultPrefs.leftWidth);
 check('fractional widths are rounded', parsePrefs(JSON.stringify({ leftWidth: 250.6 })).leftWidth === 251);
@@ -46,12 +50,21 @@ const keyIds = actions.flatMap((a) => (a.keys ?? []).map((k) => `${k.key}|${k.mo
 check('no key is listed twice', new Set(keyIds).size === keyIds.length);
 
 // ── Keys behave as before W0 ─────────────────────────────────────────────────
-const key = (k: string, o: Partial<{ meta: boolean; ctrl: boolean; shift: boolean }> = {}) => ({ key: k, metaKey: !!o.meta, ctrlKey: !!o.ctrl, shiftKey: !!o.shift });
+const key = (k: string, o: Partial<{ meta: boolean; ctrl: boolean; shift: boolean; alt: boolean }> = {}) => ({ key: k, metaKey: !!o.meta, ctrlKey: !!o.ctrl, shiftKey: !!o.shift, altKey: !!o.alt });
 check('⌘Z and Ctrl+Z undo', actionForKey(key('z', { meta: true }), false)?.id === 'act:undo' && actionForKey(key('z', { ctrl: true }), false)?.id === 'act:undo');
 check('⇧⌘Z redoes (the key arrives as "Z")', actionForKey(key('Z', { meta: true, shift: true }), false)?.id === 'act:redo');
 check('undo keys are left to a field being typed in', actionForKey(key('z', { meta: true }), true) === null);
 check('⌘K works even while typing', actionForKey(key('k', { meta: true }), true)?.id === 'act:search');
-check('a plain Z or K does nothing', actionForKey(key('z'), false) === null && actionForKey(key('k'), false) === null);
+check('a plain K does nothing', actionForKey(key('k'), false) === null);
+useStore.setState({ mode: 'design' } as never);
+check('in Design, Z frames and ⇧Z resets the view', actionForKey(key('z'), false)?.id === 'cam:frame' && actionForKey(key('Z', { shift: true }), false)?.id === 'cam:reset');
+check('1–6 pick the views', ['3d', 'plan', 'elev-back', 'elev-left', 'elev-right', 'elev-front'].every((v, i) => actionForKey(key(String(i + 1)), false)?.id === `view:${v}`));
+check('A opens the Add palette', actionForKey(key('a'), false)?.id === 'add:palette');
+check('single keys never fire while typing', ['a', 'z', '1', 'Z'].every((k) => actionForKey(key(k, { shift: k === 'Z' }), true) === null));
+check('single keys never fire with ⌘, Ctrl or ⌥ held', actionForKey(key('a', { meta: true }), false) === null && actionForKey(key('a', { ctrl: true }), false) === null && actionForKey(key('a', { alt: true }), false) === null && actionForKey(key('1', { alt: true }), false) === null);
+useStore.setState({ mode: 'quote' } as never);
+check('outside Design, A and Z do nothing', actionForKey(key('a'), false) === null && actionForKey(key('z'), false) === null);
+useStore.setState({ mode: 'design' } as never);
 check('keyMatches: "any" ignores modifiers', keyMatches({ key: 'delete', mod: 'any' }, key('Delete', { meta: true })));
 
 const s = useStore.getState();

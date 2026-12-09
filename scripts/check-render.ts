@@ -22,6 +22,7 @@ import { normalize } from '../src/store';
 import { sampleProject } from '../src/model/defaults';
 import { furnitureJob, multiRoom } from './review/samples';
 import type { Project } from '../src/model/types';
+import { capture } from './nav';
 
 let failed = 0, passed = 0;
 const eq = (what: string, got: unknown, want: unknown) => { if (got !== want) { failed++; console.log(`FAIL ${what}: got ${String(got)}, want ${String(want)}`); } else { passed++; console.log(`ok   ${what}`); } };
@@ -128,7 +129,7 @@ type Img = { id: string; url: string; design?: string; shotId?: string };
   const saved = async (page: import('playwright').Page) => JSON.parse((await page.evaluate(() => localStorage.getItem('cabinet-studio.project.v1'))) ?? '{}') as Project;
   const dialog = (page: import('playwright').Page) => page.locator('[role=dialog]:has(#pr-title)');
   const startRender = async (page: import('playwright').Page, which: string) => {
-    await page.click('button.render-view-btn:has-text("Photo render")');
+    await capture(page, 'Photo render');
     const d = dialog(page);
     await d.locator('#pr-which').selectOption(which);
     await d.locator('#pr-q').selectOption('quick');
@@ -191,7 +192,7 @@ type Img = { id: string; url: string; design?: string; shotId?: string };
     await dialog(page).locator('button:has-text("Done")').click();
 
     /* A single picture: cancel keeps nothing; stop-and-keep shows the picture so far */
-    await page.click('button.render-view-btn:has-text("Photo render")');
+    await capture(page, 'Photo render');
     await dialog(page).locator('#pr-which').selectOption('this');
     await dialog(page).locator('#pr-q').selectOption('quick');
     await dialog(page).locator('button.primary:has-text("Render")').click({ noWaitAfter: true });
@@ -212,7 +213,7 @@ type Img = { id: string; url: string; design?: string; shotId?: string };
   {
     const shots = process.env.SHOTS;
     const compose = async (page: import('playwright').Page, label: string) => {
-      await page.click('button.render-view-btn:has-text("Photo render")');
+      await capture(page, 'Photo render');
       await dialog(page).locator('#pr-which').selectOption('this');
       await dialog(page).locator(`button.mini:has-text("${label}")`).click();
       await page.waitForTimeout(500);

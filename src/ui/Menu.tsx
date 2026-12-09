@@ -66,3 +66,40 @@ export function MenuButton({ label, title, items, className = '', align = 'left'
     </div>
   );
 }
+
+/**
+ * A button that opens a small panel of controls (Capture, the Add palette). Unlike a menu, the panel's
+ * contents stay mounted while it's closed: a capture button keeps its "Saved" note and the dialog it opened.
+ * Escape and a click outside close it; focus goes back to the button.
+ */
+export function PopButton({ label, title, className = '', align = 'left', open, setOpen, panelLabel, children, keyLabel }: { label: ReactNode; title?: string; className?: string; align?: 'left' | 'right' | 'up'; open: boolean; setOpen: (o: boolean) => void; panelLabel: string; children: ReactNode; keyLabel?: string }) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      const t = e.target as Node;
+      // A dialog the panel opened (put on the page body) isn't "outside"
+      if (wrap.current?.contains(t) || (t instanceof Element && t.closest('[aria-modal="true"]'))) return;
+      setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('[aria-modal="true"]')) return;
+      e.stopPropagation(); e.preventDefault(); setOpen(false); btn.current?.focus();
+    };
+    window.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', key, true);
+    setTimeout(() => wrap.current?.querySelector<HTMLElement>('.pop-panel input, .pop-panel button:not([disabled]), .pop-panel select')?.focus(), 0);
+    return () => { window.removeEventListener('pointerdown', away); window.removeEventListener('keydown', key, true); };
+  }, [open, setOpen]);
+  return (
+    <div className={`menu-wrap ${className}`} ref={wrap}>
+      <button ref={btn} className={`menu-btn${open ? ' open' : ''}`} aria-haspopup="dialog" aria-expanded={open} aria-controls={id} title={title}
+        onClick={() => setOpen(!open)} onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); } }}>
+        {label}{keyLabel && <kbd className="kbd-hint">{keyLabel}</kbd>}<span className="caret" aria-hidden="true">▾</span>
+      </button>
+      <div className={`pop-panel ${align}`} id={id} role="group" aria-label={panelLabel} hidden={!open}>{children}</div>
+    </div>
+  );
+}

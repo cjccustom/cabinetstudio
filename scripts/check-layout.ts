@@ -25,6 +25,8 @@ const sizes: [string, number, number][] = [['MacBook 1280×800', 1280, 800], ['M
 let failed = 0, passed = 0;
 const check = (what: string, ok: boolean, detail = '') => { if (ok) passed++; else failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? `: ${detail}` : ''}`); };
 
+/** The view's area that nothing covers, in px². */
+const free = (l: { stage: [number, number]; covered: number }) => Math.round(l.stage[0] * l.stage[1] * (1 - l.covered / 100));
 interface Layout { header: number; stage: [number, number]; covered: number; outside: number; hidden: number; hiddenNames: string[]; controls: number }
 
 /** Measured in the page: header, 3D view, the share of it under other elements (sampled on a grid), controls
@@ -111,6 +113,11 @@ async function main() {
   }
   const d = layout['MacBook 1280×800'].Design;
   console.log(`Design at 1280×800: header ${d.header} px, 3D view ${d.stage.join('×')}, ${d.covered}% covered, ${d.outside} controls past the edge, ${d.hidden} under something (${d.hiddenNames.join(', ')}), ${d.controls} controls`);
+  // What the person can actually see of the model: the view's area less what covers it, per window size
+  for (const [label, w, h] of sizes) {
+    const x = layout[label].Design;
+    console.log(`Design unobstructed at ${label}: ${x.stage.join('×')} view, ${x.covered}% covered, ${free(x).toLocaleString('en-US')} px² clear = ${Math.round((free(x) / (w * h)) * 100)}% of the window`);
+  }
 
   // ── Inventory ──────────────────────────────────────────────────────────────
   const inv: Record<string, string[]> = {};
@@ -123,6 +130,20 @@ async function main() {
       // One level of tabs and sub-pages inside the workspace (not the workspace or view tabs)
       const inner = page.locator('.app > :not(.topbar) [role=tab]');
       for (let i = 0; i < await inner.count(); i++) { await inner.nth(i).click().catch(() => undefined); await page.waitForTimeout(250); add(t, await names(page, '.app')); }
+      // The design toolbar's and status bar's menus and popovers: what moved into them is still there
+      if (t === 'Design') {
+        const btns = page.locator('.toolbar .menu-btn, .statusbar .menu-btn');
+        for (let i = 0; i < await btns.count(); i++) {
+          await btns.nth(i).click(); await page.waitForTimeout(300);
+          const label = (await btns.nth(i).innerText()).replace(/\s+/g, ' ').replace(/[▾\d]/g, '').trim();
+          add(`Design › ${label} ▾`, await names(page, '.menu-pop, .pop-panel:not([hidden])'));
+          if (label.startsWith('Add')) for (const c of await page.locator('.add-cats button').allInnerTexts()) {
+            await page.locator('.add-cats button', { hasText: c.replace(/\s*\d+$/, '') }).first().click(); await page.waitForTimeout(150);
+            add(`Design › Add ▾ › ${c.replace(/\s*\d+$/, '')}`, await names(page, '.pop-panel:not([hidden])'));
+          }
+          await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+        }
+      }
       if (t === 'Business') for (const link of ['Financial baseline', 'Expense review', 'Bank rules', 'New shop and CNC', 'Owner’s time and the CNC', 'Sales pipeline', 'Manufacturing orders']) {
         await page.getByText(link, { exact: true }).first().click().catch(() => undefined); await page.waitForTimeout(250); add(`Business › ${link}`, await names(page, '.app'));
       }
@@ -131,11 +152,13 @@ async function main() {
   }
   // The full editor, opened from each add-toolbar button on a fresh copy of the sample kitchen; for a cabinet,
   // stepping through the job reaches every kind the sample has
-  const addButtons = await (async () => { const p = await fresh(1440, 900); await goTab(p, 'Design'); const l = await p.locator('.add-toolbar button').allInnerTexts(); await p.context().close(); return l.map((s) => s.replace(/^\W+/, '').trim()); })();
+  const roomItems = async (p: Page) => { await p.keyboard.press('a'); await p.waitForTimeout(300); await p.locator('.add-cats button', { hasText: 'Room items' }).click(); await p.waitForTimeout(150); };
+  const addButtons = await (async () => { const p = await fresh(1440, 900); await goTab(p, 'Design'); await roomItems(p); const l = await p.locator('.add-list .add-row > button:first-child').allInnerTexts(); await p.context().close(); return l.map((s) => s.replace(/\s*✓$/, '').trim()); })();
   for (const b of addButtons) {
     const page = await fresh(1440, 900);
     await goTab(page, 'Design');
-    await page.locator('.add-toolbar button', { hasText: b }).first().click();
+    await roomItems(page);
+    await page.locator('.add-list .add-row > button:first-child', { hasText: b }).first().click();
     await page.waitForTimeout(500);
     const win = page.locator('.editor-win');
     if (await win.count()) {
@@ -173,6 +196,10 @@ async function main() {
       const was = b[label]?.[t], is = layout[label][t];
       if (!was) continue;
       check(`${label} ${t}: no more controls past the edge or under something`, is.outside <= was.outside && is.hidden <= was.hidden, `${was.outside}/${was.hidden} → ${is.outside}/${is.hidden}`);
+    }
+    for (const [label] of sizes) {
+      const was = b[label]?.Design, is = layout[label].Design;
+      if (was) check(`${label} Design: no less unobstructed view`, free(is) >= free(was) * 0.98, `${free(was).toLocaleString('en-US')} → ${free(is).toLocaleString('en-US')} px²`);
     }
     const bd = b['MacBook 1280×800'].Design;
     check('Design at 1280×800: the 3D view is no smaller and no more covered', d.stage[0] * d.stage[1] >= bd.stage[0] * bd.stage[1] * 0.98 && d.covered <= bd.covered, `${bd.stage.join('×')} ${bd.covered}% → ${d.stage.join('×')} ${d.covered}%`);

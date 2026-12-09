@@ -5,6 +5,9 @@
 import { picked, useStore, type ViewMode } from '../store';
 import { addAlt } from '../model/alternatives';
 import { saveToDropbox } from './Clients';
+import { useDesignUi } from './designUi';
+import { frameSelection } from './frame';
+import { useNav } from '../three/navigation';
 
 type Mode = Parameters<ReturnType<typeof useStore.getState>['setMode']>[0];
 
@@ -15,6 +18,7 @@ export interface ActionContext {
 }
 
 /** A key that runs the action. `mod` is ⌘ on a Mac, Ctrl elsewhere; 'any' ignores modifiers. */
+/** A plain key (mod false) never fires with ⌥ held either, so ⌥-shortcuts of the browser or OS pass through. */
 export interface KeySpec { key: string; mod: boolean | 'any'; shift?: boolean }
 
 export type Where = 'header' | 'palette' | 'shortcut' | 'toolbar' | 'menu' | 'context';
@@ -42,6 +46,8 @@ export interface Action {
 const st = () => useStore.getState();
 /** A single cabinet (or panel) picked in Design, with no editor open. */
 const oneInDesign = () => { const s = st(); return !!s.selectedId && s.mode === 'design' && !s.editing && picked(s).length <= 1; };
+/** Design is on screen (single-key tools apply). */
+const inDesign = () => st().mode === 'design';
 const anyInDesign = () => { const s = st(); return !!s.selectedId && s.mode === 'design' && !s.editing; };
 
 /** Every screen, by its name in the new shell; the old tab names stay searchable (⌘K "go quote" still works). */
@@ -63,7 +69,11 @@ export const actions: Action[] = [
   { id: 'sel:delete', label: 'Delete', group: 'Selection', keyLabel: '⌫', keys: [{ key: 'delete', mod: 'any' }, { key: 'backspace', mod: 'any' }], where: ['shortcut'], when: oneInDesign, run: () => { const id = st().selectedId; if (id) st().removeCabinet(id); } },
   { id: 'sel:clear', label: 'Deselect', group: 'Selection', keyLabel: 'Esc', keys: [{ key: 'escape', mod: 'any' }], keepDefault: true, where: ['shortcut'], when: anyInDesign, run: () => st().select(null) },
   ...workspaces.map(([label, mode, keywords]): Action => ({ id: `tab:${mode}`, label: `Go to ${label}`, group: 'Tab', keywords: keywords || undefined, where: ['palette'], run: () => st().setMode(mode) })),
-  ...designViews.map(([label, v]): Action => ({ id: `view:${v}`, label: `Show ${label}`, group: 'View', where: ['palette'], run: () => { st().setMode('design'); st().setView(v); } })),
+  ...designViews.map(([label, v], i): Action => ({ id: `view:${v}`, label: `Show ${label}`, group: 'View', keyLabel: String(i + 1), keys: [{ key: String(i + 1), mod: false }], where: ['palette', 'toolbar', 'shortcut'], run: () => { st().setMode('design'); st().setView(v); } })),
+  // The design toolbar and the view's corner (W2): single keys, only while Design is on screen
+  { id: 'add:palette', label: 'Add to the design', group: 'Design', keywords: 'cabinet catalog island ladder room items furniture part', keyLabel: 'A', keys: [{ key: 'a', mod: false, shift: false }], when: inDesign, where: ['toolbar', 'palette', 'shortcut'], hint: 'The catalog, My cabinets, room items, furniture and parts.', run: () => { st().setMode('design'); setTimeout(() => useDesignUi.getState().setPop('add'), 0); } },
+  { id: 'cam:frame', label: 'Frame selection', group: 'View', keywords: 'zoom fit', keyLabel: 'Z', keys: [{ key: 'z', mod: false, shift: false }], when: inDesign, where: ['toolbar', 'palette', 'shortcut'], hint: 'Fits what is picked, or the whole job, in the view.', run: () => { frameSelection(); } },
+  { id: 'cam:reset', label: 'Reset view', group: 'View', keywords: 'camera home start', keyLabel: '⇧Z', keys: [{ key: 'z', mod: false, shift: true }], when: inDesign, where: ['toolbar', 'palette', 'shortcut'], hint: 'Back to the starting view.', run: () => useNav.getState().reset() },
 ];
 
 const byId = new Map(actions.map((a) => [a.id, a]));
@@ -74,11 +84,12 @@ export function tooltip(a: Action): string {
   return `${a.label}${a.keyLabel ? ` (${a.keyLabel})` : ''}${a.hint ? ` · ${a.hint}` : ''}`;
 }
 
-export interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }
+export interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey?: boolean }
 export function keyMatches(k: KeySpec, e: KeyLike): boolean {
   if (e.key.toLowerCase() !== k.key) return false;
   const mod = e.metaKey || e.ctrlKey;
   if (k.mod !== 'any' && mod !== k.mod) return false;
+  if (k.mod === false && e.altKey) return false;
   return k.shift === undefined || e.shiftKey === k.shift;
 }
 

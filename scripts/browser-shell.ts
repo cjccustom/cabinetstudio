@@ -81,6 +81,92 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   ok((await f.inputValue()) === 'z', 'typing and Backspace stay in the field');
   ok((await mode())?.includes('clients'), 'no navigation while typing');
 
+  // ── W2: the design tool row, the view's corner and the status bar ─────────────
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=design]'); await p.waitForTimeout(800);
+  const proj = () => p.evaluate(() => JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? '{}'));
+  const count = async () => ((await proj()).cabinets ?? []).length;
+  ok(await p.locator('.stage .view-tools, .stage .add-toolbar, .stage .issue-bar, .stage .render-view').count() === 0, 'nothing of the old overlays is left over the view');
+  ok(await p.locator('.stage .view-corner button').count() === 4, 'the corner holds zoom out, zoom in, frame and reset');
+  // Views by key and by menu
+  await p.locator('.st-view').click(); // focus off any field
+  await p.keyboard.press('2'); await p.waitForTimeout(300);
+  ok(await p.locator('.views button[aria-pressed=true]', { hasText: 'Plan' }).count() === 1, 'key 2 shows the plan');
+  await p.keyboard.press('4'); await p.waitForTimeout(300);
+  ok(/Left elevation/.test(await p.locator('.view-elev .menu-btn').innerText()), 'key 4 shows the left elevation');
+  await p.click('.view-elev .menu-btn'); await p.getByRole('menuitemcheckbox', { name: /Back/ }).click(); await p.waitForTimeout(300);
+  ok(/Back elevation/.test(await p.locator('.view-elev .menu-btn').innerText()), 'Elevation ▾ › Back');
+  await p.keyboard.press('1'); await p.waitForTimeout(400);
+  // Show ▾ toggles what's drawn and stays truthful
+  await p.click('.show-menu .menu-btn');
+  const walls0 = await p.getByRole('menuitemcheckbox', { name: 'Walls' }).getAttribute('aria-checked');
+  await p.getByRole('menuitemcheckbox', { name: 'Walls' }).click(); await p.waitForTimeout(200);
+  await p.click('.show-menu .menu-btn');
+  ok(walls0 === 'true' && await p.getByRole('menuitemcheckbox', { name: 'Walls' }).getAttribute('aria-checked') === 'false', 'Show ▾ › Walls turns the walls off');
+  await p.getByRole('menuitemcheckbox', { name: 'Walls' }).click(); await p.waitForTimeout(200);
+  // Camera ▾
+  await p.click('.camera-menu .menu-btn'); await p.getByRole('menuitemcheckbox', { name: /^Pan/ }).click(); await p.waitForTimeout(200);
+  ok(/Pan/.test(await p.locator('.camera-menu .menu-btn').innerText()), 'Camera ▾ › Pan');
+  await p.click('.camera-menu .menu-btn'); await p.getByRole('menuitemcheckbox', { name: /^Orbit/ }).click(); await p.waitForTimeout(200);
+  // Add palette: A opens it on the last category, a search and Enter adds, Recent remembers, Escape doesn't deselect
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  const n0 = Number(/(\d+) cabinets/.exec(await p.locator('.st-sel').innerText())?.[1] ?? -1); // the saved copy may not exist yet on a fresh start
+  await p.keyboard.press('a'); await p.waitForTimeout(300);
+  ok(await p.locator('.pop-panel:not([hidden]) .add-q').evaluate((e) => e === document.activeElement), 'A opens the Add palette with the search box focused');
+  await p.keyboard.type('sink'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(600);
+  await p.waitForFunction((n) => (JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? '{}').cabinets ?? []).length === n, n0 + 1, { timeout: 5000 }).catch(() => undefined);
+  ok(await count() === n0 + 1, `search "sink" + Enter adds a cabinet (${n0} → ${await count()})`);
+  ok(await p.locator('.pop-panel:not([hidden]) .add-pal').count() === 0, 'the palette closes after adding');
+  await p.keyboard.press('a'); await p.waitForTimeout(300);
+  ok(/Sink/.test(await p.locator('.add-list').innerText()), 'Recent lists what was just added');
+  await p.locator('.add-cats button', { hasText: 'Room items' }).click(); await p.waitForTimeout(150);
+  ok(await p.locator('.add-list .add-row').count() >= 10, 'Room items lists the room items');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  ok(await p.locator('.pop-panel:not([hidden])').count() === 0 && !!(await proj()).cabinets && (await p.locator('.st-sel').innerText()).length > 0, 'Escape closes the palette');
+  await p.keyboard.press('a'); await p.waitForTimeout(200);
+  ok(/Room items/.test(await p.locator('.add-cats button.on').innerText()), 'the palette reopens on the last category');
+  await p.keyboard.press('Escape');
+  // Issues: the list selects and frames
+  if (await p.locator('.issues-menu .menu-btn').count()) {
+    await p.click('.issues-menu .menu-btn'); await p.waitForTimeout(200);
+    await p.locator('.issue-list button:not([disabled])').first().click(); await p.waitForTimeout(600);
+    ok(/·/.test(await p.locator('.st-sel').innerText()) && !/Nothing picked/.test(await p.locator('.st-sel').innerText()), 'an issue picks its cabinet: ' + await p.locator('.st-sel').innerText());
+  } else ok(true, 'no issues to list');
+  // Frame and reset keep the project unchanged (camera only)
+  const projBefore = JSON.stringify(await proj());
+  await p.locator('.st-view').click();
+  await p.keyboard.press('z'); await p.keyboard.press('Shift+Z'); await p.click('.view-corner [aria-label="Frame selection"]'); await p.click('.view-corner [aria-label="Zoom in"]');
+  await p.waitForTimeout(300);
+  ok(JSON.stringify(await proj()) === projBefore, 'frame, zoom and reset change nothing in the project');
+  // Price: same figure as Estimate's Quote card; the toggle hides it; never in Present
+  await p.waitForTimeout(600);
+  const chip = (await p.locator('.price-chip b').innerText()).trim();
+  await p.click('.price-chip'); await p.waitForTimeout(800);
+  const card = (await p.locator('.qs-card.total .qs-num').first().innerText()).trim();
+  ok(chip === card && /\$/.test(chip), `the status bar's estimate matches Estimate (${chip} / ${card})`);
+  await p.click('.rail [data-ws=settings]'); await p.waitForTimeout(300);
+  await p.getByLabel(/estimate total in Design/).uncheck();
+  await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=design]'); await p.waitForTimeout(500);
+  ok(await p.locator('.price-chip').count() === 0, 'the Settings toggle hides the estimate');
+  const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('cabinet-studio.workspace.v1') ?? '{}').showPrice);
+  ok(kept === false, 'the choice is kept on this device');
+  await p.click('.rail [data-ws=settings]'); await p.getByLabel(/estimate total in Design/).check();
+  await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=design]'); await p.waitForTimeout(500);
+  await p.click('.file-menu .menu-btn'); await p.getByRole('menuitem', { name: /^Present/ }).click(); await p.waitForTimeout(1200);
+  const presText = await p.locator('body').innerText();
+  ok(await p.locator('.price-chip, .statusbar, .rail').count() === 0 && !/Estimate \$/.test(presText), 'Present shows no status bar, estimate chip or rail');
+  await p.getByRole('button', { name: 'Exit' }).click(); await p.waitForTimeout(600);
+  // Capture popover: its buttons, and a dialog it opens survives the popover closing
+  await p.click('.capture-menu .menu-btn'); await p.waitForTimeout(200);
+  const caps = await p.locator('.capture-list button').allInnerTexts();
+  ok(['Use as cover', 'Add to drawings', 'Photo render', 'Save this view'].every((c) => caps.includes(c)), 'Capture ▾ holds cover, drawings, photo render, save view: ' + caps.join('|'));
+  await p.locator('.capture-list button', { hasText: 'Photo render' }).click(); await p.waitForTimeout(500);
+  ok(await p.locator('[aria-modal=true]').count() === 1, 'Photo render opens its dialog');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  ok(await p.locator('[aria-modal=true]').count() === 0, 'Escape closes it');
+  await p.keyboard.press('Escape');
+  await shot('1280-Design-W2');
+
   // No horizontal page overflow at 1280 / 1440 / 1024 in Design
   for (const [w, h] of [[1024, 768], [1280, 800], [1440, 900]]) {
     await p.setViewportSize({ width: w, height: h });

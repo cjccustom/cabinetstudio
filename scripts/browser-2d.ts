@@ -34,7 +34,7 @@ const TABS = allModes;
   eq('…with what the browser reported, for diagnosing', /webgl\s*unavailable/i.test(await page.locator('.graphics-note dl').innerText()), true);
   eq('the plan is drawn in its place, with the cabinets to pick', `${await page.locator('.design-2d-dwg svg').count()}|${await page.locator('.design-2d-pick .chip').count()}`, `1|${p.cabinets.length}`);
   eq('the 3D-only buttons (cover, save view, render) aren’t offered', await page.locator('.render-view button:has-text("Photo render"), .render-view button:has-text("Use as cover")').count(), 0);
-  await page.click('button[role=tab]:has-text("Back"), .seg button:has-text("Back")').catch(() => {});
+  await page.click('.view-elev .menu-btn').catch(() => {}); await page.getByRole('menuitemcheckbox', { name: 'Back' }).click().catch(() => {});
   await page.waitForTimeout(400);
   eq('an elevation: the wall drawn, only its cabinets listed', await page.locator('.design-2d-pick .chip').count(), p.cabinets.filter((c) => c.wall === 'back').length);
   // Pick one and change it from the panel, as in 3D

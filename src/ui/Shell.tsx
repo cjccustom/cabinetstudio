@@ -79,6 +79,7 @@ export function SearchButton({ ctx }: { ctx: ActionContext }) {
 export function SettingsPage() {
   const name = useStore((s) => s.project.name);
   const reset = usePrefs((p) => p.resetPrefs);
+  const showPrice = usePrefs((p) => p.showPrice);
   return (
     <main className="stage settings-stage">
       <div className="settings-col">
@@ -87,6 +88,10 @@ export function SettingsPage() {
         <ShopPanel />
         <h2>Layout on this device</h2>
         <p className="hint">Panel widths, which panels are open, focus mode and the last screen of each workspace are kept in this browser only, never in a project file.</p>
+        <label className="check-inline">
+          <input type="checkbox" checked={showPrice} onChange={(e) => usePrefs.getState().setPrefs({ showPrice: e.target.checked })} />
+          Show the estimate total in Design’s status bar (this device only; never shown in Present or a meeting)
+        </label>
         <button onClick={reset}>Reset layout</button>
       </div>
     </main>

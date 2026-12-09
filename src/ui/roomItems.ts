@@ -1,4 +1,4 @@
-// The per-job toolbar under the design: the things only some jobs have (an island, pilasters, a
+// The room items of the Add palette (they were the toolbar under the design): the things only some jobs have (an island, pilasters, a
 // mantel, a fridge surround, beadboard, doors and windows, a coffered ceiling, a rolling ladder,
 // lighting, sections for the drawings), each added or turned on in one click and opened in the editor.
 import { useStore } from '../store';
@@ -10,7 +10,7 @@ import { cofferOf } from '../model/coffer';
 import { wallLength } from '../model/layout';
 
 /** The wall new things go on: the elevation being looked at, else the picked cabinet's, else the back. */
-function targetWall(): WallId {
+export function targetWall(): WallId {
   const st = useStore.getState();
   if (st.view.startsWith('elev-')) return st.view.slice(5) as WallId;
   return st.project.cabinets.find((c) => c.id === st.selectedId)?.wall ?? 'back';
@@ -26,7 +26,7 @@ function addPreset(id: string, then?: (cabId: string) => void) {
   useStore.getState().edit({ kind: 'cabinet', id: cab });
 }
 
-const tools: { id: string; label: string; icon: string; title: string; run: () => void; on?: () => boolean }[] = [
+export const roomItems: { id: string; label: string; icon: string; title: string; run: () => void; on?: () => boolean }[] = [
   { id: 'island', label: 'Island', icon: '▭', title: 'A freestanding island in the middle of the room, back finished', run: () => addPreset('base-1dr2', (id) => {
     const st = useStore.getState();
     const c = st.project.cabinets.find((x) => x.id === id)!;
@@ -65,17 +65,3 @@ const tools: { id: string; label: string; icon: string; title: string; run: () =
   { id: 'lights', label: 'Lighting', icon: '◌', title: 'Recessed cans or daylight in the 3D view', run: () => useStore.getState().edit({ kind: 'lights' }) },
   { id: 'details', label: 'Sections', icon: '⊘', title: 'Sections and details for the drawings', run: () => useStore.getState().edit({ kind: 'details' }) },
 ];
-
-export function AddToolbar() {
-  // Re-render when what's on changes
-  useStore((s) => [s.project.ceiling?.on, s.project.ladder?.on].join());
-  return (
-    <div className="add-toolbar" role="toolbar" aria-label="Add to this job">
-      {tools.map((t) => (
-        <button key={t.id} className={t.on?.() ? 'on' : ''} title={t.title} onClick={t.run}>
-          <span className="ti" aria-hidden="true">{t.icon}</span>{t.label}
-        </button>
-      ))}
-    </div>
-  );
-}
