@@ -157,5 +157,5 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 ## MS-034 · Build 5 launch investigation · December 9, 2026 Eastern
 
-- Recovered the existing Build 5 simulator presentation without changing its app code. The original iPad process rendered Projects after returning to the foreground. A native cold iPhone run independently reached Projects and Lab sync.
-- Added a fixture-independent cold-launch regression, reverified the existing signed physical artifact, and kept the combined hardware workflow staged. See the [diagnostic handoff](MS034-LAUNCH-HANDOFF.md) for the test runner limitations and W9 boundary.
+- Reproduced the Device Hub presentation failure with a static label that bypassed Lab startup. The original iPad process and the label control both rendered after returning to the foreground.
+- The fixture-independent cold-launch regression passed in native Xcode on iPhone and iPad, including navigation and a process restart. The existing signed Build 5 passed signature verification and remains staged. See the [diagnostic handoff](MS034-LAUNCH-HANDOFF.md) for evidence, the W9 boundary and the pending combined hardware session.
