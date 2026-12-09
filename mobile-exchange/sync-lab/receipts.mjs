@@ -7,9 +7,13 @@ const fields = ['version', 'audience', 'serverKeyID', 'status', 'sequence', 'org
   'actorID', 'reviewerID', 'issuedAt', 'projectAuthority', 'projectID', 'direction', 'issueFingerprint',
   'packageID', 'manifestDigest', 'fileDigest', 'byteLength'].sort();
 
+const purposeFields = [...fields, 'actorDeviceID', 'reviewerDeviceID'].sort();
+
 function receiptBytes(value) {
   const expected = Object.keys(value).sort();
-  insist(JSON.stringify(expected) === JSON.stringify(fields) && value.version === 1 && value.audience === audience,
+  const current = value.version === 2;
+  const schema = current ? purposeFields : fields;
+  insist(JSON.stringify(expected) === JSON.stringify(schema) && (current || value.version === 1) && value.audience === audience,
     'Invalid signed receipt fields');
   for (const key of ['organizationID', 'candidateID', 'actorID', 'projectID', 'projectAuthority', 'packageID']) {
     insist(typeof value[key] === 'string' && ids.test(value[key]), 'Invalid receipt identity');
@@ -17,15 +21,19 @@ function receiptBytes(value) {
   for (const key of ['serverKeyID', 'issueFingerprint', 'manifestDigest', 'fileDigest']) {
     insist(typeof value[key] === 'string' && digest.test(value[key]), 'Invalid receipt digest');
   }
-  insist(['project', 'scanTransfer', 'visitReturn'].includes(value.direction) &&
+  const reviewed = value.status === 'published' || current && value.status === 'rejected';
+  const unreviewed = value.status === 'submitted' || current && ['cancelled', 'expired'].includes(value.status);
+  const separated = reviewed && typeof value.reviewerID === 'string' && ids.test(value.reviewerID) &&
+    (current ? typeof value.reviewerDeviceID === 'string' && ids.test(value.reviewerDeviceID) &&
+      value.actorDeviceID !== value.reviewerDeviceID : value.actorID !== value.reviewerID);
+  insist((separated || unreviewed && value.reviewerID === null && (!current || value.reviewerDeviceID === null)) &&
+    (!current || typeof value.actorDeviceID === 'string' && ids.test(value.actorDeviceID)) &&
+    ['project', 'scanTransfer', 'visitReturn'].includes(value.direction) &&
     Number.isSafeInteger(value.byteLength) && value.byteLength > 0 && value.byteLength <= maxPayloadBytes &&
-    Number.isSafeInteger(value.sequence) &&
-    (value.status === 'submitted' ? value.sequence === 0 && value.reviewerID === null :
-      value.status === 'published' && value.sequence > 0 && typeof value.reviewerID === 'string' &&
-      ids.test(value.reviewerID) && value.reviewerID !== value.actorID) &&
+    Number.isSafeInteger(value.sequence) && (value.status === 'published' ? value.sequence > 0 : value.sequence === 0) &&
     typeof value.issuedAt === 'string' && Number.isFinite(Date.parse(value.issuedAt)) &&
     new Date(value.issuedAt).toISOString() === value.issuedAt, 'Invalid receipt value');
-  return Buffer.from(JSON.stringify(Object.fromEntries(fields.map(key => [key, value[key]]))));
+  return Buffer.from(JSON.stringify(Object.fromEntries(schema.map(key => [key, value[key]]))));
 }
 
 export function serverKeyID(key) {
@@ -33,7 +41,7 @@ export function serverKeyID(key) {
 }
 
 export function signReceipt(privateKey, keyID, details, binding) {
-  const bytes = receiptBytes({...packageDescriptor(binding), ...details, version: 1, audience, serverKeyID: keyID});
+  const bytes = receiptBytes({...packageDescriptor(binding), ...details, version: details.actorDeviceID ? 2 : 1, audience, serverKeyID: keyID});
   return {body: bytes.toString('utf8'), signature: sign('sha256', bytes,
     {key: privateKey, dsaEncoding: 'ieee-p1363'}).toString('base64url')};
 }

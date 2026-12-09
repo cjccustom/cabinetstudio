@@ -9,6 +9,7 @@ import { LabStore } from './store.mjs';
 
 export { chunkBytes };
 const minute = 60_000;
+const day = 24 * 60 * minute;
 const defaults = { bytes: 64 * 1024 * 1024, uploads: 8, objects: 256, sessions: 64, challenges: 128 };
 const id = /^[A-Za-z0-9._:-]{1,128}$/;
 const pack = JSON.stringify;
@@ -56,6 +57,8 @@ export class DurableSyncLab {
 
   close() { this.#store.close(); }
 
+  backup(path) { this.#store.backup(path); }
+
   // Trusted, local fixture provisioner. This does not stand in for an HTTP authentication endpoint.
   provision({accounts, projects}) {
     this.#store.transaction(() => {
@@ -91,11 +94,36 @@ export class DurableSyncLab {
     return this.#store.transaction(() => {
       this.#cleanup();
       insist(this.#store.get('SELECT 1 FROM accounts WHERE org=? AND actor=?', organization, actor), 'Unknown fictional actor');
-      if (device) this.#deviceKey({ org: organization, actor, device });
-      this.#quota('sessions', 'SELECT count(*) n FROM sessions');
-      const token = opaque();
-      this.#store.run('INSERT INTO sessions VALUES (?,?,?,?,?)', digestToken(token), organization, actor, device, this.#now() + 10 * minute);
-      return token;
+      if (device) this.#deviceKey({org: organization, actor, device});
+      const purpose = device ? this.#store.get('SELECT purpose FROM devices WHERE device=?', device).purpose : 'legacy';
+      return this.#mintSession(organization, actor, device, purpose, 10 * minute).token;
+    });
+  }
+
+  // The local owner creates an invitation for one device purpose; no role or
+  // organization is accepted from a remote caller during enrollment.
+  invite(organization, actor, purpose) {
+    return this.#store.transaction(() => {
+      insist(['work', 'review'].includes(purpose) &&
+        this.#store.get('SELECT 1 FROM accounts WHERE org=? AND actor=?', organization, actor), 'Invalid enrollment invitation');
+      this.#cleanup();
+      return this.#mintSession(organization, actor, null, purpose, 5 * minute).token;
+    });
+  }
+
+  assertNetworkToken(token, enrolling = false) {
+    const owner = this.#session(token);
+    insist(owner.purpose !== 'legacy' && enrolling === !owner.device, 'Invalid network credential scope');
+    if (!enrolling) this.#deviceKey(owner);
+  }
+
+  renew(credential) {
+    return this.#store.transaction(() => {
+      this.#cleanup();
+      const device = this.#store.get('SELECT * FROM devices WHERE refresh=? AND revoked=0 AND refresh_expires>?',
+        digestToken(credential), this.#now());
+      insist(device, 'Refresh credential expired, missing or revoked');
+      return this.#mintSession(device.org, device.actor, device.device, device.purpose, 10 * minute);
     });
   }
 
@@ -114,10 +142,20 @@ export class DurableSyncLab {
       insist(!owner.device, 'Enrollment requires the fixture identity session');
       const signed = this.#verify(owner, 'enroll', bytes, signature, parsePublicKey(spki));
       insist(signed.publicKeyDigest === sha256(spki), 'Enrollment key changed');
-      this.#store.run('INSERT INTO devices(device,org,actor,spki) VALUES (?,?,?,?)',
-        signed.deviceKeyID, owner.org, owner.actor, spki);
+      const enrollmentLimit = this.#store.get('SELECT count(*) n FROM devices WHERE org=? AND actor=? AND revoked=0',
+        owner.org, owner.actor);
+      insist(enrollmentLimit.n < 4, 'Enrollment limit reached');
+      insist(!this.#store.get('SELECT 1 FROM devices WHERE org=? AND spki=?', owner.org, spki),
+        'An enrollment key can only serve one device purpose');
+      const refresh = owner.purpose === 'legacy' ? null : opaque();
+      this.#store.run('INSERT INTO devices(device,org,actor,spki,purpose,refresh,refresh_expires) VALUES (?,?,?,?,?,?,?)',
+        signed.deviceKeyID, owner.org, owner.actor, spki, owner.purpose,
+        refresh ? digestToken(refresh) : null, refresh ? this.#now() + day : null);
       this.#consume(signed);
-      return signed.deviceKeyID;
+      if (!refresh) return signed.deviceKeyID;
+      this.#store.run('DELETE FROM sessions WHERE token=?', owner.token);
+      return {device: signed.deviceKeyID, refresh};
+
     });
   }
 
@@ -163,6 +201,13 @@ export class DurableSyncLab {
     });
   }
 
+  cancelUpload(token, upload) {
+    return this.#store.transaction(() => {
+      const {row} = this.#upload(token, upload);
+      this.#store.run('DELETE FROM uploads WHERE id=?', row.id);
+    });
+  }
+
   finalizeChallenge(token, upload) {
     return this.#store.transaction(() => {
       const {owner, row} = this.#upload(token, upload);
@@ -188,10 +233,11 @@ export class DurableSyncLab {
       }
       this.#eligible(project, manifest, signed);
       this.#quota('objects', 'SELECT count(*) n FROM candidates');
-      const receipt = this.#receipt(owner.org, row.id, owner.actor, null, 0, signed);
+      const receipt = this.#receipt(owner.org, row.id, owner.actor, null, 0, signed,
+        owner.purpose !== 'legacy' ? owner.device : null);
       this.#store.run('UPDATE uploads SET sealed=1 WHERE id=?', row.id);
-      this.#store.run('INSERT INTO candidates(id,scope,actor,package,direction,descriptor,manifest,submitted) VALUES (?,?,?,?,?,?,?,?)',
-        row.id, project.scope, owner.actor, signed.packageID, signed.direction, row.descriptor, pack(manifest), pack(receipt));
+      this.#store.run('INSERT INTO candidates(id,scope,actor,package,direction,descriptor,manifest,submitted,discard_after) VALUES (?,?,?,?,?,?,?,?,?)',
+        row.id, project.scope, owner.actor, signed.packageID, signed.direction, row.descriptor, pack(manifest), pack(receipt), this.#now() + 7 * day);
       this.#consume(signed);
       this.#checkpoint('finalize-before-commit');
       return receipt;
@@ -206,13 +252,27 @@ export class DurableSyncLab {
     });
   }
 
+  inbox(token, fields, limit = 32) {
+    return this.#store.transaction(() => {
+      const owner = this.#device(token);
+      const project = this.#project(owner, fields, 'review');
+      insist(Number.isSafeInteger(limit) && limit > 0 && limit <= 64, 'Invalid review window');
+      return this.#store.all(`SELECT c.submitted FROM candidates c JOIN uploads u ON u.id=c.id
+        WHERE c.scope=? AND c.sequence IS NULL AND c.terminal IS NULL AND c.discard_after>?
+        AND (c.actor<>? OR (?='owner' AND ?='review' AND u.device<>?))
+        ORDER BY c.rowid LIMIT ?`, project.scope, this.#now(), owner.actor, project.role, owner.purpose, owner.device, limit)
+        .map(row => decode(row.submitted));
+    });
+  }
+
   review(token, candidateID) {
     return this.#store.transaction(() => {
       const {owner, candidate, project, fields} = this.#reviewer(token, candidateID);
-      if (candidate.approved) return {receipt: decode(candidate.approved)};
+      if (candidate.approved || candidate.terminal) return {receipt: decode(candidate.approved ?? candidate.terminal)};
       this.#eligible(project, decode(candidate.manifest), fields);
       return {
         manifest: decode(candidate.manifest),
+        submission: decode(candidate.submitted),
         challenge: this.#challenge(owner, 'approve', {...fields, candidateID, archiveGeneration: project.generation}),
       };
     });
@@ -224,6 +284,7 @@ export class DurableSyncLab {
       const signed = this.#verify(owner, 'approve', bytes, signature);
       const {candidate, project, fields} = this.#reviewer(token, signed.candidateID);
       insist(pack(fields) === pack(packageDescriptor(signed)), 'Candidate changed since review');
+      insist(!candidate.terminal, 'Candidate has been closed');
       if (candidate.approved) {
         this.#consume(signed);
         return decode(candidate.approved);
@@ -231,12 +292,50 @@ export class DurableSyncLab {
       insist(signed.archiveGeneration === project.generation, 'Archive changed since review');
       this.#eligible(project, decode(candidate.manifest), fields);
       const next = project.generation + 1;
-      const receipt = this.#receipt(owner.org, candidate.id, candidate.actor, owner.actor, next, fields);
-      this.#store.run('UPDATE candidates SET approved=?,sequence=? WHERE id=?', pack(receipt), next, candidate.id);
+      const receipt = this.#receipt(owner.org, candidate.id, candidate.actor, owner.actor, next, fields,
+        owner.purpose !== 'legacy' ? candidate.authorDevice : null, owner.device);
+      this.#store.run('UPDATE candidates SET approved=?,sequence=?,discard_after=NULL WHERE id=?', pack(receipt), next, candidate.id);
       this.#store.run('UPDATE projects SET generation=?,head=? WHERE scope=?', next,
         fields.direction === 'project' ? candidate.id : project.head, project.scope);
       this.#consume(signed);
       this.#checkpoint('approve-before-commit');
+      return receipt;
+    });
+  }
+
+  candidateChunk(token, candidateID, offset) {
+    return this.#store.transaction(() => {
+      const {candidate} = this.#reviewer(token, candidateID);
+      insist(!candidate.terminal && Number.isSafeInteger(offset) && offset >= 0 && offset % chunkBytes === 0,
+        'Candidate bytes unavailable');
+      const row = this.#store.get('SELECT bytes FROM chunks WHERE upload=? AND offset=?', candidate.id, offset);
+      insist(row, 'Candidate bytes unavailable');
+      return Buffer.from(row.bytes);
+    });
+  }
+
+  decisionChallenge(token, candidateID, operation) {
+    return this.#store.transaction(() => {
+      const {owner, candidate, fields} = this.#decision(token, candidateID, operation);
+      insist(!candidate.approved, 'Candidate is already published');
+      if (candidate.terminal) return {receipt: decode(candidate.terminal)};
+      return {challenge: this.#challenge(owner, operation, {...fields, candidateID})};
+    });
+  }
+
+  decide(token, bytes, signature, operation) {
+    return this.#store.transaction(() => {
+      const owner = this.#device(token);
+      const signed = this.#verify(owner, operation, bytes, signature);
+      const {candidate, fields} = this.#decision(token, signed.candidateID, operation);
+      insist(!candidate.approved && pack(fields) === pack(packageDescriptor(signed)), 'Candidate changed or is already published');
+      const reviewer = operation === 'reject' ? owner : null;
+      const receipt = candidate.terminal ? decode(candidate.terminal) : this.#receipt(owner.org, candidate.id,
+        candidate.actor, reviewer?.actor ?? null, 0, fields, candidate.authorDevice, reviewer?.device ?? null,
+        reviewer ? 'rejected' : 'cancelled');
+      if (!candidate.terminal) this.#store.run('UPDATE candidates SET terminal=?,discard_after=? WHERE id=?',
+        pack(receipt), this.#now() + day, candidate.id);
+      this.#consume(signed);
       return receipt;
     });
   }
@@ -275,7 +374,7 @@ export class DurableSyncLab {
     insist(this.#store.get('SELECT 1 FROM accounts WHERE org=? AND actor=?', org, actor), 'Unknown fictional actor');
     if (role === null) this.#store.run('DELETE FROM members WHERE scope=? AND actor=?', scope, actor);
     else {
-      insist(['read', 'submit', 'issue', 'review'].includes(role), 'Invalid or combined fixture role');
+      insist(['read', 'submit', 'issue', 'review', 'owner'].includes(role), 'Invalid or combined fixture role');
       this.#store.run('INSERT INTO members VALUES (?,?,?) ON CONFLICT(scope,actor) DO UPDATE SET role=excluded.role',
         scope, actor, role);
     }
@@ -287,11 +386,33 @@ export class DurableSyncLab {
 
   #cleanup() {
     const now = this.#now();
+    const due = this.#store.all('SELECT c.*,u.device AS authorDevice FROM candidates c JOIN uploads u ON u.id=c.id WHERE discard_after<=?', now);
+    for (const candidate of due) {
+      if (!candidate.terminal) {
+        const org = decode(candidate.scope)[0];
+        const receipt = this.#receipt(org, candidate.id, candidate.actor, null, 0, decode(candidate.descriptor),
+          candidate.authorDevice, null, 'expired');
+        this.#store.run('UPDATE candidates SET terminal=? WHERE id=?', pack(receipt), candidate.id);
+      }
+      this.#store.run('DELETE FROM chunks WHERE upload=?', candidate.id);
+      this.#store.run('UPDATE uploads SET size=0,offset=0 WHERE id=?', candidate.id);
+      this.#store.run("UPDATE candidates SET discard_after=NULL,manifest='{}' WHERE id=?", candidate.id);
+    }
     return {
       challenges: this.#store.run('DELETE FROM challenges WHERE expires<=?', now).changes,
       sessions: this.#store.run('DELETE FROM sessions WHERE expires<=?', now).changes,
       uploads: this.#store.run('DELETE FROM uploads WHERE sealed=0 AND expires<=?', now).changes,
+      candidatePayloads: due.length,
     };
+  }
+
+  #mintSession(org, actor, device, purpose, lifetime) {
+    this.#quota('sessions', 'SELECT count(*) n FROM sessions');
+    const token = opaque();
+    const expiresAt = this.#now() + lifetime;
+    this.#store.run('INSERT INTO sessions(token,org,actor,device,expires,purpose) VALUES (?,?,?,?,?,?)',
+      digestToken(token), org, actor, device, expiresAt, purpose);
+    return {token, expiresAt};
   }
 
   #session(token) {
@@ -317,7 +438,13 @@ export class DurableSyncLab {
     const scope = scopeOf(owner.org, fields);
     const project = this.#store.get('SELECT p.*,m.role FROM projects p JOIN members m ON m.scope=p.scope WHERE p.scope=? AND m.actor=?',
       scope, owner.actor);
-    insist(project && (role === undefined || project.role === role), 'Project role denied');
+    const mapped = project?.role === 'owner'
+      ? owner.purpose === 'work' ? ['issue', 'submit'] : owner.purpose === 'review' ? ['review'] : []
+      : [project?.role];
+    const eligible = project && (project.role !== 'owner' || mapped.length > 0);
+    const purposeMatches = owner.purpose === 'legacy' || role === undefined ||
+      (role === 'review' ? owner.purpose === 'review' : owner.purpose === 'work');
+    insist(eligible && (role === undefined || mapped.includes(role) && purposeMatches), 'Project role denied');
     return project;
   }
 
@@ -356,23 +483,38 @@ export class DurableSyncLab {
   }
 
   #submission(project, owner, fields) {
-    const row = this.#store.get('SELECT actor,descriptor,submitted FROM candidates WHERE scope=? AND package=?',
+    const row = this.#store.get('SELECT actor,descriptor,submitted,terminal FROM candidates WHERE scope=? AND package=?',
       project.scope, fields.packageID);
     if (!row) return null;
     insist(row.actor === owner.actor && row.descriptor === pack(packageDescriptor(fields)),
       'Package ID is reserved for different submission bytes or actor');
-    return decode(row.submitted);
+    return decode(row.terminal ?? row.submitted);
   }
 
   #reviewer(token, candidateID) {
+    this.#cleanup();
     const owner = this.#device(token);
-    const candidate = this.#store.get('SELECT * FROM candidates WHERE id=?', candidateID);
+    const candidate = this.#store.get('SELECT c.*,u.device AS authorDevice FROM candidates c JOIN uploads u ON u.id=c.id WHERE c.id=?', candidateID);
     insist(candidate, 'Candidate unavailable');
     const fields = decode(candidate.descriptor);
     insist(candidate.scope === scopeOf(owner.org, fields), 'Candidate unavailable');
     const project = this.#project(owner, fields, 'review');
-    insist(candidate.actor !== owner.actor, 'Self-approval is forbidden');
+    insist(candidate.actor !== owner.actor || project.role === 'owner' && owner.purpose === 'review' &&
+      owner.device !== candidate.authorDevice, 'Self-approval is forbidden');
     return {owner, candidate, project, fields};
+  }
+
+  #decision(token, candidateID, operation) {
+    if (operation === 'reject') return this.#reviewer(token, candidateID);
+    insist(operation === 'cancel', 'Unknown candidate decision');
+    this.#cleanup();
+    const owner = this.#device(token);
+    const candidate = this.#store.get('SELECT c.*,u.device AS authorDevice FROM candidates c JOIN uploads u ON u.id=c.id WHERE c.id=?', candidateID);
+    insist(candidate, 'Candidate unavailable');
+    const fields = decode(candidate.descriptor);
+    const project = this.#project(owner, fields, publisherRole(fields));
+    insist(candidate.scope === project.scope && candidate.actor === owner.actor, 'Candidate cancellation denied');
+    return {owner, candidate, fields, project};
   }
 
   #base(project, fields) {
@@ -442,8 +584,10 @@ export class DurableSyncLab {
     } finally { rmSync(this.#scratch, { force: true }); }
   }
 
-  #receipt(org, candidateID, actorID, reviewerID, sequence, fields) {
+  #receipt(org, candidateID, actorID, reviewerID, sequence, fields, actorDeviceID = null, reviewerDeviceID = null,
+           status = sequence ? 'published' : 'submitted') {
+    const devices = actorDeviceID ? {actorDeviceID, reviewerDeviceID} : {};
     return signReceipt(this.#signer, this.#keyID, {organizationID: org, candidateID, actorID, reviewerID, sequence,
-      issuedAt: new Date(this.#now()).toISOString(), status: sequence ? 'published' : 'submitted'}, fields);
+      ...devices, issuedAt: new Date(this.#now()).toISOString(), status}, fields);
   }
 }

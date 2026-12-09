@@ -139,3 +139,8 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 - Added SQLite-backed resumable staging, approval transactions, scoped replay protection, expiring credentials and resource limits. Issued projects, scan transfers and visit returns publish signed ordered feed entries.
 - Verified process kills, lost acknowledgments, cross-process races, access controls, quotas and Swift/desktop interoperability. See the [handoff and test evidence](M3D8-DURABLE-SYNC-HANDOFF.md). RoomPlan hardware acceptance is tracked separately.
+
+## M3-D.9 · Isolated network synchronization · December 9, 2026 Eastern
+
+- Added a localhost TLS transport, scoped enrollment and exact reviewer access, persistent Swift and JavaScript queues/cursors, terminal candidate retention and verified local snapshots.
+- Independently verified real TLS interoperability, restart and receipt recovery, scoped review, limits and backup/restore. See the [handoff](M3D9-NETWORK-SYNC-HANDOFF.md). RoomPlan hardware acceptance remains separate.

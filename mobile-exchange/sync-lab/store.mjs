@@ -1,5 +1,6 @@
-import { closeSync, lstatSync, mkdirSync, openSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, rmSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { insist } from './protocol.mjs';
 
@@ -57,9 +58,18 @@ export class LabStore {
       this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;');
       this.transaction(() => {
         const version = this.get('PRAGMA user_version').user_version;
-        insist(version === 0 || version === 1, 'Unsupported sync lab schema');
+        insist(version >= 0 && version <= 2, 'Unsupported sync lab schema');
         this.db.exec(schema);
-        if (version === 0) this.db.exec('PRAGMA user_version=1');
+        if (version < 2) this.db.exec(`
+          ALTER TABLE devices ADD COLUMN purpose TEXT NOT NULL DEFAULT 'legacy';
+          ALTER TABLE devices ADD COLUMN refresh TEXT;
+          ALTER TABLE devices ADD COLUMN refresh_expires INTEGER;
+          CREATE UNIQUE INDEX device_refresh ON devices(refresh);
+          ALTER TABLE sessions ADD COLUMN purpose TEXT NOT NULL DEFAULT 'legacy';
+          ALTER TABLE candidates ADD COLUMN terminal TEXT;
+          ALTER TABLE candidates ADD COLUMN discard_after INTEGER;
+          PRAGMA user_version=2;
+        `);
       });
     } catch (error) {
       this.close();
@@ -72,6 +82,25 @@ export class LabStore {
   all(query, ...args) { return this.db.prepare(query).all(...args); }
   run(query, ...args) { return this.db.prepare(query).run(...args); }
   chunks(id) { return this.db.prepare('SELECT bytes FROM chunks WHERE upload=? ORDER BY offset').iterate(id); }
+
+  backup(target) {
+    const file = resolve(target);
+    const work = join(dirname(file), '.backup-' + randomUUID());
+    closeSync(openSync(work, 'wx', 0o600));
+    try {
+      this.run('VACUUM INTO ?', work);
+      const copy = new DatabaseSync(work, {readOnly: true});
+      try {
+        insist(copy.prepare('PRAGMA integrity_check').get()?.integrity_check === 'ok' &&
+          copy.prepare('PRAGMA foreign_key_check').all().length === 0, 'Backup verification failed');
+      } finally { copy.close(); }
+      const fd = openSync(work, 'r');
+      try { fsyncSync(fd); } finally { closeSync(fd); }
+      linkSync(work, file);
+      const directory = openSync(dirname(file), 'r');
+      try { fsyncSync(directory); } finally { closeSync(directory); }
+    } finally { rmSync(work, {force: true}); }
+  }
 
   transaction(perform) {
     this.db.exec('BEGIN IMMEDIATE');

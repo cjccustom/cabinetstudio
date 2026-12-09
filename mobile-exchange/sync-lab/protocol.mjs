@@ -6,7 +6,7 @@ export const chunkBytes = 128 * 1024;
 const id = /^[A-Za-z0-9._:-]{1,128}$/;
 const hex = /^[a-f0-9]{64}$/;
 const token = /^[A-Za-z0-9_-]{43}$/;
-const operations = ['enroll', 'begin', 'finalize', 'approve'];
+const operations = ['enroll', 'begin', 'finalize', 'approve', 'reject', 'cancel'];
 const base = ['actorID', 'audience', 'deviceKeyID', 'expiresAt', 'issuedAt', 'nonce', 'operation', 'organizationID', 'version'];
 const project = ['projectAuthority', 'projectID', 'direction', 'issueFingerprint', 'packageID', 'manifestDigest', 'fileDigest', 'byteLength'];
 const fields = {
@@ -14,6 +14,8 @@ const fields = {
   begin: [...base, ...project],
   finalize: [...base, ...project, 'uploadID'],
   approve: [...base, ...project, 'candidateID', 'archiveGeneration'],
+  reject: [...base, ...project, 'candidateID'],
+  cancel: [...base, ...project, 'candidateID'],
 };
 
 export const sha256 = data => createHash('sha256').update(data).digest('hex');

@@ -49,3 +49,7 @@ The isolated [sync lab handoff](M3D7-SYNC-LAB-HANDOFF.md) records the in-process
 ## M3-D.8 durable checkpoint
 
 The [durable sync handoff](M3D8-DURABLE-SYNC-HANDOFF.md) documents the local transactional implementation, signed ordered feed, and cross-platform evidence. The original in-process lab remains available for its regression tests. The newer lab tests restart and process interruption independently of devices and uses neither a network listener nor the production identity provider.
+
+## M3-D.9 loopback transport checkpoint
+
+The [network sync handoff](M3D9-NETWORK-SYNC-HANDOFF.md) defines the tested local TLS routes, exact-candidate review and single-owner work/review key model. Version 2 receipts add distinct device IDs and terminal outcomes. The fixture identity provider and client callbacks are intentionally separate from the installed apps and production authorization.

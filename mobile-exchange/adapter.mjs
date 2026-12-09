@@ -462,7 +462,7 @@ function withLock(path, action) {
   finally { rmdirSync(path); }
 }
 
-export { approve, hash, inspect, packPacket, packSelected, readJSON, review, stable, validateReturnAgainst, validateReturnHistory, withLock };
+export { approve, extract, hash, inspect, packPacket, packSelected, readJSON, review, stable, validateReturnAgainst, validateReturnHistory, withLock };
 
 function main() {
   try {

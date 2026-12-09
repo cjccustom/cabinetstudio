@@ -25,7 +25,9 @@ enum SyncFeedProof {
         let projectID: String
         let candidateID: String
         let actorID: String
-        let reviewerID: String
+        let reviewerID: String?
+        let actorDeviceID: String?
+        let reviewerDeviceID: String?
         let issuedAt: String
         let direction: String
         let issueFingerprint: String
@@ -46,6 +48,7 @@ enum SyncFeedProof {
         "projectID", "candidateID", "actorID", "reviewerID", "issuedAt", "direction", "issueFingerprint",
         "packageID", "manifestDigest", "fileDigest", "byteLength",
     ]
+    private static let purposeFields = fields.union(["actorDeviceID", "reviewerDeviceID"])
     private static let maximumBytes = 8 * 1024 * 1024
 
     static func verifyPage(_ entries: [Envelope], keySPKI: Data, scope: Scope, after cursor: Int) throws -> [Claims] {
@@ -56,22 +59,33 @@ enum SyncFeedProof {
         return try entries.enumerated().map { index, entry in
             let claims = try verify(entry, key: key, keyID: keyID)
             let (next, overflow) = cursor.addingReportingOverflow(index + 1)
-            guard !overflow, claims.sequence == next, claims.scope == scope else { throw Failure.invalidFeed }
+            guard !overflow, claims.status == "published", claims.sequence == next, claims.scope == scope else { throw Failure.invalidFeed }
             return claims
         }
     }
 
+    static func verifyReceipt(_ entry: Envelope, keySPKI: Data) throws -> Claims {
+        let key = try P256.Signing.PublicKey(derRepresentation: keySPKI)
+        guard key.derRepresentation == keySPKI else { throw Failure.invalidReceipt }
+        return try verify(entry, key: key, keyID: hex(SHA256.hash(data: keySPKI)))
+    }
+
     static func verifyFile(_ file: URL, against claims: Claims) throws {
+        try verifyFile(file, byteLength: claims.byteLength, digest: claims.fileDigest)
+    }
+
+    static func verifyFile(_ file: URL, byteLength: Int, digest: String) throws {
+        guard (1...maximumBytes).contains(byteLength) else { throw Failure.invalidPayload }
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
         var hash = SHA256()
         var count = 0
         while let bytes = try handle.read(upToCount: 128 * 1024), !bytes.isEmpty {
             count += bytes.count
-            guard count <= claims.byteLength else { throw Failure.invalidPayload }
+            guard count <= byteLength else { throw Failure.invalidPayload }
             hash.update(data: bytes)
         }
-        guard count == claims.byteLength, hex(hash.finalize()) == claims.fileDigest else { throw Failure.invalidPayload }
+        guard count == byteLength, hex(hash.finalize()) == digest else { throw Failure.invalidPayload }
     }
 
     private static func verify(_ entry: Envelope, key: P256.Signing.PublicKey, keyID: String) throws -> Claims {
@@ -81,20 +95,29 @@ enum SyncFeedProof {
                 .replacingOccurrences(of: "_", with: "/") + "=="),
               proof.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
                 .replacingOccurrences(of: "=", with: "") == entry.signature,
-              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any], Set(json.keys) == fields,
+              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any], [fields, purposeFields].contains(Set(json.keys)),
               try canonical(json) == data,
               key.isValidSignature(try P256.Signing.ECDSASignature(rawRepresentation: proof), for: data) else {
             throw Failure.invalidReceipt
         }
         let claims = try JSONDecoder().decode(Claims.self, from: data)
         let ids = [claims.organizationID, claims.projectAuthority, claims.projectID, claims.candidateID,
-                   claims.actorID, claims.reviewerID, claims.packageID]
+                   claims.actorID, claims.packageID] + [claims.reviewerID, claims.actorDeviceID, claims.reviewerDeviceID].compactMap { $0 }
+        let published = claims.status == "published"
+        let reviewed = published || claims.status == "rejected"
+        let v2 = claims.version == 2
+        let unreviewed = claims.status == "submitted" || v2 && ["cancelled", "expired"].contains(claims.status)
+        let separated = reviewed && claims.reviewerID != nil && (v2
+            ? claims.reviewerDeviceID != nil && claims.actorDeviceID != claims.reviewerDeviceID
+            : claims.actorID != claims.reviewerID)
         let digests = [claims.issueFingerprint, claims.manifestDigest, claims.fileDigest]
-        guard claims.version == 1, claims.audience == "cabinet-studio.consultation.sync-lab",
-              claims.serverKeyID == keyID, claims.status == "published", claims.sequence > 0,
+        guard Set(json.keys) == (v2 ? purposeFields : fields), (v2 || claims.version == 1), claims.audience == "cabinet-studio.consultation.sync-lab",
+              claims.serverKeyID == keyID, (published ? claims.sequence > 0 : claims.sequence == 0),
+              (separated || unreviewed && claims.reviewerID == nil && claims.reviewerDeviceID == nil),
+              (!v2 || claims.actorDeviceID != nil), (v2 || published || claims.status == "submitted"),
               ids.allSatisfy({ $0.range(of: #"^[A-Za-z0-9._:-]{1,128}$"#, options: .regularExpression) != nil }),
               digests.allSatisfy({ $0.range(of: #"^[a-f0-9]{64}$"#, options: .regularExpression) != nil }),
-              claims.actorID != claims.reviewerID, ["project", "scanTransfer", "visitReturn"].contains(claims.direction),
+              ["project", "scanTransfer", "visitReturn"].contains(claims.direction),
               (1...maximumBytes).contains(claims.byteLength) else { throw Failure.invalidReceipt }
         return claims
     }
@@ -102,7 +125,7 @@ enum SyncFeedProof {
     private static func canonical(_ json: [String: Any]) throws -> Data {
         // Foundation's sortedKeys is locale-aware. The wire keys are ASCII and use
         // code-unit order, including the capital F in issueFingerprint.
-        let fragments = try fields.sorted().map { key in
+        let fragments = try json.keys.sorted().map { key in
             guard let value = json[key] else { throw Failure.invalidReceipt }
             let scalar = try JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .withoutEscapingSlashes])
             return "\"\(key)\":" + String(decoding: scalar, as: UTF8.self)
