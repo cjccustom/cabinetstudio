@@ -154,3 +154,8 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 - Prepared signed Lab Build 5 and Exchange Desk 0.2 with multi-project sync, larger bounded transfers, same-key credential recovery and authenticated owner review.
 - Verified interrupted authority recovery and a fictional four-enrollment Mac/iPhone/iPad-role round trip. See the [handoff and consolidated hardware workflow](M3D11-COMMISSIONING-HANDOFF.md).
+
+## MS-034 · Build 5 launch investigation · December 9, 2026 Eastern
+
+- Recovered the existing Build 5 simulator presentation without changing its app code. The original iPad process rendered Projects after returning to the foreground. A native cold iPhone run independently reached Projects and Lab sync.
+- Added a fixture-independent cold-launch regression, reverified the existing signed physical artifact, and kept the combined hardware workflow staged. See the [diagnostic handoff](MS034-LAUNCH-HANDOFF.md) for the test runner limitations and W9 boundary.

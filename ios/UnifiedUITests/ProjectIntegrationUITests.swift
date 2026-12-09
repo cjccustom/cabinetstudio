@@ -7,6 +7,30 @@ final class ProjectIntegrationUITests: XCTestCase {
     }
 
     @MainActor
+    func testColdLaunchProjectsAndLocalControls() {
+        let app = launchIntegration()
+        let projects = app.navigationBars["Projects"]
+        XCTAssertTrue(projects.waitForExistence(timeout: 15), "A cold launch must render Projects.")
+        XCTAssertTrue(app.buttons["Choose package from Files"].isHittable)
+        app.buttons["Lab sync"].tap()
+        XCTAssertTrue(app.navigationBars["Lab sync"].waitForExistence(timeout: 8))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(projects.waitForExistence(timeout: 8))
+
+        let localPackages = app.buttons["Choose from app folder"]
+        localPackages.tap()
+        XCTAssertTrue(app.navigationBars["App folder"].waitForExistence(timeout: 8))
+        app.navigationBars["App folder"].buttons["Close"].tap()
+
+        app.terminate()
+        XCTAssertEqual(app.state, .notRunning)
+        app.launch()
+        XCTAssertTrue(projects.waitForExistence(timeout: 15), "Projects must render after process restart.")
+        XCTAssertTrue(localPackages.isHittable)
+        XCTAssertTrue(app.buttons["Lab sync"].isHittable)
+    }
+
+    @MainActor
     func testProjectImportAndMedia() {
         let app = launchIntegration()
         importProject(app)
