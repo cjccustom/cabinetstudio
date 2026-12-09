@@ -146,7 +146,7 @@ function validate(m) {
     if (s.captureSpace != null) {
       id(s.captureSpace.id);
       requireThat(s.format === 'roomPlan' && s.captureSpace.method === 'continuousARSession' &&
-        (s.captureSpace.verification == null || s.captureSpace.verification === 'continuousTrackingV1'), 'Invalid AR coordinate-space provenance');
+        (s.captureSpace.verification == null || ['continuousTrackingV1', 'delegateObservedV2'].includes(s.captureSpace.verification)), 'Invalid AR coordinate-space provenance');
     }
     if (s.previousRevisionID != null) id(s.previousRevisionID);
     requireThat(s.standing === 'estimated' && s.previousRevisionID !== s.revisionID &&

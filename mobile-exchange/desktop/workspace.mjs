@@ -3,7 +3,7 @@ import { constants, copyFileSync, mkdirSync, readdirSync, renameSync, rmSync, ex
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { approve, inspect, packPacket, packSelected, readJSON, review, stable, withLock } from '../adapter.mjs';
-import { claim, issuedHead, writeIdentity } from './workspace-identity.mjs';
+import { claim, issuedHead, validateIdentity, writeIdentity } from './workspace-identity.mjs';
 
 const authority = 'cabinet-studio.desktop';
 const proposal = '1 Proposal v1 as sent.pdf';
@@ -20,15 +20,14 @@ export function workspace(root, action, ...args) {
       const head = issuedHead(issued, authority);
       if (!head) throw new Error('Recovery requires the complete verified Issued archive.');
       const projectID = head.manifest.project.id;
-      claim(index, root, projectID, head.fingerprint, true);
+      claim(index, root, projectID, head, true);
       const recovered = { projectID, authority, locations: head.manifest.snapshot.rooms };
       if (existsSync(registry)) {
-        let saved;
-        try { saved = readJSON(registry); } catch {}
-        if (saved?.projectID === projectID && saved.authority === authority && Array.isArray(saved.locations) &&
-            recovered.locations.every(room => saved.locations.some(item => stable(item.location) === stable(room.location)))) {
+        try {
+          const saved = readJSON(registry);
+          validateIdentity(saved, head, authority);
           return saved;
-        }
+        } catch {}
         const prior = registry + '.before-recovery-' + randomUUID();
         // Keep a backup, including bytes of a corrupted registry.
         copyFileSync(registry, prior, constants.COPYFILE_EXCL);
@@ -40,7 +39,11 @@ export function workspace(root, action, ...args) {
     if (!identity && existsSync(issued) && readdirSync(issued).some(name => name.endsWith('.csx'))) {
       throw new Error('Workspace identity is missing. Recover it from the issued history before changing this workspace.');
     }
-    if (identity?.projectID) claim(index, root, identity.projectID);
+    const head = identity?.projectID ? issuedHead(issued, authority, identity.projectID) : null;
+    if (identity?.projectID) {
+      validateIdentity(identity, head, authority);
+      claim(index, root, identity.projectID, head);
+    }
     const catalog = () => identity ?? { locations: [] };
     if (action === 'catalog') return catalog();
     if (action === 'add-room' || action === 'edit-room') {
@@ -91,7 +94,7 @@ export function workspace(root, action, ...args) {
           location: { propertyID: randomUUID(), floorID: randomUUID(), roomID: randomUUID() } }];
       }
       mkdirSync(issued, { recursive: true });
-      const head = issuedHead(issued, authority, identity.projectID);
+      validateIdentity(identity, head, authority);
       const source = fromPacket ? readJSON(resolve(packetOrDesign, 'manifest.json')) : null;
       const attachment = (file, role, title) => {
         const digest = source.files.find(item => item.name === file)?.sha256;
@@ -110,7 +113,7 @@ export function workspace(root, action, ...args) {
         if (fromPacket) packPacket(packetOrDesign, config, staged);
         else packSelected(design, config, pdfs, staged);
         const next = inspect(staged).manifest;
-        claim(index, root, identity.projectID, head?.fingerprint);
+        claim(index, root, identity.projectID, head);
         if (head && stable([head.manifest.snapshot, head.manifest.assets]) === stable([next.snapshot, next.assets])) {
           return { path: head.path, revision: head.manifest.projectRevisionID, reused: true, ...identity };
         }
@@ -118,7 +121,11 @@ export function workspace(root, action, ...args) {
         writeIdentity(registry, identity);
         const path = resolve(issued, 'issue-' + revision + '.csx');
         renameSync(staged, path);
-        claim(index, root, identity.projectID, inspect(path).fingerprint);
+        const published = inspect(path);
+        claim(index, root, identity.projectID, {
+          fingerprint: published.fingerprint,
+          fingerprints: [...(head?.fingerprints ?? []), published.fingerprint],
+        });
         return { path, revision, reused: false, ...identity };
       } finally { rmSync(staged, { force: true }); }
     }

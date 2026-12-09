@@ -74,3 +74,11 @@ echo "PASS standalone desktop review rejected the newer issue and accepted the e
 node mobile-exchange/adapter.mjs review "$scratch/r1.csx" "$returned" "$archive" |
     node -e 'if (JSON.parse(require("fs").readFileSync(0)).status !== "duplicate") process.exit(1)'
 echo "PASS desktop replay is a duplicate"
+
+ipad_return=$(find "$scratch/storage/iPad Desktop Handoff" -name '*.csx' -print)
+ipad_archive="$scratch/desktop-ipad-review"
+ipad_token=$(node mobile-exchange/adapter.mjs review "$scratch/r1.csx" "$ipad_return" "$ipad_archive" |
+    node -e 'const r = JSON.parse(require("fs").readFileSync(0)); if (r.status !== "preview" || r.scans !== 2 || r.visits !== 1) process.exit(1); console.log(r.approvalToken)')
+node mobile-exchange/adapter.mjs approve "$scratch/r1.csx" "$ipad_return" "$ipad_archive" "$ipad_token" |
+    node -e 'if (JSON.parse(require("fs").readFileSync(0)).status !== "approved") process.exit(1)'
+echo "PASS desktop approved the single iPad return containing transferred iPhone scans"

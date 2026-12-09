@@ -65,6 +65,23 @@ enum RoomPlanOutline {
         let end: CGPoint
     }
 
+    struct Feature {
+        let kind: RoomPlanGeometry.Surface.Kind
+        let line: Segment
+        let widthMeters: Double
+
+        init?(kind: RoomPlanGeometry.Surface.Kind, center: CGPoint, horizontalAxis: CGPoint, widthMeters: Double) {
+            guard kind != .floor, widthMeters.isFinite, widthMeters > 0,
+                  [center.x, center.y, horizontalAxis.x, horizontalAxis.y].allSatisfy(\.isFinite),
+                  hypot(horizontalAxis.x, horizontalAxis.y) > 0.001 else { return nil }
+            let half = widthMeters / 2
+            self.kind = kind
+            self.widthMeters = widthMeters
+            line = .init(start: CGPoint(x: center.x - horizontalAxis.x * half, y: center.y - horizontalAxis.y * half),
+                         end: CGPoint(x: center.x + horizontalAxis.x * half, y: center.y + horizontalAxis.y * half))
+        }
+    }
+
     /// Fit all segments together without snapping, rotating, or shifting individual rooms.
     static func fit(_ segments: [Segment], in size: CGSize) -> [Segment] {
         let lines = segments.filter { [$0.start.x, $0.start.y, $0.end.x, $0.end.y].allSatisfy(\.isFinite) }

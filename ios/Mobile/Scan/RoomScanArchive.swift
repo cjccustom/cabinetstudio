@@ -10,7 +10,7 @@ struct RoomScanLocation: Codable, Hashable, Sendable {
 
 struct RoomScanCoordinateSpace: Codable, Equatable, Sendable {
     enum Method: String, Codable, Sendable { case continuousARSession }
-    enum Verification: String, Codable, Sendable { case continuousTrackingV1 }
+    enum Verification: String, Codable, Sendable { case continuousTrackingV1, delegateObservedV2 }
     let id: String
     let method: Method
     var verification: Verification? = nil
@@ -41,6 +41,30 @@ struct RoomScanContinuity {
     mutating func invalidate() { invalidated = true }
 
     var verified: Bool { qualified && !invalidated }
+}
+
+/// Per-session latch. ARKit callbacks can arrive off the main actor or after a retry.
+final class RoomScanTrackingFence: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuity = RoomScanContinuity()
+
+    var verified: Bool { lock.withLock { continuity.verified } }
+    var invalidated: Bool { lock.withLock { continuity.invalidated } }
+
+    func observe(timestamp: TimeInterval, normal: Bool, observedAt: TimeInterval, ownsDelegate: Bool) {
+        lock.withLock {
+            guard ownsDelegate else { continuity.invalidate(); return }
+            continuity.observe(timestamp: timestamp, normal: normal, observedAt: observedAt)
+        }
+    }
+
+    func trackingLimited() {
+        lock.withLock { if continuity.qualified { continuity.invalidate() } }
+    }
+
+    func interrupt() {
+        lock.withLock { continuity.invalidate() }
+    }
 }
 
 struct RoomScanRevision {

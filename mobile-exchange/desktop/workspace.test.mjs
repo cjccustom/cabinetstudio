@@ -124,6 +124,13 @@ test('workspace recovers identity, blocks duplicate directories and retains old 
   assert.throws(() => workspace(relocated, 'catalog'), /already belongs/);
   assert.deepEqual(workspace(relocated, 'recover').locations, moved.locations);
 
+  const latest = resolve(relocated, 'Issued', 'issue-' + second.revision + '.csx');
+  const temporarilyRemoved = resolve(tmp, 'latest.csx');
+  renameSync(latest, temporarilyRemoved);
+  assert.throws(() => workspace(relocated, 'catalog'), /stale or divergent/);
+  assert.throws(() => workspace(relocated, 'recover'), /stale or divergent/);
+  assert.throws(() => workspace(relocated, 'issue', packet), /stale or divergent/);
+  renameSync(temporarilyRemoved, latest);
   const originalFloor = workspace(relocated, 'edit-room', original.location.roomID, 'Primary property', 'Main floor', 'Kitchen');
   assert.equal(originalFloor.locations.length, 2);
   assert.deepEqual(originalFloor.locations.find(room => !room.retired).location, original.location);

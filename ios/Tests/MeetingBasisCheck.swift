@@ -161,6 +161,29 @@ struct MeetingBasisCheck {
         } catch is ProjectPackage.ManifestError { }
         print("PASS approved-only RoomPlan intake, missing base and corrupt input rejection, offline restart, cache repair and replay protection")
 
+        // An independent iPad archive receives the iPhone transfer, then records one desktop return.
+        let ipadInbox = ReceivedScanReturns(root: root.appending(path: "iPad Inbox"), catalog: catalog)
+        let ipadPreview = try await ipadInbox.preview(transferURL, for: projector)
+        try await ipadInbox.approve(ipadPreview, for: projector)
+        let ipadFiles = IntegratedProjectFiles(root: root.appending(path: "iPad Attachments"), catalog: catalog,
+                                              drafts: ConsultationDraftStore(folder: root.appending(path: "iPad Drafts")),
+                                              scanStorage: root.appending(path: "iPad Local Scans"))
+        guard case .bound(let ipadMeeting, let ipadBase) = try await ipadFiles.openMeeting(in: first) else {
+            fatalError("The iPad could not open this issue")
+        }
+        let accepted = try await ipadInbox.acceptedScans(for: first.entry.source)
+        precondition(accepted.count == 2)
+        try await ipadFiles.record(ipadBase, meeting: ipadMeeting, visitedAt: Date(), receivedInbox: ipadInbox,
+                                   receivedRevisionIDs: Set(accepted.map(\.id)))
+        let ipadReturns = try await ipadFiles.returns(in: ipadBase)
+        precondition(ipadReturns.count == 1 && ipadReturns[0].manifest.scans == transfer.manifest.scans)
+        let desktop = root.appending(path: "iPad Desktop Handoff")
+        let ipadExport = try await ipadFiles.export(ipadReturns[0], to: desktop)
+        let scanned = try ProjectPackage.inspect(ipadExport)
+        precondition(scanned.manifest.assets == transfer.manifest.assets)
+        print("PASS iPad recorded one desktop return with the approved iPhone originals and stable scan IDs")
+
+
         // Two independent inbox instances preview accepted bytes before either can publish.
         let raceRoot = root.appending(path: "Concurrent Inbox")
         let left = ReceivedScanReturns(root: raceRoot, catalog: catalog)
@@ -213,6 +236,30 @@ struct MeetingBasisCheck {
             fatalError("Accepted a duplicate scan-only transfer")
         } catch is ProjectPackage.ManifestError { }
         print("PASS scan-only export left the draft open, shared-space eligibility, and concurrent conflicting approval with one winner")
+
+        let own = RoomScanTrackingFence()
+        own.observe(timestamp: 1, normal: true, observedAt: 1, ownsDelegate: true)
+        own.observe(timestamp: 1.1, normal: true, observedAt: 1.1, ownsDelegate: true)
+        precondition(own.verified)
+        own.trackingLimited()
+        precondition(own.invalidated && !own.verified)
+        let replaced = RoomScanTrackingFence()
+        replaced.observe(timestamp: 2, normal: true, observedAt: 2, ownsDelegate: false)
+        replaced.observe(timestamp: 2.1, normal: true, observedAt: 2.1, ownsDelegate: true)
+        precondition(replaced.invalidated && !replaced.verified)
+        let interrupted = RoomScanTrackingFence()
+        interrupted.interrupt()
+        precondition(interrupted.invalidated)
+
+        let feature = RoomPlanOutline.Feature(kind: .window, center: CGPoint(x: 3, y: 2),
+                                              horizontalAxis: CGPoint(x: 0, y: 1), widthMeters: 2)
+        precondition(feature?.line.start.y == 1 && feature?.line.end.y == 3 && feature?.widthMeters == 2)
+        precondition(ProjectPackage.sharedReviewGroup(space: space, floorID: "main") !=
+                     ProjectPackage.sharedReviewGroup(space: space, floorID: "upper"))
+        let continuous = ProjectPackage.CaptureSpace(id: "synthetic-observed", method: .continuousARSession,
+                                                     verification: .delegateObservedV2)
+        precondition(ProjectPackage.sharedReviewGroup(space: continuous, floorID: "main") ==
+                     ProjectPackage.sharedReviewGroup(space: continuous, floorID: "upper"))
 
         var continuity = RoomScanContinuity()
         continuity.observe(timestamp: 10, normal: true, observedAt: 10)

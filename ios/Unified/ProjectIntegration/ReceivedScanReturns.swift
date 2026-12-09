@@ -102,6 +102,16 @@ actor ReceivedScanReturns {
         }
     }
 
+    /// Freeze the approved input set for the exact issue before building a visit return.
+    func acceptedScans(for base: Package.Verified) throws -> [Room] {
+        let accepted = try history(base.manifest.project)
+            .filter { $0.manifest.issuedFingerprint == base.fingerprint }
+        return try accepted.flatMap { source in
+            try source.manifest.validateReturn(against: base.manifest)
+            return scanRooms(source, base: base)
+        }
+    }
+
     private func validate(_ source: Package.Verified, for project: ProjectID,
                           issued: [IntegratedProjectCatalog.Entry]) throws -> [Room] {
         guard source.manifest.direction != .project, source.manifest.project == project else {
@@ -139,21 +149,7 @@ actor ReceivedScanReturns {
             }
             revisions[room.id] = room
         }
-        for lineage in Dictionary(grouping: revisions.values, by: { $0.scan.scanID }).values {
-            guard let first = lineage.first,
-                  lineage.allSatisfy({ $0.scan.location == first.scan.location }) else {
-                throw Package.ManifestError("A scan history cannot change rooms.")
-            }
-            let successors = Dictionary(grouping: lineage, by: { $0.scan.previousRevisionID })
-            var next = successors[nil]
-            var seen = Set<String>()
-            while let step = next, step.count == 1, let room = step.first, seen.insert(room.id).inserted {
-                next = successors[room.id]
-            }
-            guard seen.count == lineage.count else {
-                throw Package.ManifestError("A scan history is incomplete or has conflicting revisions. Import the earlier return first.")
-            }
-        }
+        try Package.validateScanLineages(revisions.values.map(\.scan))
         let native = candidates.filter { $0.scan.format == .roomPlan }
         guard !native.isEmpty else { throw Package.ManifestError("This visit return contains no RoomPlan scans.") }
         return native

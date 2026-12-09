@@ -12,6 +12,8 @@ struct IntegratedProjectView: View {
     @State private var destination: Route?
     @State private var separateVisit = false
     @State private var recording = false
+    @State private var includeReceivedScans = false
+    @State private var receivedScanIDs: Set<String> = []
     @State private var date = Date()
     @State private var busy = false
     @State private var status: String?
@@ -79,7 +81,16 @@ struct IntegratedProjectView: View {
                 } else if meeting != nil {
                     Button("Edit visit draft") { editing = DraftRoute() }
                     NavigationLink("Site photographs") { screen(.photos) }
-                    Button("Record visit return") { date = Date(); recording = true }.disabled(busy)
+                    Button("Record visit return") {
+                        perform {
+                            let approved = try await ReceivedScanReturns.local.acceptedScans(for: project.entry.source)
+                            let recorded = Set(returns.flatMap { $0.manifest.scans.map(\.revisionID) })
+                            receivedScanIDs = Set(approved.map(\.id)).subtracting(recorded)
+                            includeReceivedScans = !receivedScanIDs.isEmpty
+                            date = Date()
+                            recording = true
+                        }
+                    }.disabled(busy)
                 }
                 if meeting != nil { NavigationLink("Room scans") { screen(.scans) } }
             }
@@ -193,6 +204,11 @@ struct IntegratedProjectView: View {
                 Form {
                     DatePicker("Visit date", selection: $date, in: ...Date().addingTimeInterval(1))
                     Text("Record this meeting with its notes, saved marked copies, photographs, and new room scan revisions.")
+                    if !receivedScanIDs.isEmpty {
+                        Toggle("Include \(receivedScanIDs.count) approved scan revisions from another device", isOn: $includeReceivedScans)
+                        Text("The return keeps their original capture bytes and estimated provenance.")
+                            .foregroundStyle(.secondary)
+                    }
                     if let status { Text(status) }
                 }
                 .navigationTitle("Record visit return")
@@ -202,7 +218,9 @@ struct IntegratedProjectView: View {
                         Button("Record visit") {
                             perform {
                                 guard let meeting else { return }
-                                try await files.record(project, meeting: meeting, visitedAt: date)
+                                try await files.record(project, meeting: meeting, visitedAt: date,
+                                                       receivedInbox: includeReceivedScans ? .local : nil,
+                                                       receivedRevisionIDs: receivedScanIDs)
                                 returns = try await files.returns(in: project)
                                 recording = false
                                 status = "Visit recorded."

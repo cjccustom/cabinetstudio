@@ -215,3 +215,9 @@ See [M2-B handoff](M2B-HANDOFF.md) for evidence and remaining coverage.
 - **Verified independently.** The continuity state refuses stale frames and tracking loss. Untagged or unverified declarations do not qualify for grouping. Combined projection preserves relative spacing.
 - **Verified independently.** A local duplicate workspace cannot issue or recover over the original. Issued history recovers identity. Renaming or moving a room preserves its ID and resolves historical scans and pinned drafts.
 - **Pending native evidence.** Continuous multi-floor LiDAR tracking, AirDrop/Files routing, combined native model rendering, and camera resolution on hardware remain unverified.
+
+## M3-D.5 · Integration verification
+
+- **Verified independently.** Delegate-fence invalidation and floor grouping policy, estimated opening and dimension geometry, byte-exact transferred scan attachments from iPhone through one iPad return to desktop approval, and stale workspace rejection.
+- **Verified locally.** Build 3 compiles, links and verifies as a signed development bundle for iPhone and iPad. No physical app was replaced.
+- **Outstanding native acceptance.** Actual RoomPlan delegate behavior, interruption recovery, AirDrop, combined rendering and fresh camera use. Surveyed cross-floor alignment and production identity are separate gates.

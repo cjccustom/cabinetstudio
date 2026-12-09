@@ -117,3 +117,9 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 - Lab implements a continuous native AR origin for per-property multi-floor capture, persistent provenance, combined floor outlines and derived 3D review. Receiving Lab routes opened scan packages directly into explicit approval.
 - Exchange Desk protects local workspace ownership, recovers from verified issued archives, and preserves previous room tuples on relocation. The camera path keeps the full delivered image dimensions and marked PDF copies retain external URI links.
 - See [the handoff](M3D4-CONTINUOUS-ROOMPLAN.md) for targeted independent test results and remaining hardware verification.
+
+## M3-D.5 · Integration verification and signed Lab · December 8, 2026 Eastern
+
+- Hardened RoomPlan tracking eligibility and added estimated opening and dimension presentation with explicit floor separation. Closed the synthetic workflow in one iPad visit return carrying approved iPhone capture originals.
+- Protected Exchange Desk against stale archive recovery. Completed the [authenticated sync design](AUTHENTICATED-CONSULTATION-SYNC.md) without service changes.
+- Built and verified local development build 3. See the [handoff](M3D5-INTEGRATION-VERIFICATION.md) for independent evidence and the single future hardware acceptance workflow.

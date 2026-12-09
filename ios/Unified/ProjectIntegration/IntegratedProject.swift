@@ -407,7 +407,8 @@ actor IntegratedProjectFiles {
         return file
     }
 
-    func record(_ project: IntegratedProject, meeting: ConsultationMeeting, visitedAt: Date) async throws {
+    func record(_ project: IntegratedProject, meeting: ConsultationMeeting, visitedAt: Date,
+                receivedInbox: ReceivedScanReturns? = nil, receivedRevisionIDs: Set<String>? = nil) async throws {
         guard recording.insert(project.entry.key).inserted else {
             throw Package.ManifestError("A visit is already being recorded.")
         }
@@ -451,8 +452,37 @@ actor IntegratedProjectFiles {
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temp) }
         let captured = try await scanInputs(project, excluding: recordedScanIDs, staging: temp)
-        let scans = captured.scans
+        var scans = captured.scans
         inputs += captured.assets
+        if let receivedInbox {
+            let approved = try await receivedInbox.acceptedScans(for: verified)
+            var known = Dictionary(uniqueKeysWithValues: scans.map { ($0.revisionID, $0) })
+            var assets = Dictionary(uniqueKeysWithValues: inputs.map { ($0.asset.id, $0.asset) })
+            let chosen = approved.filter { receivedRevisionIDs?.contains($0.id) ?? true }
+            if let receivedRevisionIDs, !receivedRevisionIDs.isSubset(of: chosen.map(\.id)) {
+                throw Package.ManifestError("The approved scan inventory changed. Review this visit again.")
+            }
+            for room in chosen where !recordedScanIDs.contains(room.id) {
+                if let found = known[room.id] {
+                    guard found == room.scan, room.assets.allSatisfy({ assets[$0.id] == $0 }) else {
+                        throw Package.ManifestError("A received scan conflicts with a local revision. The meeting was kept.")
+                    }
+                    continue
+                }
+                for asset in room.assets {
+                    guard assets[asset.id] == nil else {
+                        throw Package.ManifestError("A received scan reuses an attachment identifier. The meeting was kept.")
+                    }
+                    let file = temp.appending(path: UUID().uuidString)
+                    try room.source.extract(asset: asset, to: file)
+                    assets[asset.id] = asset
+                    inputs.append((asset, file))
+                }
+                known[room.id] = room.scan
+                scans.append(room.scan)
+            }
+        }
+        try Package.validateScanLineages(prior.flatMap { $0.manifest.scans } + scans)
         guard draft != VisitDraft() || !inputs.isEmpty else {
             throw Package.ManifestError("Add meeting notes, a saved annotated copy, a photo or a new room scan before recording.")
         }
@@ -526,7 +556,7 @@ actor IntegratedProjectFiles {
                 }
                 scans.append(.init(scanID: first.id.uuidString.lowercased(), revisionID: id,
                                    previousRevisionID: revision.supersedes?.uuidString.lowercased(),
-                                   location: room.location, recordedAt: revision.importedAt,
+                                   location: room.location, recordedAt: Date(timeIntervalSince1970: floor(revision.importedAt.timeIntervalSince1970)),
                                    format: usd == nil ? .legacy : .roomPlan, standing: .estimated,
                                    jsonAssetID: jsonID, usdzAssetID: modelID, captureSpace: revision.captureSpace))
             }

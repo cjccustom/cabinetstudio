@@ -15,7 +15,7 @@ struct ContinuousRoomPlanView: View {
             Section {
                 Text("Keep Lab open as you walk to the next room. Save each room before moving on.")
                 if shared.resetAfterInterruption {
-                    Text("Tracking was interrupted. Earlier scans are retained. New captures may use a different coordinate space.")
+                    Text("Shared tracking could not be verified. Earlier scans are retained and new captures may use a different coordinate space.")
                         .foregroundStyle(.orange)
                 }
                 if let feedback { Text(feedback).foregroundStyle(.orange) }
@@ -66,10 +66,10 @@ struct ContinuousRoomPlanView: View {
                     let history = try await library.history(in: place)
                     var seen: Set<String> = []
                     for revision in history.revisions.reversed() {
-                        guard let space = revision.captureSpace, space.verification == .continuousTrackingV1,
+                        guard let space = revision.captureSpace, space.verification != nil,
                               case .roomPlan(_, let original, _) = revision.source,
                               seen.insert(space.id).inserted else { continue }
-                        byOrigin[space.id, default: []].append(.init(id: revision.id.uuidString, floorID: floor.id.uuidString,
+                        byOrigin[ProjectPackage.sharedReviewGroup(space: space, floorID: floor.id.uuidString), default: []].append(.init(id: revision.id.uuidString, floorID: floor.id.uuidString,
                                                                    floor: floor.label, name: room.label, original: original))
                     }
                 }

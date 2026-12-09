@@ -119,8 +119,10 @@ struct ProjectPackage: Codable, Equatable, Sendable {
 
     /// Only explicit common origins can qualify. Floor names and capture times do not establish alignment.
     static func sharedCoordinateGroups(in scans: [Scan]) -> [[Scan]] {
-        let declared = scans.filter { $0.format == .roomPlan && $0.captureSpace?.verification == .continuousTrackingV1 }
-        let bySpace = Dictionary(grouping: declared) { $0.captureSpace?.id ?? "" }
+        let declared = scans.filter { $0.format == .roomPlan && $0.captureSpace?.verification != nil }
+        let bySpace = Dictionary(grouping: declared) { scan in
+            sharedReviewGroup(space: scan.captureSpace!, floorID: scan.location.floorID)
+        }
         return bySpace.keys.sorted().compactMap { id in
             guard let members = bySpace[id], Set(members.map(\.revisionID)).count == members.count,
                   Set(members.map(\.location.propertyID)).count == 1 else { return nil }
@@ -129,6 +131,34 @@ struct ProjectPackage: Codable, Equatable, Sendable {
             guard heads.count > 1, Set(heads.map(\.location.roomID)).count == heads.count else { return nil }
             return heads.sorted { $0.revisionID < $1.revisionID }
         }
+    }
+
+    static func validateScanLineages(_ scans: [Scan]) throws {
+        var unique: [String: Scan] = [:]
+        for scan in scans {
+            if let known = unique[scan.revisionID], known != scan {
+                throw ManifestError("A scan revision already refers to different content.")
+            }
+            unique[scan.revisionID] = scan
+        }
+        for lineage in Dictionary(grouping: unique.values, by: \.scanID).values {
+            guard Set(lineage.map(\.location)).count == 1 else {
+                throw ManifestError("A scan history cannot change rooms.")
+            }
+            let successors = Dictionary(grouping: lineage, by: \.previousRevisionID)
+            var next = successors[nil]
+            var seen = Set<String>()
+            while let step = next, step.count == 1, let scan = step.first, seen.insert(scan.revisionID).inserted {
+                next = successors[scan.revisionID]
+            }
+            guard seen.count == lineage.count else {
+                throw ManifestError("A scan history is incomplete or conflicting. Import the earlier capture first.")
+            }
+        }
+    }
+
+    static func sharedReviewGroup(space: CaptureSpace, floorID: String) -> String {
+        space.verification == .delegateObservedV2 ? space.id : space.id + "/" + floorID
     }
 
     struct ManifestError: LocalizedError {

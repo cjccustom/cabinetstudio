@@ -1,5 +1,6 @@
 import ARKit
 import AVFoundation
+import OSLog
 import RoomPlan
 import SwiftUI
 
@@ -66,27 +67,54 @@ final class RoomPlanViewDelegate: NSObject, RoomCaptureViewDelegate {
     }
 }
 
-/// Owns one live AR origin for a property while the operator walks between rooms.
+private final class RoomPlanTrackingObserver: NSObject, ARSessionDelegate {
+    let fence = RoomScanTrackingFence()
+
+    func sessionWasInterrupted(_ session: ARSession) { fence.interrupt() }
+    func sessionInterruptionEnded(_ session: ARSession) { fence.interrupt() }
+    func session(_ session: ARSession, didFailWithError error: Error) { fence.interrupt() }
+    func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
+        if case .normal = camera.trackingState { return }
+        fence.trackingLimited()
+    }
+}
+
+/// Never replaces RoomPlan's ARKit delegate. Unobservable captures remain individual.
 @MainActor
-final class RoomPlanSharedSession: NSObject, ObservableObject, ARSessionDelegate {
+final class RoomPlanSharedSession: ObservableObject {
     @Published private(set) var resetAfterInterruption = false
-    private var session: ARSession?
-    private var origin: String?
-    private var continuity = RoomScanContinuity()
+
+    private struct Origin {
+        let session = ARSession()
+        let observer = RoomPlanTrackingObserver()
+        let id = UUID().uuidString.lowercased()
+    }
+
+    private let diagnostics = Logger(subsystem: "com.cjccustomcarpentry.cabinetstudio.lab", category: "RoomPlanContinuity")
+    private var origin: Origin?
+    private weak var roomCapture: RoomCaptureSession?
     private var polling: Task<Void, Never>?
 
     func camera() -> (RoomCaptureView, String) {
-        if session == nil || continuity.invalidated {
+        let active: Origin
+        if let existing = origin, !existing.observer.fence.invalidated {
+            active = existing
+        } else {
             let restarted = origin != nil || resetAfterInterruption
             finish()
-            session = ARSession()
-            origin = UUID().uuidString.lowercased()
-            continuity = RoomScanContinuity()
+            active = Origin()
+            origin = active
             resetAfterInterruption = restarted
         }
-        let active = session!
-        let view = RoomCaptureView(frame: .zero, arSession: active)
-        if active.delegate == nil { active.delegate = self }
+        let view = RoomCaptureView(frame: .zero, arSession: active.session)
+        roomCapture = view.captureSession
+        if active.session.delegate == nil { active.session.delegate = active.observer }
+        if view.captureSession.arSession !== active.session || active.session.delegate !== active.observer {
+            diagnostics.notice("Shared capture monitoring unavailable")
+            invalidate()
+        } else {
+            diagnostics.info("Shared AR session and tracking observer attached")
+        }
         if polling == nil {
             polling = Task { [weak self] in
                 while !Task.isCancelled, self != nil {
@@ -95,52 +123,48 @@ final class RoomPlanSharedSession: NSObject, ObservableObject, ARSessionDelegate
                 }
             }
         }
-        return (view, origin!)
+        return (view, active.id)
     }
 
     func provenance(for expectedOrigin: String?) -> RoomScanCoordinateSpace? {
         sample()
-        guard let origin, origin == expectedOrigin, continuity.verified else { return nil }
-        return .init(id: origin, method: .continuousARSession, verification: .continuousTrackingV1)
+        guard let origin, origin.id == expectedOrigin, origin.observer.fence.verified else { return nil }
+        return .init(id: origin.id, method: .continuousARSession, verification: .delegateObservedV2)
     }
 
     func invalidate() {
-        continuity.invalidate()
-        if origin != nil { resetAfterInterruption = true }
+        if let origin {
+            origin.observer.fence.interrupt()
+            resetAfterInterruption = true
+        }
     }
 
     func finish() {
         polling?.cancel()
         polling = nil
-        session?.pause()
-        session = nil
+        origin?.session.pause()
+        origin?.observer.fence.interrupt()
         origin = nil
-        continuity.invalidate()
+        roomCapture = nil
     }
 
     private func sample() {
-        guard let frame = session?.currentFrame else { return }
-        let normal: Bool
-        if case .normal = frame.camera.trackingState { normal = true } else { normal = false }
-        continuity.observe(timestamp: frame.timestamp, normal: normal,
-                           observedAt: ProcessInfo.processInfo.systemUptime)
-        if continuity.invalidated, !resetAfterInterruption { resetAfterInterruption = true }
-    }
-
-    nonisolated func sessionWasInterrupted(_ session: ARSession) {
-        Task { @MainActor [weak self] in
-            if self?.session === session { self?.invalidate() }
+        guard let origin else { return }
+        guard origin.session.delegate === origin.observer,
+              roomCapture.map({ $0.arSession === origin.session }) ?? true else {
+            if !origin.observer.fence.invalidated { diagnostics.notice("Shared AR session ownership changed") }
+            invalidate()
+            return
         }
-    }
-
-    nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
-        sessionWasInterrupted(session)
-    }
-
-    nonisolated func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
-        if case .normal = camera.trackingState { return }
-        Task { @MainActor [weak self] in
-            if let self, self.session === session, self.continuity.qualified { self.invalidate() }
+        if let frame = origin.session.currentFrame {
+            let normal: Bool
+            if case .normal = frame.camera.trackingState { normal = true } else { normal = false }
+            origin.observer.fence.observe(timestamp: frame.timestamp, normal: normal,
+                                          observedAt: ProcessInfo.processInfo.systemUptime, ownsDelegate: true)
+        }
+        if origin.observer.fence.invalidated, !resetAfterInterruption {
+            diagnostics.notice("Shared AR continuity ended")
+            resetAfterInterruption = true
         }
     }
 }
@@ -248,6 +272,7 @@ final class RoomPlanCaptureController: ObservableObject {
             return
         }
         guard processing == nil else { return }
+        if stopProvenance != nil, shared?.provenance(for: origin) == nil { stopProvenance = nil }
         captureView?.delegate = nil
         captureView = nil
         delegate = nil
