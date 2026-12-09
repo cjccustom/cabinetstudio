@@ -1,3 +1,13 @@
+# Desktop handoff — CS-654 workspace refinement: W1–W3
+
+- **Branch:** `sprint/ui-workspace`. Not merged or deployed. W0 accepted at 9a9b517.
+- **W1 (shell):** daac47b. Rail, one-row top bar, stage tabs, File menu, Settings. Old names map in `ui-workspace/inventory-map.json`; after screenshots in `ui-workspace/w1/` (before: `ui-workspace/current/`).
+- **Test navigation:** browser tests reach workspaces through `scripts/nav.ts` (`goTo`, `fileMenu`). Workflow test: `npm run check:shell`.
+- **Known limitations:** `check:browser-expenses` times out before and after W1 (pre-existing); the floating view tools and add bar remain until W2; Furniture and Parts are stage tabs until W2 moves them to Add (D3).
+- **Next:** W2 (design toolbar and status bar), W3 (panels and focus mode), integration gate, then stop for independent review. Do not start W4.
+
+---
+
 # Desktop handoff — CS-654 workspace refinement: audit and proposal
 
 - **Branch:** `sprint/ui-workspace` from 82f92c4. Not merged or deployed. No application code changed.

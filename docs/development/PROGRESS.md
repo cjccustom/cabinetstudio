@@ -628,3 +628,17 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **Note:** `check:layout` takes about 15 minutes (five sizes plus the inventory).
 - **Next action:** W1, the shell: rail, one-row header with breadcrumb and stage tabs, Shop and Business sub-tabs,
   every old workspace reachable within two clicks; `check:layout` and the inventory must pass.
+
+## 2026-12-09: CS-654 W1, the application shell (owner accepted W0 at 9a9b517)
+
+- **Last safe commit:** daac47b (W1 code), plus this docs commit.
+- **Changed files:** src/ui/shell.ts, src/ui/Shell.tsx, src/ui/Menu.tsx (new); src/App.tsx, src/store.ts,
+  src/styles.css, src/ui/actions.ts, src/ui/Commands.tsx, src/ui/Confirm.tsx, src/ui/Sidebar.tsx; scripts/nav.ts,
+  scripts/browser-shell.ts (new); browser-design, browser-bankrules, browser-expenses, browser-saves, browser-2d,
+  rehearsal, check-usability, check-workspace, check-layout; package.json (`check:shell`);
+  ui-workspace/inventory-map.json, ui-workspace/w1/ screenshots; VERIFICATION.md, ISSUE-REGISTER.md, HANDOFF.md.
+- **Tests:** `check:workspace` 38/0; `check:shell` 25/0 (three runs); `check:usability` 0 findings in 42 views;
+  `check:browser-design` 15/15; `check:browser` 16/16; `check:browser-bankrules` 8/8; `check:browser-2d` 15/15;
+  `rehearsal` passed; `npm test` passed; `check:design` 72; tsc clean. `check:layout`: result recorded in
+  VERIFICATION.md. `check:browser-expenses` fails before and after W1 (pre-existing, open).
+- **Next action:** W2, the design toolbar and status bar.

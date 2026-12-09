@@ -335,3 +335,20 @@ Audit evidence only; no application code changed, so no regression suite was run
 | Browser design | `npm run build:preview && npm run check:browser-design` | First run on W0: 1 of 15 failed (only the summary line was kept, so which check is not known). Rerun on the same build: 15/15. Pre-W0 build (39f3fed): 15/15. Recorded as one unexplained failure that didn't repeat |
 | Layout baseline and inventory | `npm run check:layout -- --write` (W0 build) | 5 sizes × 13 workspaces; inventory 34 places, 1,838 entries, 1,014 distinct controls; Design at 1280×800: header 135 px, view 628×665, 38% covered |
 | No visual change from W0 | `npm run check:layout` on the pre-W0 build (39f3fed) against the W0 baseline | 68 passed, 0 failed; identical inventory counts and layout figures |
+
+### CS-654 W1 (application shell: rail, one-row top bar, stage tabs, File menu, Settings)
+
+| Check | Command | Result |
+|---|---|---|
+| Preferences and action list | `npm run check:workspace` | 38 passed, 0 failed (two assertions updated: Go to Estimate, 14 destinations) |
+| Shell workflows (new) | `npm run build:preview && npm run check:shell` | 25 passed, 0 failed, three runs in a row: rail to entry stage, stage tabs, last stage remembered per workspace, Settings, File menu (arrow keys, Escape, outside click), Project file and New job dialogs close on Escape and block shortcuts while open, ⌘K open/close and "quote" finds Estimate, typing and Backspace stay in a field, no sideways scroll at 1024/1280/1440 |
+| Usability sweep | `npm run check:usability` | 0 findings across 42 views (14 workspaces × desktop, iPad landscape, iPad portrait); 31 before the W1 fixes |
+| Layout and inventory | `npm run check:layout` against the W0 baseline (with `ui-workspace/inventory-map.json`) | see W1 result line below |
+| Browser design | `npm run check:browser-design` | 15/15 (the intermittent W0 failure did not recur) |
+| Saves | `npm run check:browser` | 16/16 |
+| Bank rules | `npm run check:browser-bankrules` | 8/8 |
+| No-WebGL | `npm run check:browser-2d` | 15/15 |
+| Rehearsal | `npm run rehearsal` | passed |
+| Model, design, types | `npm test`; `npm run check:design`; `npx tsc --noEmit -p .` | passed; 72; clean |
+| Customer Present screen | File ▸ Present at 1280×800 (`ui-workspace/w1/1280-Present-customer.png`) | no rail, top bar, save status or business navigation shown |
+| Known pre-existing failure | `npm run check:browser-expenses` | times out waiting for the expense table; fails identically on the pre-W1 build, so not caused by W1. Open |
