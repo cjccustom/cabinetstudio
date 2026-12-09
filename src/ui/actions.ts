@@ -1,0 +1,93 @@
+// One list of the app's actions: label, group, key, when it applies and what it does. The header buttons,
+// keyboard shortcuts and command search (⌘K) all read it, and the coming toolbar menus, context menu and add
+// palette will too, so an action has one name, one tooltip and one key wherever it appears.
+// Ids are stable: command-search favorites are kept by id on this device.
+import { picked, useStore, type ViewMode } from '../store';
+import { addAlt } from '../model/alternatives';
+import { saveToDropbox } from './Clients';
+
+type Mode = Parameters<ReturnType<typeof useStore.getState>['setMode']>[0];
+
+/** What an action may need from the app shell (dialogs live there). */
+export interface ActionContext {
+  openDialog: (kind: 'file' | 'new' | 'drawer') => void;
+  toggleSearch: () => void;
+}
+
+/** A key that runs the action. `mod` is ⌘ on a Mac, Ctrl elsewhere; 'any' ignores modifiers. */
+export interface KeySpec { key: string; mod: boolean | 'any'; shift?: boolean }
+
+export type Where = 'header' | 'palette' | 'shortcut' | 'toolbar' | 'menu' | 'context';
+
+export interface Action {
+  id: string;
+  label: string;
+  group: string;
+  keywords?: string;
+  /** Shown in tooltips and command search, e.g. "⌘Z". */
+  keyLabel?: string;
+  keys?: KeySpec[];
+  /** Keys also work while typing in a field (only ⌘K today). */
+  inFields?: boolean;
+  /** Leave the key's default behavior alone (Escape). */
+  keepDefault?: boolean;
+  /** Whether the action applies now; a shortcut that doesn't apply does nothing. */
+  when?: () => boolean;
+  where: Where[];
+  /** One short sentence for the tooltip after the label and key. */
+  hint?: string;
+  run: (ctx: ActionContext) => void;
+}
+
+const st = () => useStore.getState();
+/** A single cabinet (or panel) picked in Design, with no editor open. */
+const oneInDesign = () => { const s = st(); return !!s.selectedId && s.mode === 'design' && !s.editing && picked(s).length <= 1; };
+const anyInDesign = () => { const s = st(); return !!s.selectedId && s.mode === 'design' && !s.editing; };
+
+export const workspaces: [string, Mode][] = [['Dashboard', 'dash'], ['Clients', 'clients'], ['Design', 'design'], ['Sheet cutlist', 'cutlist'], ['Solid wood', 'faceframe'], ['Quote', 'quote'], ['Drawings', 'drawings'], ['Rendering', 'render'], ['Part builder', 'parts'], ['Furniture builder', 'furniture'], ['Job & clock', 'job'], ['Money', 'money'], ['Business', 'biz']];
+export const designViews: [string, ViewMode][] = [['3D', '3d'], ['Plan', 'plan'], ['Back wall elevation', 'elev-back'], ['Left wall elevation', 'elev-left'], ['Right wall elevation', 'elev-right'], ['Front wall elevation', 'elev-front']];
+
+export const actions: Action[] = [
+  { id: 'act:undo', label: 'Undo', group: 'Action', keywords: '⌘Z', keyLabel: '⌘Z', keys: [{ key: 'z', mod: true, shift: false }], where: ['header', 'palette', 'shortcut'], run: () => st().undo() },
+  { id: 'act:redo', label: 'Redo', group: 'Action', keywords: '⇧⌘Z', keyLabel: '⇧⌘Z', keys: [{ key: 'z', mod: true, shift: true }], where: ['header', 'palette', 'shortcut'], run: () => st().redo() },
+  { id: 'act:search', label: 'Search and run', group: 'Action', keyLabel: '⌘K', keys: [{ key: 'k', mod: true }], inFields: true, where: ['shortcut'], run: (c) => c.toggleSearch() },
+  { id: 'act:save', label: 'Save to Dropbox', group: 'Action', where: ['palette'], run: () => void saveToDropbox() },
+  { id: 'act:file', label: 'Project file (copy, open, recovery copies)', group: 'Action', keywords: 'backup snapshot', where: ['header', 'palette'], run: (c) => c.openDialog('file') },
+  { id: 'act:new', label: 'New job', group: 'Action', keywords: 'blank sample start', where: ['header', 'palette'], run: (c) => c.openDialog('new') },
+  { id: 'act:present', label: 'Present to the client', group: 'Action', where: ['header', 'palette'], hint: 'The 3D and elevations, full screen, without the shop side.', run: () => st().setPresent(true) },
+  { id: 'act:alt', label: 'New design alternative (a copy of this one)', group: 'Action', keywords: 'option version', where: ['palette'], run: () => { const n = window.prompt('Name the new alternative:'); if (n != null) st().commit((p) => addAlt(p, n)); } },
+  { id: 'act:drawer-calc', label: 'Drawer box calculator', group: 'Action', keywords: 'dovetail order', where: ['palette'], run: (c) => c.openDialog('drawer') },
+  // Design selection: the same keys as before, now listed
+  { id: 'sel:duplicate', label: 'Duplicate', group: 'Selection', keyLabel: '⌘D', keys: [{ key: 'd', mod: true }], where: ['shortcut'], when: oneInDesign, run: () => { const id = st().selectedId; if (id) st().duplicateCabinet(id); } },
+  { id: 'sel:delete', label: 'Delete', group: 'Selection', keyLabel: '⌫', keys: [{ key: 'delete', mod: 'any' }, { key: 'backspace', mod: 'any' }], where: ['shortcut'], when: oneInDesign, run: () => { const id = st().selectedId; if (id) st().removeCabinet(id); } },
+  { id: 'sel:clear', label: 'Deselect', group: 'Selection', keyLabel: 'Esc', keys: [{ key: 'escape', mod: 'any' }], keepDefault: true, where: ['shortcut'], when: anyInDesign, run: () => st().select(null) },
+  ...workspaces.map(([label, mode]): Action => ({ id: `tab:${mode}`, label: `Go to ${label}`, group: 'Tab', where: ['palette'], run: () => st().setMode(mode) })),
+  ...designViews.map(([label, v]): Action => ({ id: `view:${v}`, label: `Show ${label}`, group: 'View', where: ['palette'], run: () => { st().setMode('design'); st().setView(v); } })),
+];
+
+const byId = new Map(actions.map((a) => [a.id, a]));
+export const action = (id: string): Action => { const a = byId.get(id); if (!a) throw new Error(`No action ${id}`); return a; };
+
+/** "Label (key)", then the hint: the one form every tooltip takes. */
+export function tooltip(a: Action): string {
+  return `${a.label}${a.keyLabel ? ` (${a.keyLabel})` : ''}${a.hint ? ` · ${a.hint}` : ''}`;
+}
+
+export interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }
+export function keyMatches(k: KeySpec, e: KeyLike): boolean {
+  if (e.key.toLowerCase() !== k.key) return false;
+  const mod = e.metaKey || e.ctrlKey;
+  if (k.mod !== 'any' && mod !== k.mod) return false;
+  return k.shift === undefined || e.shiftKey === k.shift;
+}
+
+/** The action a key press runs, if any: the first listed one whose key matches and that applies now. */
+export function actionForKey(e: KeyLike, inField: boolean): Action | null {
+  for (const a of actions) {
+    if (!a.keys || (inField && !a.inFields)) continue;
+    if (!a.keys.some((k) => keyMatches(k, e))) continue;
+    // A matching key whose action doesn't apply is still that action's key: nothing else runs for it
+    return !a.when || a.when() ? a : null;
+  }
+  return null;
+}

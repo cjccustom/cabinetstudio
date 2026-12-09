@@ -1,6 +1,6 @@
 # Proposed workspace: information architecture, layouts and workflows
 
-This is a proposal for owner review. Nothing here is implemented yet. The mockup is `mockups/workspace.html`, a static page with five states (`#design`, `#add`, `#focus`, `#inbox`, `#estimate`). Its screenshots are `mockups/proposed-*.png`. Every function that exists today keeps a home: see the mapping table.
+**Owner approval, 2026-12-09:** the layout and decisions D1–D5 are approved as recommended. Implementation starts with W0 (`IMPLEMENTATION-PLAN.md`). The mockup is `mockups/workspace.html`, a static page with five states (`#design`, `#add`, `#focus`, `#inbox`, `#estimate`). Its screenshots are `mockups/proposed-*.png`. Every function that exists today keeps a home: see the mapping table.
 
 ## Principles
 
@@ -172,7 +172,7 @@ An iPad editor would issue the same commands against the same model. Two-way des
 
 ## Decisions for the owner
 
-| ID | Question | Recommendation |
+| ID | Question | Recommendation (approved 2026-12-09) |
 |---|---|---|
 | D1 | Adopt the 5-workspace structure (Home, Clients, Project, Shop, Business + Settings) and the Project stages Design · Estimate · Drawings · Present? | Yes |
 | D2 | Replace the floating editor window with the docked inspector (double-click opens and scrolls to the section)? | Yes. The window duplicates the panel and covers the model |

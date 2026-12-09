@@ -1,0 +1,87 @@
+// W0 (CS-654): the workspace preferences and the action list, without a browser.
+//   npm run check:workspace
+import { parsePrefs, defaultPrefs, LIMITS } from '../src/ui/workspacePrefs';
+import { actions, action, actionForKey, keyMatches, tooltip, workspaces, designViews } from '../src/ui/actions';
+import { useStore } from '../src/store';
+
+let failed = 0, passed = 0;
+const check = (what: string, ok: boolean, detail = '') => { if (ok) passed++; else failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? `: ${detail}` : ''}`); };
+const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+// ── Preferences ──────────────────────────────────────────────────────────────
+check('nothing stored gives the defaults', eq(parsePrefs(null), defaultPrefs));
+check('unreadable JSON gives the defaults', eq(parsePrefs('{nope'), defaultPrefs));
+check('an array or a number gives the defaults', eq(parsePrefs('[1,2]'), defaultPrefs) && eq(parsePrefs('7'), defaultPrefs));
+check('a later version is not guessed at', eq(parsePrefs(JSON.stringify({ version: 2, leftWidth: 300 })), defaultPrefs));
+{
+  const p = parsePrefs(JSON.stringify({ leftWidth: 9999, rightWidth: 10, leftOpen: 'yes', focus: true, addCategory: 'wall' }));
+  check('widths are held to their limits', p.leftWidth === LIMITS.left[1] && p.rightWidth === LIMITS.right[0], `${p.leftWidth}, ${p.rightWidth}`);
+  check('a wrong type falls back for that field only', p.leftOpen === true && p.focus === true && p.addCategory === 'wall');
+}
+check('a width that is not a number falls back', parsePrefs(JSON.stringify({ leftWidth: 'wide', rightWidth: null })).leftWidth === defaultPrefs.leftWidth);
+check('fractional widths are rounded', parsePrefs(JSON.stringify({ leftWidth: 250.6 })).leftWidth === 251);
+{
+  const p = parsePrefs(JSON.stringify({ sections: { size: true, openings: false, bad: 'x', 'has space': true }, lastStage: { project: 'design', shop: 5, '<script>': 'x' } }));
+  check('sections keep only on/off values with plain ids', eq(p.sections, { size: true, openings: false }), JSON.stringify(p.sections));
+  check('last stages keep only plain ids', eq(p.lastStage, { project: 'design' }), JSON.stringify(p.lastStage));
+}
+check('the old "show every setting" key is carried over', parsePrefs(null, '1').sidebarAll === true && parsePrefs(null, '0').sidebarAll === false);
+check('the new preference wins over the old key', parsePrefs(JSON.stringify({ sidebarAll: false }), '1').sidebarAll === false);
+check('the quote total shows by default (D4)', defaultPrefs.showPrice === true);
+check('nothing in the preferences is project data', !Object.keys(defaultPrefs).some((k) => ['cabinets', 'room', 'settings', 'name'].includes(k)));
+
+// ── The action list ──────────────────────────────────────────────────────────
+const ids = actions.map((a) => a.id);
+check('action ids are unique', new Set(ids).size === ids.length);
+check('every action has a label, a group and a place', actions.every((a) => a.label.trim() && a.group && a.where.length > 0));
+// Command search favorites are stored by id: the ids it had before W0 must still exist
+const before = ['act:undo', 'act:redo', 'act:save', 'act:file', 'act:present', 'act:alt', ...workspaces.map(([, m]) => `tab:${m}`), ...designViews.map(([, v]) => `view:${v}`)];
+check('every command-search id from before is still listed', before.every((i) => ids.includes(i) && action(i).where.includes('palette')), before.filter((i) => !ids.includes(i)).join(', '));
+check('labels command search is tested by are unchanged', action('act:present').label === 'Present to the client' && action('tab:quote').label === 'Go to Quote' && action('view:plan').label === 'Show Plan');
+check('13 workspaces and 6 views', workspaces.length === 13 && designViews.length === 6);
+check('an action with a key shows it in its tooltip', actions.filter((a) => a.keyLabel).every((a) => tooltip(a).includes(`(${a.keyLabel})`)));
+check('tooltip form: label (key) · hint', tooltip(action('act:undo')) === 'Undo (⌘Z)' && tooltip(action('act:present')).startsWith('Present to the client · '));
+// No two actions answer the same key
+const keyIds = actions.flatMap((a) => (a.keys ?? []).map((k) => `${k.key}|${k.mod}|${k.shift}`));
+check('no key is listed twice', new Set(keyIds).size === keyIds.length);
+
+// ── Keys behave as before W0 ─────────────────────────────────────────────────
+const key = (k: string, o: Partial<{ meta: boolean; ctrl: boolean; shift: boolean }> = {}) => ({ key: k, metaKey: !!o.meta, ctrlKey: !!o.ctrl, shiftKey: !!o.shift });
+check('⌘Z and Ctrl+Z undo', actionForKey(key('z', { meta: true }), false)?.id === 'act:undo' && actionForKey(key('z', { ctrl: true }), false)?.id === 'act:undo');
+check('⇧⌘Z redoes (the key arrives as "Z")', actionForKey(key('Z', { meta: true, shift: true }), false)?.id === 'act:redo');
+check('undo keys are left to a field being typed in', actionForKey(key('z', { meta: true }), true) === null);
+check('⌘K works even while typing', actionForKey(key('k', { meta: true }), true)?.id === 'act:search');
+check('a plain Z or K does nothing', actionForKey(key('z'), false) === null && actionForKey(key('k'), false) === null);
+check('keyMatches: "any" ignores modifiers', keyMatches({ key: 'delete', mod: 'any' }, key('Delete', { meta: true })));
+
+const s = useStore.getState();
+const cabs = s.project.cabinets;
+const reset = () => useStore.setState({ mode: 'design', selectedId: null, editing: null, group: [] } as never);
+reset();
+check('nothing picked: Delete, ⌘D and Escape do nothing', [key('Delete'), key('d', { meta: true }), key('Escape')].every((k) => actionForKey(k, false) === null));
+useStore.getState().select(cabs[0].id);
+check('one cabinet in Design: Delete, Backspace, ⌘D and Escape apply', actionForKey(key('Delete'), false)?.id === 'sel:delete' && actionForKey(key('Backspace'), false)?.id === 'sel:delete' && actionForKey(key('d', { meta: true }), false)?.id === 'sel:duplicate' && actionForKey(key('Escape'), false)?.id === 'sel:clear');
+check('Escape keeps its default; Delete does not', action('sel:clear').keepDefault === true && !action('sel:delete').keepDefault);
+check('keys are left to fields', actionForKey(key('Backspace'), true) === null);
+useStore.setState({ mode: 'quote' } as never);
+check('in another workspace the selection keys do nothing', actionForKey(key('Delete'), false) === null && actionForKey(key('Escape'), false) === null);
+useStore.setState({ mode: 'design', editing: { kind: 'cabinet', id: cabs[0].id } } as never);
+check('with the editor open the selection keys do nothing', actionForKey(key('Delete'), false) === null);
+useStore.setState({ editing: null } as never);
+useStore.setState({ group: [cabs[0].id, cabs[1].id] } as never);
+const many = actionForKey(key('Delete'), false) === null && actionForKey(key('d', { meta: true }), false) === null;
+check('a picked group: Delete and ⌘D do nothing, Escape lets go', many && actionForKey(key('Escape'), false)?.id === 'sel:clear');
+// Running the actions: the same store calls as before
+reset(); useStore.getState().select(cabs[0].id);
+const n = useStore.getState().project.cabinets.length;
+const ctx = { openDialog: () => undefined, toggleSearch: () => undefined };
+action('sel:duplicate').run(ctx);
+check('⌘D duplicates the picked cabinet', useStore.getState().project.cabinets.length === n + 1);
+action('act:undo').run(ctx);
+check('undo takes it back', useStore.getState().project.cabinets.length === n);
+let opened = '';
+action('act:new').run({ openDialog: (k) => { opened = k; }, toggleSearch: () => undefined });
+check('New opens the new-job dialog through the shell', opened === 'new');
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

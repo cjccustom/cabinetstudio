@@ -3,13 +3,12 @@
 // first every time (favorites, kept on this device). Nothing new on the toolbar: the same keyboard habit
 // as undo (⌘Z) and duplicate (⌘D).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useStore, type ViewMode } from '../store';
+import { useStore } from '../store';
 import { presets } from '../model/defaults';
 import { useShop } from '../shop/shop';
 import { wallNames } from '../model/layout';
-import { addAlt } from '../model/alternatives';
 import type { WallId } from '../model/types';
-import { saveToDropbox } from './Clients';
+import { actions, type ActionContext } from './actions';
 
 export interface Command { id: string; label: string; group: string; keywords?: string; run: () => void }
 const FAV_KEY = 'cabinet-studio.favorites.v1';
@@ -26,7 +25,7 @@ export function ranked<T extends { id: string }>(list: T[], favs: string[], limi
   return [...list.filter((c) => favs.includes(c.id)), ...list.filter((c) => !favs.includes(c.id))].slice(0, limit);
 }
 
-function useCommands(close: () => void, openFile: () => void): Command[] {
+function useCommands(close: () => void, ctx: ActionContext): Command[] {
   const project = useStore((s) => s.project);
   const saved = useShop((s) => s.cabinets);
   return useMemo(() => {
@@ -34,33 +33,27 @@ function useCommands(close: () => void, openFile: () => void): Command[] {
     // New cabinets go on the wall of the cabinet picked, else the back wall
     const wall = (): WallId => st().project.cabinets.find((c) => c.id === st().selectedId)?.wall ?? 'back';
     const done = (fn: () => void) => () => { fn(); close(); };
-    const tabs: [string, Parameters<ReturnType<typeof useStore.getState>['setMode']>[0]][] = [['Dashboard', 'dash'], ['Clients', 'clients'], ['Design', 'design'], ['Sheet cutlist', 'cutlist'], ['Solid wood', 'faceframe'], ['Quote', 'quote'], ['Drawings', 'drawings'], ['Rendering', 'render'], ['Part builder', 'parts'], ['Furniture builder', 'furniture'], ['Job & clock', 'job'], ['Money', 'money'], ['Business', 'biz']];
-    const views: [string, ViewMode][] = [['3D', '3d'], ['Plan', 'plan'], ['Back wall elevation', 'elev-back'], ['Left wall elevation', 'elev-left'], ['Right wall elevation', 'elev-right'], ['Front wall elevation', 'elev-front']];
+    const fromList = (keep: (group: string) => boolean) => actions.filter((a) => a.where.includes('palette') && keep(a.group)).map((a) => ({ id: a.id, label: a.label, group: a.group, keywords: [a.keywords, a.keyLabel].filter(Boolean).join(' ') || undefined, run: done(() => a.run(ctx)) }));
     const walls = (['back', 'left', 'right', 'front'] as WallId[]).filter((w) => project.cabinets.some((c) => c.wall === w));
     return [
       ...presets.map((p) => ({ id: `preset:${p.id}`, label: `Add ${p.label}`, group: 'Cabinet', keywords: `${p.kind} ${p.width}`, run: done(() => { st().setMode('design'); st().addFromPreset(p.id, wall()); }) })),
       ...Object.values(saved).map((m) => m.assembly
         ? { id: `asm:${m.id}`, label: `Add ${m.name}`, group: 'Assembly (My cabinets)', keywords: 'assembly', run: done(() => { st().setMode('design'); const problem = st().addAssembly(m.assembly!, wall()); if (problem) window.alert(problem); }) }
         : { id: `mine:${m.id}`, label: `Add ${m.name}`, group: 'My cabinets', keywords: m.cab.kind, run: done(() => { st().setMode('design'); st().addSavedCabinet(m.cab, wall()); }) }),
-      ...tabs.map(([label, mode]) => ({ id: `tab:${mode}`, label: `Go to ${label}`, group: 'Tab', run: done(() => st().setMode(mode)) })),
-      ...views.map(([label, v]) => ({ id: `view:${v}`, label: `Show ${label}`, group: 'View', run: done(() => { st().setMode('design'); st().setView(v); }) })),
+      // Tabs and views, then picks, then actions: the order command search has always listed them in
+      ...fromList((g) => g === 'Tab' || g === 'View'),
       ...walls.map((w) => ({ id: `pick:${w}`, label: `Pick everything on the ${wallNames[w].toLowerCase()}`, group: 'Pick', keywords: 'select group', run: done(() => { st().setMode('design'); st().selectWall(w); }) })),
-      { id: 'act:undo', label: 'Undo', group: 'Action', keywords: '⌘Z', run: done(() => st().undo()) },
-      { id: 'act:redo', label: 'Redo', group: 'Action', keywords: '⇧⌘Z', run: done(() => st().redo()) },
-      { id: 'act:save', label: 'Save to Dropbox', group: 'Action', run: done(() => void saveToDropbox()) },
-      { id: 'act:file', label: 'Project file (copy, open, recovery copies)', group: 'Action', keywords: 'backup snapshot', run: done(openFile) },
-      { id: 'act:present', label: 'Present to the client', group: 'Action', run: done(() => st().setPresent(true)) },
-      { id: 'act:alt', label: 'New design alternative (a copy of this one)', group: 'Action', keywords: 'option version', run: done(() => { const n = window.prompt('Name the new alternative:'); if (n != null) st().commit((p) => addAlt(p, n)); }) },
+      ...fromList((g) => g !== 'Tab' && g !== 'View'),
     ];
-  }, [project.cabinets, saved, close, openFile]);
+  }, [project.cabinets, saved, close, ctx]);
 }
 
-export function CommandSearch({ open, onClose, openFile }: { open: boolean; onClose: () => void; openFile: () => void }) {
+export function CommandSearch({ open, onClose, ctx }: { open: boolean; onClose: () => void; ctx: ActionContext }) {
   const [q, setQ] = useState('');
   const [at, setAt] = useState(0);
   const [favs, setFavs] = useState<string[]>(readFavs);
   const input = useRef<HTMLInputElement>(null);
-  const all = useCommands(onClose, openFile);
+  const all = useCommands(onClose, ctx);
   const shown = useMemo(() => ranked(all.filter((c) => matches(c, q)), favs), [all, q, favs]);
   useEffect(() => { if (open) { setQ(''); setAt(0); setTimeout(() => input.current?.focus(), 0); } }, [open]);
   useEffect(() => setAt(0), [q]);

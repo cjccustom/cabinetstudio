@@ -26,6 +26,8 @@ import { ReleasePanel } from './ui/Release';
 import { SaveStatus } from './ui/SaveStatus';
 import { AltTabs } from './ui/AltTabs';
 import { CommandSearch } from './ui/Commands';
+import { action, actionForKey, tooltip, type ActionContext } from './ui/actions';
+import { usePrefs } from './ui/workspacePrefs';
 import { DashMain, DashSide } from './ui/Dashboard';
 import { startAutoTrack } from './shop/autoTrack';
 import { BizMain, BizSide } from './ui/Business';
@@ -69,24 +71,18 @@ export default function App() {
   const setView = useStore((s) => s.setView);
   const mode = useStore((s) => s.mode);
   const setMode = useStore((s) => s.setMode);
-  const undo = useStore((s) => s.undo);
-  const redo = useStore((s) => s.redo);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   const [panel, setPanel] = useState<'cabinet' | 'cutlist' | 'order'>('cabinet');
   // The sidebar shows the everyday settings; everything else is a double-click away, unless asked for here
-  const [sidebarAll, setSidebarAllState] = useState(() => { try { return localStorage.getItem('cabinet-studio.sidebarAll') === '1'; } catch { return false; } });
-  const setSidebarAll = (v: boolean) => { setSidebarAllState(v); try { localStorage.setItem('cabinet-studio.sidebarAll', v ? '1' : '0'); } catch { /* storage blocked */ } };
+  const sidebarAll = usePrefs((p) => p.sidebarAll);
+  const setSidebarAll = (v: boolean) => usePrefs.getState().setPrefs({ sidebarAll: v });
   const [dialog, setDialog] = useState<null | 'file' | 'new' | 'drawer'>(null);
   // Command search: ⌘K or Ctrl+K anywhere
   const [cmdOpen, setCmdOpen] = useState(false);
   const closeCmd = useCallback(() => setCmdOpen(false), []);
-  const openFileCmd = useCallback(() => setDialog('file'), []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setCmdOpen((o) => !o); } };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  // What actions need from the shell: its dialogs and command search
+  const ctx = useMemo((): ActionContext => ({ openDialog: (k) => setDialog(k), toggleSearch: () => setCmdOpen((o) => !o) }), []);
 
   const issues = useMemo((): Issue[] => [
     // Sizes that can't be built come first: they hold back the orders and the CNC files
@@ -99,7 +95,7 @@ export default function App() {
   const groupCount = picked({ selectedId, group: useStore((s) => s.group) }).length;
 
   useEffect(() => { if (selectedId) setPanel('cabinet'); }, [selectedId]);
-  useKeyboard();
+  useKeyboard(ctx);
   const present = useStore((s) => s.present);
   const meeting = useStore((s) => s.meeting);
   if (meeting) return <Meeting />;
@@ -139,11 +135,11 @@ export default function App() {
         </div>}
         <div className="actions">
           <SaveStatus />
-          <button onClick={undo} disabled={!canUndo} title="Undo (⌘Z)">Undo</button>
-          <button onClick={redo} disabled={!canRedo} title="Redo (⇧⌘Z)">Redo</button>
-          <button onClick={() => useStore.getState().setPresent(true)} title="Show the customer the 3D and elevations, full screen, without the shop side">Present</button>
-          <button onClick={() => setDialog('file')}>Project file</button>
-          <button onClick={() => setDialog('new')}>New</button>
+          <button onClick={() => action('act:undo').run(ctx)} disabled={!canUndo} title={tooltip(action('act:undo'))}>Undo</button>
+          <button onClick={() => action('act:redo').run(ctx)} disabled={!canRedo} title={tooltip(action('act:redo'))}>Redo</button>
+          <button onClick={() => action('act:present').run(ctx)} title={tooltip(action('act:present'))}>Present</button>
+          <button onClick={() => action('act:file').run(ctx)} title={tooltip(action('act:file'))}>Project file</button>
+          <button onClick={() => action('act:new').run(ctx)} title={tooltip(action('act:new'))}>New</button>
         </div>
       </header>
 
@@ -280,7 +276,7 @@ export default function App() {
 
       <Editor issuesFor={(id) => issues.filter((i) => i.cabinetId === id).map((i) => i.message)} />
       {dialog === 'file' && <ProjectDialog onClose={() => setDialog(null)} />}
-      <CommandSearch open={cmdOpen} onClose={closeCmd} openFile={openFileCmd} />
+      <CommandSearch open={cmdOpen} onClose={closeCmd} ctx={ctx} />
       {dialog === 'drawer' && <DrawerCalculator onClose={() => setDialog(null)} />}
       {dialog === 'new' && (
         <div className="modal-back" onClick={() => setDialog(null)}>
@@ -300,28 +296,26 @@ export default function App() {
   );
 }
 
-function useKeyboard() {
+function useKeyboard(ctx: ActionContext) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA')) return;
+      const inField = !!el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA');
+      // Listed keys (undo, redo, ⌘K, duplicate, delete, Escape) come from the action list
+      const a = actionForKey(e, inField);
+      if (a) { if (!a.keepDefault) e.preventDefault(); a.run(ctx); return; }
+      if (inField) return;
       const st = useStore.getState();
-      const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? st.redo() : st.undo(); return; }
       const id = st.selectedId;
       if (!id || st.mode !== 'design' || st.editing) return;
       const many = picked(st);
       if (many.length > 1) {
-        // A picked group moves together; Escape lets go of it
-        if (e.key === 'Escape') st.select(null);
-        else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); st.moveGroup((e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 1 / 16)); }
+        // A picked group moves together (Escape lets go of it: an action)
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); st.moveGroup((e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 1 / 16)); }
         else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); st.moveGroup(0, (e.key === 'ArrowDown' ? -1 : 1) * (e.shiftKey ? 1 : 1 / 16)); }
         return;
       }
-      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); st.removeCabinet(id); }
-      else if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); st.duplicateCabinet(id); }
-      else if (e.key === 'Escape') st.select(null);
-      else if (e.key.startsWith('Arrow')) {
+      if (e.key.startsWith('Arrow')) {
         const step = e.shiftKey ? 1 : 1 / 16;
         const c = st.project.cabinets.find((x) => x.id === id);
         if (!c) return;
@@ -342,5 +336,5 @@ function useKeyboard() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [ctx]);
 }
