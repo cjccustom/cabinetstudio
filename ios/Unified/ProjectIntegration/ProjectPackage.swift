@@ -37,6 +37,7 @@ struct ProjectPackage: Codable, Equatable, Sendable {
             let propertyName: String
             let floorName: String
             let roomName: String
+            var retired: Bool? = nil
         }
 
         let name: String
@@ -101,11 +102,7 @@ struct ProjectPackage: Codable, Equatable, Sendable {
         let recordedAt: Date
     }
 
-    struct CaptureSpace: Codable, Equatable, Sendable {
-        enum Method: String, Codable, Sendable { case continuousARSession }
-        let id: String
-        let method: Method
-    }
+    typealias CaptureSpace = RoomScanCoordinateSpace
 
     struct Scan: Codable, Equatable, Sendable {
         let scanID: String
@@ -122,13 +119,15 @@ struct ProjectPackage: Codable, Equatable, Sendable {
 
     /// Only explicit common origins can qualify. Floor names and capture times do not establish alignment.
     static func sharedCoordinateGroups(in scans: [Scan]) -> [[Scan]] {
-        let declared = scans.filter { $0.format == .roomPlan && $0.captureSpace != nil }
+        let declared = scans.filter { $0.format == .roomPlan && $0.captureSpace?.verification == .continuousTrackingV1 }
         let bySpace = Dictionary(grouping: declared) { $0.captureSpace?.id ?? "" }
         return bySpace.keys.sorted().compactMap { id in
-            guard let members = bySpace[id], members.count > 1,
-                  Set(members.map(\.location.propertyID)).count == 1,
-                  Set(members.map(\.location)).count == members.count else { return nil }
-            return members.sorted { $0.revisionID < $1.revisionID }
+            guard let members = bySpace[id], Set(members.map(\.revisionID)).count == members.count,
+                  Set(members.map(\.location.propertyID)).count == 1 else { return nil }
+            let superseded = Set(members.compactMap(\.previousRevisionID))
+            let heads = members.filter { !superseded.contains($0.revisionID) }
+            guard heads.count > 1, Set(heads.map(\.location.roomID)).count == heads.count else { return nil }
+            return heads.sorted { $0.revisionID < $1.revisionID }
         }
     }
 
@@ -303,6 +302,13 @@ struct ProjectPackage: Codable, Equatable, Sendable {
             for text in [snapshot.name, snapshot.customer.name] { try Self.checkText(text) }
             for text in [snapshot.scope, snapshot.phase, snapshot.customer.email ?? "", snapshot.customer.phone ?? ""] {
                 try Self.checkText(text, required: false)
+            }
+            if snapshot.rooms.contains(where: { $0.retired == true }) {
+                let active = snapshot.rooms.filter { $0.retired != true }.map(\.location.roomID)
+                guard Set(active).count == active.count,
+                      snapshot.rooms.allSatisfy({ active.contains($0.location.roomID) }) else {
+                    throw ManifestError("A historical room location must have exactly one active location.")
+                }
             }
             var known = Set<ConsultationExchange.Location>()
             var properties: [String: String] = [:]

@@ -7,6 +7,13 @@ struct IntegratedProjectsView: View {
     @State private var projects: [IntegratedProjectCatalog.Entry] = []
     @State private var preview: IntegratedProjectCatalog.Preview?
     @State private var completedPreview: IntegratedProjectCatalog.Preview?
+    @State private var scanRoute: ScanRoute?
+    @State private var stagedScan: ReceivedScanReturns.Preview?
+    private struct ScanRoute: Identifiable {
+        let project: ConsultationExchange.ProjectID
+        let preview: ReceivedScanReturns.Preview
+        var id: URL { preview.id }
+    }
     @State private var folder: [URL] = []
     @State private var folderOpen = false
     @State private var folderSelection: URL?
@@ -64,6 +71,21 @@ struct IntegratedProjectsView: View {
                 }
                 .navigationTitle("App folder")
                 .toolbar { Button("Close") { folderOpen = false } }
+            }
+        }
+        .sheet(item: $scanRoute, onDismiss: {
+            if let stagedScan {
+                self.stagedScan = nil
+                Task { await ReceivedScanReturns.local.dismiss(stagedScan) }
+            }
+        }) { route in
+            NavigationStack {
+                ReceivedScanReturnsView(project: route.project, initialPreview: route.preview)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") { scanRoute = nil }
+                        }
+                    }
             }
         }
         .sheet(item: $preview, onDismiss: {
@@ -166,6 +188,16 @@ struct IntegratedProjectsView: View {
 
     private func inspect(_ url: URL) {
         operate {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let header = try ProjectPackage.inspect(url, verifyAssets: false).manifest
+            if header.direction != .project {
+                let incoming = try await ReceivedScanReturns.local.preview(url, for: header.project)
+                stagedScan = incoming
+                selected = IntegratedProjectCatalog.key(for: header.project)
+                scanRoute = ScanRoute(project: header.project, preview: incoming)
+                return
+            }
             let incoming = try await catalog.preview(url)
             completedPreview = incoming
             preview = incoming

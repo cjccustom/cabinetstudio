@@ -156,6 +156,7 @@ struct ConsultationInkView: View {
                       let marked = PDFDocument(data: bytes)?.page(at: 0) else {
                     throw ProjectPackage.ManifestError("The PDF ink overlay could not be saved.")
                 }
+                PDFInkOverlay.copyExternalLinks(from: sheet, to: marked, page: page)
                 document.removePage(at: index)
                 document.insert(marked, at: index)
                 continue

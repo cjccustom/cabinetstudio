@@ -16,6 +16,8 @@ private struct ExchangeWindow: View {
     @State private var property = "Primary property"
     @State private var floor = "Main floor"
     @State private var room = ""
+    @State private var editing: Location?
+    @State private var confirmingRecovery = false
     @State private var issued: URL?
     @State private var returned: URL?
     @State private var review: Review?
@@ -27,20 +29,40 @@ private struct ExchangeWindow: View {
             VStack(alignment: .leading, spacing: 20) {
                 HStack {
                     Button("Choose workspace…") { chooseWorkspace() }
-                    if let workspace { Text(workspace.path).lineLimit(1).truncationMode(.middle) }
+                    if let workspace {
+                        Text(workspace.path).lineLimit(1).truncationMode(.middle)
+                        Button("Recover identity…") { confirmingRecovery = true }.disabled(busy)
+                    }
                     Spacer()
                     if busy { ProgressView().controlSize(.small) }
                 }
                 GroupBox("Project locations") {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(locations) { place in
-                            Text([place.propertyName, place.floorName, place.roomName].joined(separator: " / "))
+                            HStack {
+                                Text([place.propertyName, place.floorName, place.roomName].joined(separator: " / "))
+                                Spacer()
+                                if place.retired == true {
+                                    Text("Previous location").foregroundStyle(.secondary)
+                                } else {
+                                    Button("Edit") {
+                                        editing = place
+                                        property = place.propertyName
+                                        floor = place.floorName
+                                        room = place.roomName
+                                    }
+                                }
+                            }
                         }
                         HStack {
                             TextField("Property", text: $property)
                             TextField("Floor", text: $floor)
                             TextField("Room", text: $room)
-                            Button("Add room") { addRoom() }.disabled(room.trimmingCharacters(in: .whitespaces).isEmpty)
+                            Button(editing == nil ? "Add room" : "Save room") { saveRoom() }
+                                .disabled(room.trimmingCharacters(in: .whitespaces).isEmpty)
+                            if editing != nil {
+                                Button("Cancel") { editing = nil; room = "" }
+                            }
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
                 }.disabled(workspace == nil || busy)
@@ -88,12 +110,26 @@ private struct ExchangeWindow: View {
                 Text(message).foregroundStyle(.secondary).textSelection(.enabled)
             }.padding(22)
         }
+        .confirmationDialog("Recover workspace identity from the issued archive?", isPresented: $confirmingRecovery) {
+            Button("Verify archive and recover") {
+                run("recover") { data in
+                    locations = try JSONDecoder().decode(Catalog.self, from: data).locations
+                    editing = nil
+                    room = ""
+                    message = "Verified issued history and recovered workspace identity."
+                }
+            }
+        } message: {
+            Text("The complete issued history is required. A damaged identity file is backed up before recovery.")
+        }
     }
 
     private func chooseWorkspace() {
         guard !busy, let folder = pick(folder: true, create: true) else { return }
         workspace = folder
         locations = []
+        editing = nil
+        room = ""
         issued = nil
         returned = nil
         review = nil
@@ -103,11 +139,14 @@ private struct ExchangeWindow: View {
         }
     }
 
-    private func addRoom() {
-        run("add-room", [property, floor, room]) { data in
+    private func saveRoom() {
+        let args = [property, floor, room]
+        let id = editing?.location.roomID
+        run(id == nil ? "add-room" : "edit-room", (id.map { [$0] } ?? []) + args) { data in
             locations = try JSONDecoder().decode(Catalog.self, from: data).locations
             room = ""
-            message = "Room saved with a permanent location ID."
+            editing = nil
+            message = "Room saved. Issue the project to share the location update."
         }
     }
 
@@ -181,12 +220,13 @@ private struct ExchangeWindow: View {
 }
 
 private struct Location: Decodable, Identifiable {
-    struct IDs: Decodable { let roomID: String }
+    struct IDs: Decodable { let propertyID: String; let floorID: String; let roomID: String }
     let location: IDs
     let propertyName: String
     let floorName: String
     let roomName: String
-    var id: String { location.roomID }
+    let retired: Bool?
+    var id: String { [location.propertyID, location.floorID, location.roomID].joined(separator: "/") }
 }
 
 private struct Catalog: Decodable { let locations: [Location] }
@@ -262,6 +302,8 @@ private enum Engine {
         let process = Process()
         process.executableURL = node
         process.arguments = [entry.path, folder.path, action] + args
+        let index = URL.applicationSupportDirectory.appending(path: "Cabinet Studio Exchange").appending(path: "workspace-index.json")
+        process.environment = environment.merging(["CABINET_EXCHANGE_INDEX": index.path], uniquingKeysWith: { _, value in value })
         let output = Pipe()
         process.standardOutput = output
         process.standardError = output

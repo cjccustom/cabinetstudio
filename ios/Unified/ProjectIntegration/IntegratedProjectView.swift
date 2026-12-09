@@ -369,18 +369,30 @@ private struct IntegratedRoomScanView: View {
     @State private var scanExport: URL?
     @State private var exporting = false
     @State private var exportFeedback: String?
+    @State private var propertyToScan: RoomScanCatalog.Property?
+
+    private var previousLocations: Set<RoomScanLocation> {
+        Set(project.entry.snapshot.rooms.filter { $0.retired == true }.map { project.nativeLocation($0.location) })
+    }
 
     var body: some View {
         Group {
             if let library {
                 RoomScanLibraryView(library: library, allowsLocationCreation: false,
-                                    sample: fixture, projectName: project.entry.snapshot.name)
+                                    sample: fixture, projectName: project.entry.snapshot.name, unavailable: previousLocations)
             } else {
                 ProgressView("Opening room catalog")
             }
         }
         .task { library = await IntegratedProjectFiles.local.scanLibrary(project) }
         .toolbar {
+            if library != nil, DeviceCapabilities().roomCapture {
+                Menu("Scan multiple rooms", systemImage: "viewfinder") {
+                    ForEach(project.scanCatalog.properties) { property in
+                        Button(property.label) { propertyToScan = property }
+                    }
+                }
+            }
             Button("Prepare scan transfer", systemImage: "square.and.arrow.up") {
                 exporting = true
                 scanExport = nil
@@ -392,6 +404,14 @@ private struct IntegratedRoomScanView: View {
                 }
             }
             .disabled(library == nil || exporting)
+        }
+        .sheet(item: $propertyToScan) { property in
+            if let library {
+                NavigationStack {
+                    ContinuousRoomPlanView(property: property, library: library, unavailable: previousLocations)
+                        .toolbar { Button("Done") { propertyToScan = nil } }
+                }
+            }
         }
         .safeAreaInset(edge: .bottom) {
             if exporting {

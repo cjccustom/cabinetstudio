@@ -118,9 +118,11 @@ actor RoomScanLibrary {
     }
 
     func saveRoomPlan(_ capture: Data, model: Data, geometry: RoomPlanGeometry,
-                      into location: RoomScanLocation) async throws -> RoomScanRevision {
+                      into location: RoomScanLocation,
+                      captureSpace: RoomScanCoordinateSpace? = nil) async throws -> RoomScanRevision {
         guard try catalog().contains(location) else { throw RoomScanLibraryError.locationUnavailable }
-        return try await archive.saveRoomPlan(capture, model: model, geometry: geometry, into: location)
+        return try await archive.saveRoomPlan(capture, model: model, geometry: geometry, into: location,
+                                              captureSpace: captureSpace)
     }
 
     private func save(_ value: RoomScanCatalog) throws {

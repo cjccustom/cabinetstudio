@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -77,4 +77,55 @@ test('desktop workspace assigns and retains IDs, creates exact issues, and appro
   writeFileSync(resolve(tmp, 'wrong.json'), JSON.stringify({ ...wrong, projectId: 'wrong-project' }));
   assert.throws(() => workspace(root, 'issue-files', resolve(tmp, 'wrong.json'), resolve(packet, proposal),
     resolve(packet, drawing)), /already bound/);
+});
+
+
+test('workspace recovers identity, blocks duplicate directories and retains old room locations', t => {
+  const tmp = mkdtempSync(resolve(tmpdir(), 'exchange-recovery-'));
+  const before = process.env.CABINET_EXCHANGE_INDEX;
+  process.env.CABINET_EXCHANGE_INDEX = resolve(tmp, 'local-index.json');
+  t.after(() => {
+    if (before == null) delete process.env.CABINET_EXCHANGE_INDEX;
+    else process.env.CABINET_EXCHANGE_INDEX = before;
+    rmSync(tmp, { recursive: true, force: true });
+  });
+  const root = resolve(tmp, 'active');
+  const packet = resolve(tmp, 'packet');
+  outbox(packet);
+  const first = workspace(root, 'issue', packet);
+  const original = first.locations[0];
+  const originalBytes = readFileSync(first.path);
+
+  const renamed = workspace(root, 'edit-room', original.location.roomID, 'Primary property', 'Main floor', 'Kitchen');
+  assert.deepEqual(renamed.locations[0].location, original.location);
+  const moved = workspace(root, 'edit-room', original.location.roomID, 'Primary property', 'Second floor', 'Kitchen');
+  assert.equal(moved.locations.length, 2);
+  assert.equal(moved.locations[0].retired, true);
+  assert.equal(moved.locations[1].location.roomID, original.location.roomID);
+  assert.notEqual(moved.locations[1].location.floorID, original.location.floorID);
+  const second = workspace(root, 'issue', packet);
+  assert.equal(inspect(second.path).manifest.previousProjectRevisionID, first.revision);
+  assert.deepEqual(readFileSync(first.path), originalBytes);
+  const returned = resolve(tmp, 'visit.csx');
+  makeReturn(returned, inspect(first.path), 'before-room-moved');
+  assert.equal(workspace(root, 'review', returned).issuedPath, first.path);
+
+  const duplicate = resolve(tmp, 'duplicate');
+  cpSync(root, duplicate, { recursive: true });
+  assert.throws(() => workspace(duplicate, 'catalog'), /already belongs/);
+  assert.throws(() => workspace(duplicate, 'recover'), /already belongs/);
+  assert.throws(() => workspace(resolve(tmp, 'blank'), 'issue', packet), /already belongs/);
+
+  rmSync(resolve(root, 'identity.json'));
+  assert.throws(() => workspace(root, 'catalog'), /identity is missing/);
+  assert.deepEqual(workspace(root, 'recover').locations, moved.locations);
+  const relocated = resolve(tmp, 'relocated-workspace');
+  renameSync(root, relocated);
+  assert.throws(() => workspace(relocated, 'catalog'), /already belongs/);
+  assert.deepEqual(workspace(relocated, 'recover').locations, moved.locations);
+
+  const originalFloor = workspace(relocated, 'edit-room', original.location.roomID, 'Primary property', 'Main floor', 'Kitchen');
+  assert.equal(originalFloor.locations.length, 2);
+  assert.deepEqual(originalFloor.locations.find(room => !room.retired).location, original.location);
+  assert.throws(() => workspace(duplicate, 'issue', packet), /already belongs/);
 });

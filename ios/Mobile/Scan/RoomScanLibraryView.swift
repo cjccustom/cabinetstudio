@@ -25,13 +25,15 @@ struct RoomScanLibraryView: View {
     let allowsLocationCreation: Bool
     let sample: URL?
     let projectName: String?
+    let unavailable: Set<RoomScanLocation>
 
     init(library: RoomScanLibrary = .local, allowsLocationCreation: Bool = true,
-         sample: URL? = nil, projectName: String? = nil) {
+         sample: URL? = nil, projectName: String? = nil, unavailable: Set<RoomScanLocation> = []) {
         self.library = library
         self.allowsLocationCreation = allowsLocationCreation
         self.sample = sample
         self.projectName = projectName
+        self.unavailable = unavailable
     }
 
     private var property: RoomScanCatalog.Property? { catalog.properties.first { $0.id == propertyID } }
@@ -80,27 +82,31 @@ struct RoomScanLibraryView: View {
                             Text("A revision needs recovery (\(damage)). Earlier revisions are available to review.")
                                 .foregroundStyle(.orange)
                         }
-                        Button("Import Room Scan JSON") {
-                            importLocation = location
-                            pickingFile = true
-                        }
-                        .disabled(history == nil || history?.recoveryRequiredAt != nil)
-                        if let sample {
-                            Button("Load example scan") {
-                                Task { await importFile(.success(sample), into: location) }
-                            }
-                            .disabled(history == nil || history?.recoveryRequiredAt != nil)
-                        }
-                        if DeviceCapabilities().roomCapture {
-                            Button("Capture with RoomPlan") {
-                                captureDestination = RoomPlanCaptureDestination(
-                                    location: location, label: [property.label, floor.label, room.label].joined(separator: " / ")
-                                )
-                            }
-                            .disabled(history == nil || history?.recoveryRequiredAt != nil)
+                        if unavailable.contains(location) {
+                            Text("Previous location · existing captures are retained.").foregroundStyle(.secondary)
                         } else {
-                            Text("Live RoomPlan capture requires a supported LiDAR device. Import and review are available here.")
-                                .font(.caption).foregroundStyle(.secondary)
+                            Button("Import Room Scan JSON") {
+                                importLocation = location
+                                pickingFile = true
+                            }
+                            .disabled(history == nil || history?.recoveryRequiredAt != nil)
+                            if let sample {
+                                Button("Load example scan") {
+                                    Task { await importFile(.success(sample), into: location) }
+                                }
+                                .disabled(history == nil || history?.recoveryRequiredAt != nil)
+                            }
+                            if DeviceCapabilities().roomCapture {
+                                Button("Capture with RoomPlan") {
+                                    captureDestination = RoomPlanCaptureDestination(
+                                        location: location, label: [property.label, floor.label, room.label].joined(separator: " / ")
+                                    )
+                                }
+                                .disabled(history == nil || history?.recoveryRequiredAt != nil)
+                            } else {
+                                Text("Live RoomPlan capture requires a supported LiDAR device. Import and review are available here.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                         if let importNotice { Text(importNotice).foregroundStyle(.secondary) }
                         ForEach(history?.revisions ?? [], id: \.id) { revision in

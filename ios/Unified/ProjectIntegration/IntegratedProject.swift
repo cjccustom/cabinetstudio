@@ -9,7 +9,7 @@ struct IntegratedProject {
 
     var workspace: WorkspaceProject {
         .init(id: .init(rawValue: "imported-" + entry.key), name: entry.snapshot.name, scope: entry.snapshot.scope,
-              phase: entry.snapshot.phase, property: "", fixtureCode: 0, rooms: entry.snapshot.rooms.map {
+              phase: entry.snapshot.phase, property: "", fixtureCode: 0, rooms: entry.snapshot.rooms.filter { $0.retired != true }.map {
                   .init(id: roomID($0.location), name: $0.roomName, floor: $0.floorName,
                         floorCode: 0, roomCode: 0, propertyName: $0.propertyName)
               })
@@ -30,7 +30,7 @@ struct IntegratedProject {
             return .init(id: uuid([propertyID]), label: first.propertyName, floors: floors.keys.sorted().compactMap { floorID in
                 guard let floor = floors[floorID], let firstRoom = floor.first else { return nil }
                 return .init(id: uuid([propertyID, floorID]), label: firstRoom.floorName, rooms: floor.map {
-                    .init(id: nativeLocation($0.location).roomID, label: $0.roomName)
+                    .init(id: nativeLocation($0.location).roomID, label: $0.roomName + ($0.retired == true ? " (previous location)" : ""))
                 })
             })
         })
@@ -528,7 +528,7 @@ actor IntegratedProjectFiles {
                                    previousRevisionID: revision.supersedes?.uuidString.lowercased(),
                                    location: room.location, recordedAt: revision.importedAt,
                                    format: usd == nil ? .legacy : .roomPlan, standing: .estimated,
-                                   jsonAssetID: jsonID, usdzAssetID: modelID))
+                                   jsonAssetID: jsonID, usdzAssetID: modelID, captureSpace: revision.captureSpace))
             }
         }
         return (scans, inputs)

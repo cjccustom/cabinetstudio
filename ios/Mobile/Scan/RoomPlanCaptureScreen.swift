@@ -12,7 +12,14 @@ struct RoomPlanCaptureScreen: View {
     var library: RoomScanLibrary = .local
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @StateObject private var controller = RoomPlanCaptureController()
+    @StateObject private var controller: RoomPlanCaptureController
+
+    init(destination: RoomPlanCaptureDestination, library: RoomScanLibrary = .local,
+         shared: RoomPlanSharedSession? = nil) {
+        self.destination = destination
+        self.library = library
+        _controller = StateObject(wrappedValue: RoomPlanCaptureController(shared: shared))
+    }
 
     private var phase: RoomCaptureLifecycle.Phase { controller.lifecycle.phase }
 

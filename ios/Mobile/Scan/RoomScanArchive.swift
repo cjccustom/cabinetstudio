@@ -2,10 +2,45 @@ import CryptoKit
 import Foundation
 
 /// These IDs come from the property catalog. Rescans reuse all three.
-struct RoomScanLocation: Codable, Equatable {
+struct RoomScanLocation: Codable, Hashable, Sendable {
     let propertyID: UUID
     let floorID: UUID
     let roomID: UUID
+}
+
+struct RoomScanCoordinateSpace: Codable, Equatable, Sendable {
+    enum Method: String, Codable, Sendable { case continuousARSession }
+    enum Verification: String, Codable, Sendable { case continuousTrackingV1 }
+    let id: String
+    let method: Method
+    var verification: Verification? = nil
+}
+
+/// The origin is valid until the first loss of tracking or stale frame after qualification.
+struct RoomScanContinuity {
+    private(set) var qualified = false
+    private(set) var invalidated = false
+    private var frame: TimeInterval?
+    private var lastAdvance: TimeInterval?
+    private var previousNormal = false
+
+    mutating func observe(timestamp: TimeInterval, normal: Bool, observedAt: TimeInterval) {
+        guard !invalidated else { return }
+        let advanced = frame.map { timestamp > $0 } ?? false
+        if timestamp != frame {
+            if let frame, qualified, timestamp < frame || timestamp - frame > 1.25 { invalidate() }
+            self.frame = timestamp
+            lastAdvance = observedAt
+        }
+        let fresh = lastAdvance.map { observedAt - $0 <= 0.75 } ?? false
+        if qualified && (!normal || !fresh) { invalidate() }
+        if normal && previousNormal && advanced && !invalidated { qualified = true }
+        previousNormal = normal
+    }
+
+    mutating func invalidate() { invalidated = true }
+
+    var verified: Bool { qualified && !invalidated }
 }
 
 struct RoomScanRevision {
@@ -20,6 +55,7 @@ struct RoomScanRevision {
     let supersedes: UUID?
     let importedAt: Date
     let source: Source
+    var captureSpace: RoomScanCoordinateSpace? = nil
 
     var title: String {
         switch source {
@@ -51,6 +87,7 @@ actor RoomScanArchive {
         let geometry: RoomPlanGeometry
         let captureSHA256: Data
         let modelSHA256: Data
+        var captureSpace: RoomScanCoordinateSpace? = nil
 
         static let captureName = "captured-room.json"
         static let modelName = "room.usdz"
@@ -93,7 +130,7 @@ actor RoomScanArchive {
                 throw RoomScanImportError.unsupportedFormat
             }
             return RoomScanRevision(id: id, location: location, revision: revision, supersedes: supersedes,
-                                    importedAt: importedAt, source: source)
+                                    importedAt: importedAt, source: source, captureSpace: assets?.captureSpace)
         }
     }
 
@@ -116,11 +153,13 @@ actor RoomScanArchive {
     }
 
     func saveRoomPlan(_ capture: Data, model: Data, geometry: RoomPlanGeometry,
-                      into location: RoomScanLocation, at date: Date = Date()) throws -> RoomScanRevision {
+                      into location: RoomScanLocation, at date: Date = Date(),
+                      captureSpace: RoomScanCoordinateSpace? = nil) throws -> RoomScanRevision {
         try geometry.validate()
         guard !capture.isEmpty, !model.isEmpty else { throw RoomScanImportError.incompleteCapture }
         let revisions = try availableHistory(for: location)
-        let assets = Assets(geometry: geometry, captureSHA256: Self.digest(capture), modelSHA256: Self.digest(model))
+        let assets = Assets(geometry: geometry, captureSHA256: Self.digest(capture), modelSHA256: Self.digest(model),
+                            captureSpace: captureSpace)
         let record = Record(schema: 2, id: UUID(), location: location, revision: revisions.count + 1,
                             supersedes: revisions.last?.id, importedAt: date, originalFile: nil,
                             sourceSHA256: nil, assets: assets)

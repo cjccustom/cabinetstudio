@@ -209,3 +209,9 @@ See [M2-B handoff](M2B-HANDOFF.md) for evidence and remaining coverage.
 - **Verified independently.** Desktop engine can generate and retain identities, export a project without an export map, and approve an exact verified return. Competing mobile imports produce one approval. Scan export keeps its draft open.
 - **Verified independently.** A rotated/cropped synthetic PDF retains its displayed page size and searchable text with the working-copy overlay. Issued files remain separate.
 - **Pending.** Full native UI run, iPad share/picker and derived model runtime, native HEIC import, continuous AR capture alignment and full-resolution camera acquisition.
+
+## M3-D.4 · Continuous scans and recoverable identities
+
+- **Verified independently.** The continuity state refuses stale frames and tracking loss. Untagged or unverified declarations do not qualify for grouping. Combined projection preserves relative spacing.
+- **Verified independently.** A local duplicate workspace cannot issue or recover over the original. Issued history recovers identity. Renaming or moving a room preserves its ID and resolves historical scans and pinned drafts.
+- **Pending native evidence.** Continuous multi-floor LiDAR tracking, AirDrop/Files routing, combined native model rendering, and camera resolution on hardware remain unverified.

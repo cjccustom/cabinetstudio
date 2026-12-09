@@ -1,32 +1,52 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { constants, copyFileSync, mkdirSync, readdirSync, renameSync, rmSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { approve, inspect, packPacket, packSelected, readJSON, review, stable, withLock } from '../adapter.mjs';
+import { claim, issuedHead, writeIdentity } from './workspace-identity.mjs';
 
 const authority = 'cabinet-studio.desktop';
 const proposal = '1 Proposal v1 as sent.pdf';
 const drawings = '2 Drawings.pdf';
 const legacyDesign = 'Cabinet Studio design (as sent).json';
 
-function writeIdentity(path, identity) {
-  const pending = path + '.' + randomUUID();
-  try {
-    writeFileSync(pending, JSON.stringify(identity), { flag: 'wx', mode: 0o600 });
-    renameSync(pending, path);
-  } finally { rmSync(pending, { force: true }); }
-}
-
 export function workspace(root, action, ...args) {
   const registry = resolve(root, 'identity.json');
   const issued = resolve(root, 'Issued');
   const archive = resolve(root, 'Approved Returns');
   return withLock(resolve(root, '.workspace-lock'), () => {
+    const index = process.env.CABINET_EXCHANGE_INDEX;
+    if (action === 'recover') {
+      const head = issuedHead(issued, authority);
+      if (!head) throw new Error('Recovery requires the complete verified Issued archive.');
+      const projectID = head.manifest.project.id;
+      claim(index, root, projectID, head.fingerprint, true);
+      const recovered = { projectID, authority, locations: head.manifest.snapshot.rooms };
+      if (existsSync(registry)) {
+        let saved;
+        try { saved = readJSON(registry); } catch {}
+        if (saved?.projectID === projectID && saved.authority === authority && Array.isArray(saved.locations) &&
+            recovered.locations.every(room => saved.locations.some(item => stable(item.location) === stable(room.location)))) {
+          return saved;
+        }
+        const prior = registry + '.before-recovery-' + randomUUID();
+        // Keep a backup, including bytes of a corrupted registry.
+        copyFileSync(registry, prior, constants.COPYFILE_EXCL);
+      }
+      writeIdentity(registry, recovered);
+      return recovered;
+    }
     let identity = existsSync(registry) ? readJSON(registry) : null;
+    if (!identity && existsSync(issued) && readdirSync(issued).some(name => name.endsWith('.csx'))) {
+      throw new Error('Workspace identity is missing. Recover it from the issued history before changing this workspace.');
+    }
+    if (identity?.projectID) claim(index, root, identity.projectID);
     const catalog = () => identity ?? { locations: [] };
     if (action === 'catalog') return catalog();
-    if (action === 'add-room') {
-      const labels = args.map(label => label.trim());
+    if (action === 'add-room' || action === 'edit-room') {
+      const [roomID, ...updated] = args;
+      const editing = action === 'edit-room';
+      const labels = (editing ? updated : args).map(label => label.trim());
       if (labels.length !== 3 || labels.some(label => !label || Buffer.byteLength(label) > 160)) {
         throw new Error('Enter a property, floor and room name (up to 160 bytes each).');
       }
@@ -34,15 +54,24 @@ export function workspace(root, action, ...args) {
       identity ??= { locations: [] };
       const property = identity.locations.find(room => room.propertyName === propertyName);
       const floor = identity.locations.find(room => room.propertyName === propertyName && room.floorName === floorName);
-      const duplicate = identity.locations.some(room =>
+      const current = editing ? identity.locations.find(room => room.location.roomID === roomID && room.retired !== true) : null;
+      if (editing && !current) throw new Error('This room no longer has an active location.');
+      const duplicate = identity.locations.some(room => room.retired !== true && room !== current &&
         room.propertyName === propertyName && room.floorName === floorName && room.roomName === roomName);
-      if (duplicate) throw new Error('This room is already in the project catalog.');
-      if (identity.locations.length >= 512) throw new Error('The project room limit has been reached.');
-      identity.locations.push({
+      if (duplicate) throw new Error('This active room is already in the project catalog.');
+      const place = {
         propertyName, floorName, roomName,
         location: { propertyID: property?.location.propertyID ?? randomUUID(),
-          floorID: floor?.location.floorID ?? randomUUID(), roomID: randomUUID() },
-      });
+          floorID: floor?.location.floorID ?? randomUUID(), roomID: current?.location.roomID ?? randomUUID() },
+      };
+      const previousAtDestination = identity.locations.findIndex(room => stable(room.location) === stable(place.location));
+      if (previousAtDestination < 0 && identity.locations.length >= 512) throw new Error('The project room limit has been reached.');
+      if (current && stable(current.location) !== stable(place.location)) {
+        // Keep the previous tuple in every successor issue so historical visits and captures stay addressable.
+        current.retired = true;
+      }
+      if (previousAtDestination >= 0) identity.locations[previousAtDestination] = place;
+      else identity.locations.push(place);
       writeIdentity(registry, identity);
       return identity;
     }
@@ -62,14 +91,7 @@ export function workspace(root, action, ...args) {
           location: { propertyID: randomUUID(), floorID: randomUUID(), roomID: randomUUID() } }];
       }
       mkdirSync(issued, { recursive: true });
-      const prior = readdirSync(issued).filter(name => name.endsWith('.csx'))
-        .map(name => ({ path: resolve(issued, name), ...inspect(resolve(issued, name)) }));
-      if (prior.some(item => item.manifest.direction !== 'project' || item.manifest.project.id !== identity.projectID ||
-            item.manifest.project.authority !== authority)) throw new Error('The issued archive contains a different project.');
-      const parents = new Set(prior.map(item => item.manifest.previousProjectRevisionID));
-      const heads = prior.filter(item => !parents.has(item.manifest.projectRevisionID));
-      if (prior.length && heads.length !== 1) throw new Error('The issued archive does not have one current revision.');
-      const head = heads[0];
+      const head = issuedHead(issued, authority, identity.projectID);
       const source = fromPacket ? readJSON(resolve(packetOrDesign, 'manifest.json')) : null;
       const attachment = (file, role, title) => {
         const digest = source.files.find(item => item.name === file)?.sha256;
@@ -88,6 +110,7 @@ export function workspace(root, action, ...args) {
         if (fromPacket) packPacket(packetOrDesign, config, staged);
         else packSelected(design, config, pdfs, staged);
         const next = inspect(staged).manifest;
+        claim(index, root, identity.projectID, head?.fingerprint);
         if (head && stable([head.manifest.snapshot, head.manifest.assets]) === stable([next.snapshot, next.assets])) {
           return { path: head.path, revision: head.manifest.projectRevisionID, reused: true, ...identity };
         }
@@ -95,6 +118,7 @@ export function workspace(root, action, ...args) {
         writeIdentity(registry, identity);
         const path = resolve(issued, 'issue-' + revision + '.csx');
         renameSync(staged, path);
+        claim(index, root, identity.projectID, inspect(path).fingerprint);
         return { path, revision, reused: false, ...identity };
       } finally { rmSync(staged, { force: true }); }
     }

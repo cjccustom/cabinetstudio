@@ -111,3 +111,9 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 - Added a standalone macOS export and return-review window, backed by a persistent location catalog and the existing approval adapter. Exact issues are retained and recovered from the workspace by fingerprint.
 - Added scan-only iPhone export and iPad import approval, with a project-scoped filesystem lock. Added declared shared-coordinate eligibility and a separate native derived preview, plus PDF ink overlay and HEIC/HEIF original support.
 - Ran the [targeted independent checks](M3D3-EXCHANGE-WORKSPACE.md). The next checkpoint is native UI verification and proven shared-session capture. No owner handoff or physical testing was required.
+
+## M3-D.4 · Continuous RoomPlan and workspace identity · December 8, 2026 Eastern
+
+- Lab implements a continuous native AR origin for per-property multi-floor capture, persistent provenance, combined floor outlines and derived 3D review. Receiving Lab routes opened scan packages directly into explicit approval.
+- Exchange Desk protects local workspace ownership, recovers from verified issued archives, and preserves previous room tuples on relocation. The camera path keeps the full delivered image dimensions and marked PDF copies retain external URI links.
+- See [the handoff](M3D4-CONTINUOUS-ROOMPLAN.md) for targeted independent test results and remaining hardware verification.

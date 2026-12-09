@@ -167,11 +167,22 @@ struct MeetingBasisCheck {
         let right = ReceivedScanReturns(root: raceRoot, catalog: catalog)
         let firstPreview = try await left.preview(transferURL, for: projector)
         var conflictingScans = transfer.manifest.scans
-        let space = ProjectPackage.CaptureSpace(id: "fictional-shared-origin", method: .continuousARSession)
+        let declaration = ProjectPackage.CaptureSpace(id: "fictional-shared-origin", method: .continuousARSession)
+        for index in conflictingScans.indices { conflictingScans[index].captureSpace = declaration }
+        precondition(ProjectPackage.sharedCoordinateGroups(in: conflictingScans).isEmpty)
+        let space = ProjectPackage.CaptureSpace(id: declaration.id, method: .continuousARSession,
+                                                verification: .continuousTrackingV1)
         precondition(ProjectPackage.sharedCoordinateGroups(in: conflictingScans).isEmpty)
         for index in conflictingScans.indices { conflictingScans[index].captureSpace = space }
         precondition(ProjectPackage.sharedCoordinateGroups(in: conflictingScans).map(\.count) == [2])
         precondition(ProjectPackage.sharedCoordinateGroups(in: [conflictingScans[0], conflictingScans[0]]).isEmpty)
+        let earlier = conflictingScans[0]
+        let successor = ProjectPackage.Scan(scanID: earlier.scanID, revisionID: "new-scan",
+                                            previousRevisionID: earlier.revisionID, location: earlier.location,
+                                            recordedAt: earlier.recordedAt, format: .roomPlan, standing: .estimated,
+                                            jsonAssetID: "new-json", usdzAssetID: "new-usdz", captureSpace: space)
+        let latestGroup = ProjectPackage.sharedCoordinateGroups(in: conflictingScans + [successor])
+        precondition(latestGroup.count == 1 && latestGroup[0].contains(successor) && !latestGroup[0].contains(earlier))
         let conflicting = ProjectPackage(direction: .scanTransfer, packageID: "conflicting-transfer", createdAt: Date(),
                                          project: projector, projectRevisionID: transfer.manifest.projectRevisionID,
                                          previousProjectRevisionID: nil, snapshot: nil, assets: transfer.manifest.assets,
@@ -203,6 +214,28 @@ struct MeetingBasisCheck {
         } catch is ProjectPackage.ManifestError { }
         print("PASS scan-only export left the draft open, shared-space eligibility, and concurrent conflicting approval with one winner")
 
+        var continuity = RoomScanContinuity()
+        continuity.observe(timestamp: 10, normal: true, observedAt: 10)
+        precondition(!continuity.verified)
+        continuity.observe(timestamp: 10.1, normal: true, observedAt: 10.1)
+        precondition(continuity.verified)
+        var stale = continuity
+        stale.observe(timestamp: 10.1, normal: true, observedAt: 11)
+        precondition(!stale.verified && stale.invalidated)
+        var gap = continuity
+        gap.observe(timestamp: 12, normal: true, observedAt: 12)
+        precondition(!gap.verified && gap.invalidated)
+        continuity.observe(timestamp: 10.2, normal: false, observedAt: 10.2)
+        continuity.observe(timestamp: 10.3, normal: true, observedAt: 10.3)
+        precondition(!continuity.verified && continuity.invalidated)
+
+        let fitted = RoomPlanOutline.fit([
+            .init(start: CGPoint(x: 0, y: 0), end: CGPoint(x: 2, y: 0)),
+            .init(start: CGPoint(x: 4, y: 0), end: CGPoint(x: 5, y: 0)),
+        ], in: CGSize(width: 124, height: 100))
+        precondition(fitted.count == 2 && fitted[0].end.x - fitted[0].start.x == 40 &&
+                     fitted[1].start.x - fitted[0].end.x == 40)
+        print("PASS continuity fails closed on stale frames, gaps and tracking loss; combined outline preserves room spacing")
 
 
         // Simulate the old metadata schema, which had no revision fields.
@@ -232,6 +265,22 @@ struct MeetingBasisCheck {
         }
         let recoveredDraft = try await drafts.recovery(for: first.workspace(for: chosen).id)
         precondition(chosen.id == legacyID && recoveredDraft == draft)
+        let relocated = try await approve(arguments[7])
+        let priorRoom = first.entry.snapshot.rooms[0]
+        let old = relocated.entry.snapshot.rooms.first { $0.location == priorRoom.location }
+        let moved = relocated.entry.snapshot.rooms.first {
+            $0.location.roomID == priorRoom.location.roomID && $0.location != priorRoom.location
+        }
+        precondition(old?.retired == true && moved?.retired != true && moved != nil)
+        precondition(relocated.workspace.rooms.count == second.workspace.rooms.count)
+        let relocatedLibrary = await reopened.scanLibrary(relocated)
+        let oldHistory = try await relocatedLibrary.history(in: relocated.nativeLocation(priorRoom.location))
+        precondition(oldHistory.revisions.count == 1)
+        guard case .bound(let pinnedMeeting, let preservedBasis) = try await reopened.openMeeting(in: relocated) else {
+            fatalError("Relocation discarded the pinned meeting")
+        }
+        precondition(pinnedMeeting.id == legacyID && preservedBasis.entry.source.fingerprint == first.entry.source.fingerprint)
+        print("PASS relocated project retained historical scan access, hid retired rooms from new drafts, and preserved the pinned meeting")
         print("PASS return export, idempotent copy, three annotated PDFs, two linked photos, and byte-exact originals for two rooms")
         print("PASS exact basis across relaunch, rejecting the newer basis on record, preserved return bytes and notes, and explicit legacy binding")
     }

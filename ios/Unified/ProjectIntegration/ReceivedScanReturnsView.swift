@@ -5,12 +5,17 @@ import UniformTypeIdentifiers
 
 struct ReceivedScanReturnsView: View {
     let project: ConsultationExchange.ProjectID
+
+    init(project: ConsultationExchange.ProjectID, initialPreview: ReceivedScanReturns.Preview? = nil) {
+        self.project = project
+        _preview = State(initialValue: initialPreview)
+    }
     private let inbox = ReceivedScanReturns.local
     private let exchangeType = UTType(exportedAs: "com.cjccustomcarpentry.cabinetstudio.exchange", conformingTo: .data)
     @State private var rooms: [ReceivedScanReturns.Room] = []
     @State private var preview: ReceivedScanReturns.Preview?
     @State private var picker = false
-    @State private var structure: URL?
+    @State private var combined: [CombinedRoomPlanInput]?
     @State private var busy = false
     @State private var feedback: String?
 
@@ -52,8 +57,8 @@ struct ReceivedScanReturnsView: View {
                 Section("Shared-coordinate captures") {
                     ForEach(alignedGroups.indices, id: \.self) { index in
                         let scans = alignedGroups[index]
-                        Button("Preview combined model (\(scans.count) rooms)", systemImage: "cube") {
-                            perform { structure = try await combinedModel(scans) }
+                        Button("Review combined scans (\(scans.count) rooms)", systemImage: "cube") {
+                            perform { combined = try await combinedInputs(scans) }
                         }.disabled(busy)
                     }
                 }
@@ -70,9 +75,8 @@ struct ReceivedScanReturnsView: View {
             }
         }
         .navigationTitle("Received room scans")
-        .quickLookPreview($structure)
-        .onChange(of: structure) { previous, _ in
-            if let previous { try? FileManager.default.removeItem(at: previous) }
+        .navigationDestination(isPresented: Binding(get: { combined != nil }, set: { if !$0 { combined = nil } })) {
+            if let combined { CombinedRoomPlanView(inputs: combined) }
         }
         .task {
             do { rooms = try await inbox.rooms(for: project) }
@@ -87,23 +91,18 @@ struct ReceivedScanReturnsView: View {
         }
     }
 
-    private func combinedModel(_ scans: [ProjectPackage.Scan]) async throws -> URL {
-        var originals: [CapturedRoom] = []
+    private func combinedInputs(_ scans: [ProjectPackage.Scan]) async throws -> [CombinedRoomPlanInput] {
+        var inputs: [CombinedRoomPlanInput] = []
         for scan in scans {
             guard let room = rooms.first(where: { $0.scan == scan }),
                   let asset = room.assets.first(where: { $0.role == .scanJSON }) else {
                 throw ProjectPackage.ManifestError("A shared-coordinate room has no original capture.")
             }
             let url = try await IntegratedProjectFiles.local.historicalCopy(asset, from: room.source)
-            originals.append(try JSONDecoder().decode(CapturedRoom.self, from: Data(contentsOf: url, options: .mappedIfSafe)))
+            inputs.append(.init(id: room.id, floorID: scan.location.floorID,
+                                floor: room.floor, name: room.name, original: url))
         }
-        let built = try await StructureBuilder(options: []).capturedStructure(from: originals)
-        let folder = FileManager.default.temporaryDirectory.appending(path: "Combined RoomPlan")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        // The viewer gets a derived file. Originals stay under their immutable package IDs.
-        let file = folder.appending(path: UUID().uuidString + ".usdz")
-        try built.export(to: file)
-        return file
+        return inputs
     }
 
     private func roomLabel(_ room: ReceivedScanReturns.Room) -> some View {

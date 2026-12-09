@@ -20,7 +20,7 @@ struct ConsultationPhotosView: View {
             Section("Add site photograph") {
                 Picker("Room", selection: $room) {
                     Text("Choose a room").tag(nil as ConsultationExchange.Location?)
-                    ForEach(project.entry.snapshot.rooms, id: \.location) { item in
+                    ForEach(project.entry.snapshot.rooms.filter { $0.retired != true }, id: \.location) { item in
                         Text(label(item)).tag(Optional(item.location))
                     }
                 }
@@ -85,13 +85,9 @@ struct ConsultationPhotosView: View {
                 showCamera = false
                 if let image {
                     save {
-                        let maximum: CGFloat = 2800
-                        let ratio = min(1, maximum / max(image.size.width, image.size.height))
-                        let size = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
-                        let format = UIGraphicsImageRendererFormat()
-                        format.scale = 1
-                        let bytes = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.86) { _ in
-                            image.draw(in: CGRect(origin: .zero, size: size))
+                        guard let bytes = image.jpegData(compressionQuality: 0.96),
+                              bytes.count <= ProjectPackage.assetLimit else {
+                            throw ProjectPackage.ManifestError("The full-size camera photo could not be saved under 128 MiB.")
                         }
                         return ImportedPhotograph(jpeg: bytes)
                     }

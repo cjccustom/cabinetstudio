@@ -58,3 +58,29 @@ struct RoomPlanGeometry: Codable, Equatable {
         }
     }
 }
+
+enum RoomPlanOutline {
+    struct Segment {
+        let start: CGPoint
+        let end: CGPoint
+    }
+
+    /// Fit all segments together without snapping, rotating, or shifting individual rooms.
+    static func fit(_ segments: [Segment], in size: CGSize) -> [Segment] {
+        let lines = segments.filter { [$0.start.x, $0.start.y, $0.end.x, $0.end.y].allSatisfy(\.isFinite) }
+        let points = lines.flatMap { [$0.start, $0.end] }
+        guard let minX = points.map(\.x).min(), let maxX = points.map(\.x).max(),
+              let minY = points.map(\.y).min(), let maxY = points.map(\.y).max(),
+              size.width > 24, size.height > 24 else { return [] }
+        let width = maxX - minX
+        let height = maxY - minY
+        let scale = min((size.width - 24) / max(width, 0.01), (size.height - 24) / max(height, 0.01))
+        guard scale.isFinite, scale > 0 else { return [] }
+        let offsetX = (size.width - width * scale) / 2
+        let offsetY = (size.height - height * scale) / 2
+        func point(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: offsetX + (p.x - minX) * scale, y: offsetY + (p.y - minY) * scale)
+        }
+        return lines.map { .init(start: point($0.start), end: point($0.end)) }
+    }
+}

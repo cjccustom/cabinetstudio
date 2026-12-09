@@ -84,6 +84,12 @@ function validate(m) {
         labels.set(id, label);
       }
     }
+    if (p.rooms.some(room => room.retired === true)) {
+      const active = p.rooms.filter(room => room.retired !== true).map(room => room.location.roomID);
+      requireThat(new Set(active).size === active.length && p.rooms.every(room => active.includes(room.location.roomID)),
+        'A historical room location must have exactly one active location');
+    }
+    requireThat(p.rooms.every(room => room.retired == null || typeof room.retired === 'boolean'), 'Invalid room retirement flag');
     requireThat(rooms.size, 'Project has no locations');
     return;
   }
@@ -139,7 +145,8 @@ function validate(m) {
     id(s.scanID); location(s.location); date(s.recordedAt);
     if (s.captureSpace != null) {
       id(s.captureSpace.id);
-      requireThat(s.format === 'roomPlan' && s.captureSpace.method === 'continuousARSession', 'Invalid AR coordinate-space provenance');
+      requireThat(s.format === 'roomPlan' && s.captureSpace.method === 'continuousARSession' &&
+        (s.captureSpace.verification == null || s.captureSpace.verification === 'continuousTrackingV1'), 'Invalid AR coordinate-space provenance');
     }
     if (s.previousRevisionID != null) id(s.previousRevisionID);
     requireThat(s.standing === 'estimated' && s.previousRevisionID !== s.revisionID &&

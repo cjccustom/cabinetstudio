@@ -1,3 +1,4 @@
+import ARKit
 import AVFoundation
 import RoomPlan
 import SwiftUI
@@ -65,6 +66,85 @@ final class RoomPlanViewDelegate: NSObject, RoomCaptureViewDelegate {
     }
 }
 
+/// Owns one live AR origin for a property while the operator walks between rooms.
+@MainActor
+final class RoomPlanSharedSession: NSObject, ObservableObject, ARSessionDelegate {
+    @Published private(set) var resetAfterInterruption = false
+    private var session: ARSession?
+    private var origin: String?
+    private var continuity = RoomScanContinuity()
+    private var polling: Task<Void, Never>?
+
+    func camera() -> (RoomCaptureView, String) {
+        if session == nil || continuity.invalidated {
+            let restarted = origin != nil || resetAfterInterruption
+            finish()
+            session = ARSession()
+            origin = UUID().uuidString.lowercased()
+            continuity = RoomScanContinuity()
+            resetAfterInterruption = restarted
+        }
+        let active = session!
+        let view = RoomCaptureView(frame: .zero, arSession: active)
+        if active.delegate == nil { active.delegate = self }
+        if polling == nil {
+            polling = Task { [weak self] in
+                while !Task.isCancelled, self != nil {
+                    self?.sample()
+                    try? await Task.sleep(for: .milliseconds(125))
+                }
+            }
+        }
+        return (view, origin!)
+    }
+
+    func provenance(for expectedOrigin: String?) -> RoomScanCoordinateSpace? {
+        sample()
+        guard let origin, origin == expectedOrigin, continuity.verified else { return nil }
+        return .init(id: origin, method: .continuousARSession, verification: .continuousTrackingV1)
+    }
+
+    func invalidate() {
+        continuity.invalidate()
+        if origin != nil { resetAfterInterruption = true }
+    }
+
+    func finish() {
+        polling?.cancel()
+        polling = nil
+        session?.pause()
+        session = nil
+        origin = nil
+        continuity.invalidate()
+    }
+
+    private func sample() {
+        guard let frame = session?.currentFrame else { return }
+        let normal: Bool
+        if case .normal = frame.camera.trackingState { normal = true } else { normal = false }
+        continuity.observe(timestamp: frame.timestamp, normal: normal,
+                           observedAt: ProcessInfo.processInfo.systemUptime)
+        if continuity.invalidated, !resetAfterInterruption { resetAfterInterruption = true }
+    }
+
+    nonisolated func sessionWasInterrupted(_ session: ARSession) {
+        Task { @MainActor [weak self] in
+            if self?.session === session { self?.invalidate() }
+        }
+    }
+
+    nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
+        sessionWasInterrupted(session)
+    }
+
+    nonisolated func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
+        if case .normal = camera.trackingState { return }
+        Task { @MainActor [weak self] in
+            if let self, self.session === session, self.continuity.qualified { self.invalidate() }
+        }
+    }
+}
+
 @MainActor
 final class RoomPlanCaptureController: ObservableObject {
     @Published private(set) var lifecycle = RoomCaptureLifecycle()
@@ -75,6 +155,11 @@ final class RoomPlanCaptureController: ObservableObject {
     private var processing: Task<Void, Never>?
     private var payload: RoomPlanCapturePayload?
     private var isBackgrounded = false
+    private let shared: RoomPlanSharedSession?
+    private var origin: String?
+    private var stopProvenance: RoomScanCoordinateSpace?
+
+    init(shared: RoomPlanSharedSession? = nil) { self.shared = shared }
 
     func start() async {
         guard let token = lifecycle.begin() else { return }
@@ -97,7 +182,12 @@ final class RoomPlanCaptureController: ObservableObject {
         guard !isBackgrounded else { end(.interrupted); return }
         guard lifecycle.advance(token, from: .requestingPermission, to: .capturing) else { return }
 
-        let view = RoomCaptureView(frame: .zero)
+        let view: RoomCaptureView
+        if let shared {
+            (view, origin) = shared.camera()
+        } else {
+            view = RoomCaptureView(frame: .zero)
+        }
         let bridge = RoomPlanViewDelegate { [weak self] data, message in
             Task { @MainActor [weak self] in
                 self?.received(data, error: message, attempt: token)
@@ -112,16 +202,19 @@ final class RoomPlanCaptureController: ObservableObject {
     func stop() {
         guard let token = lifecycle.attempt,
               lifecycle.advance(token, from: .capturing, to: .processing) else { return }
-        captureView?.captureSession.stop(pauseARSession: true)
+        stopProvenance = shared?.provenance(for: origin)
+        captureView?.captureSession.stop(pauseARSession: shared == nil)
     }
 
     func cancel() {
         guard lifecycle.phase != .saving else { return }
+        shared?.invalidate()
         end(.cancelled)
     }
 
     func setBackgrounded(_ value: Bool) {
         isBackgrounded = value
+        if value { shared?.invalidate() }
         if value, lifecycle.phase == .capturing || lifecycle.phase == .processing {
             releaseCapture(stopSession: lifecycle.interrupt())
         }
@@ -132,8 +225,9 @@ final class RoomPlanCaptureController: ObservableObject {
               lifecycle.advance(token, from: .ready, to: .saving) else { return }
         saveError = nil
         do {
+            let provenance = stopProvenance.flatMap { shared?.provenance(for: $0.id) }
             _ = try await library.saveRoomPlan(payload.capturedRoom, model: payload.usdz,
-                                                             geometry: payload.geometry, into: location)
+                                               geometry: payload.geometry, into: location, captureSpace: provenance)
             end(.saved)
         } catch {
             lifecycle.advance(token, from: .saving, to: .ready)
@@ -148,6 +242,7 @@ final class RoomPlanCaptureController: ObservableObject {
             : nil
         if let message = error ?? unexpectedEnd {
             // RoomPlan has already ended this session when it delivers the result.
+            shared?.invalidate()
             lifecycle.finish(as: .failed(message))
             releaseCapture(stopSession: false)
             return
@@ -170,6 +265,7 @@ final class RoomPlanCaptureController: ObservableObject {
     }
 
     private func end(_ phase: RoomCaptureLifecycle.Phase) {
+        if phase != .saved { shared?.invalidate() }
         releaseCapture(stopSession: lifecycle.finish(as: phase))
     }
 
@@ -181,6 +277,7 @@ final class RoomPlanCaptureController: ObservableObject {
         captureView = nil
         delegate = nil
         payload = nil
+        stopProvenance = nil
         saveError = nil
     }
 }

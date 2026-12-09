@@ -20,6 +20,10 @@ struct PDFInkOverlayCheck {
         let source = original.page(at: 0)!
         source.rotation = 90
         source.setBounds(CGRect(x: 35, y: 40, width: 375, height: 230), for: .cropBox)
+        let url = URL(string: "https://example.invalid/fictional-proposal")!
+        let link = PDFAnnotation(bounds: CGRect(x: 60, y: 70, width: 80, height: 15), forType: .link, withProperties: nil)
+        link.action = PDFActionURL(url: url)
+        source.addAnnotation(link)
         let input = original.dataRepresentation()!
         let reread = PDFDocument(data: input)!
         let page = reread.page(at: 0)!.pageRef!
@@ -30,6 +34,11 @@ struct PDFInkOverlayCheck {
         let data = PDFInkOverlay.pageData(page, ink: overlay.makeImage()!)!
         let output = PDFDocument(data: data)!
         let marked = output.page(at: 0)!
+        PDFInkOverlay.copyExternalLinks(from: reread.page(at: 0)!, to: marked, page: page)
+        let rereadCopy = PDFDocument(data: output.dataRepresentation()!)!
+        let savedLink = rereadCopy.page(at: 0)!.annotations.first
+        precondition((savedLink?.action as? PDFActionURL)?.url == url)
+        precondition(savedLink!.bounds.size == CGSize(width: 15, height: 80))
         precondition(marked.bounds(for: .mediaBox).size == CGSize(width: 230, height: 375))
         precondition(marked.string?.contains("Fictional proposal text") == true)
         let raster = CGContext(data: nil, width: 230, height: 375, bitsPerComponent: 8, bytesPerRow: 230 * 4,
@@ -43,6 +52,6 @@ struct PDFInkOverlayCheck {
             return pixels[offset] > 220 && pixels[offset + 1] < 180 && pixels[offset + 2] < 180
         }.count
         precondition(redPixels > 1_000)
-        print("PASS rotated and cropped PDF retained displayed page size, searchable text and rendered ink")
+        print("PASS rotated and cropped PDF retained displayed page size, searchable text, rendered ink and external link")
     }
 }
