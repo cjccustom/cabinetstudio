@@ -639,6 +639,6 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   ui-workspace/inventory-map.json, ui-workspace/w1/ screenshots; VERIFICATION.md, ISSUE-REGISTER.md, HANDOFF.md.
 - **Tests:** `check:workspace` 38/0; `check:shell` 25/0 (three runs); `check:usability` 0 findings in 42 views;
   `check:browser-design` 15/15; `check:browser` 16/16; `check:browser-bankrules` 8/8; `check:browser-2d` 15/15;
-  `rehearsal` passed; `npm test` passed; `check:design` 72; tsc clean. `check:layout`: result recorded in
-  VERIFICATION.md. `check:browser-expenses` fails before and after W1 (pre-existing, open).
+  `rehearsal` passed; `npm test` passed; `check:design` 72; tsc clean. `check:layout` 68/0 against
+  the W0 baseline. `check:browser-expenses` fails before and after W1 (pre-existing, open).
 - **Next action:** W2, the design toolbar and status bar.

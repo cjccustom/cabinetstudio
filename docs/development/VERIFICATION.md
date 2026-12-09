@@ -343,7 +343,7 @@ Audit evidence only; no application code changed, so no regression suite was run
 | Preferences and action list | `npm run check:workspace` | 38 passed, 0 failed (two assertions updated: Go to Estimate, 14 destinations) |
 | Shell workflows (new) | `npm run build:preview && npm run check:shell` | 25 passed, 0 failed, three runs in a row: rail to entry stage, stage tabs, last stage remembered per workspace, Settings, File menu (arrow keys, Escape, outside click), Project file and New job dialogs close on Escape and block shortcuts while open, ⌘K open/close and "quote" finds Estimate, typing and Backspace stay in a field, no sideways scroll at 1024/1280/1440 |
 | Usability sweep | `npm run check:usability` | 0 findings across 42 views (14 workspaces × desktop, iPad landscape, iPad portrait); 31 before the W1 fixes |
-| Layout and inventory | `npm run check:layout` against the W0 baseline (with `ui-workspace/inventory-map.json`) | see W1 result line below |
+| Layout and inventory | `npm run check:layout` against the W0 baseline (with `ui-workspace/inventory-map.json`) | 68 passed, 0 failed on the final W1 build: every inventoried control shown or mapped; no screen at any of the five sizes has more controls past the edge or under something; Design at 1280×800 header 135 → 44 px, 3D view 628×665 → 580×716, covered 38% → 34% |
 | Browser design | `npm run check:browser-design` | 15/15 (the intermittent W0 failure did not recur) |
 | Saves | `npm run check:browser` | 16/16 |
 | Bank rules | `npm run check:browser-bankrules` | 8/8 |
