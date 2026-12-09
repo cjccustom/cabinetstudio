@@ -586,3 +586,19 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   2. The owner sends the 2026 bank and card CSVs for the backlog coverage report.
   3. The owner runs bank-rule rehearsal S1 to S3 and decides the 11 held rules.
 
+
+## 2026-12-09: 2026 backlog cleared live (owner-approved, no repository code changes)
+
+- **What happened:** the owner cleared the 2026 bank-feed backlog live through the QuickBooks connector, one
+  approved batch at a time. That covered both card accounts and the checking account. Every write was approved
+  in chat first and read back afterward. A few owner-approved bank rules were added or adjusted.
+- **Vehicle financing:** recorded from the dealer contract (a new asset account, a purchase entry, and loan
+  payments split between interest and principal). The old vehicle's disposal is left to the accountant.
+- **Private records:** amounts, names and transaction ids are kept in the session's private scratchpad log, not
+  in this repository.
+- **Last safe commit:** c347781 (unchanged). Changed files: this note only. Tests: none run (no code change).
+- **Next action:**
+  1. The accountant reviews the open list: the 2025 card gaps, fixed-asset questions, the old vehicle's disposal
+     and payroll recording.
+  2. After the accountant confirms 2025 is final, the owner approves setting the closing date.
+  3. Independent review (PRODUCTION-CHECKLIST.md Gate 0) is still pending.
