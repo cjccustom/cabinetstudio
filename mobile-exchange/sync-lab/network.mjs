@@ -1,5 +1,6 @@
 import { createServer } from 'node:https';
 import { chunkBytes } from './protocol.mjs';
+import { isIP } from 'node:net';
 
 class RequestError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -148,14 +149,22 @@ function writeResponse(res, status, value) {
 }
 
 // Local transport only. Test callers supply disposable TLS material and may simulate a dropped response.
-export function createNetworkLab(lab, {key, cert, requestBudget = 600, now = Date.now, dropResponse = () => false}) {
+export function privateIPv4(host) {
+  if (isIP(host) !== 4) return false;
+  const [a, b] = host.split('.').map(Number);
+  return host === '127.0.0.1' || a === 10 || a === 192 && b === 168 || a === 172 && b >= 16 && b <= 31;
+}
+
+export function createNetworkLab(lab, {key, cert, requestBudget = 600, now = Date.now, dropResponse = () => false, bindHost = '127.0.0.1', port = 0}) {
+  if (!privateIPv4(bindHost)) throw new Error("Bind to loopback or a specific private IPv4 interface");
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid local listening port");
   const routes = routeTable(lab);
   let window = Math.floor(now() / 60_000);
   let requests = 0;
   const server = createServer({key, cert, minVersion: 'TLSv1.2', requestTimeout: 12_000, headersTimeout: 5000,
     maxHeaderSize: 8192}, async (req, res) => {
     try {
-      if (req.socket.remoteAddress !== '127.0.0.1' || req.headers.host !== '127.0.0.1:' + server.address().port ||
+      if (!privateIPv4(req.socket.remoteAddress) || req.headers.host !== bindHost + ':' + server.address().port ||
         req.headers.origin !== undefined || !req.url?.startsWith('/') || req.url.startsWith('//')) {
         throw new RequestError(403, 'This lab only accepts its local client origin');
       }
@@ -187,9 +196,9 @@ export function createNetworkLab(lab, {key, cert, requestBudget = 600, now = Dat
   return {
     listen: () => new Promise((resolve, reject) => {
       server.once('error', reject);
-      server.listen(0, '127.0.0.1', () => {
+      server.listen(port, bindHost, () => {
         server.removeListener('error', reject);
-        resolve(new URL('https://127.0.0.1:' + server.address().port));
+        resolve(new URL('https://' + bindHost + ':' + server.address().port));
       });
     }),
     close: () => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())),

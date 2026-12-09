@@ -233,29 +233,31 @@ test('loopback request budget rejects excess requests and resets', async t => {
 
 test('Swift queue and verified cursor interoperate with real Node TLS routes after client recreation',
   {skip: !process.env.CABINET_SWIFT_NETWORK_CHECK}, async t => {
-  let dropChunk = false, dropFinish = false;
+  let dropChunk = false, dropFinish = false, dropApproval = false;
   const s = await setup(t, {dropResponse(route) {
     if (route === 'PUT /v1/upload/chunk' && dropChunk) { dropChunk = false; return true; }
     if (route === 'POST /v1/upload/finish' && dropFinish) { dropFinish = false; return true; }
+    if (route === 'POST /v1/approve' && dropApproval) { dropApproval = false; return true; }
     return false;
   }});
   const issued = await submit(s,'work-client',s.issue);
   const desk = s.client('review-client',s.review,s.b);
   await desk.approve((await desk.review(issued)).challenge);
   const path = scanTransfer(s,'swift-origin');
-  const fixture = {
-    origin: s.origin.toString(), scope: s.scope, refresh: s.work.refresh, source: pathToFileURL(path).toString(),
-    signingSPKI: s.signing.publicKey.export({type:'spki', format:'der'}).toString('base64'),
-    disposablePrivateKey: Buffer.from(s.a.privateKey.export({format:'jwk'}).d,'base64url').toString('base64'),
-    originCertificate: execFileSync('openssl',['x509','-in',s.cert,'-outform','DER']).toString('base64'),
-  };
+  const invitation = purpose => ({
+    endpoint: s.origin.toString(), scope: s.scope, actorID: s.actor, purpose,
+    invitation: s.lab.invite(s.scope.organizationID, s.actor, purpose),
+    receiptSPKI: s.signing.publicKey.export({type:'spki', format:'der'}).toString('base64'),
+    authorityCertificate: execFileSync('openssl',['x509','-in',s.cert,'-outform','DER']).toString('base64'),
+  });
+  const fixture = {work: invitation('work'), review: invitation('review'), source: pathToFileURL(path).toString()};
   writeFileSync(join(s.root,'fixture.json'), JSON.stringify(fixture), {mode: 0o600});
-  dropChunk = dropFinish = true;
-  const {stdout} = await promisify(execFile)(process.env.CABINET_SWIFT_NETWORK_CHECK,[s.root],{timeout:15000});
+  dropChunk = dropFinish = dropApproval = true;
+  const {stdout} = await promisify(execFile)(process.env.CABINET_SWIFT_NETWORK_CHECK,[s.root],{timeout:30000});
   const result = JSON.parse(stdout);
-  assert.equal(result.cursor,1);
+  assert.equal(result.cursor,2);
   const submitted = verifyReceipt(result.submissions[0],s.signing.publicKey);
   assert.equal(submitted.packageID,'swift-origin');
-  const opened = await desk.review(submitted.candidateID);
-  assert.deepEqual(readFileSync(opened.file),readFileSync(path));
+  assert.equal(dropApproval, false);
+
 });

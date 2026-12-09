@@ -53,8 +53,8 @@ writeFileSync(resolve(scratch, 'relocated-map.json'), JSON.stringify(map));
 JS
 node mobile-exchange/adapter.mjs pack "$fixtures/cabinet-studio-design.json" "$scratch/relocated-map.json" "$scratch/r3.csx" >/dev/null
 swiftc -module-cache-path "$scratch/modules" \
-    ios/Unified/ProjectWorkspace.swift ios/Unified/Exchange/{ConsultationExchange,ProjectExchange}.swift \
-    ios/Unified/ProjectIntegration/{ProjectPackage,ProjectCatalog,IntegratedProject,ReceivedScanReturns}.swift \
+    ios/Unified/ProjectWorkspace.swift ios/Unified/Exchange/{ConsultationExchange,ProjectExchange,SyncFeedProof}.swift \
+    ios/Unified/ProjectIntegration/{ProjectPackage,ProjectCatalog,IntegratedProject,ReceivedScanReturns,SignedLabImport}.swift \
     ios/Mobile/Scan/{LegacyRoomScan,RoomPlanGeometry,RoomScanArchive,RoomScanLibrary,RoomScanPlanLayout}.swift \
     ios/Tests/MeetingBasisCheck.swift -o "$scratch/check"
 sips -s format jpeg "$fixtures/photograph.png" --out "$scratch/photograph.jpg" >/dev/null

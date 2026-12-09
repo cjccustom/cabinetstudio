@@ -1,11 +1,12 @@
 import { createHash, createPublicKey, randomBytes, randomUUID } from 'node:crypto';
-import { closeSync, openSync, rmSync, writeSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, openSync, realpathSync, rmSync, writeSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
 import { inspect, stable, validateReturnAgainst, validateReturnHistory } from '../adapter.mjs';
 import { audience, canonicalEnvelope, chunkBytes, insist, maxPayloadBytes, packageDescriptor, parsePublicKey,
   readSignedEnvelope, sha256 } from './protocol.mjs';
 import { serverKeyID, signReceipt } from './receipts.mjs';
 import { LabStore } from './store.mjs';
+import { RestoreFence } from './restore-fence.mjs';
 
 export { chunkBytes };
 const minute = 60_000;
@@ -28,8 +29,9 @@ export class DurableSyncLab {
   #now;
   #limits;
   #checkpoint;
+  #fence;
 
-  constructor(root, { signer, now = Date.now, limits = {}, checkpoint = () => {} }) {
+  constructor(root, { signer, now = Date.now, limits = {}, checkpoint = () => {}, authorityDirectory = null }) {
     insist(signer?.type === 'private', 'A disposable server signing key is required');
     const publicKey = createPublicKey(signer);
     parsePublicKey(publicKey.export({ format: 'der', type: 'spki' }));
@@ -46,9 +48,21 @@ export class DurableSyncLab {
       this.#store.transaction(() => {
         this.#pin('server', this.#keyID);
         this.#pin('limits', stable(this.#limits));
+        const saved = this.#trustMark();
+        if (authorityDirectory) {
+          this.#fence = new RestoreFence(resolve(authorityDirectory));
+          const outside = realpathSync(this.#fence.path);
+          const database = realpathSync(root);
+          insist(outside !== database && !outside.startsWith(database + sep) && !database.startsWith(outside + sep),
+            'Authority directory must be separate from database backups');
+          if (saved === null) {
+            this.#store.run("INSERT INTO config VALUES ('restore-mark',?)", this.#fence.advance(null));
+          } else this.#assertRestoreMark();
+        } else insist(saved === null, 'The original restore authority directory is required');
         rmSync(this.#scratch, { force: true });
         this.#cleanup();
       });
+      if (this.#fence) this.#store.before = () => this.#assertRestoreMark();
     } catch (error) {
       this.close();
       throw error;
@@ -57,7 +71,10 @@ export class DurableSyncLab {
 
   close() { this.#store.close(); }
 
-  backup(path) { this.#store.backup(path); }
+  backup(path) {
+    if (this.#fence) this.#assertRestoreMark();
+    this.#store.backup(path);
+  }
 
   // Trusted, local fixture provisioner. This does not stand in for an HTTP authentication endpoint.
   provision({accounts, projects}) {
@@ -75,11 +92,15 @@ export class DurableSyncLab {
         for (const {actor, role} of members) this.#setRole(organization, scope, actor, role);
       }
       this.#pin('provisioned', '1');
+      this.#advanceRestoreMark();
     });
   }
 
   setRole(organization, project, actor, role) {
-    this.#store.transaction(() => this.#setRole(organization, scopeOf(organization, project), actor, role));
+    this.#store.transaction(() => {
+      this.#setRole(organization, scopeOf(organization, project), actor, role);
+      this.#advanceRestoreMark();
+    });
   }
 
   revoke(device) {
@@ -87,6 +108,7 @@ export class DurableSyncLab {
       this.#store.run('UPDATE devices SET revoked=1 WHERE device=?', device);
       this.#store.run('DELETE FROM sessions WHERE device=?', device);
       this.#store.run('DELETE FROM uploads WHERE device=? AND sealed=0', device);
+      this.#advanceRestoreMark();
     });
   }
 
@@ -154,7 +176,7 @@ export class DurableSyncLab {
       this.#consume(signed);
       if (!refresh) return signed.deviceKeyID;
       this.#store.run('DELETE FROM sessions WHERE token=?', owner.token);
-      return {device: signed.deviceKeyID, refresh};
+      return {device: signed.deviceKeyID, refresh, purpose: owner.purpose};
 
     });
   }
@@ -232,7 +254,7 @@ export class DurableSyncLab {
         return already;
       }
       this.#eligible(project, manifest, signed);
-      this.#quota('objects', 'SELECT count(*) n FROM candidates');
+      this.#quota('objects', 'SELECT count(*) n FROM candidates WHERE terminal IS NULL');
       const receipt = this.#receipt(owner.org, row.id, owner.actor, null, 0, signed,
         owner.purpose !== 'legacy' ? owner.device : null);
       this.#store.run('UPDATE uploads SET sealed=1 WHERE id=?', row.id);
@@ -299,6 +321,7 @@ export class DurableSyncLab {
         fields.direction === 'project' ? candidate.id : project.head, project.scope);
       this.#consume(signed);
       this.#checkpoint('approve-before-commit');
+      this.#advanceRestoreMark();
       return receipt;
     });
   }
@@ -333,8 +356,8 @@ export class DurableSyncLab {
       const receipt = candidate.terminal ? decode(candidate.terminal) : this.#receipt(owner.org, candidate.id,
         candidate.actor, reviewer?.actor ?? null, 0, fields, candidate.authorDevice, reviewer?.device ?? null,
         reviewer ? 'rejected' : 'cancelled');
-      if (!candidate.terminal) this.#store.run('UPDATE candidates SET terminal=?,discard_after=? WHERE id=?',
-        pack(receipt), this.#now() + day, candidate.id);
+      if (!candidate.terminal) this.#store.run('UPDATE candidates SET terminal=?,discard_after=?,forget_after=? WHERE id=?',
+        pack(receipt), this.#now() + day, this.#now() + 30 * day, candidate.id);
       this.#consume(signed);
       return receipt;
     });
@@ -364,6 +387,20 @@ export class DurableSyncLab {
 
   cleanup() { return this.#store.transaction(() => this.#cleanup()); }
 
+  #trustMark() {
+    return this.#store.get("SELECT value FROM config WHERE name='restore-mark'")?.value ?? null;
+  }
+
+  #assertRestoreMark() {
+    insist(this.#trustMark() === this.#fence.current(), 'Backup is stale or conflicts with the restore authority');
+  }
+
+  #advanceRestoreMark() {
+    if (!this.#fence) return;
+    const value = this.#fence.advance(this.#trustMark());
+    this.#store.run("UPDATE config SET value=? WHERE name='restore-mark'", value);
+  }
+
   #pin(name, value) {
     const current = this.#store.get('SELECT value FROM config WHERE name=?', name);
     if (current) insist(current.value === value, 'Restart configuration does not match lab database');
@@ -392,11 +429,17 @@ export class DurableSyncLab {
         const org = decode(candidate.scope)[0];
         const receipt = this.#receipt(org, candidate.id, candidate.actor, null, 0, decode(candidate.descriptor),
           candidate.authorDevice, null, 'expired');
-        this.#store.run('UPDATE candidates SET terminal=? WHERE id=?', pack(receipt), candidate.id);
+        this.#store.run('UPDATE candidates SET terminal=?,forget_after=? WHERE id=?', pack(receipt), now + 30 * day, candidate.id);
       }
       this.#store.run('DELETE FROM chunks WHERE upload=?', candidate.id);
       this.#store.run('UPDATE uploads SET size=0,offset=0 WHERE id=?', candidate.id);
       this.#store.run("UPDATE candidates SET discard_after=NULL,manifest='{}' WHERE id=?", candidate.id);
+    }
+    this.#store.run('UPDATE candidates SET forget_after=? WHERE terminal IS NOT NULL AND forget_after IS NULL', now + 30 * day);
+    const retired = this.#store.all('SELECT id FROM candidates WHERE forget_after<=? AND terminal IS NOT NULL', now);
+    for (const candidate of retired) {
+      this.#store.run('DELETE FROM candidates WHERE id=?', candidate.id);
+      this.#store.run('DELETE FROM uploads WHERE id=?', candidate.id);
     }
     return {
       challenges: this.#store.run('DELETE FROM challenges WHERE expires<=?', now).changes,

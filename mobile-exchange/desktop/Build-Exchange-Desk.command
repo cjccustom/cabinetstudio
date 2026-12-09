@@ -5,7 +5,7 @@ app="$PWD/Cabinet Studio Exchange.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/desktop"
 cache=$(mktemp -d)
 trap 'rm -rf "$cache"' EXIT
-xcrun swiftc -parse-as-library -target "$(uname -m)-apple-macos14.0" -O -module-cache-path "$cache" "$@" ExchangeDesk.swift -o "$app/Contents/MacOS/ExchangeDesk"
+xcrun swiftc -parse-as-library -target "$(uname -m)-apple-macos14.0" -O -module-cache-path "$cache" "$@" ExchangeDesk.swift DesktopSyncPanel.swift ../../ios/Unified/Exchange/{LabSyncIdentity,NetworkSyncLab,SyncFeedProof}.swift -o "$app/Contents/MacOS/ExchangeDesk"
 cp workspace.mjs workspace-identity.mjs "$app/Contents/Resources/desktop/"
 cp ../adapter.mjs "$app/Contents/Resources/"
 cat > "$app/Contents/Info.plist" <<'PLIST'

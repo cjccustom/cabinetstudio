@@ -18,6 +18,7 @@ private struct ExchangeWindow: View {
     @State private var room = ""
     @State private var editing: Location?
     @State private var confirmingRecovery = false
+    @State private var showingSync = false
     @State private var issued: URL?
     @State private var returned: URL?
     @State private var review: Review?
@@ -34,6 +35,7 @@ private struct ExchangeWindow: View {
                         Button("Recover identity…") { confirmingRecovery = true }.disabled(busy)
                     }
                     Spacer()
+                    Button("Lab sync…") { showingSync = true }.disabled(busy)
                     if busy { ProgressView().controlSize(.small) }
                 }
                 GroupBox("Project locations") {
@@ -110,6 +112,9 @@ private struct ExchangeWindow: View {
                 Text(message).foregroundStyle(.secondary).textSelection(.enabled)
             }.padding(22)
         }
+        .sheet(isPresented: $showingSync) {
+            DesktopSyncPanel(issued: issued) { file in preview(file: file) }
+        }
         .confirmationDialog("Recover workspace identity from the issued archive?", isPresented: $confirmingRecovery) {
             Button("Verify archive and recover") {
                 run("recover") { data in
@@ -176,6 +181,10 @@ private struct ExchangeWindow: View {
 
     private func preview() {
         guard let file = pick(folder: false) else { return }
+        preview(file: file)
+    }
+
+    private func preview(file: URL) {
         review = nil
         returned = file
         run("review", [file.path]) { data in

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 @main
@@ -160,6 +161,37 @@ struct MeetingBasisCheck {
             fatalError("Accepted duplicate scan return")
         } catch is ProjectPackage.ManifestError { }
         print("PASS approved-only RoomPlan intake, missing base and corrupt input rejection, offline restart, cache repair and replay protection")
+
+        let synchronizedCatalog = IntegratedProjectCatalog(root: root.appending(path: "Synced Issues"))
+        let synchronizedInbox = ReceivedScanReturns(root: root.appending(path: "Synced Scans"), catalog: synchronizedCatalog)
+        func claim(_ url: URL, at sequence: Int) throws -> SyncFeedProof.Claims {
+            let source = try ProjectPackage.inspect(url)
+            let manifest = source.manifest
+            let bytes = try Data(contentsOf: url)
+            let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            return .init(version: 1, audience: "fixture", serverKeyID: "fixture", status: "published", sequence: sequence,
+                         organizationID: "fictional", projectAuthority: manifest.project.authority,
+                         projectID: manifest.project.id, candidateID: "fixture-\(sequence)", actorID: "fixture-worker",
+                         reviewerID: "fixture-owner", actorDeviceID: nil, reviewerDeviceID: nil,
+                         issuedAt: "2026-12-09T12:00:00Z", direction: manifest.direction.rawValue,
+                         issueFingerprint: manifest.issuedFingerprint ?? source.fingerprint, packageID: manifest.packageID,
+                         manifestDigest: source.fingerprint, fileDigest: digest, byteLength: bytes.count)
+        }
+        let issuedURL = URL(fileURLWithPath: arguments[1])
+        for (index, url) in [issuedURL, transferURL, exported].enumerated() {
+            let receipt = try claim(url, at: index + 1)
+            try await SignedLabImport.accept(url, claim: receipt, catalog: synchronizedCatalog, inbox: synchronizedInbox)
+            try await SignedLabImport.accept(url, claim: receipt, catalog: synchronizedCatalog, inbox: synchronizedInbox)
+        }
+        let syncedPackages = try await synchronizedCatalog.issuedEntries(for: projector)
+        let syncedRooms = try await synchronizedInbox.rooms(for: projector)
+        precondition(syncedPackages.count == 1 && syncedRooms.count == 2)
+        do {
+            try await SignedLabImport.accept(damaged, claim: claim(exported, at: 3),
+                                             catalog: synchronizedCatalog, inbox: synchronizedInbox)
+            fatalError("Corrupted storage was accepted for an authentic digest")
+        } catch SyncFeedProof.Failure.invalidPayload { }
+        print("PASS Lab feed imports issued and scan packages idempotently and rejects corrupted bytes")
 
         // An independent iPad archive receives the iPhone transfer, then records one desktop return.
         let ipadInbox = ReceivedScanReturns(root: root.appending(path: "iPad Inbox"), catalog: catalog)

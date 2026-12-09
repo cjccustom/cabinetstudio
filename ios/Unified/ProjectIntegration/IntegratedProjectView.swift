@@ -3,6 +3,7 @@ import SwiftUI
 
 struct IntegratedProjectView: View {
     let latest: IntegratedProject
+    @EnvironmentObject private var sync: LabSyncCoordinator
     @State private var pinnedProject: IntegratedProject?
     @State private var basisChoices: [IntegratedProjectCatalog.Entry] = []
     @State private var choosingBasis = false
@@ -112,6 +113,11 @@ struct IntegratedProjectView: View {
                         }
                     }
                     .accessibilityIdentifier("recorded-consultation")
+                    if sync.supports(project.entry.id) {
+                        Button("Queue visit for sync", systemImage: "arrow.up.circle") {
+                            Task { await sync.queue(item.file) }
+                        }.disabled(sync.busy)
+                    }
                     Button {
                         perform {
                             let url = try await files.export(item)
@@ -383,6 +389,7 @@ private struct RecordedConsultationView: View {
 
 private struct IntegratedRoomScanView: View {
     let project: IntegratedProject
+    @EnvironmentObject private var sync: LabSyncCoordinator
     @State private var library: RoomScanLibrary?
     @State private var scanExport: URL?
     @State private var exporting = false
@@ -435,8 +442,13 @@ private struct IntegratedRoomScanView: View {
             if exporting {
                 ProgressView("Preparing scan transfer").padding().background(.regularMaterial)
             } else if let scanExport {
-                ShareLink(item: scanExport) { Label("Share scans to iPad", systemImage: "square.and.arrow.up") }
-                    .padding().background(.regularMaterial)
+                HStack {
+                    ShareLink(item: scanExport) { Label("Share scans to iPad", systemImage: "square.and.arrow.up") }
+                    if sync.supports(project.entry.id) {
+                        Button("Queue scans", systemImage: "arrow.up.circle") { Task { await sync.queue(scanExport) } }
+                            .disabled(sync.busy)
+                    }
+                }.padding().background(.regularMaterial)
             } else if let exportFeedback {
                 Text(exportFeedback).font(.footnote).padding().background(.regularMaterial)
             }

@@ -144,3 +144,8 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 - Added a localhost TLS transport, scoped enrollment and exact reviewer access, persistent Swift and JavaScript queues/cursors, terminal candidate retention and verified local snapshots.
 - Independently verified real TLS interoperability, restart and receipt recovery, scoped review, limits and backup/restore. See the [handoff](M3D9-NETWORK-SYNC-HANDOFF.md). RoomPlan hardware acceptance remains separate.
+
+## M3-D.10 · App-integrated synchronization · December 9, 2026 Eastern
+
+- Added compact sync controls in Cabinet Studio Lab and Exchange Desk with separate work and owner-review enrollment, persistent queues, verified feed import and manual CSX fallback.
+- Verified native builds, shared Swift client interoperability over TLS, idempotent scan intake, terminal quota recovery and rollback protection. See the [handoff](M3D10-APP-SYNC-HANDOFF.md) for the fictional commissioning setup, exact verification scope and remaining hardware gates.

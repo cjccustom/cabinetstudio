@@ -39,6 +39,7 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Owner
             LSItemContentTypes: [com.cjccustomcarpentry.cabinetstudio.exchange]
+        NSLocalNetworkUsageDescription: Cabinet Studio Lab connects to the owner’s isolated local exchange lab when enabled.
         NSCameraUsageDescription: Cabinet Studio Lab uses the camera for site photographs and RoomPlan scans.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

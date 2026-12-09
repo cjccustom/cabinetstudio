@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// Scope-limited reusable client for fixtures. The installed app has no active transport configuration.
+/// Scope-limited client. Installed apps opt in with a fictional laboratory invitation.
 actor NetworkSyncLab {
     typealias Scope = SyncFeedProof.Scope
     typealias Envelope = SyncFeedProof.Envelope
@@ -47,6 +47,30 @@ actor NetworkSyncLab {
     private struct Offset: Decodable { let offset: Int }
     private struct Recover: Decodable { let receipt: Envelope? }
     private struct Feed: Decodable { let entries: [Envelope] }
+    private struct Decision: Decodable { let challenge: String?; let receipt: Envelope? }
+    private struct ReviewRecovery: Decodable { let receipt: Envelope? }
+    private struct Reviewed: Decodable { let submission: Envelope; let challenge: String }
+
+    struct ReviewAsset: Decodable, Identifiable {
+        let id: String
+        let title: String
+        let mediaType: String
+        let byteCount: Int
+        let sha256: String
+    }
+    struct CandidateReview {
+        let claims: Claims
+        let file: URL
+        let assets: [ReviewAsset]
+        let notes: [String]
+        fileprivate let challenge: String
+    }
+    private var reviewChallenge: String?
+    private struct ReviewContents: Decodable {
+        struct Visit: Decodable { let discussion: String; let decisions: String }
+        let assets: [ReviewAsset]
+        let visits: [Visit]
+    }
 
     private final class RejectRedirects: NSObject, URLSessionTaskDelegate {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
@@ -69,9 +93,9 @@ actor NetworkSyncLab {
 
     init(root: URL, endpoint: URL, scope: Scope, serverKey: Data, deviceKey: P256.Signing.PrivateKey,
          refreshCredential: String, session: URLSession = .shared) throws {
-        guard endpoint.scheme == "https", endpoint.host == "127.0.0.1", endpoint.port != nil,
-              endpoint.user == nil, endpoint.password == nil, endpoint.query == nil, endpoint.fragment == nil,
-              ["", "/"].contains(endpoint.path) else { throw Failure.configuration }
+        guard LabSyncTLS.valid(endpoint), endpoint.host == "127.0.0.1" || session !== URLSession.shared else {
+            throw Failure.configuration
+        }
         self.root = root
         self.endpoint = endpoint
         self.scope = scope
@@ -102,10 +126,11 @@ actor NetworkSyncLab {
     var pendingCount: Int { state.jobs.count }
 
     @discardableResult
-    func enqueue(_ source: URL) throws -> UUID {
+    func enqueue(_ source: URL, direction: String? = nil) throws -> UUID {
         guard !running else { throw Failure.busy }
         let binding = try Self.describe(source)
-        guard binding.projectID == scope.projectID, binding.projectAuthority == scope.projectAuthority else {
+        guard (direction == nil || binding.direction == direction),
+              binding.projectID == scope.projectID, binding.projectAuthority == scope.projectAuthority else {
             throw Failure.invalidPackage
         }
         if let existing = state.jobs.first(where: { $0.binding.packageID == binding.packageID }) {
@@ -169,6 +194,98 @@ actor NetworkSyncLab {
         }
     }
 
+    func inbox() async throws -> [Claims] {
+        let data = try await call("GET", "/v1/inbox", query: scopeQuery.merging(["limit": "64"]) { a, _ in a })
+        return try JSONDecoder().decode(Feed.self, from: data).entries.map { receipt in
+            let claim = try SyncFeedProof.verifyReceipt(receipt, keySPKI: serverKey)
+            guard claim.scope == scope, claim.status == "submitted" else { throw Failure.invalidResponse }
+            return claim
+        }
+    }
+
+    func review(_ candidate: String) async throws -> CandidateReview {
+        guard !running else { throw Failure.busy }
+        running = true
+        defer { running = false }
+        let opened: Reviewed = try await json("/v1/review", ["candidate": candidate])
+        let claim = try SyncFeedProof.verifyReceipt(opened.submission, keySPKI: serverKey)
+        guard claim.scope == scope, claim.candidateID == candidate, claim.status == "submitted" else {
+            throw Failure.invalidResponse
+        }
+        let file = try await retry { try await self.download(claim, candidate: candidate) }
+        let data = try Self.manifest(at: file).0
+        let manifest = try JSONDecoder().decode(ReviewContents.self, from: data)
+        reviewChallenge = opened.challenge
+        return .init(claims: claim, file: file, assets: manifest.assets,
+                     notes: manifest.visits.flatMap { [$0.discussion, $0.decisions] }.filter { !$0.isEmpty },
+                     challenge: opened.challenge)
+    }
+
+    func approve(_ opened: CandidateReview) async throws -> Claims {
+        guard !running, opened.challenge == reviewChallenge else { throw Failure.busy }
+        running = true
+        defer { running = false }
+        try SyncFeedProof.verifyFile(opened.file, against: opened.claims)
+        let binding = try Self.describe(opened.file)
+        let value: Envelope
+        let candidate = opened.claims.candidateID
+        do {
+            value = try await signed("/v1/approve", Challenge(challenge: opened.challenge), action: "approve",
+                expected: binding.values.merging(["candidateID": candidate]) { a, _ in a })
+        } catch {
+            let recovered: ReviewRecovery? = try? await json("/v1/review", ["candidate": candidate])
+            guard let receipt = recovered?.receipt else { throw error }
+            value = receipt
+        }
+        let claim = try SyncFeedProof.verifyReceipt(value, keySPKI: serverKey)
+        guard claim.scope == scope, claim.status == "published", claim.candidateID == candidate,
+              claim.fileDigest == binding.fileDigest, claim.manifestDigest == binding.manifestDigest else {
+            throw Failure.invalidResponse
+        }
+        reviewChallenge = nil
+        return claim
+    }
+
+    func reject(_ opened: CandidateReview) async throws -> Claims {
+        guard !running, opened.challenge == reviewChallenge else { throw Failure.busy }
+        running = true
+        defer { running = false }
+        try SyncFeedProof.verifyFile(opened.file, against: opened.claims)
+        let id = opened.claims.candidateID
+        let decision: Decision = try await json("/v1/decision/challenge", ["candidate": id, "operation": "reject"])
+        let result: Envelope
+        if let receipt = decision.receipt { result = receipt }
+        else if let challenge = decision.challenge {
+            let binding = try Self.describe(opened.file)
+            result = try await signed("/v1/decision/resolve", Challenge(challenge: challenge), action: "reject",
+                expected: binding.values.merging(["candidateID": id]) { a, _ in a }, extras: ["operation": "reject"])
+        } else { throw Failure.invalidResponse }
+        let claim = try SyncFeedProof.verifyReceipt(result, keySPKI: serverKey)
+        guard claim.scope == scope, claim.status == "rejected", claim.candidateID == id else {
+            throw Failure.invalidResponse
+        }
+        reviewChallenge = nil
+        return claim
+    }
+
+    func attachment(_ asset: ReviewAsset, in review: CandidateReview) throws -> URL {
+        try SyncFeedProof.verifyFile(review.file, against: review.claims)
+        guard let index = review.assets.firstIndex(where: { $0.id == asset.id }), asset.byteCount > 0,
+              asset.byteCount <= Self.packageLimit else { throw Failure.invalidPackage }
+        let (_, start) = try Self.manifest(at: review.file)
+        let offset = start + review.assets.prefix(index).reduce(0) { $0 + $1.byteCount }
+        let input = try FileHandle(forReadingFrom: review.file)
+        defer { try? input.close() }
+        try input.seek(toOffset: UInt64(offset))
+        let bytes = try Self.read(input, asset.byteCount)
+        guard Self.hex(SHA256.hash(data: bytes)) == asset.sha256 else { throw Failure.invalidPackage }
+        let types = ["application/pdf": "pdf", "application/json": "json", "model/vnd.usdz+zip": "usdz",
+                     "image/jpeg": "jpg", "image/png": "png", "image/heic": "heic"]
+        let output = root.appending(path: asset.sha256 + "." + (types[asset.mediaType] ?? "data"))
+        try bytes.write(to: output, options: .atomic)
+        return output
+    }
+
     private func upload(_ id: UUID) async throws -> Envelope {
         guard let index = state.jobs.firstIndex(where: { $0.id == id }) else { throw Failure.invalidPackage }
         let binding = state.jobs[index].binding
@@ -218,12 +335,14 @@ actor NetworkSyncLab {
         return receipt
     }
 
-    private func download(_ claim: Claims) async throws -> URL {
+    private func download(_ claim: Claims, candidate: String? = nil) async throws -> URL {
         let fm = FileManager.default
         let file = root.appending(path: claim.fileDigest + ".received.csx")
         if fm.fileExists(atPath: file.path) {
-            try SyncFeedProof.verifyFile(file, against: claim)
-            return file
+            do {
+                try SyncFeedProof.verifyFile(file, against: claim)
+                return file
+            } catch { try fm.removeItem(at: file) }
         }
         let part = file.appendingPathExtension("part")
         if !fm.fileExists(atPath: part.path) { _ = fm.createFile(atPath: part.path, contents: nil) }
@@ -235,9 +354,11 @@ actor NetworkSyncLab {
         try handle.truncate(atOffset: UInt64(offset))
         try handle.seek(toOffset: UInt64(offset))
         while offset < claim.byteLength {
-            let bytes = try await call("GET", "/v1/feed/chunk", query: scopeQuery.merging([
+            let route = candidate == nil ? "/v1/feed/chunk" : "/v1/review/chunk"
+            let query = candidate.map { ["candidate": $0, "offset": String(offset)] } ?? scopeQuery.merging([
                 "sequence": String(claim.sequence), "offset": String(offset)
-            ]) { a, _ in a })
+            ]) { a, _ in a }
+            let bytes = try await call("GET", route, query: query)
             guard bytes.count == min(Self.chunkSize, claim.byteLength - offset) else { throw Failure.invalidResponse }
             try handle.write(contentsOf: bytes)
             try handle.synchronize()
@@ -263,7 +384,7 @@ actor NetworkSyncLab {
     }
 
     private func signed<T: Decodable>(_ route: String, _ message: Challenge, action: String,
-                                       expected: [String: Any]) async throws -> T {
+                                       expected: [String: Any], extras: [String: Any] = [:]) async throws -> T {
         let base = message.challenge.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         guard base.utf8.count <= 5462,
               let bytes = Data(base64Encoded: base + String(repeating: "=", count: (4 - base.count % 4) % 4)),
@@ -278,7 +399,7 @@ actor NetworkSyncLab {
         let signature = try key.signature(for: bytes).rawRepresentation.base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
-        return try await json(route, ["envelope": message.challenge, "signature": signature])
+        return try await json(route, ["envelope": message.challenge, "signature": signature].merging(extras) { a, _ in a })
     }
 
     private func call(_ method: String, _ route: String, query: [String: String] = [:], body: Data? = nil,
@@ -344,13 +465,7 @@ actor NetworkSyncLab {
         let length = try stream.seekToEnd()
         guard length > 14, length <= UInt64(packageLimit) else { throw Failure.invalidPackage }
         try stream.seek(toOffset: 0)
-        let header = try read(stream, 14)
-        let text = String(decoding: header, as: UTF8.self)
-        guard text.hasPrefix("CSX2\n"), text.hasSuffix("\n"),
-              let count = Int(text.dropFirst(5).dropLast(), radix: 16), (1...2 * 1024 * 1024).contains(count) else {
-            throw Failure.invalidPackage
-        }
-        let manifest = try read(stream, count)
+        let (manifest, _) = try Self.manifest(at: file)
         let fields = try JSONDecoder().decode(Header.self, from: manifest)
         let manifestDigest = hex(SHA256.hash(data: manifest))
         guard let issue = fields.direction == "project" ? manifestDigest : fields.issuedFingerprint else {
@@ -362,6 +477,17 @@ actor NetworkSyncLab {
         return .init(projectAuthority: fields.project.authority, projectID: fields.project.id, direction: fields.direction,
                      issueFingerprint: issue, packageID: fields.packageID, manifestDigest: manifestDigest,
                      fileDigest: hex(hash.finalize()), byteLength: Int(length))
+    }
+
+    private static func manifest(at file: URL) throws -> (Data, Int) {
+        let stream = try FileHandle(forReadingFrom: file)
+        defer { try? stream.close() }
+        let text = String(decoding: try read(stream, 14), as: UTF8.self)
+        guard text.hasPrefix("CSX2\n"), text.hasSuffix("\n"),
+              let count = Int(text.dropFirst(5).dropLast(), radix: 16), (1...2 * 1024 * 1024).contains(count) else {
+            throw Failure.invalidPackage
+        }
+        return (try read(stream, count), 14 + count)
     }
 
     private static func read(_ stream: FileHandle, _ count: Int) throws -> Data {

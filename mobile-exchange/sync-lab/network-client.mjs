@@ -8,15 +8,16 @@ import { describePackage, signChallenge, verifyFeedPage } from './desktop-client
 import { canonicalEnvelope, chunkBytes, insist, sha256 } from './protocol.mjs';
 import { verifyReceipt } from './receipts.mjs';
 import { extract, inspect } from '../adapter.mjs';
+import { privateIPv4 } from './network.mjs';
 
 export class NetworkFailure extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
 export class LabTransport {
-  constructor(origin, ca) {
+  constructor(origin, ca, {privateLab = false} = {}) {
     const base = new URL(origin);
-    insist(base.protocol === 'https:' && base.hostname === '127.0.0.1' && base.port &&
+    insist(base.protocol === 'https:' && (base.hostname === '127.0.0.1' || privateLab && privateIPv4(base.hostname)) && base.port &&
       base.href === base.origin + '/' && !base.username && !base.password, 'Use the loopback TLS lab');
     insist(ca, 'A trusted lab certificate is required');
     this.origin = base;

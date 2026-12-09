@@ -4,6 +4,9 @@ import UniformTypeIdentifiers
 struct IntegratedProjectsView: View {
     @Environment(\.horizontalSizeClass) private var width
     @SceneStorage("integrated.project") private var selected = ""
+    @Environment(\.scenePhase) private var phase
+    @StateObject private var sync = LabSyncCoordinator()
+    @State private var syncOpen = false
     @State private var projects: [IntegratedProjectCatalog.Entry] = []
     @State private var preview: IntegratedProjectCatalog.Preview?
     @State private var completedPreview: IntegratedProjectCatalog.Preview?
@@ -42,9 +45,30 @@ struct IntegratedProjectsView: View {
                 NavigationStack { projectList }
             }
         }
+        .environmentObject(sync)
         .task {
+            await sync.restore()
             do { projects = try await catalog.catalog() }
             catch { feedback = error.localizedDescription }
+        }
+        .task(id: phase) {
+            guard phase == .active else { return }
+            while !Task.isCancelled {
+                if sync.scope != nil {
+                    await sync.run()
+                    projects = (try? await catalog.catalog()) ?? projects
+                }
+                do { try await Task.sleep(for: .seconds(30)) }
+                catch { return }
+            }
+        }
+        .sheet(isPresented: $syncOpen, onDismiss: {
+            Task { projects = (try? await catalog.catalog()) ?? projects }
+        }) {
+            NavigationStack {
+                LabSyncPanel(sync: sync)
+                    .toolbar { Button("Done") { syncOpen = false } }
+            }
         }
         .onOpenURL { url in
             if url.pathExtension.lowercased() == ProjectPackage.fileExtension { inspect(url) }
@@ -184,6 +208,9 @@ struct IntegratedProjectsView: View {
             }
         }
         .navigationTitle("Projects")
+        .toolbar {
+            Button("Lab sync", systemImage: "arrow.trianglehead.clockwise") { syncOpen = true }
+        }
     }
 
     private func inspect(_ url: URL) {

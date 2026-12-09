@@ -3,7 +3,7 @@ import Foundation
 
 /// Verifies the local sync lab protocol without registering any service or credentials.
 enum SyncFeedProof {
-    struct Scope: Codable, Equatable {
+    struct Scope: Codable, Equatable, Sendable {
         let organizationID: String
         let projectAuthority: String
         let projectID: String
@@ -14,7 +14,7 @@ enum SyncFeedProof {
         let signature: String
     }
 
-    struct Claims: Decodable {
+    struct Claims: Decodable, Sendable {
         let version: Int
         let audience: String
         let serverKeyID: String

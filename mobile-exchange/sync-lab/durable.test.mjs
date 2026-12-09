@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,9 +18,10 @@ const stamp = '2026-12-09T12:00:00Z';
 const pairs = () => generateKeyPairSync('ec', {namedCurve: 'prime256v1'});
 const organization = 'fictional-org';
 
-function setup(t, limits = {}) {
+function setup(t, limits = {}, guarded = false) {
   const root = mkdtempSync(join(tmpdir(), 'durable-sync-test-'));
   const db = join(root, 'store');
+  const authorityDirectory = guarded ? join(root, 'authority') : null;
   const keys = pairs();
   const design = readJSON(join(fixtures, 'cabinet-studio-design.json'));
   const map = readJSON(join(fixtures, 'desktop-export-map.json'));
@@ -32,7 +33,8 @@ function setup(t, limits = {}) {
     return target;
   }
   let now = Date.parse(stamp);
-  const open = () => new DurableSyncLab(db, {signer: keys.privateKey, now: () => now, limits});
+  const open = (folder = db, authority = authorityDirectory) => new DurableSyncLab(folder,
+    {signer: keys.privateKey, now: () => now, limits, authorityDirectory: authority});
   let current = open();
   const actors = ['issuer', 'visitor', 'reviewer', 'reader'];
   current.provision({
@@ -41,7 +43,7 @@ function setup(t, limits = {}) {
   });
   t.after(() => { current?.close(); rmSync(root, {recursive: true, force: true}); });
   return {
-    get lab() { return current; }, root, db, keys, scope, issue,
+    get lab() { return current; }, root, db, keys, scope, issue, open,
     restart() { current.close(); current = open(); },
     advance(ms) { now += ms; },
     actor(actor, org = organization) {
@@ -272,4 +274,67 @@ test('resource reservations and expiry clean up sessions, challenge rows and sta
   assert.throws(() => s.lab.offset(nextToken, upload), /expired/);
   const fresh = start(s.lab, {...visitor, token:nextToken}, fields);
   assert.equal(verifyReceipt(resumePackage(s.lab, nextToken, visitor.key, fresh, path), s.keys.publicKey).status, 'submitted');
+});
+
+test('discarded and expired candidates release capacity, with bounded receipt retention', t => {
+  const s = setup(t, {objects: 2});
+  const issuer = s.actor('issuer'), visitor = s.actor('visitor'), reviewer = s.actor('reviewer');
+  const issue = publishedIssue(s, issuer, reviewer);
+  const rejected = returnPackage(s, issue, 'reject-quota');
+  const rejectID = candidate(s.lab, visitor, rejected);
+  const decide = (actor, id, decision) => {
+    const {challenge} = s.lab.decisionChallenge(actor.token, id, decision);
+    return s.lab.decide(actor.token, challenge, signChallenge(challenge, actor.key), decision);
+  };
+  const receipt = decide(reviewer, rejectID, 'reject');
+  const cancelled = candidate(s.lab, visitor, returnPackage(s, issue, 'cancel-quota'));
+  decide(visitor, cancelled, 'cancel');
+  candidate(s.lab, visitor, returnPackage(s, issue, 'expire-quota'));
+  const renewed = () => { visitor.token = s.lab.session(organization, 'visitor', visitor.device); };
+  assert.deepEqual(s.lab.decisionChallenge(reviewer.token, rejectID, 'reject').receipt, receipt);
+  s.advance(8 * 86400_000);
+  assert.ok(s.lab.cleanup().candidatePayloads >= 3);
+  renewed();
+  candidate(s.lab, visitor, returnPackage(s, issue, 'reuse-quota'));
+  s.advance(31 * 86400_000);
+  s.lab.cleanup();
+  renewed();
+  assert.equal(s.lab.recoverSubmission(visitor.token, describePackage(rejected)), null);
+  assert.notEqual(candidate(s.lab, visitor, rejected), rejectID);
+});
+
+test('separate restore authority blocks revocation rollback and conflicting publication history', t => {
+  const s = setup(t, {}, true);
+  const issuer = s.actor('issuer'), visitor = s.actor('visitor'), reviewer = s.actor('reviewer');
+  publishedIssue(s, issuer, reviewer);
+  const snapshot = label => {
+    const folder = join(s.root, label);
+    mkdirSync(folder, {mode: 0o700});
+    s.lab.backup(join(folder, 'sync.sqlite'));
+    return folder;
+  };
+  const old = snapshot('before-revocation');
+  const openCopy = s.open(old);
+  try {
+    assert.equal(openCopy.feed(visitor.token, s.scope).length, 1);
+    s.lab.revoke(visitor.device);
+    assert.throws(() => openCopy.feed(visitor.token, s.scope), /stale|conflicting/);
+    assert.throws(() => s.open(old), /stale|conflicting/);
+  } finally { openCopy.close(); }
+  const afterRevocation = snapshot('after-revocation');
+  const restored = s.open(afterRevocation);
+  try {
+    assert.throws(() => restored.feed(visitor.token, s.scope), /revoked/);
+    assert.equal(restored.feed(reviewer.token, s.scope).length, 1);
+  } finally { restored.close(); }
+  assert.throws(() => s.open(afterRevocation, null), /authority directory is required/);
+  // A copied database cannot publish against a newer authority.
+  const next = s.issue('issue-2', 'issue-1');
+  approved(s.lab, reviewer, candidate(s.lab, issuer, next));
+  assert.throws(() => s.open(afterRevocation), /stale|conflicting/);
+  const latest = s.open(snapshot('latest'));
+  try {
+    assert.deepEqual(latest.feed(reviewer.token, s.scope).map(receipt => verifyReceipt(receipt, s.keys.publicKey).packageID),
+      ['issue-1', 'issue-2']);
+  } finally { latest.close(); }
 });

@@ -58,7 +58,7 @@ export class LabStore {
       this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;');
       this.transaction(() => {
         const version = this.get('PRAGMA user_version').user_version;
-        insist(version >= 0 && version <= 2, 'Unsupported sync lab schema');
+        insist(version >= 0 && version <= 3, 'Unsupported sync lab schema');
         this.db.exec(schema);
         if (version < 2) this.db.exec(`
           ALTER TABLE devices ADD COLUMN purpose TEXT NOT NULL DEFAULT 'legacy';
@@ -69,6 +69,10 @@ export class LabStore {
           ALTER TABLE candidates ADD COLUMN terminal TEXT;
           ALTER TABLE candidates ADD COLUMN discard_after INTEGER;
           PRAGMA user_version=2;
+        `);
+        if (version < 3) this.db.exec(`
+          ALTER TABLE candidates ADD COLUMN forget_after INTEGER;
+          PRAGMA user_version=3;
         `);
       });
     } catch (error) {
@@ -105,6 +109,7 @@ export class LabStore {
   transaction(perform) {
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      if (this.before) this.before();
       const result = perform();
       this.db.exec('COMMIT');
       return result;

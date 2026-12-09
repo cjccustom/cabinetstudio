@@ -89,6 +89,17 @@ actor ReceivedScanReturns {
 
     }
 
+    func alreadyApplied(_ source: Package.Verified) throws -> Bool {
+        let prior = try history(source.manifest.project)
+        if prior.contains(where: { $0.fingerprint == source.fingerprint }) { return true }
+        guard source.manifest.direction == .scanTransfer else { return false }
+        let direct = prior.filter { $0.manifest.issuedFingerprint == source.manifest.issuedFingerprint }
+        if direct.contains(where: { $0.manifest.packageID == source.manifest.packageID }) { return false }
+        let seen = direct.flatMap { $0.manifest.scans }
+        let assets = direct.flatMap { $0.manifest.assets }
+        return source.manifest.scans.allSatisfy(seen.contains) && source.manifest.assets.allSatisfy(assets.contains)
+    }
+
     func rooms(for project: ProjectID) async throws -> [Room] {
         let issued = try await catalog.issuedEntries(for: project)
         let rooms = try history(project).flatMap { source in
