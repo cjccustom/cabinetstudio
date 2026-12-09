@@ -162,5 +162,5 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 ## M3-D.11 · Build 5 physical checkpoint · December 9, 2026 Eastern
 
-- Updated the iPhone Lab in place first. The owner verified Projects, navigation and a saved fictional record. Updated the iPad in place after that check. Device Hub then received a security denial trying to launch the iPad app.
-- Verified the signed artifact and iPad profile registration. Opened the exact fictional Workspace 1 in the signed desktop application. The [remaining hardware gates](M3D11-PHYSICAL-COMMISSIONING.md) and [W9 exchange requirements](W9-SCAN-TO-DESIGN-REQUIREMENTS.md) are recorded.
+- Updated the iPhone Lab in place first. The owner verified Projects, navigation and a saved fictional record. Updated the iPad in place after that check. Device Hub received a security denial for its iPad launch request. The owner then opened Projects and a saved fictional record directly on the iPad.
+- Verified the signed artifact and iPad profile registration. Opened exact fictional Workspace 1 in the signed desktop application, verified pinned TLS on the isolated LAN, enrolled the Mac work key, and queued the fictional issue. Owner unlock reached the review picker. Publication and the device-side sync flow remain pending. The [remaining hardware gates](M3D11-PHYSICAL-COMMISSIONING.md) and [W9 exchange requirements](W9-SCAN-TO-DESIGN-REQUIREMENTS.md) are recorded.
