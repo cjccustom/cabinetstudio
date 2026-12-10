@@ -249,7 +249,7 @@ private struct PackageDetails<Header: View>: View {
                     ForEach(visit.selections) { entry in LabeledContent(entry.item, value: entry.choice + " · " + entry.status.rawValue) }
                     ForEach(visit.measurements) { entry in
                         VStack(alignment: .leading) {
-                            LabeledContent(entry.label, value: "\(entry.value.formatted()) \(entry.unit.rawValue) · \(entry.provenance.title)")
+                            LabeledContent(entry.label, value: "\(entry.value.formatted()) \(entry.unit.rawValue) · \(entry.standingLabel)")
                             Text(entry.location.roomID).font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -279,13 +279,3 @@ extension ConsultationExchange.Selection: Identifiable {}
 extension ConsultationExchange.Measurement: Identifiable {}
 extension ConsultationExchange.Utility: Identifiable {}
 extension ConsultationExchange.FollowUp: Identifiable {}
-
-private extension ConsultationExchange.Measurement.Provenance {
-    var title: String {
-        switch self {
-        case .estimated: "Estimated"
-        case .tapeVerified: "Tape verified"
-        case .laserVerified: "Laser verified"
-        }
-    }
-}

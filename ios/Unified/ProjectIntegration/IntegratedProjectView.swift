@@ -350,7 +350,7 @@ private struct RecordedConsultationView: View {
                 }
                 Section("Measurements and utilities") {
                     ForEach(visit.measurements, id: \.id) { row in
-                        LabeledContent(row.label, value: "\(row.value.formatted()) \(row.unit.rawValue) · \(row.provenance.rawValue)")
+                        LabeledContent(row.label, value: "\(row.value.formatted()) \(row.unit.rawValue) · \(row.standingLabel)")
                         Text(location(row.location)).font(.caption)
                     }
                     ForEach(visit.utilities, id: \.id) { row in

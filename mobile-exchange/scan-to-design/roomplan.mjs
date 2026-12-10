@@ -49,6 +49,19 @@ export function transformPoint(matrix, [x, y, z]) {
   return point;
 }
 
+function arcInRadians(curve) {
+  if (!curve || !Array.isArray(curve.center) || curve.center.length !== 2 ||
+      !curve.center.every(Number.isFinite) || !Number.isFinite(curve.radius) || curve.radius <= 0) return null;
+  const radians = angle => {
+    const factor = new Map([['°', Math.PI / 180], ['rad', 1], ['grad', Math.PI / 200], ['rev', Math.PI * 2]])
+      .get(angle?.unit?.symbol);
+    return factor && Number.isFinite(angle.value) ? angle.value * factor : NaN;
+  };
+  const start = radians(curve.startAngle), end = radians(curve.endAngle);
+  return [start, end].every(Number.isFinite)
+    ? { centerLocalXZ: [...curve.center], radiusMeters: curve.radius, start, end } : null;
+}
+
 function normalizeFeature(raw, kind) {
   const id = requireID(raw?.identifier, kind + ' identifier');
   const parentID = raw.parentIdentifier == null ? null : requireID(raw.parentIdentifier, 'parent identifier');
@@ -62,7 +75,7 @@ function normalizeFeature(raw, kind) {
   requireValue(curve === null || (typeof curve === 'object' && !Array.isArray(curve)), 'Invalid surface curve');
   const width = dimensionsMeters[0] / 2;
   return {
-    id, kind, parentID, dimensionsMeters, transform, curve,
+    id, kind, parentID, dimensionsMeters, transform, curve, arcRadians: arcInRadians(curve),
     centerCaptureMeters: transformPoint(transform, [0, 0, 0]),
     axisEndsCaptureMeters: [-width, width].map(x => transformPoint(transform, [x, 0, 0])),
     cornersLocalMeters: corners,
@@ -109,7 +122,12 @@ export function normalizeRoomPlan(bytes, reference) {
   requireValue(bytes instanceof Uint8Array && bytes.length <= 32 * 1024 * 1024 &&
     hash(bytes) === source.jsonSHA256, 'RoomPlan JSON does not match the approved capture');
   const room = JSON.parse(decoder.decode(bytes));
-  const nativeRoomID = requireID(room?.identifier, 'native room identifier');
+  requireValue(room && typeof room === 'object' && !Array.isArray(room), 'Invalid CapturedRoom JSON');
+  requireValue(room.rooms == null, 'Supply an individual CapturedRoom, not an aggregate structure');
+  const nativeRoomID = room.identifier == null ? null : requireID(room.identifier, 'native room identifier');
+  const nativeReferenceOrigin = room.referenceOriginTransform == null ? null
+    : rigidMatrix(room.referenceOriginTransform, 'native reference origin');
+  requireValue(room.version == null || (Number.isSafeInteger(room.version) && room.version > 0), 'Invalid native RoomPlan version');
   requireValue(room.story == null || Number.isSafeInteger(room.story), 'Invalid native story');
   requireValue(Array.isArray(room.walls) && room.walls.length > 0, 'RoomPlan room has no walls');
   const features = Object.entries(surfaceLists).flatMap(([list, kind]) => {
@@ -119,7 +137,8 @@ export function normalizeRoomPlan(bytes, reference) {
   }).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   requireValue(new Set(features.map(feature => feature.id)).size === features.length, 'Duplicate native feature identifier');
   return freezeGeometry({
-    schemaVersion: 1, parserVersion: 'roomplan-json-v1', units: 'm', standing: 'estimated',
-    source, nativeRoomID, nativeStory: room.story ?? null, features, native: room,
+    schemaVersion: 1, parserVersion: 'roomplan-json-v2', units: 'm', standing: 'estimated',
+    source, nativeRoomID, nativeStory: room.story ?? null, nativeVersion: room.version ?? null,
+    nativeReferenceOrigin, features, native: room,
   });
 }

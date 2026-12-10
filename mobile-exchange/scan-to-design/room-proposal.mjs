@@ -10,7 +10,7 @@ const roomFields = ['width', 'depth', 'height'];
 const locationFields = ['propertyID', 'floorID', 'roomID'];
 const near = (a, b) => Math.abs(a - b) <= toleranceMeters;
 const inches = meters => meters / metersPerInch;
-const fingerprint = value => hash(JSON.stringify(value, (_, entry) =>
+export const digestJSON = value => hash(JSON.stringify(value, (_, entry) =>
   entry && typeof entry === 'object' && !Array.isArray(entry)
     ? Object.fromEntries(Object.keys(entry).sort().map(key => [key, entry[key]])) : entry));
 const span = (points, axis) => {
@@ -153,7 +153,7 @@ function checkedTarget(source, target) {
   requireID(design.revisionID, 'design revision');
   requireValue(roomFields.every(field => Number.isFinite(design.room?.[field]) && design.room[field] > 0) &&
     Array.isArray(design.openings) && Array.isArray(design.cabinets), 'Incomplete current design state');
-  return { id: design.id, revisionID: design.revisionID, stateSHA256: fingerprint(design) };
+  return { id: design.id, revisionID: design.revisionID, stateSHA256: digestJSON(design) };
 }
 
 function observationsFor(measurements, source, target) {
@@ -224,7 +224,7 @@ export function proposeRoom(scan, target, alignment, measurements = []) {
   const proposal = {
     schemaVersion: 1, parserVersion: scan.parserVersion, source: scan.source, design,
     alignment: geometry.alignment, standing: 'estimated', units: 'in',
-    referenceGeometrySHA256: fingerprint(geometry.features.map(feature => ({
+    referenceGeometrySHA256: digestJSON(geometry.features.map(feature => ({
       id: feature.id, kind: feature.kind, parentID: feature.parentID,
       dimensionsMeters: feature.dimensionsMeters, transform: feature.transform,
       cornersLocalMeters: feature.cornersLocalMeters,
@@ -234,13 +234,13 @@ export function proposeRoom(scan, target, alignment, measurements = []) {
     dimensions, openings, issues, observations,
     existing: { openings: target.design.openings.length, cabinets: target.design.cabinets.length },
   };
-  return { ...proposal, proposalSHA256: fingerprint(proposal) };
+  return { ...proposal, proposalSHA256: digestJSON(proposal) };
 }
 
 /** Recompute from the live design and selected capture immediately before an owner review action. */
 export function revalidateRoomProposal(reviewed, scan, target, alignment, measurements = []) {
   const current = proposeRoom(scan, target, alignment, measurements);
   requireValue(reviewed?.proposalSHA256 === current.proposalSHA256 &&
-    fingerprint(reviewed) === fingerprint(current), 'Room proposal changed since review');
+    digestJSON(reviewed) === digestJSON(current), 'Room proposal changed since review');
   return current;
 }

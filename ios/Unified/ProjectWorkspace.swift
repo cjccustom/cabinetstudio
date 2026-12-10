@@ -75,6 +75,46 @@ enum ConsultationStorage {
     static let root: URL = testRoot ?? .applicationSupportDirectory
 }
 
+/// A visit observation records what was checked on site, independently of a LiDAR estimate.
+struct FieldObservation: Codable, Equatable, Sendable {
+    enum Subject: String, CaseIterable, Codable, Sendable {
+        case width, depth, height
+
+        var title: String {
+            switch self {
+            case .width: "Room width"
+            case .depth: "Room depth"
+            case .height: "Floor-to-ceiling height"
+            }
+        }
+    }
+
+    enum Standing: String, Codable, Sendable { case manual, verified }
+    enum Instrument: String, CaseIterable, Codable, Sendable { case tape, laser }
+
+    var version = 1
+    var subject: Subject = .width
+    var reference = ""
+    var standing: Standing = .manual
+    var instrument: Instrument = .tape
+    var observer = ""
+    var verifiedAt: Date?
+
+    var isValid: Bool {
+        guard version == 1, !reference.blank, reference.utf8.count <= 256, observer.utf8.count <= 128 else { return false }
+        switch standing {
+        case .manual: return verifiedAt == nil
+        case .verified: return !observer.blank && verifiedAt?.timeIntervalSince1970.isFinite == true
+        }
+    }
+
+    mutating func verify(at date: Date) {
+        guard standing == .manual, isValid, !observer.blank, date.timeIntervalSince1970.isFinite else { return }
+        standing = .verified
+        verifiedAt = date
+    }
+}
+
 struct VisitDraft: Equatable, Codable, Sendable {
     var discussion = ""
     var decisions = ""
@@ -109,6 +149,9 @@ struct VisitDraft: Equatable, Codable, Sendable {
         var value: Double? = nil
         var unit = Unit.inches
         var method = Method.estimated
+        var fieldObservation: FieldObservation? = nil
+
+        var displayLabel: String { fieldObservation?.subject.title ?? label }
     }
 
     enum UtilityKind: String, Codable, CaseIterable {
@@ -135,9 +178,12 @@ struct VisitDraft: Equatable, Codable, Sendable {
             throw ConsultationDraftStore.DraftError.invalidEntry("Enter an item and choice for each selection.")
         }
         for row in measurements {
-            guard let room = row.room, rooms.contains(room), !row.label.blank,
+            guard let room = row.room, rooms.contains(room), !row.displayLabel.blank,
                   let value = row.value, value.isFinite, value > 0 else {
                 throw ConsultationDraftStore.DraftError.invalidEntry("Choose a room and enter a label and positive value for each measurement.")
+            }
+            if let field = row.fieldObservation, !field.isValid {
+                throw ConsultationDraftStore.DraftError.invalidEntry("Describe what was measured and complete the field verification details.")
             }
         }
         for row in utilities where row.location.blank || row.room.map(rooms.contains) != true {

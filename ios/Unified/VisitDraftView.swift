@@ -134,23 +134,74 @@ struct VisitDraftView: View {
     private var measurements: some View {
         Section("Field measurements") {
             ForEach($draft.measurements) { $entry in
-                DisclosureGroup(entry.label.isEmpty ? "New measurement" : entry.label) {
-                    roomPicker(selection: $entry.room)
-                    TextField("Label", text: $entry.label)
-                    TextField("Value", value: $entry.value, format: .number)
-                        .keyboardType(.decimalPad)
-                    Picker("Units", selection: $entry.unit) {
-                        ForEach(VisitDraft.Unit.allCases, id: \.self) { Text($0.rawValue) }
-                    }
-                    Picker("Provenance", selection: $entry.method) {
-                        ForEach(VisitDraft.Method.allCases, id: \.self) { Text($0.rawValue) }
+                DisclosureGroup(entry.displayLabel.isEmpty ? "New measurement" : entry.displayLabel) {
+                    if let field = entry.fieldObservation {
+                        if field.standing == .verified {
+                            LabeledContent("Field verified", value: "\(entry.value?.formatted() ?? "") \(entry.unit.rawValue)")
+                            LabeledContent("Measured from", value: field.reference)
+                            LabeledContent("Observer", value: field.observer)
+                            LabeledContent("Instrument", value: field.instrument.rawValue.capitalized)
+                            if let date = field.verifiedAt { LabeledContent("When", value: date.formatted()) }
+                        } else {
+                            structuredMeasurement($entry, field: field)
+                        }
+                    } else {
+                        roomPicker(selection: $entry.room)
+                        TextField("Label", text: $entry.label)
+                        measurementValue($entry)
+                        Picker("Provenance", selection: $entry.method) {
+                            ForEach(VisitDraft.Method.allCases, id: \.self) { Text($0.rawValue) }
+                        }
                     }
                 }
+                .deleteDisabled(entry.fieldObservation?.standing == .verified)
             }
-            .onDelete { draft.measurements.remove(atOffsets: $0) }
-            Button("Add measurement") { draft.measurements.append(.init()) }
-            Text("Use Tape verified or Laser verified only after checking in the room. Scan geometry stays estimated.")
+            .onDelete { offsets in
+                for index in offsets.reversed() where draft.measurements[index].fieldObservation?.standing != .verified {
+                    draft.measurements.remove(at: index)
+                }
+            }
+            Button("Add room dimension") {
+                draft.measurements.append(.init(fieldObservation: .init()))
+            }
+            Button("Add other measurement") { draft.measurements.append(.init()) }
+            Text("Record the measurement points and verify on site. A later reading is a separate entry.")
                 .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func structuredMeasurement(_ entry: Binding<VisitDraft.Measurement>, field: FieldObservation) -> some View {
+        let details = Binding(get: { entry.wrappedValue.fieldObservation ?? field },
+                              set: { entry.wrappedValue.fieldObservation = $0 })
+        return Group {
+            roomPicker(selection: entry.room)
+            Picker("Dimension", selection: details.subject) {
+                ForEach(FieldObservation.Subject.allCases, id: \.self) { Text($0.title) }
+            }
+            TextField("Measured from and to", text: details.reference)
+            measurementValue(entry)
+            LabeledContent("Standing", value: "Manual · verification pending")
+            Picker("Instrument", selection: details.instrument) {
+                ForEach(FieldObservation.Instrument.allCases, id: \.self) { Text($0.rawValue.capitalized) }
+            }
+            TextField("Observer", text: details.observer)
+            Button("Confirm field verification") {
+                var verified = details.wrappedValue
+                verified.verify(at: Date())
+                details.wrappedValue = verified
+            }
+            .disabled(entry.wrappedValue.room == nil || entry.wrappedValue.value.map { !$0.isFinite || $0 <= 0 } != false ||
+                      !field.isValid || field.observer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+    }
+
+    private func measurementValue(_ entry: Binding<VisitDraft.Measurement>) -> some View {
+        Group {
+            TextField("Value", value: entry.value, format: .number)
+                .keyboardType(.decimalPad)
+            Picker("Units", selection: entry.unit) {
+                ForEach(VisitDraft.Unit.allCases, id: \.self) { Text($0.rawValue) }
+            }
         }
     }
 

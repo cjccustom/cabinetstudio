@@ -367,6 +367,11 @@ struct ProjectPackage: Codable, Equatable, Sendable {
                     (48...57).contains($0) || (97...102).contains($0)
                 }) else { throw ManifestError("The issued package fingerprint is invalid.") }
             }
+            guard visits.allSatisfy({ visit in
+                visit.measurements.allSatisfy { row in
+                    row.hasValidFieldObservation && row.fieldObservation?.verifiedAt.map({ $0 <= visit.recordedAt }) != false
+                }
+            }) else { throw ManifestError("A field observation has invalid verification details.") }
             try Self.unique(scans.map(\.revisionID))
             let roles = Dictionary(uniqueKeysWithValues: assets.map { ($0.id, $0.role) })
             let photos = sitePhotos ?? []

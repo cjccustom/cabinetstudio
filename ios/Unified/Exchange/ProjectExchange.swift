@@ -39,8 +39,10 @@ struct ProjectExchange {
             },
             measurements: draft.measurements.map {
                 guard let value = $0.value else { throw Package.Invalid.package("A saved measurement has no value.") }
-                return .init(id: id($0.id), location: try location($0.room), label: $0.label, value: value,
-                             unit: $0.unit == .inches ? .inches : .millimeters, provenance: provenance($0.method))
+                return .init(id: id($0.id), location: try location($0.room), label: $0.displayLabel, value: value,
+                             unit: $0.unit == .inches ? .inches : .millimeters,
+                             provenance: $0.fieldObservation == nil ? provenance($0.method) : .estimated,
+                             fieldObservation: $0.fieldObservation)
             },
             utilities: draft.utilities.map {
                 guard let kind = Package.Utility.Kind(rawValue: $0.kind.rawValue.lowercased()) else {

@@ -174,3 +174,9 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 - Added a standalone, read-only RoomPlan converter and exact-revision rectangular-room proposal engine. It keeps irregular geometry and original scan digests, computes desktop-coordinate dimensions and opening offsets, and retains manual and independently verified observations alongside estimated scan values.
 - Six targeted synthetic tests passed, including existing CSX approval and unchanged archived bytes. W9 still provides the modular reference and exchange boundary. Physical commissioning remains a separate acceptance gate.
+
+
+## Scan-to-design field review · December 9, 2026 Eastern
+
+- Apple’s Mac Catalyst RoomPlan encoder exposed the missing-root-ID case. The standalone adapter now reads that native shape, preserves native curve and floor records, and groups only exact verified floor references.
+- Added structured mobile field observations and a desktop comparison, conflict resolution and deterministic apply/undo prototype against W3. Application blocks cabinet displacement and modeled collisions, and it uses only explicitly selected verified dimensions. See the [handoff](SCAN-TO-DESIGN-FIELD-REVIEW.md) for evidence and physical gates.

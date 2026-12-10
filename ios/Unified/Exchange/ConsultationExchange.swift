@@ -103,6 +103,26 @@ struct ConsultationExchange: Codable, Equatable, Sendable {
         let value: Double
         let unit: Unit
         let provenance: Provenance
+        var fieldObservation: FieldObservation? = nil
+
+        var hasValidFieldObservation: Bool {
+            // Older readers display the safe legacy standing even for a structured observation.
+            fieldObservation.map { $0.isValid && provenance == .estimated } ?? true
+        }
+
+        var standingLabel: String {
+            if let fieldObservation {
+                switch fieldObservation.standing {
+                case .manual: return "Manual · verification pending"
+                case .verified: return fieldObservation.instrument == .tape ? "Tape verified" : "Laser verified"
+                }
+            }
+            switch provenance {
+            case .estimated: return "Estimated"
+            case .tapeVerified: return "Tape (legacy)"
+            case .laserVerified: return "Laser (legacy)"
+            }
+        }
     }
 
     struct Utility: Codable, Equatable, Sendable {
@@ -226,6 +246,10 @@ struct ConsultationExchange: Codable, Equatable, Sendable {
                 try Self.checkText(row.label)
                 guard row.value.isFinite, row.value > 0 else {
                     throw Invalid.package("A measurement must have a positive, finite value.")
+                }
+                guard row.hasValidFieldObservation,
+                      row.fieldObservation?.verifiedAt.map({ $0 <= visit.recordedAt }) != false else {
+                    throw Invalid.package("A field observation has invalid verification details.")
                 }
             }
             for row in visit.utilities {

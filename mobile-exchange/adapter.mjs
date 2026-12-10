@@ -120,6 +120,20 @@ function validate(m) {
       text(r.label); location(r.location);
       requireThat(Number.isFinite(r.value) && r.value > 0 && ['in', 'mm'].includes(r.unit) &&
         ['estimated', 'tapeVerified', 'laserVerified'].includes(r.provenance), 'Invalid measurement');
+      if (r.fieldObservation != null) {
+        const field = r.fieldObservation;
+        requireThat(r.provenance === 'estimated' && field.version === 1 &&
+          ['width', 'depth', 'height'].includes(field.subject) && ['tape', 'laser'].includes(field.instrument) &&
+          typeof field.reference === 'string' && field.reference.trim() && Buffer.byteLength(field.reference) <= 256 &&
+          typeof field.observer === 'string' && Buffer.byteLength(field.observer) <= 128, 'Invalid field observation');
+        if (field.standing === 'verified') {
+          date(field.verifiedAt);
+          requireThat(field.observer.trim() && Date.parse(field.verifiedAt) <= Date.parse(visit.recordedAt),
+            'Invalid field verification');
+        } else {
+          requireThat(field.standing === 'manual' && field.verifiedAt == null, 'Invalid unverified observation');
+        }
+      }
     }
     for (const r of visit.utilities) {
       location(r.location); text(r.description);

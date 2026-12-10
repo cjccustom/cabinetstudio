@@ -227,3 +227,10 @@ See [M2-B handoff](M2B-HANDOFF.md) for evidence and remaining coverage.
 - **Accepted for the sampled records.** Build 5 installed in place on both devices. The owner confirmed direct launch, Projects navigation and a previous fictional record on each device.
 - **Verified on the isolated fixture.** Durable Mac enrollments survived resumption. Finder delivered distinct, expiring mobile invitations by AirDrop. Owner-authenticated publication generated a valid signed receipt matching the exact issued CSX at feed sequence 1.
 - **Pending physical evidence.** Mobile enrollment and synchronized project intake, verified continuous two-room RoomPlan capture and delegate ownership, iPad scan intake and sync following relaunch, and approval of one exact desktop visit return. Build 5 remains the signed candidate pending the hardware gate.
+
+
+## Scan-to-design · Field review and exact-revision application
+
+- **Verified independently.** Native RoomPlan codec round trips for fictional rectangular and curved captures, including missing root IDs, exact source checksums and preserved reference geometry. The alignment prototype keeps independent floor plans separate and rejects conflicting anchors.
+- **Verified independently.** Manual and verified observation persistence, Swift-to-Node CSX approval, explicit conflict choices, deterministic apply and undo, preserved cabinet records, and blocked modeled cabinet displacement and collisions. Capture fit tolerances are excluded from field and release decisions.
+- **Pending.** Simulator interaction with the new form, desktop workspace wiring, full W3 layout and release validation, additional native wire versions, surveyed geometry and the existing Build 5 physical acceptance workflow.

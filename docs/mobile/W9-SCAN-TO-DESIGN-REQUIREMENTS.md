@@ -26,3 +26,5 @@ First cover the workflow with synthetic fixtures for independent captures, a sha
 The [scan-to-design architecture](SCAN-TO-DESIGN-ARCHITECTURE.md) details the normalization, conversion, proposal and field-verification boundaries against the current desktop room model.
 
 The standalone scan-to-design module can consume a verified W9 archive selection through its read-only entry point. The W9 adapter should retain stable location and selected scan revision IDs, pass the exact issued and returned CSX, and keep design application outside the exchange panel.
+
+The [field review handoff](SCAN-TO-DESIGN-FIELD-REVIEW.md) defines optional CSX observation metadata and the desktop comparison and compare-and-swap boundaries. W9 retains the manual archive path and existing workspace layout.
