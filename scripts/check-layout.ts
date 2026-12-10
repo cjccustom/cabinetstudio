@@ -190,7 +190,7 @@ async function main() {
     const map = existsSync(MAP) ? JSON.parse(readFileSync(MAP, 'utf8')) as Record<string, string> : {};
     const now = new Set(Object.values(inv).flat());
     const missing = [...new Set(Object.values(base).flat())].filter((n) => !now.has(n) && !(n in map));
-    check('every function in the inventory is still shown, or mapped', missing.length === 0, missing.slice(0, 15).join(' | '));
+    check('every function in the inventory is still shown, or mapped', missing.length === 0, missing.join(' | '));
     const b = JSON.parse(readFileSync(BASE, 'utf8')).layout as typeof layout;
     for (const [label] of sizes) for (const t of tabs) {
       const was = b[label]?.[t], is = layout[label][t];

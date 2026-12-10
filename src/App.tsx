@@ -27,7 +27,8 @@ import { CommandSearch } from './ui/Commands';
 import { action, actionForKey, tooltip, type ActionContext } from './ui/actions';
 import { FileMenu, Rail, SearchButton, SettingsPage, StageTabs } from './ui/Shell';
 import { workspaceOf } from './ui/shell';
-import { usePrefs } from './ui/workspacePrefs';
+import { fitPanels, panelLayout, usePrefs } from './ui/workspacePrefs';
+import { Divider } from './ui/Panel';
 import { DashMain, DashSide } from './ui/Dashboard';
 import { startAutoTrack } from './shop/autoTrack';
 import { BizMain, BizSide } from './ui/Business';
@@ -93,13 +94,18 @@ export default function App() {
     const last = usePrefs.getState().lastStage;
     if (last[ws] !== mode) usePrefs.getState().setPrefs({ lastStage: { ...last, [ws]: mode } });
   }, [mode]);
+  // Design's panels (W3): open, closed or resized here, else following the window; focus mode hides both
+  const winW = useWindowWidth();
+  const prefs = usePrefs((p) => ({ leftWidth: p.leftWidth, rightWidth: p.rightWidth, leftOpen: p.leftOpen, rightOpen: p.rightOpen, focus: p.focus }), shallowEq);
+  const lay = mode === 'design' ? fitPanels(panelLayout(prefs, winW), winW) : null;
   const present = useStore((s) => s.present);
   const meeting = useStore((s) => s.meeting);
   if (meeting) return <Meeting />;
   if (present) return <Present />;
 
   return (
-    <div className={`app mode-${mode}`}>
+    <div className={`app mode-${mode}${lay && !lay.leftOpen ? ' left-closed' : ''}${lay && !lay.rightOpen ? ' right-closed' : ''}${lay && prefs.focus ? ' focus' : ''}`}
+      style={lay ? ({ '--left': `${lay.leftOpen ? lay.left : 0}px`, '--right': `${lay.rightOpen ? lay.right : 0}px` } as React.CSSProperties) : undefined}>
       <Rail />
       <header className="topbar">
         <div className="crumbs">
@@ -186,6 +192,8 @@ export default function App() {
       ) : (
       <>
       <Sidebar />
+      {lay?.leftOpen && <Divider side="left" width={lay.left} />}
+      {lay?.rightOpen && <Divider side="right" width={lay.right} />}
 
       <main className="stage">
         <Viewport3D what="Showing the design" fallback={<Design2D view={view} />}><Scene issueIds={issueIds} /></Viewport3D>
@@ -281,6 +289,8 @@ function useKeyboard(ctx: ActionContext) {
         if (modal.classList.contains('cmd') && actionForKey(e, true)?.id === 'act:search') { e.preventDefault(); ctx.toggleSearch(); }
         return;
       }
+      // A control that handled the key itself (a divider's arrows) keeps it
+      if (e.defaultPrevented) return;
       // An open menu or popover keeps its keys (arrows, Enter; Escape closes it): no shortcut runs underneath
       if (document.querySelector('.menu-pop, .pop-panel:not([hidden])')) return;
       const inField = !!el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
@@ -320,4 +330,19 @@ function useKeyboard(ctx: ActionContext) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [ctx]);
+}
+
+/** The window's width, kept current: the panels follow it until the person sets them. */
+function useWindowWidth(): number {
+  const [w, setW] = useState(() => (typeof window === 'undefined' ? 1440 : window.innerWidth));
+  useEffect(() => {
+    const on = () => setW(window.innerWidth);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return w;
+}
+
+function shallowEq<T extends Record<string, unknown>>(a: T, b: T): boolean {
+  return Object.keys(a).every((k) => a[k] === b[k]);
 }

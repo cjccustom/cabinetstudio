@@ -15,7 +15,8 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   const b = await pw.chromium.launch({ ...(exe ? { executablePath: exe } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
   const p = await ctx.newPage(); const errs: string[] = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.addInitScript(() => { if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', '1'); localStorage.clear(); } });
+  // Clear storage once, on the first load only (window.name survives a reload; sessionStorage doesn't on file://)
+  await p.addInitScript(() => { if (window.name !== 'seeded') { window.name = 'seeded'; localStorage.clear(); } });
   await p.goto(pathToFileURL(resolve('dist-preview/index.html')).href); await p.waitForTimeout(3000);
   const mode = () => p.evaluate(() => localStorage.getItem('cabinet-studio.mode'));
   const shot = async (n: string) => out && p.screenshot({ path: `${out}/${n}.png` });
@@ -113,6 +114,7 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   const n0 = Number(/(\d+) cabinets/.exec(await p.locator('.st-sel').innerText())?.[1] ?? -1); // the saved copy may not exist yet on a fresh start
   await p.keyboard.press('a'); await p.waitForTimeout(300);
   ok(await p.locator('.pop-panel:not([hidden]) .add-q').evaluate((e) => e === document.activeElement), 'A opens the Add palette with the search box focused');
+  await shot('1280-Add-palette');
   await p.keyboard.type('sink'); await p.waitForTimeout(150); await p.keyboard.press('Enter'); await p.waitForTimeout(600);
   await p.waitForFunction((n) => (JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? '{}').cabinets ?? []).length === n, n0 + 1, { timeout: 5000 }).catch(() => undefined);
   ok(await count() === n0 + 1, `search "sink" + Enter adds a cabinet (${n0} → ${await count()})`);
@@ -155,6 +157,7 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   await p.click('.file-menu .menu-btn'); await p.getByRole('menuitem', { name: /^Present/ }).click(); await p.waitForTimeout(1200);
   const presText = await p.locator('body').innerText();
   ok(await p.locator('.price-chip, .statusbar, .rail').count() === 0 && !/Estimate \$/.test(presText), 'Present shows no status bar, estimate chip or rail');
+  await shot('1280-Present');
   await p.getByRole('button', { name: 'Exit' }).click(); await p.waitForTimeout(600);
   // Capture popover: its buttons, and a dialog it opens survives the popover closing
   await p.click('.capture-menu .menu-btn'); await p.waitForTimeout(200);
@@ -166,6 +169,76 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   ok(await p.locator('[aria-modal=true]').count() === 0, 'Escape closes it');
   await p.keyboard.press('Escape');
   await shot('1280-Design-W2');
+
+  // ── W3: panels that resize, fold and remember; focus mode ───────────────────
+  const prefsNow = () => p.evaluate(() => JSON.parse(localStorage.getItem('cabinet-studio.workspace.v1') ?? '{}'));
+  const widths = () => p.evaluate(() => {
+    const w = (q: string) => { const e = document.querySelector(q); if (!e) return 0; const r = e.getBoundingClientRect(); return getComputedStyle(e).display === 'none' ? 0 : Math.round(r.width); };
+    const st = document.querySelector('.stage')!.getBoundingClientRect();
+    return { left: w('.sidebar'), right: w('aside.panel'), stage: Math.round(st.width), stageH: Math.round(st.height), sx: document.documentElement.scrollWidth - innerWidth };
+  });
+  await p.click('.rail [data-ws=settings]'); await p.getByRole('button', { name: 'Reset layout' }).click();
+  await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=design]'); await p.waitForTimeout(400);
+  for (const [w, h, l, r] of [[1512, 982, 248, 316], [1440, 900, 248, 316], [1280, 800, 232, 300], [1180, 820, 0, 300], [1024, 768, 0, 300]] as const) {
+    await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400);
+    const x = await widths();
+    ok(Math.abs(x.left - l) <= 1 && Math.abs(x.right - r) <= 1 && x.sx <= 0, `automatic panels at ${w}: left ${x.left} (want ${l}), right ${x.right} (want ${r}), view ${x.stage}×${x.stageH}`);
+  }
+  await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(400);
+  { const x = await widths(); ok(x.stage >= 668 && x.stageH >= 690, `the view at 1280×800 is at least 668×690: ${x.stage}×${x.stageH}`); }
+  // [ and ] fold the panels, and the choice is kept through a reload
+  await p.locator('.st-view').click();
+  await p.keyboard.press('['); await p.waitForTimeout(300);
+  ok((await widths()).left === 0 && (await prefsNow()).leftOpen === false, '[ folds the left panel and keeps that');
+  await p.keyboard.press(']'); await p.waitForTimeout(300);
+  ok((await widths()).right === 0 && (await widths()).stage === 1280 - 48, '] folds the right panel: the view takes the width');
+  await p.reload(); await p.waitForTimeout(2500);
+  ok((await widths()).left === 0 && (await widths()).right === 0, 'folded panels stay folded after a reload');
+  await p.click('.panel-toggle.left'); await p.click('.panel-toggle.right'); await p.waitForTimeout(300);
+  ok((await widths()).left === 232 && (await widths()).right === 300, 'the toolbar buttons open them again');
+  // Drag a divider; the width is kept; double-click goes back to automatic
+  const dl = await p.locator('.divider.left').boundingBox();
+  await p.mouse.move(dl!.x + 3, dl!.y + 200); await p.mouse.down(); await p.mouse.move(dl!.x + 63, dl!.y + 200, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(300);
+  ok(Math.abs((await widths()).left - 292) <= 2 && Math.abs(((await prefsNow()).leftWidth ?? 0) - 292) <= 2, `dragging the divider 60 px widens the left panel: ${(await widths()).left}`);
+  const dr = await p.locator('.divider.right').boundingBox();
+  await p.mouse.move(dr!.x + 3, dr!.y + 200); await p.mouse.down(); await p.mouse.move(dr!.x - 400, dr!.y + 200, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(300);
+  { const x = await widths(); ok(x.right <= 440 && x.stage >= 420 && x.sx <= 0, `a panel can't be dragged past its limit or crush the view: right ${x.right}, view ${x.stage}`); }
+  await p.reload(); await p.waitForTimeout(2500);
+  ok(Math.abs((await widths()).left - 292) <= 2, 'a dragged width is kept after a reload');
+  await p.locator('.divider.left').dblclick(); await p.locator('.divider.right').dblclick(); await p.waitForTimeout(300);
+  ok((await widths()).left === 232 && (await widths()).right === 300 && (await prefsNow()).leftWidth === null, 'double-clicking a divider goes back to the automatic width');
+  // A divider takes arrow keys without moving the picked cabinet
+  await p.keyboard.press('Escape');
+  await p.click('.issues-menu .menu-btn').catch(() => undefined); await p.locator('.issue-list button:not([disabled])').first().click().catch(() => undefined); await p.waitForTimeout(400);
+  const designBefore = JSON.stringify((await proj()).cabinets);
+  await p.locator('.divider.left').focus(); await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(300);
+  ok((await widths()).left === 248 && JSON.stringify((await proj()).cabinets) === designBefore, `arrow keys on a divider resize it (${(await widths()).left}) and leave the design alone`);
+  await p.keyboard.press('Enter'); await p.waitForTimeout(200);
+  // Focus mode: F hides both panels, the tools stay; Esc lets go of the selection first, then leaves
+  await p.locator('.st-view').click();
+  await p.keyboard.press('f'); await p.waitForTimeout(300);
+  { const x = await widths(); ok(x.left === 0 && x.right === 0 && x.stage === 1280 - 48 && await p.locator('.toolbar').isVisible() && await p.locator('.statusbar').isVisible(), `F: focus mode gives the view ${x.stage}×${x.stageH} with the tools and status kept`); }
+  await shot('1280-Focus');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  const stillFocus = (await widths()).left === 0;
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  ok(stillFocus && (await widths()).left === 232, 'Esc first lets go of the selection, a second Esc leaves focus mode');
+  await p.keyboard.press('a'); await p.waitForTimeout(250); await p.keyboard.type('f['); await p.waitForTimeout(200);
+  ok((await widths()).left === 232 && !(await prefsNow()).focus, 'F and [ typed in the Add search do nothing to the layout');
+  await p.keyboard.press('Escape');
+  // A small window keeps the view usable whatever widths were set
+  await p.evaluate(() => { const k = 'cabinet-studio.workspace.v1'; const v = JSON.parse(localStorage.getItem(k) ?? '{}'); localStorage.setItem(k, JSON.stringify({ ...v, leftWidth: 360, rightWidth: 440, leftOpen: true, rightOpen: true })); });
+  await p.setViewportSize({ width: 1024, height: 700 }); await p.reload(); await p.waitForTimeout(2500);
+  { const x = await widths(); ok(x.stage >= 420 && x.sx <= 0, `at 1024 with the widest panels set, the view keeps ${x.stage} px and nothing scrolls sideways (left ${x.left}, right ${x.right})`); }
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await p.click('.rail [data-ws=settings]'); await p.getByRole('button', { name: 'Reset layout' }).click();
+  ok(JSON.stringify(await prefsNow()).includes('"leftWidth":null') && (await prefsNow()).focus === false, 'Reset layout goes back to the automatic layout');
+  await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=design]'); await p.waitForTimeout(400);
+  await shot('1280-Design-W3');
+  await p.click('.issues-menu .menu-btn').catch(() => undefined); await p.waitForTimeout(300); await shot('1280-Issues'); await p.keyboard.press('Escape');
+  await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(500); await shot('1440-Design-W3');
+  await p.keyboard.press('f'); await p.waitForTimeout(400); await shot('1440-Focus'); await p.keyboard.press('f'); await p.waitForTimeout(300);
+  await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(300);
 
   // No horizontal page overflow at 1280 / 1440 / 1024 in Design
   for (const [w, h] of [[1024, 768], [1280, 800], [1440, 900]]) {

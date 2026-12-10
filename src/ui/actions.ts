@@ -8,6 +8,7 @@ import { saveToDropbox } from './Clients';
 import { useDesignUi } from './designUi';
 import { frameSelection } from './frame';
 import { useNav } from '../three/navigation';
+import { fitPanels, panelLayout, usePrefs } from './workspacePrefs';
 
 type Mode = Parameters<ReturnType<typeof useStore.getState>['setMode']>[0];
 
@@ -67,14 +68,29 @@ export const actions: Action[] = [
   // Design selection: the same keys as before, now listed
   { id: 'sel:duplicate', label: 'Duplicate', group: 'Selection', keyLabel: '⌘D', keys: [{ key: 'd', mod: true }], where: ['shortcut'], when: oneInDesign, run: () => { const id = st().selectedId; if (id) st().duplicateCabinet(id); } },
   { id: 'sel:delete', label: 'Delete', group: 'Selection', keyLabel: '⌫', keys: [{ key: 'delete', mod: 'any' }, { key: 'backspace', mod: 'any' }], where: ['shortcut'], when: oneInDesign, run: () => { const id = st().selectedId; if (id) st().removeCabinet(id); } },
-  { id: 'sel:clear', label: 'Deselect', group: 'Selection', keyLabel: 'Esc', keys: [{ key: 'escape', mod: 'any' }], keepDefault: true, where: ['shortcut'], when: anyInDesign, run: () => st().select(null) },
+  // Escape lets go of the selection first; with nothing picked it leaves focus mode
+  { id: 'sel:clear', label: 'Deselect', group: 'Selection', keyLabel: 'Esc', keys: [{ key: 'escape', mod: 'any' }], keepDefault: true, where: ['shortcut'], when: () => anyInDesign() || (inDesign() && usePrefs.getState().focus), run: () => { if (st().selectedId) st().select(null); else usePrefs.getState().setPrefs({ focus: false }); } },
   ...workspaces.map(([label, mode, keywords]): Action => ({ id: `tab:${mode}`, label: `Go to ${label}`, group: 'Tab', keywords: keywords || undefined, where: ['palette'], run: () => st().setMode(mode) })),
   ...designViews.map(([label, v], i): Action => ({ id: `view:${v}`, label: `Show ${label}`, group: 'View', keyLabel: String(i + 1), keys: [{ key: String(i + 1), mod: false }], where: ['palette', 'toolbar', 'shortcut'], run: () => { st().setMode('design'); st().setView(v); } })),
   // The design toolbar and the view's corner (W2): single keys, only while Design is on screen
   { id: 'add:palette', label: 'Add to the design', group: 'Design', keywords: 'cabinet catalog island ladder room items furniture part', keyLabel: 'A', keys: [{ key: 'a', mod: false, shift: false }], when: inDesign, where: ['toolbar', 'palette', 'shortcut'], hint: 'The catalog, My cabinets, room items, furniture and parts.', run: () => { st().setMode('design'); setTimeout(() => useDesignUi.getState().setPop('add'), 0); } },
   { id: 'cam:frame', label: 'Frame selection', group: 'View', keywords: 'zoom fit', keyLabel: 'Z', keys: [{ key: 'z', mod: false, shift: false }], when: inDesign, where: ['toolbar', 'palette', 'shortcut'], hint: 'Fits what is picked, or the whole job, in the view.', run: () => { frameSelection(); } },
+  // Panels and focus mode (W3): Design only, kept on this device
+  { id: 'panel:left', label: 'Show or hide the left panel', group: 'Layout', keywords: 'outline library catalog sidebar collapse', keyLabel: '[', keys: [{ key: '[', mod: false }], when: inDesign, where: ['toolbar', 'palette', 'shortcut'], run: () => togglePanel('left') },
+  { id: 'panel:right', label: 'Show or hide the right panel', group: 'Layout', keywords: 'inspector cabinet collapse', keyLabel: ']', keys: [{ key: ']', mod: false }], when: inDesign, where: ['toolbar', 'palette', 'shortcut'], run: () => togglePanel('right') },
+  { id: 'view:focus', label: 'Focus mode', group: 'Layout', keywords: 'full screen hide panels maximize', keyLabel: 'F', keys: [{ key: 'f', mod: false, shift: false }], when: inDesign, where: ['toolbar', 'palette', 'shortcut'], hint: 'Only the model and the tools; F or Esc comes back.', run: () => { st().setMode('design'); usePrefs.getState().setPrefs({ focus: !usePrefs.getState().focus }); } },
   { id: 'cam:reset', label: 'Reset view', group: 'View', keywords: 'camera home start', keyLabel: '⇧Z', keys: [{ key: 'z', mod: false, shift: true }], when: inDesign, where: ['toolbar', 'palette', 'shortcut'], hint: 'Back to the starting view.', run: () => useNav.getState().reset() },
 ];
+
+/** Open or close a design panel from what's on screen now (automatic or set). From focus mode, it comes back
+ *  with just that panel. */
+export function togglePanel(side: 'left' | 'right') {
+  const p = usePrefs.getState();
+  const w = typeof window === 'undefined' ? 1440 : window.innerWidth;
+  if (p.focus) { p.setPrefs({ focus: false, leftOpen: side === 'left', rightOpen: side === 'right' }); return; }
+  const now = fitPanels(panelLayout(p, w), w);
+  p.setPrefs(side === 'left' ? { leftOpen: !now.leftOpen } : { rightOpen: !now.rightOpen });
+}
 
 const byId = new Map(actions.map((a) => [a.id, a]));
 export const action = (id: string): Action => { const a = byId.get(id); if (!a) throw new Error(`No action ${id}`); return a; };

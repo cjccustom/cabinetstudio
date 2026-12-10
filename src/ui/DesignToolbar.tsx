@@ -16,9 +16,9 @@ import { CoverButton, ShotButton } from './Drawings';
 import { DesignRenderButton } from './DesignRender';
 import { askConfirm } from './Confirm';
 import { frameSelection } from './frame';
-import { usePrefs } from './workspacePrefs';
+import { fitPanels, panelLayout, usePrefs } from './workspacePrefs';
 import { useDesignUi } from './designUi';
-import { action, tooltip } from './actions';
+import { action, togglePanel, tooltip } from './actions';
 
 const elevations = wallOrder.map((w) => [`elev-${w}` as ViewMode, wallNames[w].replace(' wall', '')] as const);
 
@@ -26,6 +26,7 @@ export function DesignToolbar({ has3d }: { has3d: boolean }) {
   const view = useStore((s) => s.view);
   return (
     <div className="toolbar" role="toolbar" aria-label="Design tools">
+      <PanelToggle side="left" />
       <AddPalette />
       <span className="tool-sep" aria-hidden="true" />
       <ViewGroup />
@@ -33,7 +34,41 @@ export function DesignToolbar({ has3d }: { has3d: boolean }) {
       {has3d && <CameraMenu />}
       {has3d && <ShowMenu />}
       {has3d && view !== 'plan' && <CaptureMenu />}
+      <span className="spacer" />
+      <FocusButton />
+      <PanelToggle side="right" />
     </div>
+  );
+}
+
+/* ---------- Panels and focus mode (W3) ---------- */
+
+function useOpen(side: 'left' | 'right'): boolean {
+  const p = usePrefs((x) => x);
+  const w = typeof window === 'undefined' ? 1440 : window.innerWidth;
+  const l = fitPanels(panelLayout(p, w), w);
+  return side === 'left' ? l.leftOpen : l.rightOpen;
+}
+
+function PanelToggle({ side }: { side: 'left' | 'right' }) {
+  const open = useOpen(side);
+  const a = action(side === 'left' ? 'panel:left' : 'panel:right');
+  const what = side === 'left' ? 'cabinets, room and shop standards' : 'cabinet, cut list and orders';
+  return (
+    <button className={`icon-btn panel-toggle ${side}${open ? ' on' : ''}`} aria-pressed={open} aria-label={`${open ? 'Hide' : 'Show'} the ${side} panel (${what})`}
+      title={`${open ? 'Hide' : 'Show'} the ${side} panel: ${what} (${a.keyLabel})`} onClick={() => togglePanel(side)}>
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" />
+        <rect x={side === 'left' ? 2 : 10} y="3" width="4" height="10" fill="currentColor" opacity={open ? 0.9 : 0.25} /></svg>
+    </button>
+  );
+}
+
+function FocusButton() {
+  const focus = usePrefs((p) => p.focus);
+  return (
+    <button className={`focus-btn${focus ? ' on' : ''}`} aria-pressed={focus} title={tooltip(action('view:focus'))} onClick={() => action('view:focus').run({ openDialog: () => undefined, toggleSearch: () => undefined })}>
+      {focus ? 'Exit focus' : 'Focus'} <kbd className="kbd-hint">F</kbd>
+    </button>
   );
 }
 

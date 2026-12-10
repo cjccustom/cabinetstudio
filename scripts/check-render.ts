@@ -120,7 +120,8 @@ type Img = { id: string; url: string; design?: string; shotId?: string };
     const page = await browser.newPage({ viewport });
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.addInitScript(([proj, m]) => { if (!sessionStorage.getItem('seeded')) { localStorage.clear(); localStorage.setItem('cabinet-studio.project.v1', JSON.stringify(proj)); localStorage.setItem('cabinet-studio.mode', m as string); sessionStorage.setItem('seeded', '1'); } }, [p, mode] as const);
+    // Seed once per page: window.name survives a reload (sessionStorage has not always, on file://, after a render)
+    await page.addInitScript(([proj, m]) => { if (window.name !== 'seeded') { localStorage.clear(); localStorage.setItem('cabinet-studio.project.v1', JSON.stringify(proj)); localStorage.setItem('cabinet-studio.mode', m as string); window.name = 'seeded'; } }, [p, mode] as const);
     await page.goto(pathToFileURL(resolve('dist-preview/index.html')).href);
     await page.waitForSelector('.stage canvas', { timeout: 30000 });
     await page.waitForTimeout(1500);

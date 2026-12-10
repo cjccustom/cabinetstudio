@@ -115,3 +115,22 @@ export const usePrefs = create<PrefsStore>((set, get) => ({
   setSection: (sectionId, open) => get().setPrefs({ sections: { ...get().sections, [sectionId]: open } }),
   resetPrefs: () => { set({ ...defaultPrefs }); save({ ...defaultPrefs }); },
 }));
+
+/** The narrowest the design view gets before the panels give way. */
+export const MIN_STAGE = 420;
+const RAIL = 48;
+
+/**
+ * The panels as they fit this window: if the two panels would squeeze the view under MIN_STAGE, the outline
+ * narrows first, then the inspector, each down to its smallest width; if that still isn't enough the
+ * outline folds away. On a phone or iPad portrait (≤ 860 px) the panels stack under the view instead.
+ */
+export function fitPanels(l: ReturnType<typeof panelLayout>, width: number): ReturnType<typeof panelLayout> {
+  if (width <= 860) return l;
+  let { left, right, leftOpen } = l;
+  const room = () => width - RAIL - MIN_STAGE - (leftOpen ? left : 0) - (l.rightOpen ? right : 0);
+  if (room() < 0 && leftOpen) left = Math.max(LIMITS.left[0], left + room());
+  if (room() < 0 && l.rightOpen) right = Math.max(LIMITS.right[0], right + room());
+  if (room() < 0 && leftOpen) leftOpen = false;
+  return { ...l, left, right, leftOpen };
+}

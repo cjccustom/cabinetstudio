@@ -1,6 +1,6 @@
 // W0 (CS-654): the workspace preferences and the action list, without a browser.
 //   npm run check:workspace
-import { parsePrefs, defaultPrefs, LIMITS, autoLayout, panelLayout } from '../src/ui/workspacePrefs';
+import { parsePrefs, defaultPrefs, LIMITS, autoLayout, panelLayout, fitPanels, MIN_STAGE, usePrefs } from '../src/ui/workspacePrefs';
 import { actions, action, actionForKey, keyMatches, tooltip, workspaces, designViews } from '../src/ui/actions';
 import { useStore } from '../src/store';
 
@@ -16,6 +16,17 @@ check('the Recent list keeps known ids, no repeats, at most 8', JSON.stringify(p
 check('panels follow the window until set: 1440 → 248/316, 1280 → 232/300, 1100 → outline folded', JSON.stringify([autoLayout(1440), autoLayout(1280), autoLayout(1100)].map((a) => [a.left, a.right, a.leftOpen, a.rightOpen])) === JSON.stringify([[248, 316, true, true], [232, 300, true, true], [232, 300, false, true]]));
 check('a width or open state the person set wins over the window', (() => { const l = panelLayout({ ...defaultPrefs, leftWidth: 300, leftOpen: true }, 1100); return l.left === 300 && l.leftOpen && l.right === 300; })());
 check('focus mode closes both panels whatever they were', (() => { const l = panelLayout({ ...defaultPrefs, leftOpen: true, rightOpen: true, focus: true }, 1512); return !l.leftOpen && !l.rightOpen; })());
+{
+  const fit = (w: number, set: Partial<typeof defaultPrefs> = {}) => fitPanels(panelLayout({ ...defaultPrefs, ...set }, w), w);
+  const stage = (w: number, l: ReturnType<typeof fit>) => w - 48 - (l.leftOpen ? l.left : 0) - (l.rightOpen ? l.right : 0);
+  const sizes = [1024, 1100, 1180, 1280, 1366, 1440, 1512, 1728];
+  check(`with the widest panels set, the view keeps ${MIN_STAGE} px at every desktop width`, sizes.every((w) => stage(w, fit(w, { leftWidth: 360, rightWidth: 440, leftOpen: true, rightOpen: true })) >= MIN_STAGE), sizes.map((w) => stage(w, fit(w, { leftWidth: 360, rightWidth: 440, leftOpen: true, rightOpen: true }))).join(' '));
+  const wide = { leftWidth: 360, rightWidth: 440, leftOpen: true, rightOpen: true };
+  const at = (w: number) => { const l = fit(w, wide); return `${l.leftOpen ? l.left : 'folded'}/${l.right}`; };
+  check('panels give way in order: the left narrows as needed, then the right, then the left folds', at(1180) === '272/440' && at(1024) === '200/356' && at(900) === 'folded/280', `${at(1180)} ${at(1024)} ${at(900)}`);
+  check('the automatic layout leaves the view at least 668 px at 1280 and 1440', stage(1280, fit(1280)) >= 668 && stage(1440, fit(1440)) >= 668, `${stage(1280, fit(1280))}, ${stage(1440, fit(1440))}`);
+  check('phones and iPad portrait stack the panels (no fitting)', JSON.stringify(fit(820, { leftWidth: 360 })) === JSON.stringify(panelLayout({ ...defaultPrefs, leftWidth: 360 }, 820)));
+}
 check('a later version is not guessed at', eq(parsePrefs(JSON.stringify({ version: 2, leftWidth: 300 })), defaultPrefs));
 {
   const p = parsePrefs(JSON.stringify({ leftWidth: 9999, rightWidth: 10, leftOpen: 'yes', focus: true, addCategory: 'wall' }));
@@ -62,6 +73,17 @@ check('1–6 pick the views', ['3d', 'plan', 'elev-back', 'elev-left', 'elev-rig
 check('A opens the Add palette', actionForKey(key('a'), false)?.id === 'add:palette');
 check('single keys never fire while typing', ['a', 'z', '1', 'Z'].every((k) => actionForKey(key(k, { shift: k === 'Z' }), true) === null));
 check('single keys never fire with ⌘, Ctrl or ⌥ held', actionForKey(key('a', { meta: true }), false) === null && actionForKey(key('a', { ctrl: true }), false) === null && actionForKey(key('a', { alt: true }), false) === null && actionForKey(key('1', { alt: true }), false) === null);
+useStore.setState({ mode: 'quote' } as never);
+useStore.setState({ mode: 'design' } as never);
+check('[ ] and F are the panel and focus keys in Design', actionForKey(key('['), false)?.id === 'panel:left' && actionForKey(key(']'), false)?.id === 'panel:right' && actionForKey(key('f'), false)?.id === 'view:focus');
+check('F typed in a field is just an F', actionForKey(key('f'), true) === null && actionForKey(key('['), true) === null);
+usePrefs.getState().resetPrefs();
+action('view:focus').run({ openDialog: () => undefined, toggleSearch: () => undefined });
+check('F turns focus mode on', usePrefs.getState().focus === true);
+useStore.setState({ selectedId: null, group: [], editing: null } as never);
+check('Esc with nothing picked leaves focus mode', actionForKey(key('Escape'), false)?.id === 'sel:clear' && (actionForKey(key('Escape'), false)!.run({ openDialog: () => undefined, toggleSearch: () => undefined }), usePrefs.getState().focus === false));
+usePrefs.getState().resetPrefs();
+check('Esc with nothing picked and no focus mode does nothing', actionForKey(key('Escape'), false) === null);
 useStore.setState({ mode: 'quote' } as never);
 check('outside Design, A and Z do nothing', actionForKey(key('a'), false) === null && actionForKey(key('z'), false) === null);
 useStore.setState({ mode: 'design' } as never);
