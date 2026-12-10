@@ -240,6 +240,69 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   await p.keyboard.press('f'); await p.waitForTimeout(400); await shot('1440-Focus'); await p.keyboard.press('f'); await p.waitForTimeout(300);
   await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(300);
 
+  // ── W4: one docked inspector ─────────────────────────────────────────────
+  await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(300);
+  const heads = () => p.locator('aside.panel .isec-head').evaluateAll((l) => l.map((b) => `${b.textContent}${b.getAttribute('aria-expanded') === 'true' ? '+' : '-'}`));
+  // Nothing picked: the room, the job, the room's elements
+  await p.locator('.st-view').click(); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  ok((await heads()).join('|') === 'Whole job+|In this room+', `nothing picked: the room's sections (${(await heads()).join('|')})`);
+  // A cabinet: Size & placement and its openings open, the rest folded, actions once
+  await p.locator('.add-menu .menu-btn').click(); await p.locator('.add-cats button', { hasText: 'Base' }).first().click(); await p.locator('.add-list .add-row > button:first-child').first().click(); await p.waitForTimeout(500);
+  const h0 = (await heads()).filter((h) => !h.startsWith('Issues'));
+  ok(h0[0] === 'Size & placement+' && h0[1] === 'Openings+' && h0.slice(2).every((h) => h.endsWith('-')) && h0.some((h) => h.startsWith('How it’s built')) && h0.some((h) => h.startsWith('Cut parts')), `a base cabinet: ${h0.join('|')}`);
+  ok(await p.locator('aside.panel .insp-actions').count() === 1 && await p.locator('aside.panel #cab-name').count() === 1 && await p.locator('.editor-win').count() === 0, 'one name box and one row of actions; no floating editor');
+  // Keyboard: Tab reaches a heading, Enter folds it open; kept on this device through a reload
+  await p.locator('aside.panel .isec-head', { hasText: 'How it’s built' }).focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(250);
+  ok((await heads()).includes('How it’s built+') && await p.locator('aside.panel .isec-head[aria-expanded="true"]', { hasText: 'How it’s built' }).evaluate((e) => e === document.activeElement), 'Enter on a focused heading opens it and keeps the focus there');
+  await p.keyboard.press('Space'); await p.waitForTimeout(200);
+  ok((await heads()).includes('How it’s built-'), 'Space folds it again');
+  await p.keyboard.press('Enter'); await p.waitForTimeout(200);
+  await p.reload(); await p.waitForTimeout(2500);
+  ok((await prefsNow()).sections['insp:build'] === true, 'the open section is kept in the workspace preferences');
+  // Undo and redo work on inspector edits
+  await p.locator('.add-menu .menu-btn').click(); await p.locator('.add-cats button', { hasText: 'Base' }).first().click(); await p.locator('.add-list .add-row > button:first-child').first().click(); await p.waitForTimeout(500);
+  ok((await heads()).includes('How it’s built+'), 'after a reload the next cabinet opens with How it’s built still open');
+  const w0 = await p.locator('aside.panel #cab-w').inputValue();
+  await p.locator('aside.panel #cab-w').fill('27'); await p.keyboard.press('Enter'); await p.locator('.st-view').click(); await p.waitForTimeout(300);
+  const lastW = () => p.evaluate(() => JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? '{}').cabinets.at(-1).width);
+  const w1 = await lastW();
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(300);
+  const w2 = await lastW();
+  await p.keyboard.press('Control+Shift+z'); await p.waitForTimeout(300);
+  ok(w1 === 27 && String(w2) !== '27' && (await lastW()) === 27, `undo and redo after an inspector edit: ${w0} → ${w1}, undo ${w2}, redo ${await lastW()}`);
+  // The stepper moves through the job, keeping the same sections open
+  const name0 = await p.locator('aside.panel #cab-name').inputValue();
+  await p.getByRole('button', { name: 'Next cabinet' }).click(); await p.waitForTimeout(300);
+  ok((await p.locator('aside.panel #cab-name').inputValue()) !== name0 && (await heads()).includes('How it’s built+'), 'Next cabinet steps through the job with the same sections open');
+  // Open all / Close all
+  await p.getByRole('button', { name: 'Open all' }).click(); await p.waitForTimeout(400);
+  ok((await heads()).every((h) => h.endsWith('+')), 'Open all opens every section');
+  const dupIds = await p.evaluate(() => { const seen = new Map<string, number>(); for (const e of document.querySelectorAll('[id]')) seen.set(e.id, (seen.get(e.id) ?? 0) + 1); return [...seen].filter(([, n]) => n > 1).map(([id]) => id); });
+  ok(dupIds.length === 0, `with every section open, no element id is used twice (CS-657)${dupIds.length ? `: ${dupIds.join(', ')}` : ''}`);
+  await p.getByRole('button', { name: 'Close all' }).click(); await p.waitForTimeout(300);
+  ok((await heads()).every((h) => h.endsWith('-')), 'Close all folds every section');
+  await p.locator('aside.panel .isec-head', { hasText: 'Size & placement' }).click(); await p.locator('aside.panel .isec-head', { hasText: 'Openings' }).click();
+  // A room item from Add reveals its element: the coffered ceiling, then Esc back to the room
+  await p.locator('.add-menu .menu-btn').click(); await p.locator('.add-cats button', { hasText: 'Room items' }).first().click(); await p.locator('.add-list .add-row > button:first-child', { hasText: 'Coffered ceiling' }).click(); await p.waitForTimeout(500);
+  ok((await heads()).join('|').startsWith('Ceiling+') && await p.locator('aside.panel .insp-head', { hasText: 'Ceiling & coffers' }).count() === 1, `Add › Coffered ceiling shows the ceiling in the inspector: ${(await heads()).join('|')}`);
+  await p.locator('.st-view').click(); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+  ok((await heads()).join('|') === 'Whole job+|In this room+', 'Esc goes back to the room');
+  await p.getByRole('button', { name: 'Rolling ladder', exact: true }).click(); await p.waitForTimeout(300);
+  ok((await heads()).join('|') === 'Rolling ladder+', 'In this room › Rolling ladder opens it here');
+  // Several picked: the group panel, its sections folding too
+  await p.getByRole('button', { name: '‹ Room' }).click(); await p.waitForTimeout(200);
+  await p.locator('.add-menu .menu-btn').click(); await p.locator('.add-cats button', { hasText: 'Base' }).first().click(); await p.locator('.add-list .add-row > button:first-child').first().click(); await p.waitForTimeout(500);
+  await p.getByRole('button', { name: /^Pick everything on the .* wall/ }).first().click(); await p.waitForTimeout(400);
+  const gh = await heads(); const gt = (await p.locator('aside.panel .insp-head strong').first().textContent()) ?? '';
+  ok(/^\d+ cabinets picked$/.test(gt) && gh.length >= 2, `several picked: the group panel in folding sections (${gt}: ${gh.join('|')})`);
+  await shot('1440-Inspector-group');
+  // Focus mode hides the inspector; a reveal brings it back
+  await p.locator('.st-view').click(); await p.keyboard.press('Escape'); await p.keyboard.press('f'); await p.waitForTimeout(300);
+  await p.locator('.add-menu .menu-btn').click(); await p.locator('.add-cats button', { hasText: 'Room items' }).first().click(); await p.locator('.add-list .add-row > button:first-child', { hasText: 'Pilaster' }).click(); await p.waitForTimeout(500);
+  ok((await widths()).right > 0 && !(await prefsNow()).focus && (await heads()).filter((h) => !h.startsWith('Issues'))[0] === 'Size & placement+', `in focus mode, adding a pilaster brings the inspector back at Size & placement: right ${(await widths()).right}, focus ${(await prefsNow()).focus}, ${(await heads()).join('|')}`);
+  await shot('1440-Inspector-cabinet');
+  await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(300);
+
   // No horizontal page overflow at 1280 / 1440 / 1024 in Design
   for (const [w, h] of [[1024, 768], [1280, 800], [1440, 900]]) {
     await p.setViewportSize({ width: w, height: h });

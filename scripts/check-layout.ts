@@ -160,21 +160,17 @@ async function main() {
     await roomItems(page);
     await page.locator('.add-list .add-row > button:first-child', { hasText: b }).first().click();
     await page.waitForTimeout(500);
-    const win = page.locator('.editor-win');
-    if (await win.count()) {
-      const steps = b === 'Island' ? await page.evaluate(() => Number(/of (\d+)/.exec(document.querySelector('.editor-win')?.textContent ?? '')?.[1] ?? 1)) : 1;
-      for (let s = 0; s < steps; s++) {
-        const etabs = win.locator('[role=tab]');
-        for (let i = 0; i < Math.max(1, await etabs.count()); i++) {
-          if (await etabs.count()) { await etabs.nth(i).click(); await page.waitForTimeout(200); }
-          add(`Editor (${b})`, await names(page, '.editor-win'));
-        }
-        if (steps > 1) { await win.getByRole('button', { name: '›' }).first().click().catch(() => undefined); await page.waitForTimeout(300); }
-      }
-    } else add(`Add › ${b}`, await names(page, '.app'));
-    // The panel and sidebar for what was added, with every setting shown
-    await page.keyboard.press('Escape');
-    for (const pt of ['Cabinet', 'Cut list', 'Orders']) { await page.locator('aside.panel [role=tab]', { hasText: pt }).first().click().catch(() => undefined); await page.waitForTimeout(250); add(`Design panel › ${pt}`, await names(page, 'aside.panel')); }
+    // W4: what was added opens in the docked inspector (the floating editor is retired). Every folding section
+    // is opened before recording; for a cabinet, stepping through the job reaches every kind the sample has.
+    const openAll = async () => { for (let r = 0; r < 6; r++) { const c = page.locator('aside.panel .isec-head[aria-expanded="false"]'); const n = await c.count(); if (!n) break; for (let i = n - 1; i >= 0; i--) await c.nth(i).click().catch(() => undefined); await page.waitForTimeout(150); } };
+    const steps = b === 'Island' ? await page.evaluate(() => Number(/of (\d+)/.exec(document.querySelector('aside.panel .editor-step')?.textContent ?? '')?.[1] ?? 1)) : 1;
+    for (let s = 0; s < steps; s++) {
+      await openAll();
+      add(`Inspector (${b})`, await names(page, 'aside.panel'));
+      if (steps > 1) { await page.getByRole('button', { name: 'Next cabinet' }).click().catch(() => undefined); await page.waitForTimeout(300); }
+    }
+    // The panel's other tabs for what was added
+    for (const pt of ['Cut list', 'Orders', 'Cabinet']) { await page.locator('aside.panel [role=tab]', { hasText: pt }).first().click().catch(() => undefined); await page.waitForTimeout(250); await openAll(); add(`Design panel › ${pt}`, await names(page, 'aside.panel')); }
     await page.context().close();
   }
   const total = Object.values(inv).reduce((n, l) => n + l.length, 0);

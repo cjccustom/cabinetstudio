@@ -10,13 +10,11 @@ import { startShop } from './shop/shop';
 import { freeStanding, picked, useStore } from './store';
 import { shiftInRoom, wallAxes } from './model/layout';
 import type { WallId } from './model/types';
-import { GroupPanel } from './ui/GroupPanel';
 import { Scene } from './three/Scene';
 import { Design2D, Viewport3D } from './ui/Viewport';
 import { useGraphics } from './graphics';
 import { Sidebar } from './ui/Sidebar';
-import { Inspector } from './ui/Inspector';
-import { Editor } from './ui/Editor';
+import { DockedInspector } from './ui/DockedInspector';
 import { DesignToolbar, ViewCorner } from './ui/DesignToolbar';
 import { StatusBar } from './ui/StatusBar';
 import { OrderList, PartsTable } from './ui/PartsTable';
@@ -44,7 +42,6 @@ import { doorSwingIssues } from './model/doorSwing';
 import { ProjectDialog } from './ui/ProjectDialog';
 import { PartBuilder } from './ui/PartBuilder';
 import { DrawerCalculator } from './ui/DrawerCalculator';
-import { PanelInspector } from './ui/PanelInspector';
 import { BeadboardOrder } from './ui/BeadboardOrder';
 import { DoorOrderList, MoldingOrder } from './ui/MoldingOrder';
 import { QuoteBreakdown, QuoteInputs, QuoteSummary } from './ui/Quote';
@@ -68,8 +65,6 @@ export default function App() {
   const canRedo = useStore((s) => s.future.length > 0);
   const [panel, setPanel] = useState<'cabinet' | 'cutlist' | 'order'>('cabinet');
   // The sidebar shows the everyday settings; everything else is a double-click away, unless asked for here
-  const sidebarAll = usePrefs((p) => p.sidebarAll);
-  const setSidebarAll = (v: boolean) => usePrefs.getState().setPrefs({ sidebarAll: v });
   const [dialog, setDialog] = useState<null | 'file' | 'new' | 'drawer'>(null);
   // Command search: ⌘K or Ctrl+K anywhere
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -82,11 +77,18 @@ export default function App() {
     ...project.cabinets.flatMap((c) => cabinetChecksCached(project, c)).map((x) => ({ cabinetId: x.cabinetId!, message: x.level === 'block' ? `Can’t be ordered: ${x.message}` : x.message })),
     ...findIssues(project.room, project.cabinets, project.settings), ...openingIssues(project), ...ladderIssues(project), ...doorSwingIssues(project)], [project]);
   const issueIds = useMemo(() => new Set(issues.map((i) => i.cabinetId)), [issues]);
-  const selectedPanel = (project.panels ?? []).find((w) => w.id === selectedId) ?? null;
-  const selected = project.cabinets.find((c) => c.id === selectedId) ?? null;
-  const groupCount = picked({ selectedId, group: useStore((s) => s.group) }).length;
+  const issuesFor = (id: string) => issues.filter((i) => i.cabinetId === id).map((i) => i.message);
 
   useEffect(() => { if (selectedId) setPanel('cabinet'); }, [selectedId]);
+  // Double-click (or a room item from Add) reveals a section of the inspector: its tab, and the panel itself
+  // if it was folded or focus mode had it hidden
+  const reveal = useStore((s) => s.reveal);
+  useEffect(() => {
+    if (!reveal) return;
+    setPanel('cabinet');
+    const w = window.innerWidth, p = usePrefs.getState();
+    if (w > 860 && !fitPanels(panelLayout(p, w), w).rightOpen) p.setPrefs({ focus: false, rightOpen: true });
+  }, [reveal]);
   useKeyboard(ctx);
   // The stage last shown in each workspace: the rail goes back to it
   useEffect(() => {
@@ -207,24 +209,7 @@ export default function App() {
           <button role="tab" aria-selected={panel === 'order'} className={panel === 'order' ? 'on' : ''} onClick={() => setPanel('order')}>Orders</button>
         </nav>
         <div className="panel-body">
-          {panel === 'cabinet' && selectedPanel && <PanelInspector key={selectedPanel.id} panel={selectedPanel} />}
-          {panel === 'cabinet' && !selectedPanel && groupCount > 1 && <GroupPanel />}
-          {panel === 'cabinet' && !selectedPanel && groupCount <= 1 && (selected ? (
-            <>
-              <Inspector key={selected.id} cab={selected} issues={issues.filter((i) => i.cabinetId === selected.id).map((i) => i.message)} tab={sidebarAll ? 'all' : undefined} />
-              <label className="check-inline hint"><input type="checkbox" checked={sidebarAll} onChange={(e) => setSidebarAll(e.target.checked)} /> Show every setting in this sidebar</label>
-            </>
-          ) : (
-            <div className="empty">
-              <p><strong>Click a cabinet</strong> to edit its size, openings and placement.</p>
-              <p>Add cabinets from the list on the left. Set how you build them under <em>Shop standards</em>.</p>
-              <p className="muted">{project.cabinets.length} cabinets in {project.rooms?.length ? `the ${project.roomName ?? "room"}` : "this job"}.</p>
-              {project.cabinets.length > 1 && <p><button className="mini" onClick={() => useStore.getState().selectCeiling()}>Pick everything that reaches the ceiling (to crown it)</button></p>}
-              {project.cabinets.some((c) => c.kind === 'wall' && c.rows.some((r) => r.type === 'doors')) && (
-                <p><button className="mini" title="One lift-up door per opening on every upper, on Blum Aventos HK top lift systems (undo puts them back)" onClick={() => useStore.getState().commit((p) => ({ ...p, cabinets: p.cabinets.map((c) => (c.kind === 'wall' ? { ...c, rows: c.rows.map((r) => (r.type === 'doors' ? { ...r, doors: 1 as const, lift: true } : r)) } : c)) }))}>Lift-up doors on every upper</button></p>
-              )}
-            </div>
-          ))}
+          {panel === 'cabinet' && <DockedInspector issuesFor={issuesFor} />}
           {panel === 'cutlist' && (
             <div>
               <p className="hint">Everything cut in the shop, grouped by material. Sheet counts are a rough estimate until the sheet optimizer is built.</p>
@@ -251,7 +236,6 @@ export default function App() {
       </>
       )}
 
-      <Editor issuesFor={(id) => issues.filter((i) => i.cabinetId === id).map((i) => i.message)} />
       {dialog === 'file' && <ProjectDialog onClose={() => setDialog(null)} />}
       <CommandSearch open={cmdOpen} onClose={closeCmd} ctx={ctx} />
       {dialog === 'drawer' && <DrawerCalculator onClose={() => setDialog(null)} />}

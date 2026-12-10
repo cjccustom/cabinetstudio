@@ -677,15 +677,8 @@ ol.steps li { margin: 8px 0; }
 .cell-input { width: 6em; text-align: right; padding: 2px 4px; font: inherit; }
 tr.overridden td:last-child .cell-edit { font-weight: 600; color: var(--accent); }
 
-/* The full editor: floats over the design so changes show as they're made */
-.editor-win { position: fixed; z-index: 40; top: 64px; left: 50%; transform: translateX(-50%); width: min(780px, calc(100vw - 32px)); max-height: calc(100vh - 88px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 18px 48px rgb(0 0 0 / 0.28); }
-.editor-bar { cursor: move; user-select: none; touch-action: none; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
-.editor-bar strong { font: 600 17px/1.2 var(--font-display); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The cabinet stepper (‹ 3 of 12 ›) in the docked inspector's header row */
 .editor-step { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
-.editor-tabs { overflow-x: auto; flex-shrink: 0; }
-.editor-tabs button { white-space: nowrap; }
-.editor-body { overflow: auto; padding: 4px 16px 16px; }
-.editor-body .insp-head { display: none; }
 
 /* Phones: every tab but Design scrolls as one page (no boxes scrolling inside the page), forms
    go to two columns, wide tables scroll sideways on their own, and the editor fills the screen. */
@@ -696,8 +689,6 @@ tr.overridden td:last-child .cell-edit { font-weight: 600; color: var(--accent);
   .topbar .tabs, .topbar .seg { max-width: 100%; }
   .app main table, .app aside table { display: block; overflow-x: auto; max-width: 100%; }
   .app.mode-drawings > main { overflow-x: auto !important; }
-  .editor-win { inset: 0 !important; top: 0 !important; left: 0 !important; transform: none !important; width: 100%; max-height: none; height: 100%; border-radius: 0; border: 0; }
-  .editor-bar { cursor: default; }
   input, select, textarea { font-size: 16px; } /* keeps iPhone from zooming in on every field */
 }
 @media (max-width: 560px) {
@@ -1111,3 +1102,27 @@ button.mini, .icon-btn, .room-x, .cell-edit { min-width: 24px; }
 @media (max-width: 860px) { .divider, .panel-toggle { display: none; } }
 /* W3: the inspector can be as narrow as 280 px; its empty-state buttons wrap rather than run past the edge */
 aside.panel .empty button { white-space: normal; text-align: left; max-width: 100%; }
+
+/* CS-654 W4: the docked inspector's collapsible sections. A heading is a button (Tab reaches it, Enter or Space
+   folds it); the triangle is drawn, so the button's name is just the section's title. */
+.inspector.docked .insp-head { position: sticky; top: -12px; z-index: 2; background: var(--surface); margin: -12px -16px 0; padding: 12px 16px 4px; }
+.inspector .name-text { font: 600 20px/1.15 var(--font-display); }
+.insp-tools { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; font-size: 12.5px; }
+.insp-tools .spacer { flex: 1; }
+.isec { border-top: 1px solid var(--line); }
+.isec:last-of-type { border-bottom: 1px solid var(--line); }
+.isec-h { display: flex; align-items: center; gap: 8px; margin: 0; font: inherit; }
+.isec-head { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 0; border: 0; background: none; text-align: left; font: 600 13px/1.25 var(--font-ui); color: var(--fg); cursor: pointer; }
+.isec-head::before { content: ''; flex: none; width: 0; height: 0; border-left: 5px solid var(--muted); border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform 0.12s; }
+.isec-head[aria-expanded="true"]::before { transform: rotate(90deg); }
+.isec-head:hover { color: var(--accent); }
+.isec-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.isec-count { flex: none; min-width: 18px; padding: 1px 6px; border-radius: 9px; background: var(--sunk); color: var(--muted); font-size: 11.5px; text-align: center; }
+.isec-body { padding: 0 0 14px; }
+.isec-body > .inspector.bare > .sec:first-child, .isec-body > .sec:first-child { margin-top: 4px; }
+.isec-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.isec-list button { white-space: normal; text-align: left; }
+.inspector.docked .insp-actions { margin-top: 14px; }
+
+/* a revealed section lands below the sticky name header, not under it */
+.inspector.docked .isec { scroll-margin-top: 96px; }

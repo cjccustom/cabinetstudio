@@ -89,9 +89,14 @@ interface State {
   undo: () => void;
   redo: () => void;
   select: (id: string | null, add?: boolean) => void;
-  /** The full editor open over the design (double-click an object): a cabinet or panel by id, or the ceiling. */
+  /** A room element shown in the docked inspector (the ceiling, ladder, lighting, sections, an opening). A cabinet
+   *  or panel is shown by selecting it instead, so `editing` is only ever one of those room elements (CS-654 W4). */
   editing: Editing | null;
+  /** Show something in the docked inspector: double-click, or a room item from Add. A cabinet or panel is selected;
+   *  `tab` (or the first section) is opened and scrolled to. */
   edit: (what: Editing | null) => void;
+  /** The inspector section to open and scroll to, bumped by each `edit` so asking twice scrolls twice. */
+  reveal: { section: string; n: number } | null;
   setView: (v: ViewMode) => void;
   /** The meeting screen (on the iPad, with the customer). Not saved. */
   meeting: boolean;
@@ -126,7 +131,13 @@ export const useStore = create<State>((set, get) => ({
   meeting: false,
   setMeeting: (meeting) => set({ meeting, selectedId: null, editing: null }),
   setPresent: (present) => set(present ? { present, selectedId: null, group: [], editing: null } : { present }),
-  edit: (editing) => get().present ? undefined : set(editing && (editing.kind === 'cabinet' || editing.kind === 'panel') ? { editing, selectedId: editing.id, group: [] } : { editing }),
+  reveal: null,
+  edit: (editing) => {
+    if (get().present) return;
+    if (!editing) { set({ editing: null }); return; }
+    const reveal = { section: editing.tab ?? (editing.kind === 'cabinet' ? 'size' : editing.kind), n: (get().reveal?.n ?? 0) + 1 };
+    set(editing.kind === 'cabinet' || editing.kind === 'panel' ? { editing: null, selectedId: editing.id, group: [], reveal } : { editing, selectedId: null, group: [], reveal });
+  },
   group: [],
   view: '3d',
   mode: (() => { try { const m = localStorage.getItem('cabinet-studio.mode'); return m === 'job' || m === 'money' || m === 'dash' || m === 'biz' || m === 'render' || m === 'clients' || m === 'drawings' || m === 'quote' || m === 'cutlist' || m === 'faceframe' || m === 'parts' || m === 'furniture' || m === 'settings' ? m : 'design'; } catch { return 'design'; } })(),
@@ -155,7 +166,8 @@ export const useStore = create<State>((set, get) => ({
   },
   select: (id, add) => {
     if (get().present) return;
-    if (!add || !id) { set({ selectedId: id, group: [] }); return; }
+    // Picking anything, or clicking away, also puts away a room element shown in the inspector
+    if (!add || !id) { set({ selectedId: id, group: [], editing: null }); return; }
     // Shift- or ⌘-click adds a cabinet to what's picked, or takes it back out
     const { group, selectedId } = get();
     const now = group.length ? group : selectedId ? [selectedId] : [];

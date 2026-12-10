@@ -91,6 +91,7 @@ check('keyMatches: "any" ignores modifiers', keyMatches({ key: 'delete', mod: 'a
 
 const s = useStore.getState();
 const cabs = s.project.cabinets;
+const ctxNone = { openDialog: () => undefined, toggleSearch: () => undefined };
 const reset = () => useStore.setState({ mode: 'design', selectedId: null, editing: null, group: [] } as never);
 reset();
 check('nothing picked: Delete, ⌘D and Escape do nothing', [key('Delete'), key('d', { meta: true }), key('Escape')].every((k) => actionForKey(k, false) === null));
@@ -100,9 +101,23 @@ check('Escape keeps its default; Delete does not', action('sel:clear').keepDefau
 check('keys are left to fields', actionForKey(key('Backspace'), true) === null);
 useStore.setState({ mode: 'quote' } as never);
 check('in another workspace the selection keys do nothing', actionForKey(key('Delete'), false) === null && actionForKey(key('Escape'), false) === null);
-useStore.setState({ mode: 'design', editing: { kind: 'cabinet', id: cabs[0].id } } as never);
-check('with the editor open the selection keys do nothing', actionForKey(key('Delete'), false) === null);
-useStore.setState({ editing: null } as never);
+// W4: double-click shows the cabinet in the docked inspector, no window in the way: it is simply picked
+useStore.setState({ mode: 'design', selectedId: null, reveal: null } as never);
+useStore.getState().edit({ kind: 'cabinet', id: cabs[0].id });
+{ const s = useStore.getState(); check('edit(cabinet) picks it, opens no editor and reveals Size & placement', s.selectedId === cabs[0].id && s.editing === null && s.reveal?.section === 'size' && s.reveal.n === 1); }
+check('…and the selection keys apply to it as to any pick', actionForKey(key('Delete'), false)?.id === 'sel:delete' && actionForKey(key('Escape'), false)?.id === 'sel:clear');
+useStore.getState().edit({ kind: 'cabinet', id: cabs[0].id, tab: 'top' });
+check('edit with a tab reveals that section, and asking again counts again', useStore.getState().reveal?.section === 'top' && useStore.getState().reveal?.n === 2);
+useStore.getState().edit({ kind: 'ceiling' });
+{ const s = useStore.getState(); check('edit(ceiling) shows the room element and lets go of the cabinet', s.editing?.kind === 'ceiling' && s.selectedId === null && s.reveal?.section === 'ceiling'); }
+check('Esc puts a room element away (Delete does nothing to it)', actionForKey(key('Escape'), false)?.id === 'sel:clear' && actionForKey(key('Delete'), false) === null);
+action('sel:clear').run(ctxNone);
+check('…back to the room', useStore.getState().editing === null && useStore.getState().selectedId === null);
+useStore.getState().edit({ kind: 'ladder' }); useStore.getState().select(cabs[1].id);
+check('picking a cabinet puts a room element away', useStore.getState().editing === null && useStore.getState().selectedId === cabs[1].id);
+useStore.setState({ present: true, selectedId: null } as never); useStore.getState().edit({ kind: 'cabinet', id: cabs[0].id });
+check('while presenting, nothing opens for editing', useStore.getState().selectedId === null && useStore.getState().editing === null);
+useStore.setState({ present: false, selectedId: cabs[0].id, editing: null } as never);
 useStore.setState({ group: [cabs[0].id, cabs[1].id] } as never);
 const many = actionForKey(key('Delete'), false) === null && actionForKey(key('d', { meta: true }), false) === null;
 check('a picked group: Delete and ⌘D do nothing, Escape lets go', many && actionForKey(key('Escape'), false)?.id === 'sel:clear');

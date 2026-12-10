@@ -35,7 +35,7 @@ import { lumberNames } from '../model/pricebook';
 import { corbelByCode, corbelCatalog, corbelLabel } from '../model/corbels';
 import { cabinetFixtures, cabLightLabel, hafeleFit, type CabLightKind } from '../model/cabinetLighting';
 
-const kindLabel = { base: 'Base cabinet', wall: 'Wall cabinet', tall: 'Tall cabinet', pilaster: 'Pilaster', shelf: 'Floating shelf', mantel: 'Fireplace mantel' };
+export const kindLabel = { base: 'Base cabinet', wall: 'Wall cabinet', tall: 'Tall cabinet', pilaster: 'Pilaster', shelf: 'Floating shelf', mantel: 'Fireplace mantel' };
 const rowTypes: { v: FaceRow['type']; label: string }[] = [
   { v: 'drawer', label: 'Drawer' },
   { v: 'doors', label: 'Doors' },
@@ -67,15 +67,13 @@ export function inspectorTabs(cab: Cabinet): { id: InspectorTab; label: string }
 /** Mouldings that suit a face frame rail or a pilaster band: panel and chair rail profiles. */
 const railMoldOptions = catalog.filter((p) => (p.category === 'Panel' || p.category === 'Chair Rail') && p.w <= 4).sort((a, b) => a.w - b.w);
 
-export function Inspector({ cab, issues, tab }: { cab: Cabinet; issues: string[]; tab?: InspectorTab | 'all' }) {
+export function Inspector({ cab, issues, tab, bare }: { cab: Cabinet; issues: string[]; tab?: InspectorTab | 'all'; /** One section of the docked inspector (W4): no name, issues or actions, which it shows once itself. */ bare?: boolean }) {
   const full = tab !== undefined;
   const show = (t: InspectorTab, quick = false) => tab === 'all' || tab === t || (!full && quick);
   // Parts detail stays tucked away until asked for; remembered for this browser
   const [showParts, setShowParts] = useState(() => { try { return localStorage.getItem('cabinet-studio.showParts') === '1'; } catch { return false; } });
   const toggleParts = (v: boolean) => { setShowParts(v); try { localStorage.setItem('cabinet-studio.showParts', v ? '1' : '0'); } catch { /* storage blocked */ } };
   const update = useStore((s) => s.updateCabinet);
-  const remove = useStore((s) => s.removeCabinet);
-  const duplicate = useStore((s) => s.duplicateCabinet);
   const settings = useStore((s) => s.project.settings);
   const room = useStore((s) => s.project.room);
   const all = useStore((s) => s.project.cabinets);
@@ -91,8 +89,8 @@ export function Inspector({ cab, issues, tab }: { cab: Cabinet; issues: string[]
   useEffect(() => setShrunk(0), [cab.id]);
 
   return (
-    <div className="inspector">
-      <div className="insp-head">
+    <div className={bare ? 'inspector bare' : 'inspector'}>
+      {!bare && <div className="insp-head">
         <input
           id="cab-name"
           className="name-input"
@@ -101,8 +99,8 @@ export function Inspector({ cab, issues, tab }: { cab: Cabinet; issues: string[]
           onChange={(e) => set({ name: e.target.value })}
         />
         <span className="kind">{kindLabel[cab.kind]}</span>
-      </div>
-      {issues.length > 0 && (
+      </div>}
+      {!bare && issues.length > 0 && (
         <ul className="issues">
           {issues.map((m) => <li key={m}>{m}</li>)}
         </ul>
@@ -600,8 +598,8 @@ export function Inspector({ cab, issues, tab }: { cab: Cabinet; issues: string[]
 
       {show('proposal') && <NotesSection cab={cab} set={set} />}
 
-      {!full && <button className="mini parts-toggle" onClick={() => useStore.getState().edit({ kind: 'cabinet', id: cab.id })}>All details, how it’s built, mouldings…</button>}
-      {!full && <p className="hint">Or double-click it in the 3D, plan or elevation view.</p>}
+      {!full && !bare && <button className="mini parts-toggle" onClick={() => useStore.getState().edit({ kind: 'cabinet', id: cab.id })}>All details, how it’s built, mouldings…</button>}
+      {!full && !bare && <p className="hint">Or double-click it in the 3D, plan or elevation view.</p>}
       {(tab === 'all' && showParts) || tab === 'parts' ? (
         <>
           <Section title="Cut parts">
@@ -615,6 +613,17 @@ export function Inspector({ cab, issues, tab }: { cab: Cabinet; issues: string[]
       ) : null}
       {tab === 'all' && <button id="toggle-parts" className="mini parts-toggle" aria-expanded={showParts} onClick={() => toggleParts(!showParts)}>{showParts ? 'Hide' : 'Show'} cut parts & Eagle order</button>}
 
+      {!bare && <CabinetActions cab={cab} />}
+    </div>
+  );
+}
+
+/** A cabinet's own actions: duplicate, hide, open doors, delete, save to My cabinets. Shown once, under its settings. */
+export function CabinetActions({ cab }: { cab: Cabinet }) {
+  const remove = useStore((s) => s.removeCabinet);
+  const duplicate = useStore((s) => s.duplicateCabinet);
+  return (
+    <>
       <div className="insp-actions">
         <button onClick={() => duplicate(cab.id)}>Duplicate</button>
         <button title="Hide it in the design view to see past it; Show hidden brings it back" onClick={() => { useNav.getState().hide(cab.id); useStore.getState().select(null); useStore.getState().edit(null); }}>Hide in view</button>
@@ -622,7 +631,7 @@ export function Inspector({ cab, issues, tab }: { cab: Cabinet; issues: string[]
         <button className="danger" onClick={() => remove(cab.id)}>Delete</button>
       </div>
       <SaveToMine cab={cab} />
-    </div>
+    </>
   );
 }
 

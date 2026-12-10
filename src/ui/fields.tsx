@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
+import { ISection, SectionHost } from './InspectorSection';
 import { fmt, parseLength } from '../units';
 
 /** A dimension box that reads and writes shop fractions (23 1/4, 23-1/4, 23.25, 2' 6"). */
@@ -46,7 +47,9 @@ export function LengthInput(props: {
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') { commit(); (e.target as HTMLInputElement).blur(); }
+        // Enter leaves the box, and leaving commits: once, so one edit is one undo step (it used to commit
+        // here and again on the blur, two steps for one change)
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
         if (e.key === 'Escape') { setText(shown); setBad(false); (e.target as HTMLInputElement).blur(); }
       }}
     />
@@ -64,6 +67,9 @@ export function Field({ label, htmlFor, children, hint }: { label: string; htmlF
 }
 
 export function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
+  // In the docked inspector's panel and group views, each section folds (CS-654 W4)
+  const host = useContext(SectionHost);
+  if (host) return <ISection id={`${host.prefix}:${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`.slice(0, 40)} title={title} defaultOpen aside={aside}>{children}</ISection>;
   return (
     <section className="sec">
       <header>
