@@ -221,3 +221,9 @@ See [M2-B handoff](M2B-HANDOFF.md) for evidence and remaining coverage.
 - **Verified independently.** Delegate-fence invalidation and floor grouping policy, estimated opening and dimension geometry, byte-exact transferred scan attachments from iPhone through one iPad return to desktop approval, and stale workspace rejection.
 - **Verified locally.** Build 3 compiles, links and verifies as a signed development bundle for iPhone and iPad. No physical app was replaced.
 - **Outstanding native acceptance.** Actual RoomPlan delegate behavior, interruption recovery, AirDrop, combined rendering and fresh camera use. Surveyed cross-floor alignment and production identity are separate gates.
+
+## M3-D.11 · Consolidated Build 5 hardware gates
+
+- **Accepted for the sampled records.** Build 5 installed in place on both devices. The owner confirmed direct launch, Projects navigation and a previous fictional record on each device.
+- **Verified on the isolated fixture.** Durable Mac enrollments survived resumption. Finder delivered distinct, expiring mobile invitations by AirDrop. Owner-authenticated publication generated a valid signed receipt matching the exact issued CSX at feed sequence 1.
+- **Pending physical evidence.** Mobile enrollment and synchronized project intake, verified continuous two-room RoomPlan capture and delegate ownership, iPad scan intake and sync following relaunch, and approval of one exact desktop visit return. Build 5 remains the signed candidate pending the hardware gate.

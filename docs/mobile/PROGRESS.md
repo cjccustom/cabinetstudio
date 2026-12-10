@@ -164,3 +164,8 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 - Updated the iPhone Lab in place first. The owner verified Projects, navigation and a saved fictional record. Updated the iPad in place after that check. Device Hub received a security denial for its iPad launch request. The owner then opened Projects and a saved fictional record directly on the iPad.
 - Verified the signed artifact and iPad profile registration. Opened exact fictional Workspace 1 in the signed desktop application, verified pinned TLS on the isolated LAN, enrolled the Mac work key, and queued the fictional issue. Mac owner unlock and separate review enrollment succeeded. The exact issue reached the publication prompt. Publication and device enrollment remain pending, and the isolated listener was stopped with its checkpoint retained. The [remaining hardware gates](M3D11-PHYSICAL-COMMISSIONING.md) and [W9 exchange requirements](W9-SCAN-TO-DESIGN-REQUIREMENTS.md) are recorded.
+
+## M3-D.11 · Fixture resumption and scan-to-design planning · December 9, 2026 Eastern
+
+- Resumed the existing isolated fixture with its Mac enrollments intact. Finder confirmed delivery of both expiring mobile invitation files, and owner-authenticated publication produced a verified project receipt at feed sequence 1. The receipt digest matched the original issued CSX. See the [physical checkpoint](M3D11-PHYSICAL-COMMISSIONING.md) for actual hardware outcomes and the remaining workflow.
+- Documented [pinned-trust QR enrollment](QR-DEVICE-ENROLLMENT-EVALUATION.md) and [scan-to-design architecture](SCAN-TO-DESIGN-ARCHITECTURE.md). Refreshed the W9 integration boundary against Claude’s W2 revision and kept geometry editing separate from manual CSX reference review.

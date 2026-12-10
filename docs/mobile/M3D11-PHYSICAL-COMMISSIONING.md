@@ -14,6 +14,14 @@ The signed artifact is Cabinet Studio Lab Build 5, bundle identifier `com.cjccus
 
 The app updates used Device Hub’s in-place installation path. Cabinet Consult, Shop Clock and their storage were outside the operation. Production accounts, customer records, and labor data were outside the fixture. Build 5 remains the signed candidate until the hardware gate passes.
 
+## Resumed isolated fixture
+
+The existing private-LAN fixture restarted from its durable store with the same pinned TLS authority and receipt-signing key, both Mac device registrations and the original pending project candidate. Finder reported each device-specific invitation **Sent** to the correct owner device via Contacts Only AirDrop. The invitations were refreshed in place and retained their five-minute, single-use scope. [QR evaluation](QR-DEVICE-ENROLLMENT-EVALUATION.md) covers a future native intake path using explicit pinned trust.
+
+After the initial approval attempt left the candidate pending, Exchange Desk reopened the exact reviewed candidate for a fresh short-lived challenge. With Mac owner authentication, the ledger published the project at sequence 1. Independent verification checked the receipt signature against the existing pinned receipt public key and matched its SHA-256 to the exact issued CSX.
+
+The first delivered pair expired with zero mobile registrations observed. The two Mac registrations and project publication persisted. On resumption, have both Lab file pickers ready before sending fresh files so the five-minute window is spent on intake. A file marked Sent by Finder establishes delivery only. Mobile Keychain retention needs a real relaunch followed by authenticated sync with the same registration.
+
 ## Remaining owner interval
 
 Use the [prepared M3-D.11 workflow](M3D11-COMMISSIONING-HANDOFF.md#isolated-physical-acceptance). After both devices open Lab on the isolated network, use one fictional consultation to cover the remaining gates. The owner handles the physical scan and system trust or authentication prompts. The operator starts the pinned-TLS fixture, transfers the app-specific disposable invitations locally, drives the signed desktop review, and verifies metadata, receipts and original asset hashes. Refresh expired invitations without replacing an existing device credential.

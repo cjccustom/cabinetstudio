@@ -1,6 +1,6 @@
 # W9 workspace integration and scan-to-design requirements
 
-Desktop coordination reference: `sprint/ui-workspace` at `fb620be3b08cc47113238c281b7badad2499aa52`. Mobile review baseline: `365f82d1aa7d9aba5b611d0a183dfa612316e901`. The requirements below are for Claude’s W9 implementation and the next design phase.
+Desktop coordination reference: `sprint/ui-workspace` at the W2 checkpoint `f35b4f97fecd7cdf88f0ccf79471f745ef0a0303`. Mobile review baseline: `365f82d1aa7d9aba5b611d0a183dfa612316e901`. The requirements below are for Claude’s W9 implementation and the next design phase.
 
 ## W9 manual exchange
 
@@ -22,3 +22,5 @@ Desktop coordination reference: `sprint/ui-workspace` at `fb620be3b08cc47113238c
 Design a separate proposal step that maps selected walls, openings and verified measurements into an editable draft. The owner should see the exact scan revision, alignment and changes before applying them. Use deterministic object mapping, protect existing coordinates and user geometry, and make the operation undoable and idempotent. A newer scan revision must prompt for comparison. It must not replace a survey, generated design, or prior reference automatically.
 
 First cover the workflow with synthetic fixtures for independent captures, a shared-space multi-room capture, multiple floors, missing opening parents, and conflicting verified measurements. Keep generated proposals separate from approved design and manufacturing releases. Carry measurement provenance and distinguish scan estimates from independently verified inputs. The physical commissioning run verifies capture and exchange behavior. It does not independently establish dimensional accuracy.
+
+The [scan-to-design architecture](SCAN-TO-DESIGN-ARCHITECTURE.md) details the normalization, conversion, proposal and field-verification boundaries against the current desktop room model.
