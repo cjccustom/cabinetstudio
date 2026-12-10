@@ -680,3 +680,10 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **Not verified:** real MacBook display, trackpad, GPU, iPad touch; large-job timing on real hardware (W8).
 - **Next action:** independent review of W5. W6 (other workspaces) not started.
 
+
+## 2026-12-10: CS-654 W6, remaining workspaces (owner provisionally accepted W5 at 91c41af; W6–W8 assigned together)
+
+- **Last safe commit:** the W6 verification commit that records this entry (code `9769df2` before it). Pushed to `sprint/ui-workspace`; not merged or deployed. No financial changes.
+- **Changed files:** new src/ui/Orders.tsx; src/App.tsx (right panel is the inspector only; Shop › Orders), src/store.ts and src/ui/shell.ts (the `orders` stage), src/ui/actions.ts (Go to Orders), src/ui/DockedInspector.tsx (Orders / Cut list for this job), src/ui/Drawings.tsx, src/ui/Business.tsx, src/ui/Clients.tsx, src/ui/fields.tsx and src/ui/Release.tsx (named site-measurement inputs), src/styles.css; scripts browser-shell, check-layout, check-workspace, nav; docs IMPLEMENTATION-PLAN (W6 as built), inventory-map.json, VERIFICATION.md, ui-workspace/w6 screenshots; ui-workspace/W9-JOINT-PLAN.md (draft, finished at the end of W8).
+- **Tests:** `check:shell` 123/0; `check:usability` 0 findings (45 views); `check:layout` 72/1 → the three retired names mapped (rerun on the W7 build); `check:browser-design` 15/15; `check:browser-2d` 15/15; `check:browser-present` 25/25; `check:inspector` 197/0; `npm test`, `check:design` 72, `check:drawings` 45, `check:costs` 43/0, `check:presentation` 62, `check:failures` 22, `check:workspace` 81/0; tsc clean.
+- **Next action:** W7 (interface consistency), then W8, then the consolidated gate.
