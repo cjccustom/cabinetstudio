@@ -147,7 +147,7 @@ export function PartBuilder() {
                     <Field label="Your cost per lineal foot ($)" htmlFor="pb-cpf"><input id="pb-cpf" inputMode="decimal" value={draft.costPerFoot ?? ''} placeholder="$/ft" onChange={(e) => put({ costPerFoot: e.target.value.trim() === '' ? undefined : Math.max(0, Number(e.target.value) || 0) })} /></Field>
                     <Field label="Hours to grind knives or set up (once)" htmlFor="pb-tpl"><input id="pb-tpl" inputMode="decimal" value={draft.templateHours} onChange={(e) => put({ templateHours: Math.max(0, Number(e.target.value) || 0) })} /></Field>
                   </div>
-                  <p className="hint">The cost per foot is stock and machine time to run it; it becomes this moulding’s price on a job’s Orders tab (you can still change it there per job). About {(partArea(draft) / 144).toFixed(3)} board feet per lineal foot in the finished profile, before waste.</p>
+                  <p className="hint">The cost per foot is stock and machine time to run it; it becomes this moulding’s price in a job’s Shop › Orders (you can still change it there per job). About {(partArea(draft) / 144).toFixed(3)} board feet per lineal foot in the finished profile, before waste.</p>
                 </>
               ) : (
                 <>
@@ -194,7 +194,7 @@ export function PartBuilder() {
               </div>
               {msg && <p className="ok">{msg}</p>}
               {mould
-                ? <p className="hint">To use it: save it, then in Design pick a cabinet (or the room trim) and press its moulding’s profile button, for example <b>Crown</b>, <b>Light rail</b> or <b>Base</b>. It’s listed at the top under <b>Your mouldings</b>. It runs in the 3D and the drawings, and the lineal feet go on the Orders tab at your cost per foot.</p>
+                ? <p className="hint">To use it: save it, then in Design pick a cabinet (or the room trim) and press its moulding’s profile button, for example <b>Crown</b>, <b>Light rail</b> or <b>Base</b>. It’s listed at the top under <b>Your mouldings</b>. It runs in the 3D and the drawings, and the lineal feet go in Shop › Orders at your cost per foot.</p>
                 : <p className="hint">To use it: save it, then in Design pick a mantel or floating shelf and choose it under <b>Corbel</b>. It goes into the 3D, the drawings, the cut list and the quote (its hours each, and the template once).</p>}
             </div>
           </aside>

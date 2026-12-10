@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { useStore } from '../store';
 import { usePrefs } from './workspacePrefs';
 import { entryMode, workspaceOf, workspaces, type WorkspaceId } from './shell';
-import { action, tooltip, type ActionContext } from './actions';
+import { action, keyText, tooltip, type ActionContext } from './actions';
 import { MenuButton } from './Menu';
 import { ShopPanel } from './Sidebar';
 
@@ -60,11 +60,11 @@ export function StageTabs() {
 }
 
 export function FileMenu({ ctx }: { ctx: ActionContext }) {
-  const items = ['act:file', 'act:save', 'act:new', 'act:present'].map((id, i) => {
+  const items = ['act:file', 'act:save', 'act:new', 'act:present', 'act:keys'].map((id, i) => {
     const a = action(id);
-    return { id, label: a.label, keyLabel: a.keyLabel, title: tooltip(a), sep: i === 3, run: () => a.run(ctx) };
+    return { id, label: a.label, keyLabel: a.keyLabel && keyText(a.keyLabel), title: tooltip(a), sep: i === 3 || i === 4, run: () => a.run(ctx) };
   });
-  return <MenuButton label="File" title="Project file, save to Dropbox, new job, present" items={items} align="right" className="file-menu" />;
+  return <MenuButton label="File" title="Project file, save to Dropbox, new job, present, keyboard shortcuts" items={items} align="right" className="file-menu" />;
 }
 
 export function SearchButton({ ctx }: { ctx: ActionContext }) {

@@ -440,7 +440,7 @@ export function Inspector({ cab, issues, tab, bare }: { cab: Cabinet; issues: st
           </div>
           {cab.topKind === 'wood' && cab.countertop && <p className="hint">Solid wood tops and bench seats go on the Solid wood list with board feet to buy, priced from A&M’s list for the species.</p>}
           {cab.countertop && <TopRunNote cab={cab} set={set} />}
-          {cab.topKind === 'paint' && cab.countertop && <p className="hint">3/4" paint-grade plywood on the sheet cutlist; the 3/4" × 1 1/4" edging (front and exposed ends) on the Solid wood list. The edging drops 1/2" over the top rail, so the case and its top rail are 1/2" taller than with a 1 1/4" wood top; switching tops adjusts both.</p>}
+          {cab.topKind === 'paint' && cab.countertop && <p className="hint">3/4" paint-grade plywood on the sheet cut list; the 3/4" × 1 1/4" edging (front and exposed ends) on the Solid wood list. The edging drops 1/2" over the top rail, so the case and its top rail are 1/2" taller than with a 1 1/4" wood top; switching tops adjusts both.</p>}
           {cab.countertop && (
             <div style={{ marginTop: 8 }}>
               <label className="check-inline"><input id="cab-cushion" type="checkbox" checked={!!cab.cushion} onChange={(e) => set({ cushion: e.target.checked ? { thickness: 3, edge: 'boxed' } : undefined })} /> Custom seat cushion on top</label>
@@ -536,7 +536,7 @@ export function Inspector({ cab, issues, tab, bare }: { cab: Cabinet; issues: st
             <p className="hint">Solid stock centered on the joint, this cabinet’s height only: from {cab.kind === 'wall' ? 'its bottom' : 'the top of its base'} up {cab.crownBuild?.subCrown ? 'into the sub-crown' : 'to its top (add a sub-crown under Crown build to die it into one)'}.</p>
           </div>
         )}
-        <p className="hint">Runs across the face and returns to the wall on exposed ends. Lineal footage and cost are on the Orders tab.</p>
+        <p className="hint">Runs across the face and returns to the wall on exposed ends. Lineal footage and cost are in Shop › Orders.</p>
       </Section>}
 
       {show('build') && cab.kind !== 'mantel' && <OverridesSection cabs={[cab]} settings={settings} />}
@@ -656,7 +656,7 @@ function TopRunNote({ cab, set }: { cab: Cabinet; set: (p: Partial<Cabinet>) => 
   );
 }
 
-/** LED lighting built into this cabinet; parts, prices and the electrician's sheet are on the Orders tab. */
+/** LED lighting built into this cabinet; parts, prices and the electrician's sheet are in Shop › Orders. */
 function LightingSection({ cab, set }: { cab: Cabinet; set: (p: Partial<Cabinet>) => void }) {
   const project = useStore((s) => s.project);
   const open = cab.rows.some((r) => isOpenRow(r.type, r.covered));
@@ -674,8 +674,8 @@ function LightingSection({ cab, set }: { cab: Cabinet; set: (p: Partial<Cabinet>
       {kinds.map((k) => (
         <label key={k} className="check-inline" style={{ display: "flex", gap: 6, margin: "4px 0" }}><input type="checkbox" checked={on.includes(k)} onChange={() => toggle(k)} /> {cabLightLabel[k]}</label>
       ))}
-      {fx.length > 0 && <p className="hint">{fx.map((f) => (f.length ? `${f.count} × ${fmt(f.length)} strip` : `${f.count} puck${f.count > 1 ? 's' : ''}`)).join(', ')} · about {Math.round(fx.reduce((t, f) => t + f.watts, 0))} W. Parts, prices and the electrician’s sheet are on the Orders tab.</p>}
-      {on.includes('shelves') && <p className="hint">Each adjustable shelf in the open sections gets a solid drop edge with the LED groove behind it, and the case sides get the bus bar channels: on the cut list and shop drawings. Tick the strip in the top of each section too for a fixed light there. Groove sizes, intensity and article numbers are on the Orders tab.</p>}
+      {fx.length > 0 && <p className="hint">{fx.map((f) => (f.length ? `${f.count} × ${fmt(f.length)} strip` : `${f.count} puck${f.count > 1 ? 's' : ''}`)).join(', ')} · about {Math.round(fx.reduce((t, f) => t + f.watts, 0))} W. Parts, prices and the electrician’s sheet are in Shop › Orders.</p>}
+      {on.includes('shelves') && <p className="hint">Each adjustable shelf in the open sections gets a solid drop edge with the LED groove behind it, and the case sides get the bus bar channels: on the cut list and shop drawings. Tick the strip in the top of each section too for a fixed light there. Groove sizes, intensity and article numbers are in Shop › Orders.</p>}
       {fit.map((f, i) => (
         <p key={i} className={f.stock ? 'hint' : 'warn'}>
           Shelves {fmt(f.length)} long: {f.stock ? `a stock ${f.bar}" Häfele bar.` : f.bar ? `custom bars, or make this cabinet ${fmt(f.widthFor!)} wide for stock ${f.bar}" bars.` : 'custom bars.'}
@@ -1044,7 +1044,7 @@ function PilasterSection({ cab, set }: { cab: Cabinet; set: (patch: Partial<Cabi
       )}
       <p className="hint">
         {ps.face === 'shop'
-          ? `Stiles and rails from ${ps.species ? ps.species.toLowerCase() : 'the face frame stock'} (on the Solid wood list), with ${pilasterSections(cab).length} MDF panel${pilasterSections(cab).length > 1 ? 's' : ''} let into a rabbet from the back (on the sheet cutlist), on a 3/4" plywood box.`
+          ? `Stiles and rails from ${ps.species ? ps.species.toLowerCase() : 'the face frame stock'} (on the Solid wood list), with ${pilasterSections(cab).length} MDF panel${pilasterSections(cab).length > 1 ? 's' : ''} let into a rabbet from the back (on the sheet cut list), on a 3/4" plywood box.`
           : `${pilasterSections(cab).length} recessed panel${pilasterSections(cab).length > 1 ? 's' : ''} ordered from Eagle in the job’s door style, on a 3/4" plywood box.`} Depth runs from the wall to the panel face; set it so the pilaster stands proud of the cabinets beside it. Base moulding and crown wrap it and return to the neighbours.
       </p>
     </Section>
@@ -1133,10 +1133,10 @@ function FloatingShelfSection({ cab, set }: { cab: Cabinet; set: (patch: Partial
           );
         })}
       </div>
-      <p className="hint">{bracketCount(cab)} × {bracketLength(cab)}" brackets (<a href={bracketProduct.url} target="_blank" rel="noreferrer">Amazon</a>), on studs at 16" centers unless set; the bracket is 2" shorter than the shelf is deep. {finishedEnds(ends) === 2 ? 'Both ends finished.' : finishedEnds(ends) === 1 ? 'One finished end.' : 'No finished ends.'} Bracket price is on the Quote tab.</p>
+      <p className="hint">{bracketCount(cab)} × {bracketLength(cab)}" brackets (<a href={bracketProduct.url} target="_blank" rel="noreferrer">Amazon</a>), on studs at 16" centers unless set; the bracket is 2" shorter than the shelf is deep. {finishedEnds(ends) === 2 ? 'Both ends finished.' : finishedEnds(ends) === 1 ? 'One finished end.' : 'No finished ends.'} Bracket price is in Estimate.</p>
       {gap < 0.375 && <p className="warn">Only {fmt(gap)} between the top and bottom for the bracket. Make the shelf thicker.</p>}
       <p className="hint">
-        {fmt(settings.boxThickness)} plywood top and bottom ({shelfPly(cab, settings)}, on the sheet cutlist) with the solid face{ends.left || ends.right ? ' and end caps' : ''} mitered to them, leaving {fmt(gap)} for the bracket.
+        {fmt(settings.boxThickness)} plywood top and bottom ({shelfPly(cab, settings)}, on the sheet cut list) with the solid face{ends.left || ends.right ? ' and end caps' : ''} mitered to them, leaving {fmt(gap)} for the bracket.
         {f.grade === 'paint' ? ' Solid stock comes from the face frame stock.' : ` Solid stock is ${settings.woodSpecies} on the Solid wood list.`}
       </p>
     </Section>

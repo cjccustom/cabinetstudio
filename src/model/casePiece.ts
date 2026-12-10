@@ -396,7 +396,7 @@ export function caseEstimate(c: CasePiece, p: Project): { hours: { label: string
   const byComponent = hasSpeciesChoices(c.components) || p.quote?.calc?.caseMaterials === 2 ? caseMaterialsBuilt(c, p, sp) : null;
   const materials: { label: string; cost: number; detail: string; missing?: string }[] = [
     ...(byComponent ?? []),
-    ...(byComponent ? [] : [{ label: `Plywood (${sheetMat.replace(/^3\/4" /, '')})`, cost: sheets * sheetPrice + 45, detail: `${sheets} sheet${sheets > 1 ? 's' : ''}, plus a 1/4" back`, ...(sheetPrice ? {} : { missing: `Enter a price for ${sheetMat} (price book or Sheet cutlist)` }) },
+    ...(byComponent ? [] : [{ label: `Plywood (${sheetMat.replace(/^3\/4" /, '')})`, cost: sheets * sheetPrice + 45, detail: `${sheets} sheet${sheets > 1 ? 's' : ''}, plus a 1/4" back`, ...(sheetPrice ? {} : { missing: `Enter a price for ${sheetMat} (price book or Shop › Cut lists)` }) },
     { label: `${sp} lumber`, cost: solidBF * perBF, detail: `about ${Math.ceil(solidBF)} BF${perBF ? ` at $${perBF.toFixed(2)}/BF${c.pricePerBF ? '' : ' (A&M list)'}` : ''}`, ...(perBF ? {} : { missing: `Enter a $/BF for ${sp.toLowerCase()}` }) }]),
     { label: 'Glue, fasteners, abrasives', cost: 25 + 5 * (drawers + doors), detail: 'screws, glue, sandpaper, shelf pins, figure-8s' },
   ];
@@ -476,7 +476,7 @@ export function caseMaterialsBuilt(c: CasePiece, p: Project, showSp: string): { 
     const area = mine.reduce((t, x) => t + x.qty * x.l * x.w, 0) * 1.25;
     const n = Math.max(1, Math.ceil(area / (48 * 96)));
     const price = sheetPriceOf(p, mat);
-    lines.push({ label: `Plywood (${mat})`, cost: n * price, detail: `${n} sheet${n > 1 ? 's' : ''} (${[...new Set(mine.map((x) => x.name))].join(', ')})`, ...(price ? {} : { missing: `Enter a price for ${mat} (price book or Sheet cutlist)` }) });
+    lines.push({ label: `Plywood (${mat})`, cost: n * price, detail: `${n} sheet${n > 1 ? 's' : ''} (${[...new Set(mine.map((x) => x.name))].join(', ')})`, ...(price ? {} : { missing: `Enter a price for ${mat} (price book or Shop › Cut lists)` }) });
   }
   const solids = k.components.filter((x) => x.stock === 'solid' && x.qty > 0);
   const bfBy = new Map<string, { bf: number; names: Set<string> }>();

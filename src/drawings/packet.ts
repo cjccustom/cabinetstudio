@@ -73,7 +73,7 @@ function cutSheets(p: Project, s: DrawingSettings, sheets: Sheet[], results: Mat
     });
     if (m.unplaced.length) {
       out.push(packetSheet(p, s, num([...sheets, ...out], pre), `Cut diagram: ${m.material}, won’t fit`, 'No scale', html({ x: A.x, y: A.y, w: A.w, h: A.h },
-        `<h2>${esc(m.material)}: parts that don’t fit any stock sheet</h2><ul>${m.unplaced.map((u) => `<li>${esc(u.label)}: ${fmt(u.length)} × ${fmt(u.width)}</li>`).join('')}</ul><p>Add longer stock in the Sheet cutlist, or turn grain off for these parts.</p>`, fs)));
+        `<h2>${esc(m.material)}: parts that don’t fit any stock sheet</h2><ul>${m.unplaced.map((u) => `<li>${esc(u.label)}: ${fmt(u.length)} × ${fmt(u.width)}</li>`).join('')}</ul><p>Add longer stock in Shop › Cut lists, or turn grain off for these parts.</p>`, fs)));
     }
   }
   return out;

@@ -318,7 +318,7 @@ export function JobMain() {
         <div className="job-start">
           <h2>{project.name}</h2>
           {project.shopJobId && shop.mode !== 'loading' && <p className="warn">This design’s clock job was deleted.</p>}
-          <p>{deposit ? `Deposit received ${new Date(deposit + 'T12:00').toLocaleDateString()}.` : 'No deposit recorded yet (Orders tab). Usually you’d start the job once it’s sold.'}</p>
+          <p>{deposit ? `Deposit received ${new Date(deposit + 'T12:00').toLocaleDateString()}.` : 'No deposit recorded yet (Shop › Orders). Usually you’d start the job once it’s sold.'}</p>
           <div className="stats">
             <Stat label="Quote" value={money(nums.quote)} />
             <Stat label="Materials" value={money(nums.materials)} />
@@ -410,7 +410,7 @@ export function JobMain() {
           </tbody>
         </table>
       </div>
-      <p className="hint">The estimate is the Quote tab’s labor standards. Material runs, milling and finishing are counted inside casework there; once a few jobs are logged here, the standards can be set from your real hours.</p>
+      <p className="hint">The estimate uses Estimate’s labor standards. Material runs, milling and finishing are counted inside casework there; once a few jobs are logged here, the standards can be set from your real hours.</p>
 
       <h3>Time log</h3>
       {[...days].map(([k, es]) => (

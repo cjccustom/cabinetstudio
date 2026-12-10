@@ -3,7 +3,7 @@
 // design view or a row of the outline, or with the menu key / Shift+F10 on an outline row.
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
-import { contextActions, type Action } from './actions';
+import { contextActions, keyText, type Action } from './actions';
 
 interface MenuState { at: { x: number; y: number } | null; open: (x: number, y: number) => void; close: () => void }
 export const useContextMenu = create<MenuState>((set) => ({
@@ -49,7 +49,7 @@ export function ContextMenu({ run }: { run: (a: Action) => void }) {
         <button key={a.id} role="menuitem" className={`ctx-item${i > 0 && items[i - 1].group !== a.group ? ' sep' : ''}${a.id === 'sel:delete' ? ' danger' : ''}`}
           onClick={() => { close(); (back.current as HTMLElement | null)?.focus?.(); run(a); }}>
           <span>{a.label}</span>
-          {a.keyLabel && <kbd>{a.keyLabel}</kbd>}
+          {a.keyLabel && <kbd>{keyText(a.keyLabel)}</kbd>}
         </button>
       ))}
     </div>

@@ -159,7 +159,7 @@ export function PhotoRoomDialog({ onClose, scan }: { onClose: () => void; scan?:
               {draft.floor && <li>Floor: {draft.floor}</li>}
             </ul>
             <p className="hint">Profiles are the closest stock Brosco or A&M match by size; pick the exact ones in the Room panel.</p>
-            {scan && scanMeasurements(scan).length > 0 && <p className="hint">{scanMeasurements(scan).length} site measurement{scanMeasurements(scan).length > 1 ? 's' : ''} from Room Scan go into the job’s measurements (Clients tab) when you apply.</p>}
+            {scan && scanMeasurements(scan).length > 0 && <p className="hint">{scanMeasurements(scan).length} site measurement{scanMeasurements(scan).length > 1 ? 's' : ''} from Room Scan go into the job’s measurements (Clients) when you apply.</p>}
             {draft.notes.length > 0 && (<><h3 className="pr-h">To check on site</h3><ul className="assembly">{draft.notes.map((n) => <li key={n}>{n}</li>)}</ul></>)}
             {(project.openings?.length ?? 0) > 0 && (
               <label className="check-inline"><input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} /> Replace the {project.openings!.length} door{project.openings!.length > 1 ? 's' : ''} and window{project.openings!.length > 1 ? 's' : ''} already in the design</label>

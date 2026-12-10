@@ -15,7 +15,7 @@ type Mode = Parameters<ReturnType<typeof useStore.getState>['setMode']>[0];
 
 /** What an action may need from the app shell (dialogs live there). */
 export interface ActionContext {
-  openDialog: (kind: 'file' | 'new' | 'drawer') => void;
+  openDialog: (kind: 'file' | 'new' | 'drawer' | 'keys') => void;
   toggleSearch: () => void;
 }
 
@@ -62,6 +62,7 @@ export const actions: Action[] = [
   { id: 'act:undo', label: 'Undo', group: 'Action', keywords: '⌘Z', keyLabel: '⌘Z', keys: [{ key: 'z', mod: true, shift: false }], where: ['header', 'palette', 'shortcut'], run: () => st().undo() },
   { id: 'act:redo', label: 'Redo', group: 'Action', keywords: '⇧⌘Z', keyLabel: '⇧⌘Z', keys: [{ key: 'z', mod: true, shift: true }], where: ['header', 'palette', 'shortcut'], run: () => st().redo() },
   { id: 'act:search', label: 'Search and run', group: 'Action', keyLabel: '⌘K', keys: [{ key: 'k', mod: true }], inFields: true, where: ['shortcut'], run: (c) => c.toggleSearch() },
+  { id: 'act:keys', label: 'Keyboard shortcuts', group: 'Action', keywords: 'keys help cheat sheet hotkeys', keyLabel: '?', keys: [{ key: '?', mod: false }], where: ['shortcut', 'palette', 'menu'], hint: 'Every key, from the same list the buttons and menus use.', run: (c) => c.openDialog('keys') },
   { id: 'act:save', label: 'Save to Dropbox', group: 'Action', where: ['palette'], run: () => void saveToDropbox() },
   { id: 'act:file', label: 'Project file (copy, open, recovery copies)', group: 'Action', keywords: 'backup snapshot', where: ['header', 'palette'], run: (c) => c.openDialog('file') },
   { id: 'act:new', label: 'New job', group: 'Action', keywords: 'blank sample start', where: ['header', 'palette'], run: (c) => c.openDialog('new') },
@@ -116,9 +117,39 @@ export function togglePanel(side: 'left' | 'right') {
 const byId = new Map(actions.map((a) => [a.id, a]));
 export const action = (id: string): Action => { const a = byId.get(id); if (!a) throw new Error(`No action ${id}`); return a; };
 
+/** Whether keys are shown the Mac way (⌘, ⇧, ⌫) or spelled out (Ctrl+, Shift+, Delete). */
+export const isMac = (): boolean => {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return true;
+  const n = navigator as Navigator & { userAgentData?: { platform?: string } };
+  return /mac|iphone|ipad|ipod/i.test(n.userAgentData?.platform || n.platform || n.userAgent || '');
+};
+/** A key label as this device writes it: "⇧⌘Z" stays on a Mac, "Shift+Ctrl+Z" elsewhere. */
+export function keyText(label: string, mac = isMac()): string {
+  if (mac) return label;
+  return label.replace(/⇧/g, 'Shift+').replace(/⌘/g, 'Ctrl+').replace(/⌫/g, 'Delete');
+}
+
 /** "Label (key)", then the hint: the one form every tooltip takes. */
-export function tooltip(a: Action): string {
-  return `${a.label}${a.keyLabel ? ` (${a.keyLabel})` : ''}${a.hint ? ` · ${a.hint}` : ''}`;
+export function tooltip(a: Action, label = a.label): string {
+  return `${label}${a.keyLabel ? ` (${keyText(a.keyLabel)})` : ''}${a.hint ? ` · ${a.hint}` : ''}`;
+}
+
+/** Keys the app answers outside the action list (moving, picking, the outline), for the shortcut sheet. */
+export const otherKeys: [string, string, string][] = [
+  ['Selection', '← → ↑ ↓', 'Move what is picked 1/16" (with ⇧, 1")'],
+  ['Selection', '⇧-click', 'Add to what is picked'],
+  ['Selection', '⇧F10', 'Open the context menu for the focused row'],
+  ['Outline', '↑ ↓ ← → Home End', 'Move through the outline; → opens a group, ← shuts it'],
+  ['Outline', 'Enter', 'Pick the row; on a wall, show its elevation'],
+];
+
+/** The shortcut sheet: every listed key, grouped, in registry order (only ones that have a key). */
+export function shortcutSheet(): { group: string; rows: { label: string; key: string }[] }[] {
+  const out = new Map<string, { label: string; key: string }[]>();
+  const add = (g: string, label: string, key: string) => { if (!out.has(g)) out.set(g, []); out.get(g)!.push({ label, key: keyText(key) }); };
+  for (const a of actions) if (a.keyLabel && a.where.includes('shortcut')) add(a.group === 'Tab' ? 'Go to' : a.group, a.label, a.keyLabel);
+  for (const [g, k, label] of otherKeys) add(g, label, k);
+  return [...out].map(([group, rows]) => ({ group, rows }));
 }
 
 export interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey?: boolean }

@@ -145,7 +145,7 @@ The complete settings, including nested ones (price books, per-item overrides), 
         sheets.push({ room: r.roomName ?? 'Room', kerf: data.options, materials: res.map((m) => ({ material: m.material, sheets: m.sheets.length, stock: [...new Set(m.sheets.map((s) => `${(s as { stock: { length: number; width: number } }).stock.length}×${(s as { stock: { length: number; width: number } }).stock.width}`))], unplaced: m.unplaced.map((u) => u.label) })) });
       }
       out('cutlist.csv', csv(cut));
-      out('sheets.json', json({ note: 'Sheets used per material, from the app’s optimizer (layouts in the app’s Sheet cutlist tab).', rooms: sheets }));
+      out('sheets.json', json({ note: 'Sheets used per material, from the app’s optimizer (layouts in the app’s Shop › Cut lists).', rooms: sheets }));
       const wood = rooms.flatMap((r) => woodPieces(r));
       const ff = rooms.flatMap((r) => faceFramePieces(r));
       const stock = ffStockOf(p);

@@ -160,7 +160,7 @@ function OwnerCards({ due }: { due: number }) {
   return (
     <>
       <div className="dash-cards">
-        <div className="qs-card"><span className="qs-label">Cash on hand</span><span className="qs-num">{o.cash ? money(o.cash.amount) : '—'}</span><span className="muted">{o.cash ? `as of ${o.cash.asOf}` : 'type it in on the Business tab'}</span></div>
+        <div className="qs-card"><span className="qs-label">Cash on hand</span><span className="qs-num">{o.cash ? money(o.cash.amount) : '—'}</span><span className="muted">{o.cash ? `as of ${o.cash.asOf}` : 'type it in under Planning & books'}</span></div>
         <div className="qs-card"><span className="qs-label">Coming in · going out (30 days)</span><span className="qs-num">{money(due)} · {money(out)}</span><span className="muted">payments due · orders and bills committed</span></div>
         <div className="qs-card"><span className="qs-label">Your production hours left (4 wk)</span><span className={`qs-num${left.left < 0 ? ' warn-text' : ''}`}>{Math.round(left.left)} h</span><span className="muted">{Math.round(left.available)} available, {Math.round(left.planned)} sold</span></div>
         <div className="qs-card"><span className="qs-label">CNC load (4 wk)</span><span className="qs-num">{Math.round(cnc.utilization * 100)}%</span><span className="muted">{sheets} sheets in sold work</span></div>

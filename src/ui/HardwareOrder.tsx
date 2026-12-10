@@ -43,7 +43,7 @@ export function HardwareOrder() {
       </div>
       {h.problems.map((x) => <p key={x.text} className="warn">{x.text}</p>)}
       {h.notes.map((x) => <p key={x.text} className="hint">Check: {x.text}</p>)}
-      <p className="hint">Woodworker Express prices from {wwePriceDate} (same as your account pricing), before tax and shipping, with their quantity breaks. Screws are under shop supplies on the Quote tab.</p>
+      <p className="hint">Woodworker Express prices from {wwePriceDate} (same as your account pricing), before tax and shipping, with their quantity breaks. Screws are under shop supplies in Estimate.</p>
       <HeldBack blocks={blocks} what="The hardware order is" />
       <div className="order-actions">
         <button disabled={!release.ready || blocks.length > 0} onClick={copy}>Copy hardware order</button>

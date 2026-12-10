@@ -245,7 +245,7 @@ export function DrawingsSide() {
         <Section title="Get the drawings">
           <div className="order-actions">
             <button className="primary" disabled={busy} onClick={() => download()}>Download</button>
-            <button disabled={busy || !project.dropbox} onClick={() => toDropbox()} title={project.dropbox ? '' : 'Link this job to a client in the Clients tab first'}>Save to Dropbox</button>
+            <button disabled={busy || !project.dropbox} onClick={() => toDropbox()} title={project.dropbox ? '' : 'Link this job to a client in Clients first'}>Save to Dropbox</button>
           </div>
           {kind === 'shop' && (
             <>
@@ -677,7 +677,7 @@ export function ShotButton() {
     setDone(`Added (${n})`);
     setTimeout(() => setDone(''), 2000);
   };
-  return <button onClick={grab} title="Add this view to the 3D views sheet of the customer drawings (name it in the Drawings tab)">{done || 'Add to drawings'}</button>;
+  return <button onClick={grab} title="Add this view to the 3D views sheet of the customer drawings (name it in Drawings)">{done || 'Add to drawings'}</button>;
 }
 
 /** On the design view: save what's on screen as the drawing set's cover. */

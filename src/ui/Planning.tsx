@@ -39,7 +39,7 @@ function CostSettings() {
         <label>Overhead, $ an hour <input inputMode="decimal" placeholder="Not set" defaultValue={c.overheadPerHour ?? ''} onBlur={(e) => { const t = e.target.value.trim(); const v = parseFloat(t); if (!t) void saveCosts({ ...costs, overheadPerHour: null, overheadConfirmed: false }); else if (Number.isFinite(v) && v >= 0) void saveCosts({ ...costs, overheadPerHour: v, overheadConfirmed: true }); }} /></label>
       </div>
       {overheadNeedsConfirming({ ...defaultCosts(), ...costs }) && <p className="warn">Overhead is saved as $0 an hour, from before “not set” was separate from 0. Is that right? <button className="mini" onClick={() => void saveCosts({ ...costs, overheadPerHour: 0, overheadConfirmed: true })}>Yes, no overhead</button> <button className="mini" onClick={() => void saveCosts({ ...costs, overheadPerHour: null, overheadConfirmed: false })}>Not set yet</button></p>}
-      <p className="hint">What an hour costs the shop (wages with taxes and insurance, then rent, tools and the rest spread over the hours), for each job’s actual profit. Separate from the billing rate on the Quote tab, which customers pay.</p>
+      <p className="hint">What an hour costs the shop (wages with taxes and insurance, then rent, tools and the rest spread over the hours), for each job’s actual profit. Separate from the billing rate in Estimate, which customers pay.</p>
     </Section>
   );
 }
@@ -135,7 +135,7 @@ function History({ shop }: { shop: ReturnType<typeof useShop.getState> }) {
           <tbody>{rows.map((r) => <tr key={r.group}><td>{r.group}</td><td className="num">{r.jobs}</td><td className="num">{Math.round(r.estHours)} / {Math.round(r.actualHours)} ({Math.round((r.hoursRatio - 1) * 100)}%)</td><td className="num">{money(r.estMaterials)} / {money(r.actualMaterials)}</td></tr>)}</tbody>
         </table>
       ) : <p className="hint">Finished jobs with every cost recorded (a job’s Clients page, Costs and profit) are compared here.</p>}
-      {sug.length > 0 && <><h4>Suggested (not applied)</h4><ul>{sug.map((x) => <li key={x.group}>{x.text}</li>)}</ul><p className="hint">The labor standards only change when you change them (Quote tab, Shop standards).</p></>}
+      {sug.length > 0 && <><h4>Suggested (not applied)</h4><ul>{sug.map((x) => <li key={x.group}>{x.text}</li>)}</ul><p className="hint">The labor standards only change when you change them (Estimate, Shop standards).</p></>}
     </Section>
   );
 }

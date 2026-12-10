@@ -1,7 +1,7 @@
 // W0 (CS-654): the workspace preferences and the action list, without a browser.
 //   npm run check:workspace
 import { parsePrefs, defaultPrefs, LIMITS, autoLayout, panelLayout, fitPanels, MIN_STAGE, usePrefs } from '../src/ui/workspacePrefs';
-import { actions, action, actionForKey, keyMatches, tooltip, workspaces, designViews } from '../src/ui/actions';
+import { actions, action, actionForKey, keyMatches, keyText, shortcutSheet, tooltip, workspaces, designViews } from '../src/ui/actions';
 import { useStore } from '../src/store';
 
 let failed = 0, passed = 0;
@@ -57,8 +57,30 @@ check('every screen in command search (14 + Settings) and 6 views', workspaces.l
 check('an action with a key shows it in its tooltip', actions.filter((a) => a.keyLabel).every((a) => tooltip(a).includes(`(${a.keyLabel})`)));
 check('tooltip form: label (key) · hint', tooltip(action('act:undo')) === 'Undo (⌘Z)' && tooltip(action('act:present')).startsWith('Present to the client · '));
 // No two actions answer the same key
+const key0 = (k: string, shift = false) => ({ key: k, metaKey: false, ctrlKey: false, shiftKey: shift, altKey: false });
 const keyIds = actions.flatMap((a) => (a.keys ?? []).map((k) => `${k.key}|${k.mod}|${k.shift}`));
 check('no key is listed twice', new Set(keyIds).size === keyIds.length);
+
+// ── W7: one form for names, keys, tooltips and terms ─────────────────────────
+check('labels start with a capital and have no full stop; hints are one sentence ending in one', actions.every((a) => /^[A-Z0-9]/.test(a.label) && !/\.$/.test(a.label) && (!a.hint || (/^[A-Z]/.test(a.hint) && /\.$/.test(a.hint)))),
+  actions.filter((a) => !/^[A-Z0-9]/.test(a.label) || /\.$/.test(a.label) || (a.hint && !/\.$/.test(a.hint))).map((a) => a.id).join(', '));
+check('an action has keys exactly when it shows a key, and only where keys run', actions.every((a) => !!a.keys === !!a.keyLabel && (!a.keys || a.where.includes('shortcut'))));
+check('keys are spelled out off a Mac (Ctrl+, Shift+, Delete)', keyText('⇧⌘Z', false) === 'Shift+Ctrl+Z' && keyText('⌫', false) === 'Delete' && keyText('⌘K', true) === '⌘K');
+const sheetRows = shortcutSheet().flatMap((g) => g.rows);
+check('the shortcut sheet lists every key in the action list', actions.filter((a) => a.keyLabel && a.where.includes('shortcut')).every((a) => sheetRows.some((r) => r.label === a.label && r.key === keyText(a.keyLabel!))), String(sheetRows.length));
+check('? opens the shortcut sheet; not while typing', actionForKey(key0('?', true), false)?.id === 'act:keys' && actionForKey(key0('?', true), true) === null);
+{
+  // Screens are named as the shell names them: no "Quote tab", "Rendering tab", "Orders tab" or "Sheet cutlist" in what people read
+  const { readdirSync, readFileSync, statSync } = await import('node:fs');
+  const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = `${d}/${f}`; return statSync(p).isDirectory() ? walk(p) : /\.(tsx?|mjs)$/.test(f) ? [p] : []; });
+  const stale = /\b(Quote|Orders|Rendering|Business|Money|Clients|Drawings|Design|Room|Cabinets?|Selections) tab\b|[Ss]heet cutlist\b/;
+  const hits = walk('src').flatMap((f) => readFileSync(f, 'utf8').split('\n').map((l, i) => [f, i + 1, l] as const))
+    .filter(([f, , l]) => !/^\s*(\/\/|\*|\/\*)/.test(l) && !(f.endsWith('ui/actions.ts') && /export const workspaces/.test(l)) && stale.test(l.replace(/\(was [^)]*\)/g, '')));
+  check('old screen names are gone from what people read', hits.length === 0, hits.slice(0, 3).map(([f, n]) => `${f}:${n}`).join(', '));
+  const { strayGlyphs } = await import('../src/ui/icons');
+  const strays = walk('src/ui').filter((f) => f.endsWith('.tsx') && strayGlyphs.test(readFileSync(f, 'utf8')));
+  check('icons come from one set (no look-alike close or refresh glyphs)', strays.length === 0, strays.join(', '));
+}
 
 // ── Keys behave as before W0 ─────────────────────────────────────────────────
 const key = (k: string, o: Partial<{ meta: boolean; ctrl: boolean; shift: boolean; alt: boolean }> = {}) => ({ key: k, metaKey: !!o.meta, ctrlKey: !!o.ctrl, shiftKey: !!o.shift, altKey: !!o.alt });

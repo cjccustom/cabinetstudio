@@ -60,7 +60,7 @@ export async function exportModel(): Promise<ArrayBuffer> {
     for (let i = 0; i < 60 && !live.scene; i++) await frames(1);
     await frames(20);
     const scene = live.scene;
-    if (!scene) throw new Error('Open the Design tab’s 3D view first, then send again.');
+    if (!scene) throw new Error('Open Design’s 3D view first, then send again.');
     // A job with several rooms: each room's 3D in turn, set side by side with a gap, in one model
     if (roomTabs(st.project).length > 1) return await exportRooms();
     // The other door styles the client can try, beside the ones drawn

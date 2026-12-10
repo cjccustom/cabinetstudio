@@ -643,7 +643,7 @@ export function unpricedItems(p: Project, r: QuoteResult = priceQuote(p)): strin
 function sheetLine(m: { material: string; sheets: { stock: { price: number } }[] }, detail: string): MaterialLine {
   const cost = m.sheets.reduce((t, sh) => t + sh.stock.price, 0);
   const unpriced = m.sheets.filter((sh) => !(sh.stock.price > 0)).length;
-  const missing = !unpriced ? undefined : cost ? `${unpriced} of the ${m.sheets.length} sheets have no price: enter it on the Sheet cutlist tab` : 'Enter a price per sheet on the Sheet cutlist tab';
+  const missing = !unpriced ? undefined : cost ? `${unpriced} of the ${m.sheets.length} sheets have no price: enter it in Shop › Cut lists` : 'Enter a price per sheet in Shop › Cut lists';
   return { group: 'cabinets', label: `${m.material} sheets`, cost, detail, missing, status: 'verified' };
 }
 
@@ -1222,12 +1222,12 @@ function materialsOneRoom(p: Project, q: QuoteSettings): MaterialLine[] {
   if (q.installPulls && (hw.hinges || hw.drawers)) out.push({ group: 'cabinets', label: 'Pulls & knobs', cost: 0, detail: 'not in the material cost', excluded: 'Picked by the homeowner, or covered by an allowance in the proposal' });
   if (hw.drawers) out.push({ group: 'cabinets', label: 'Blum Tandem slides & locking devices', cost: hwCost('slides'), detail: `${hw.drawers} drawers`, missing: hwMissing('slides'), status: 'verified' });
   for (const m of moldingOrder(p)) {
-    out.push({ group: moldGroup(m.kinds), label: `${profileLabel(m.profile)} ${m.kinds.every((k) => roomKinds.includes(k)) ? m.kinds.map((k) => moldLabel[k].toLowerCase()).join(' & ') : 'moulding'}`, cost: m.cost, detail: `${m.feet} lin ft`, missing: m.price == null ? (m.supplier === 'brosco' ? 'Enter the Brosco price per foot on the Orders tab' : m.supplier === 'custom' ? 'Enter the custom-milled price per foot on the Orders tab' : m.supplier === 'nextday' ? 'No Next Day price in this material' : 'No A&M price') : undefined, status: 'verified' });
+    out.push({ group: moldGroup(m.kinds), label: `${profileLabel(m.profile)} ${m.kinds.every((k) => roomKinds.includes(k)) ? m.kinds.map((k) => moldLabel[k].toLowerCase()).join(' & ') : 'moulding'}`, cost: m.cost, detail: `${m.feet} lin ft`, missing: m.price == null ? (m.supplier === 'brosco' ? 'Enter the Brosco price per foot in Shop › Orders' : m.supplier === 'custom' ? 'Enter the custom-milled price per foot in Shop › Orders' : m.supplier === 'nextday' ? 'No Next Day price in this material' : 'No A&M price') : undefined, status: 'verified' });
   }
   const reeb = doorOrder(p);
   if (reeb.length) {
     const unpriced = reeb.filter((d) => d.price == null);
-    out.push({ group: 'room', label: 'Reeb interior doors', cost: reeb.reduce((t, d) => t + d.cost, 0), detail: `${reeb.reduce((t, d) => t + d.qty, 0)} doors`, missing: unpriced.length ? `Enter Reeb prices on the Orders tab (${unpriced.map((d) => d.key).join(', ')})` : undefined });
+    out.push({ group: 'room', label: 'Reeb interior doors', cost: reeb.reduce((t, d) => t + d.cost, 0), detail: `${reeb.reduce((t, d) => t + d.qty, 0)} doors`, missing: unpriced.length ? `Enter Reeb prices in Shop › Orders (${unpriced.map((d) => d.key).join(', ')})` : undefined });
   }
   const bb = (p.panels ?? []).map(panelOrder).reduce((t, l) => t + (l.item.startsWith('4×8') ? l.qty : 0), 0);
   if (bb) out.push({ group: 'paneling', label: 'Nantucket beadboard sheets', cost: bb * q.beadboardSheet, detail: `${bb} sheets`, missing: q.beadboardSheet ? undefined : 'Enter your beadboard sheet price' });
@@ -1252,7 +1252,7 @@ function materialsOneRoom(p: Project, q: QuoteSettings): MaterialLine[] {
     const list = lit.parts.filter((x) => !x.tooling).map((x) => `${x.qty} ${x.unit === 'ft' ? 'ft ' : '× '}${x.label.toLowerCase()}`).join(', ');
     out.push({ group: 'cabinets', label: 'Interior cabinet lighting materials', cost: lc.cost,
       detail: lc.allowance != null ? `Working allowance $${lc.allowance.toFixed(2)} until supplier quotes are in (parts priced so far $${lc.parts.toFixed(2)}): ${list}` : list,
-      missing: lc.missing.length ? `Enter lighting prices on the Orders tab (${lc.missing.join(', ')})` : undefined });
+      missing: lc.missing.length ? `Enter lighting prices in Shop › Orders (${lc.missing.join(', ')})` : undefined });
     if (lc.tooling > 0) out.push({ group: 'cabinets', label: 'Lighting tooling', cost: lc.tooling, detail: lit.parts.filter((x) => x.tooling).map((x) => x.label).join(', ') });
   }
   const groups: [SupplyGroup, string][] = [['cabinets', 'Shop supplies: screws, glue, banding, abrasives'], ['tops', 'Shop supplies for tops'], ['paneling', 'Shop supplies for paneling']];

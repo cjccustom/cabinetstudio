@@ -52,7 +52,7 @@ async function renderSample(browser: import('playwright').Browser, key: string, 
     await dialog.locator('#pr-mood').selectOption(mood);
     await dialog.locator('#pr-q').selectOption('quick');
     await dialog.locator('button.primary:has-text("Render")').click({ noWaitAfter: true });
-    await dialog.locator('text=saved on the Rendering tab').waitFor({ timeout: 40 * 60_000 });
+    await dialog.locator('text=saved in Present').waitFor({ timeout: 40 * 60_000 });
     await dialog.locator('button:has-text("Done")').click();
     console.log(`${key}: ${mood} renders in ${Math.round((Date.now() - t0) / 1000)} s`);
   }

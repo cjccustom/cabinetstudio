@@ -47,7 +47,7 @@ export function jobNumbers(p: Project): Pick<ShopJob, 'quote' | 'materials' | 'e
 /** Ordering and scheduling steps for a sold job, taken from what's in the design. */
 export function starterTodos(p: Project): string[] {
   const out: string[] = [];
-  if (jobFieldChecks(p).length) out.push('Check site measurements (Orders tab) before ordering');
+  if (jobFieldChecks(p).length) out.push('Check site measurements (Shop › Orders) before ordering');
   for (const r of eagleRequests(p)) out.push(`Eagle quote request: ${requestTitle[r.kind].toLowerCase()} (${r.lines.reduce((t, l) => t + Number(l[r.kind === 'boxes' ? 1 : 2]), 0)} pcs)`);
   if (eagleRequests(p).length) out.push('Approve Eagle quotes and place the order');
   const hw = hardwareOrder(p);

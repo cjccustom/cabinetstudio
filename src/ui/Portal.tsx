@@ -239,7 +239,7 @@ export function ClientPortal() {
   const publish = () => run(portal?.url ? 'Updating the client’s page…' : 'Publishing the proposal…', async () => {
     if (sold) throw new PortalError('This job is sold under its contract, so Cabinet Studio’s calculated proposal isn’t published.');
     // A $0 base is fine when every item is an option the client picks from
-    if (!total && !options.length) throw new PortalError('The quote is $0. Price the job in the Quote tab first.');
+    if (!total && !options.length) throw new PortalError('The quote is $0. Price the job in Estimate first.');
     if (!clientName(c).trim()) throw new PortalError('Add the client’s name above first.');
     // Never out the door with the painting silently left off
     const gap = finishingGap(project);
@@ -280,7 +280,7 @@ export function ClientPortal() {
 
   /** The client's page exactly as the portal will draw it, built here from what would be published. */
   const showPreview = () => run('Building the preview…', async () => {
-    if (!total) throw new PortalError('The quote is $0. Price the job in the Quote tab first.');
+    if (!total) throw new PortalError('The quote is $0. Price the job in Estimate first.');
     let shop: PortalShop = { company: [], about: '', terms: CJC_TERMS, docs: [] };
     let offline = false;
     try { shop = (await getShop()) as unknown as PortalShop; } catch { offline = true; }
@@ -312,7 +312,7 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
 
   /** The paper copy, offered as a download (it's saved to Dropbox by itself each time you publish). */
   const printCopy = () => run('Making the print copy…', async () => {
-    if (!total) throw new PortalError('The quote is $0. Price the job in the Quote tab first.');
+    if (!total) throw new PortalError('The quote is $0. Price the job in Estimate first.');
     let terms = CJC_TERMS;
     try { terms = ((await getShop()) as unknown as PortalShop).terms || CJC_TERMS; } catch { /* the starting terms */ }
     const html = printQuote(project, { terms, version: st?.version });
@@ -443,7 +443,7 @@ n.textContent='That opens on the client’s real page (this is a preview).';clea
       </p>
       {!sold && (pics.length
         ? <div className="pic-strip">{pics.map((x, i) => <img key={i} src={x.svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(x.svg)}` : x.url} alt={x.name} title={x.name} style={x.svg ? { background: '#fff' } : undefined} />)}</div>
-        : <p className="warn">No pictures of the design will go with the proposal. In <b>Design</b>, turn the 3D view the way you want it and click <b>Save view for proposal</b> (or make a rendering on the Rendering tab).</p>)}
+        : <p className="warn">No pictures of the design will go with the proposal. In <b>Design</b>, turn the 3D view the way you want it and click <b>Save view for proposal</b> (or make a rendering in Present).</p>)}
       {portal?.url && (
         <div className="portal-link">
           <input aria-label="Client link" readOnly value={portal.url} onFocus={(e) => e.target.select()} />
@@ -567,7 +567,7 @@ function ChangeOrders({ st, project, busy, run, keep, copy }: { st: JobStatus; p
             <div key={i} className="pay-form">
               <input aria-label={`Line ${i + 1}`} placeholder="Line (what they see)" style={{ flex: 1 }} value={l.label} onChange={(e) => line(i, { label: e.target.value })} />
               <input aria-label={`Line ${i + 1} price`} inputMode="decimal" placeholder="$ (− for a credit)" style={{ width: 120 }} value={l.amount} onChange={(e) => line(i, { amount: e.target.value })} />
-              {draft.lines.length > 1 && <button aria-label="Remove line" onClick={() => setDraft({ ...draft, lines: draft.lines.filter((_, k) => k !== i) })}>✕</button>}
+              {draft.lines.length > 1 && <button aria-label="Remove line" onClick={() => setDraft({ ...draft, lines: draft.lines.filter((_, k) => k !== i) })}>×</button>}
             </div>
           ))}
           <div className="order-actions"><button onClick={() => setDraft({ ...draft, lines: [...draft.lines, { label: '', amount: '' }] })}>Add a line</button>{unbilled ? <span className="hint">The first line starts at the design’s difference, {signedMoney(unbilled)}{byCheck ? ', at their check price' : ''}.</span> : null}</div>

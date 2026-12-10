@@ -459,7 +459,7 @@ export function ClientMain() {
             </tbody>
           </table>
           <div className="order-actions"><button onClick={() => put({ measurements: [...c.measurements, { id: uid('m'), what: '', size: '', note: '' }] })}>Add measurement</button></div>
-          <p className="hint">Sketches and photos: save them straight into the client’s folder with the Dropbox app (camera or document scanner). Room photos for the design go in the Rendering tab.</p>
+          <p className="hint">Sketches and photos: save them straight into the client’s folder with the Dropbox app (camera or document scanner). Room photos for the design go in Present.</p>
         </section>
 
         <section className="sheet-sec">

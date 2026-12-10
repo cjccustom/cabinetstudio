@@ -456,11 +456,11 @@ export function QuoteRendering() {
       {img ? (
         <>
           <img className="quote-render" src={img.url} alt="Rendering sent with the quote" />
-          {img.design && img.design !== designKey(useStore.getState().project) && <p className="warn">The design has changed since this picture was made. Render it again from the Rendering tab before it goes out.</p>}
+          {img.design && img.design !== designKey(useStore.getState().project) && <p className="warn">The design has changed since this picture was made. Render it again from Present before it goes out.</p>}
           <div className="order-actions">{downloads && <button onClick={save}>Download for the customer</button>}<button onClick={() => setMode('render')}>Change</button></div>
         </>
       ) : (
-        <div className="order-actions"><span className="muted">None picked.</span><button onClick={() => setMode('render')}>Rendering tab</button></div>
+        <div className="order-actions"><span className="muted">None picked.</span><button onClick={() => setMode('render')}>Go to Present</button></div>
       )}
     </Section>
   );

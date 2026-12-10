@@ -53,10 +53,10 @@ function useOpen(side: 'left' | 'right'): boolean {
 function PanelToggle({ side }: { side: 'left' | 'right' }) {
   const open = useOpen(side);
   const a = action(side === 'left' ? 'panel:left' : 'panel:right');
-  const what = side === 'left' ? 'cabinets, room and shop standards' : 'cabinet, cut list and orders';
+  const what = side === 'left' ? 'outline, library and shop standards' : 'the inspector';
   return (
     <button className={`icon-btn panel-toggle ${side}${open ? ' on' : ''}`} aria-pressed={open} aria-label={`${open ? 'Hide' : 'Show'} the ${side} panel (${what})`}
-      title={`${open ? 'Hide' : 'Show'} the ${side} panel: ${what} (${a.keyLabel})`} onClick={() => togglePanel(side)}>
+      title={tooltip(a, `${open ? 'Hide' : 'Show'} the ${side} panel: ${what}`)} onClick={() => togglePanel(side)}>
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" />
         <rect x={side === 'left' ? 2 : 10} y="3" width="4" height="10" fill="currentColor" opacity={open ? 0.9 : 0.25} /></svg>
     </button>
@@ -67,7 +67,7 @@ function FocusButton() {
   const focus = usePrefs((p) => p.focus);
   return (
     <button className={`focus-btn${focus ? ' on' : ''}`} aria-pressed={focus} title={tooltip(action('view:focus'))} onClick={() => action('view:focus').run({ openDialog: () => undefined, toggleSearch: () => undefined })}>
-      {focus ? 'Exit focus' : 'Focus'} <kbd className="kbd-hint">F</kbd>
+      {focus ? 'Exit focus' : 'Focus'} <kbd className="kbd-hint">{action('view:focus').keyLabel}</kbd>
     </button>
   );
 }
@@ -78,7 +78,7 @@ function ViewGroup() {
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
   const elev = elevations.find(([v]) => v === view);
-  const items: MenuItem[] = elevations.map(([v, label], i) => ({ id: v, label, checked: view === v, keyLabel: String(i + 3), run: () => setView(v) }));
+  const items: MenuItem[] = elevations.map(([v, label], i) => ({ id: v, label, checked: view === v, keyLabel: action(`view:${v}`).keyLabel, run: () => setView(v) }));
   return (
     <div className="seg views" role="group" aria-label="View">
       <button aria-pressed={view === '3d'} className={view === '3d' ? 'on' : ''} title={tooltip(action('view:3d'))} onClick={() => setView('3d')}>3D</button>
@@ -238,7 +238,7 @@ function AddPalette() {
     setQ('');
   };
   return (
-    <PopButton label="Add" keyLabel="A" title={tooltip(action('add:palette'))} panelLabel="Add to the design" open={open}
+    <PopButton label="Add" keyLabel={action('add:palette').keyLabel} title={tooltip(action('add:palette'))} panelLabel="Add to the design" open={open}
       setOpen={(o) => { setPop(o ? 'add' : null); if (o) setWall(null); }} className="add-menu">
       <div className="add-pal">
         <input className="add-q" type="search" placeholder="Find: base 30, sink, island, ladder…" aria-label="Find something to add" value={q} onChange={(e) => setQ(e.target.value)}

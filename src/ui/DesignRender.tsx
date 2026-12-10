@@ -65,7 +65,7 @@ function SaveViewButton({ onMsg }: { onMsg: (m: string) => void }) {
     if (!cam) { onMsg('Open the 3D view first.'); return; }
     const n = (r.shots?.length ?? 0) + 1;
     set((cur) => ({ shots: [...(cur.shots ?? []), { id: uid('shot'), name: `View ${n}`, ...poseOf(cam, document.querySelector<HTMLCanvasElement>('.stage canvas')) }] }));
-    onMsg(`Kept as View ${n}. Photo render can do every kept view at once; name them on the Rendering tab.`);
+    onMsg(`Kept as View ${n}. Photo render can do every kept view at once; name them in Present.`);
   };
   return <button className="render-view-btn" onClick={save} title="Keep this view for the proposal pictures: Photo render can then render every kept view in one go">Save this view</button>;
 }
@@ -143,7 +143,7 @@ export function DesignRenderDialog({ shot, onClose }: { shot: { blob: Blob; url:
           {state.result ? (
             <>
               <button onClick={() => setState({})}>Render again</button>
-              <button onClick={() => { onClose(); setMode('render'); }}>Open in Rendering tab</button>
+              <button onClick={() => { onClose(); setMode('render'); }}>Open in Present</button>
               <button className="primary" onClick={onClose}>Done</button>
             </>
           ) : (
@@ -330,7 +330,7 @@ function PhotoRenderDialog({ which: which0, onClose, onGemini }: { which: Which;
         {state.result
           ? <img src={state.result.url} alt="Photo render" style={{ width: '100%', borderRadius: 6 }} />
           : state.batch != null
-            ? <p className="ok" role="status">{state.batch} picture{state.batch === 1 ? '' : 's'} saved on the Rendering tab{which === 'stale' ? ', each in place of the out-of-date one' : ''}.{state.discarded ? ` ${state.discarded} not kept (cancelled, or the design changed while it rendered); any earlier picture of that view is unchanged.` : ''}{state.skipped ? ` ${state.skipped} not rendered.` : ''}</p>
+            ? <p className="ok" role="status">{state.batch} picture{state.batch === 1 ? '' : 's'} saved in Present{which === 'stale' ? ', each in place of the out-of-date one' : ''}.{state.discarded ? ` ${state.discarded} not kept (cancelled, or the design changed while it rendered); any earlier picture of that view is unchanged.` : ''}{state.skipped ? ` ${state.skipped} not rendered.` : ''}</p>
             : state.cancelled
               ? <p className="hint" role="status">Cancelled: nothing was kept, and the earlier pictures are unchanged.</p>
             : <div ref={box} className="dr-wait" style={{ minHeight: 220 }}>{state.busy ? 'Setting up the scene…' : 'The picture appears here as it renders.'}</div>}

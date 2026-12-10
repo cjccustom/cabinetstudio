@@ -503,7 +503,7 @@ function MeasureTab({ v, put }: { v: Visit; put: Put }) {
           <button key={k} onClick={() => put((x) => ({ utilities: [...x.utilities, { id: uid('u'), kind: k, wall: x.utilities[x.utilities.length - 1]?.wall ?? 'back', offset: null, height: null, note: '' }] }))}>Add {utilityKinds[k].toLowerCase().replace('ac', 'AC')}</button>
         ))}
       </div>
-      <p className="hint">The room and the windows and doors change the design right away; check them in the Design tab after.</p>
+      <p className="hint">The room and the windows and doors change the design right away; check them in Design after.</p>
     </div>
   );
 }

@@ -453,6 +453,38 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   ok(await p.locator('aside.panel .stage-steps li').count() >= 3, 'Clients: with no client open, the right column lists the job’s stages');
   await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=design]'); await p.waitForTimeout(400);
 
+  // ── W7: one name, one key, one tooltip; nothing of the shop side while presenting ─────────
+  {
+    const ctrlish = await p.evaluate(() => !/mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent));
+    const undoKey = ctrlish ? 'Ctrl+Z' : '⌘Z';
+    ok((await p.locator('.actions button', { hasText: /^Undo$/ }).getAttribute('title')) === `Undo (${undoKey})`, `header Undo's tooltip spells the key for this device (${undoKey})`);
+    const leftTip = (await p.locator('.panel-toggle.left').getAttribute('title')) ?? '', rightTip = (await p.locator('.panel-toggle.right').getAttribute('title')) ?? '';
+    ok(/outline, library and shop standards \(\[\)/.test(leftTip) && /inspector \(\]\)/.test(rightTip) && !/cut list|orders/i.test(rightTip), `panel toggles name what the panels hold now (${rightTip})`);
+    await p.locator('.st-view').click(); await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
+    await p.keyboard.press('?'); await p.waitForTimeout(300);
+    const sheet = p.locator('[role=dialog][aria-labelledby=keys-title]');
+    const sheetText = await sheet.innerText().catch(() => '');
+    ok(await sheet.count() === 1 && sheetText.includes(undoKey) && /Frame selection/.test(sheetText) && /Focus mode/.test(sheetText) && /Move what is picked/.test(sheetText), '? opens the shortcut sheet: registry keys and the other keys, spelled for this device');
+    await shot('1280-Shortcuts');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    ok(await sheet.count() === 0, 'Escape closes the shortcut sheet');
+    await p.keyboard.press(ctrlish ? 'Control+k' : 'Meta+k'); await p.locator('.cmd-q').fill('frame'); await p.waitForTimeout(200);
+    ok(await p.locator('.cmd-list li', { hasText: 'Frame selection' }).locator('kbd').innerText().catch(() => '') === 'Z', '⌘K shows each action’s key beside it');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    await p.locator('.file-menu button').first().click(); await p.waitForTimeout(200);
+    ok(await p.getByRole('menuitem', { name: /Keyboard shortcuts/ }).count() === 1, 'File menu lists Keyboard shortcuts (with its key)');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    // Presenting: Delete, Undo, ⌘K and ? do nothing behind the customer's view
+    await p.locator('#left-outline').click().catch(() => undefined); await p.waitForTimeout(200);
+    await row('B2').click(); await p.waitForTimeout(200);
+    const before = (await proj()).cabinets.length;
+    await p.locator('.file-menu button').first().click(); await p.getByRole('menuitem', { name: /Present to the client/ }).click(); await p.waitForTimeout(800);
+    for (const k of ['Delete', 'Backspace', ctrlish ? 'Control+z' : 'Meta+z', ctrlish ? 'Control+k' : 'Meta+k', '?', 'a', 'h']) { await p.keyboard.press(k); await p.waitForTimeout(80); }
+    ok(await p.locator('[aria-modal=true], .cmd, .pop-panel:not([hidden])').count() === 0, 'while presenting, no shop dialog, search or palette opens from a key');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+    ok((await proj()).cabinets.length === before && await p.locator('.topbar').count() === 1, `while presenting, Delete and Undo left the design alone (${before} cabinets)`);
+  }
+
   // No horizontal page overflow at 1280 / 1440 / 1024 in Design
   for (const [w, h] of [[1024, 768], [1280, 800], [1440, 900]]) {
     await p.setViewportSize({ width: w, height: h });

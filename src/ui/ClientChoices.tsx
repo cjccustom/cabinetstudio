@@ -30,7 +30,7 @@ export function ClientChoices() {
         <>
           <p className="hint" style={{ marginBottom: 2 }}><b>Paint colors</b>{project.finishes.named?.paint ? ` (drawn now: ${project.finishes.named.paint.name})` : ''}</p>
           <div className="chip-list">
-            {(ch.paints ?? []).map((code) => { const c = colorByCode(code); return c ? <button key={code} className="link-btn" title="Take it off the list" onClick={() => toggle('paints', code)} style={{ marginRight: 10 }}><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 6, background: c.hex, border: '1px solid #aaa', marginRight: 4, verticalAlign: -1 }} />{c.name} ({c.code}) ✕</button> : null; })}
+            {(ch.paints ?? []).map((code) => { const c = colorByCode(code); return c ? <button key={code} className="link-btn" title="Take it off the list" onClick={() => toggle('paints', code)} style={{ marginRight: 10 }}><span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 6, background: c.hex, border: '1px solid #aaa', marginRight: 4, verticalAlign: -1 }} />{c.name} ({c.code}) ×</button> : null; })}
           </div>
           <input aria-label="Find a paint color" placeholder="Add a color: name or number (White Dove, OC-17)" value={q} onChange={(e) => setQ(e.target.value)} />
           {found.length > 0 && (

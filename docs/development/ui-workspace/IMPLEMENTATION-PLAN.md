@@ -51,6 +51,14 @@ The plan starts after the owner reviews the layout (`PROPOSED-WORKSPACE.md`, dec
 - **Clients.** With no client linked, the right column also shows a job's stages, so the column isn't left almost empty.
 - Left as they were after the audit: Present and Quote (they already fit), Settings (it already hosts Shop standards), the estimating pages (their speed is W8's job).
 
+**W7 as built (2026-12-10).** One name, one key and one tooltip for each action, wherever it appears:
+- **Keys.** `?` opens a keyboard shortcut sheet built from the action list (plus the keys the app answers outside it: arrows, ⇧-click, ⇧F10, the outline's keys). It is also in ⌘K and the File menu. ⌘K shows each action's key beside it. Keys are written for the device: ⌘Z on a Mac, Ctrl+Z elsewhere, in tooltips, menus, the context menu and the sheet. Buttons that wrote their key by hand (Focus, Add, the elevation menu, the panel toggles) now read it from the action.
+- **Tooltips.** Every action's tooltip has the form "Label (key) · one sentence." The panel toggles had out-of-date text (the right panel "cabinet, cut list and orders"); they now name the outline, library and shop standards, and the inspector.
+- **Terms.** On-screen text named screens that no longer exist ("the Quote tab", "the Rendering tab", "the Orders tab", "Sheet cutlist", "the Business tab"). About 40 strings now use the shell's names (Estimate, Present, Shop › Orders, Shop › Cut lists, Planning & books); "cutlist" is "cut list" in text.
+- **Icons.** One glyph per meaning (`src/ui/icons.ts`); the three look-alike close marks (✕) are ×.
+- **Control behavior and privacy.** While presenting to a client, no shop shortcut runs behind the customer's view. Before W7, Delete, ⌘Z, A and H still acted on the hidden design. In a meeting, only undo and redo reach the design.
+- **Checks** (`check:workspace`): labels and hints follow one form; an action has keys exactly when it shows one; keys are spelled out off a Mac; the sheet lists every key; `?` opens it (not while typing); no old screen names in what people read; no stray glyphs. `check:shell` checks the sheet, the keys in ⌘K, the File menu, the tooltips on this device and the Present lock.
+
 **W9 integration contract (from Codex's M3-D.11 desktop handoff, `origin/mobile/m3d11-commissioning` at ed15774, `docs/mobile/M3D11-COMMISSIONING-HANDOFF.md`; reviewed during W2–W3, nothing implemented yet).** The desktop redesign hosts the mobile exchange; it does not absorb it:
 - Issuance, exact-base validation and the local archive stay behind `workspace.mjs` and the platform-neutral CSX contract. The desktop calls that boundary and never reimplements it.
 - The sync controls are a small review/publishing panel (or the existing scoped client drives them). The desktop passes in only the selected project's identity and the issued or verified return URL.

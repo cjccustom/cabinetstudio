@@ -306,7 +306,7 @@ export function bedEstimate(b: Bed, p: Project): { hours: { label: string; hours
   const sp = b.grade === 'paint' ? 'Poplar' : b.species;
   const perBF = b.pricePerBF || amPerBF(sp)?.perBF || 0;
   const materials: { label: string; cost: number; detail: string; missing?: string }[] = [
-    { label: `Plywood (${sheetMat.replace(/^3\/4" /, '')})`, cost: sheets * sheetPrice, detail: `${sheets} sheet${sheets > 1 ? 's' : ''}`, ...(sheetPrice ? {} : { missing: `Enter a price for ${sheetMat} (price book or Sheet cutlist)` }) },
+    { label: `Plywood (${sheetMat.replace(/^3\/4" /, '')})`, cost: sheets * sheetPrice, detail: `${sheets} sheet${sheets > 1 ? 's' : ''}`, ...(sheetPrice ? {} : { missing: `Enter a price for ${sheetMat} (price book or Shop › Cut lists)` }) },
     { label: `${sp} lumber`, cost: solidBF * perBF, detail: `about ${Math.ceil(solidBF)} BF${perBF ? ` at $${perBF.toFixed(2)}/BF${b.pricePerBF ? '' : ' (A&M list)'}` : ''}`, ...(perBF ? {} : { missing: `Enter a $/BF for ${sp.toLowerCase()}` }) },
     { label: 'Glue, fasteners, abrasives', cost: 40, detail: b.style === 'frame' ? 'plus bed rail fasteners' : 'screws, glue, sandpaper' },
   ];

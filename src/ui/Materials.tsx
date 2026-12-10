@@ -119,7 +119,7 @@ export function MaterialsSection() {
                 if (v) sheet[t] = v; else delete sheet[t];
                 save({ ...x, sheet });
               }} />)}
-              {x.builtin ? <span /> : <button className="mini" title="Remove from the price book" onClick={() => void deletePrice(x.id)}>✕</button>}
+              {x.builtin ? <span /> : <button className="mini" title="Remove from the price book" onClick={() => void deletePrice(x.id)}>×</button>}
             </Fragment>
           ))}
         </div>
@@ -134,7 +134,7 @@ export function MaterialsSection() {
                 save({ ...x, perLF });
               }} />
               <Money id={`pb-${x.id}`} label={`${x.name} per board foot`} value={x.perBF} onSave={(v) => save({ ...x, perBF: v })} />
-              {x.builtin ? <span /> : <button className="mini" title="Remove from the price book" onClick={() => void deletePrice(x.id)}>✕</button>}
+              {x.builtin ? <span /> : <button className="mini" title="Remove from the price book" onClick={() => void deletePrice(x.id)}>×</button>}
             </Fragment>
           ))}
         </div>

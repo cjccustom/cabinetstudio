@@ -22,6 +22,7 @@ import { SaveStatus } from './ui/SaveStatus';
 import { AltTabs } from './ui/AltTabs';
 import { CommandSearch } from './ui/Commands';
 import { action, actionForKey, tooltip, type ActionContext } from './ui/actions';
+import { ShortcutSheet } from './ui/Shortcuts';
 import { FileMenu, Rail, SearchButton, SettingsPage, StageTabs } from './ui/Shell';
 import { workspaceOf } from './ui/shell';
 import { fitPanels, panelLayout, usePrefs } from './ui/workspacePrefs';
@@ -57,7 +58,7 @@ export default function App() {
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
   // The sidebar shows the everyday settings; everything else is a double-click away, unless asked for here
-  const [dialog, setDialog] = useState<null | 'file' | 'new' | 'drawer'>(null);
+  const [dialog, setDialog] = useState<null | 'file' | 'new' | 'drawer' | 'keys'>(null);
   // Command search: ⌘K or Ctrl+K anywhere
   const [cmdOpen, setCmdOpen] = useState(false);
   const closeCmd = useCallback(() => setCmdOpen(false), []);
@@ -207,6 +208,7 @@ export default function App() {
       {dialog === 'file' && <ProjectDialog onClose={() => setDialog(null)} />}
       <CommandSearch open={cmdOpen} onClose={closeCmd} ctx={ctx} />
       {dialog === 'drawer' && <DrawerCalculator onClose={() => setDialog(null)} />}
+      {dialog === 'keys' && <ShortcutSheet onClose={() => setDialog(null)} />}
       {dialog === 'new' && (
         <div className="modal-back" onClick={() => setDialog(null)}>
           <div className="modal small" role="dialog" aria-modal="true" aria-labelledby="new-title" onClick={(e) => e.stopPropagation()}>
@@ -230,6 +232,11 @@ function useKeyboard(ctx: ActionContext) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
+      // Presenting to a client: no shop shortcut runs behind the customer's view (Present closes itself on
+      // Escape). In a meeting, only undo and redo reach the design.
+      const { present, meeting } = useStore.getState();
+      if (present) return;
+      if (meeting) { const a = actionForKey(e, false); if (a && (a.id === 'act:undo' || a.id === 'act:redo') && !(el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) { e.preventDefault(); a.run(ctx); } return; }
       // An open dialog owns the keyboard: no app shortcuts reach the design behind it. Escape
       // closes the top dialog the way a click outside it does (a busy dialog ignores both).
       const modal = Array.from(document.querySelectorAll('[aria-modal="true"]')).pop();

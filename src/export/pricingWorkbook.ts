@@ -56,7 +56,7 @@ export function pricingWorkbook(p: Project): Workbook {
   // ── Summary: the agreement's lines, priced from the sheets above ──
   const sum: Row[] = [
     [{ v: `${p.name} — pricing`, s: 'bold' }],
-    [{ v: 'Yellow cells are yours to change. Prices follow the Quote tab: each line’s hours and materials, by your pricing method.', s: 'note' }],
+    [{ v: 'Yellow cells are yours to change. Prices follow Estimate: each line’s hours and materials, by your pricing method.', s: 'note' }],
     [],
     head('Line on the agreement', 'Hours', 'Materials', 'Multiplier price', 'Bill-rate price', 'Price you set', 'Price'),
   ];

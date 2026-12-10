@@ -8,9 +8,9 @@ import { presets } from '../model/defaults';
 import { useShop } from '../shop/shop';
 import { wallNames } from '../model/layout';
 import type { WallId } from '../model/types';
-import { actions, type ActionContext } from './actions';
+import { actions, keyText, type ActionContext } from './actions';
 
-export interface Command { id: string; label: string; group: string; keywords?: string; run: () => void }
+export interface Command { id: string; label: string; group: string; keywords?: string; keyLabel?: string; run: () => void }
 const FAV_KEY = 'cabinet-studio.favorites.v1';
 const readFavs = (): string[] => { try { return JSON.parse(localStorage.getItem(FAV_KEY) ?? '[]') as string[]; } catch { return []; } };
 
@@ -33,7 +33,7 @@ function useCommands(close: () => void, ctx: ActionContext): Command[] {
     // New cabinets go on the wall of the cabinet picked, else the back wall
     const wall = (): WallId => st().project.cabinets.find((c) => c.id === st().selectedId)?.wall ?? 'back';
     const done = (fn: () => void) => () => { fn(); close(); };
-    const fromList = (keep: (group: string) => boolean) => actions.filter((a) => a.where.includes('palette') && keep(a.group)).map((a) => ({ id: a.id, label: a.label, group: a.group, keywords: [a.keywords, a.keyLabel].filter(Boolean).join(' ') || undefined, run: done(() => a.run(ctx)) }));
+    const fromList = (keep: (group: string) => boolean) => actions.filter((a) => a.where.includes('palette') && keep(a.group)).map((a) => ({ id: a.id, label: a.label, group: a.group, keywords: [a.keywords, a.keyLabel].filter(Boolean).join(' ') || undefined, keyLabel: a.keyLabel, run: done(() => a.run(ctx)) }));
     const walls = (['back', 'left', 'right', 'front'] as WallId[]).filter((w) => project.cabinets.some((c) => c.wall === w));
     return [
       ...presets.map((p) => ({ id: `preset:${p.id}`, label: `Add ${p.label}`, group: 'Cabinet', keywords: `${p.kind} ${p.width}`, run: done(() => { st().setMode('design'); st().addFromPreset(p.id, wall()); }) })),
@@ -72,13 +72,13 @@ export function CommandSearch({ open, onClose, ctx }: { open: boolean; onClose: 
         <ul className="cmd-list" role="listbox">
           {shown.map((c, i) => (
             <li key={c.id} role="option" aria-selected={i === at} className={i === at ? 'on' : ''} onMouseEnter={() => setAt(i)}>
-              <button className="cmd-run" onClick={c.run}><span>{c.label}</span> <span className="muted">{c.group}</span></button>
+              <button className="cmd-run" onClick={c.run}><span>{c.label}</span> <span className="muted">{c.group}</span>{c.keyLabel && <kbd>{keyText(c.keyLabel)}</kbd>}</button>
               <button className="cmd-star" aria-label={favs.includes(c.id) ? `Unstar ${c.label}` : `Star ${c.label}`} title="Starred ones come first" onClick={() => star(c.id)}>{favs.includes(c.id) ? '★' : '☆'}</button>
             </li>
           ))}
           {!shown.length && <li className="muted">Nothing matches “{q}”.</li>}
         </ul>
-        <p className="hint">⌘K or Ctrl+K opens this. ↑↓ to choose, Enter to run, ☆ to keep one at the top.</p>
+        <p className="hint">⌘K or Ctrl+K opens this. ↑↓ to choose, Enter to run, ☆ to keep one at the top. ? lists every key.</p>
       </div>
     </div>
   );

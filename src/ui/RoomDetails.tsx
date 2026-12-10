@@ -60,7 +60,7 @@ export function RoomDetails() {
         {!openings.length && <p className="hint">Add the room’s doors and windows so cabinets, casing and trim fit around them.</p>}
         <ScopeToggle id="scope-doors" on={inScope(project, 'doors')} set={(v) => putScope('doors', v)}
           label="This job supplies and installs the doors"
-          note="Off: doors are drawn for the design only. On: they go on the Orders tab, priced from Reeb’s catalog, with install labor in the quote." />
+          note="Off: doors are drawn for the design only. On: they go in Shop › Orders, priced from Reeb’s catalog, with install labor in the quote." />
       </Section>
 
       <Section title="Room trim">

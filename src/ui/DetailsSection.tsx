@@ -40,7 +40,7 @@ export function DetailButtons({ cab, ceiling }: { cab?: Cabinet; ceiling?: boole
         {!cab.island && <button className="mini" onClick={() => addDetail({ kind: 'wall', wall: cab.wall, at, zoom: 'top' })}>Enlarged: crown at the ceiling</button>}
         {!cab.island && <button className="mini" onClick={() => addDetail({ kind: 'wall', wall: cab.wall, at, zoom: 'base' })}>Enlarged: base</button>}
       </div>
-      <p className="hint">A wall section cuts through everything on the {wallNames[cab.wall].toLowerCase()} here: depths, cases, tops, crown, the soffit above. Details go on their own sheets in the Drawings tab, where you can title and note them.</p>
+      <p className="hint">A wall section cuts through everything on the {wallNames[cab.wall].toLowerCase()} here: depths, cases, tops, crown, the soffit above. Details go on their own sheets in Drawings, where you can title and note them.</p>
     </Section>
   );
 }

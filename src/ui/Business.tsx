@@ -633,7 +633,7 @@ function OrderEdit({ o, attendedShare, directLaborRate, onClose }: { o: Producti
         <button className="mini" onClick={() => void saveOrder(repeatOrder(o))}>Repeat order</button>
         <button className="mini" onClick={() => { if (confirm('Delete this order?')) { void deleteOrder(o.id); onClose(); } }}>Delete</button>
       </div>
-      <p className="hint">Invoicing stays in QuickBooks (or the Money tab for portal jobs): marking it invoiced or paid here only records it.</p>
+      <p className="hint">Invoicing stays in QuickBooks (or Money, for portal jobs): marking it invoiced or paid here only records it.</p>
     </Section>
   );
 }
@@ -660,7 +660,7 @@ export function LeadSection({ lead, onChange }: { lead: Lead | undefined; onChan
         {l.outcome === 'lost' && <label>Why lost <select value={l.lostReason ?? ''} onChange={(e) => set({ lostReason: e.target.value || undefined })}><option value="">—</option>{LOST_REASONS.map((t) => <option key={t}>{t}</option>)}</select></label>}
         {(l.outcome === 'lost' || l.outcome === 'sold') && date('outcomeOn', l.outcome === 'sold' ? 'Sold on' : 'Lost on')}
       </div>
-      <p className="hint">Blank dates and values come from the job: the first meeting, the first proposal published, the signature. The pipeline on the Business tab adds these up by lead source.</p>
+      <p className="hint">Blank dates and values come from the job: the first meeting, the first proposal published, the signature. The pipeline in Planning & books adds these up by lead source.</p>
     </section>
   );
 }
