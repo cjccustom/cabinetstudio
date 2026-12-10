@@ -22,6 +22,10 @@ After the initial approval attempt left the candidate pending, Exchange Desk reo
 
 The first delivered pair expired with zero mobile registrations observed. The two Mac registrations and project publication persisted. On resumption, have both Lab file pickers ready before sending fresh files so the five-minute window is spent on intake. A file marked Sent by Finder establishes delivery only. Mobile Keychain retention needs a real relaunch followed by authenticated sync with the same registration.
 
+## Follow-up readiness after review at `01eddff`
+
+Reopened the original fixture on the existing private interface using its staged certificate, CA and receipt-signing identity. A TLS-verified unauthenticated project request returned HTTP 401. The durable database retained both Mac registrations and the signed first project publication. Fresh mobile invitations are held until both file pickers are ready. Continuous scanning, mobile synchronization and desktop return acceptance still require the brief owner-assisted workflow below. No Build 5 rebuild or reinstallation was performed.
+
 ## Remaining owner interval
 
 Use the [prepared M3-D.11 workflow](M3D11-COMMISSIONING-HANDOFF.md#isolated-physical-acceptance). After both devices open Lab on the isolated network, use one fictional consultation to cover the remaining gates. The owner handles the physical scan and system trust or authentication prompts. The operator starts the pinned-TLS fixture, transfers the app-specific disposable invitations locally, drives the signed desktop review, and verifies metadata, receipts and original asset hashes. Refresh expired invitations without replacing an existing device credential.

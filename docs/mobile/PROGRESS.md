@@ -169,3 +169,8 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 - Resumed the existing isolated fixture with its Mac enrollments intact. Finder confirmed delivery of both expiring mobile invitation files, and owner-authenticated publication produced a verified project receipt at feed sequence 1. The receipt digest matched the original issued CSX. See the [physical checkpoint](M3D11-PHYSICAL-COMMISSIONING.md) for actual hardware outcomes and the remaining workflow.
 - Documented [pinned-trust QR enrollment](QR-DEVICE-ENROLLMENT-EVALUATION.md) and [scan-to-design architecture](SCAN-TO-DESIGN-ARCHITECTURE.md). Refreshed the W9 integration boundary against Claude’s W2 revision and kept geometry editing separate from manual CSX reference review.
+
+## Scan-to-design foundation · December 9, 2026 Eastern
+
+- Added a standalone, read-only RoomPlan converter and exact-revision rectangular-room proposal engine. It keeps irregular geometry and original scan digests, computes desktop-coordinate dimensions and opening offsets, and retains manual and independently verified observations alongside estimated scan values.
+- Six targeted synthetic tests passed, including existing CSX approval and unchanged archived bytes. W9 still provides the modular reference and exchange boundary. Physical commissioning remains a separate acceptance gate.
