@@ -27,6 +27,15 @@ The plan starts after the owner reviews the layout (`PROPOSED-WORKSPACE.md`, dec
 | **W8** | **Responsiveness:** profile selection (260–505 ms measured in the dev build with software GL) and the Quote open (343 ms) in the production build; memoize the scene rebuild on selection-only changes; virtualize long tables if profiling shows a need | `three/Scene.tsx`, `store.ts` selectors, `Quote.tsx` | before and after timings in the production build at 1280×800, recorded in `benchmark-results.csv`; no visual change in the render tests |
 | **W9** | **Mobile integration, behind a flag, after the identity decisions:** the `src/exchange/` port; the manual-file adapter (open a `.csx` and review against the issued base); Inbox and review drawer; reference-scan overlay; "Also send to the iPad" in the issue flow. The sync-lab adapter is a later increment | new `src/exchange/*`, `Inbox.tsx` | the fictional fixtures from `mobile-exchange/fixtures`; review, approve and reject; replay adds nothing; the design, pricing and issued files are byte-identical after approval |
 
+**W9 integration contract (from Codex's M3-D.11 desktop handoff, `origin/mobile/m3d11-commissioning` at ed15774, `docs/mobile/M3D11-COMMISSIONING-HANDOFF.md`; reviewed during W2–W3, nothing implemented yet).** The desktop redesign hosts the mobile exchange; it does not absorb it:
+- Issuance, exact-base validation and the local archive stay behind `workspace.mjs` and the platform-neutral CSX contract. The desktop calls that boundary and never reimplements it.
+- The sync controls are a small review/publishing panel (or the existing scoped client drives them). The desktop passes in only the selected project's identity and the issued or verified return URL.
+- An issued document is immutable. Manual `.csx` import and export are offered from the same workspace, so nothing depends on a network connection.
+- Network submission, owner publication and local archive approval are shown as three distinct states, never merged into one "synced".
+- Review-key custody stays separate. The owner authenticates at the decision itself. Shop Clock authentication is not reused, and sync is not attached to QuickBooks.
+- Limits to respect in the UI: 64 projects per enrollment, 256 MiB per package. Open on the mobile side: MS-034 (blank simulator launch).
+- W2–W3 add no permanent mobile toolbar or tab; the panel appears only behind the W9 flag.
+
 **Integration gate after W4, W6 and W9:** the full suites (`npm test`, `check:design`, `check:browser-design`, `check:drawings`, `check:costs`, `check:presentation`, `check:browser-present`, `check:usability`, `check:browser`, `check:failures`, `bench`, `verify-*.py`). Exact commands and counts go in `VERIFICATION.md`.
 
 ## Independent testing and visual verification

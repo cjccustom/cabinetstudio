@@ -179,17 +179,18 @@ type Img = { id: string; url: string; design?: string; shotId?: string };
       await page.reload(); await page.waitForSelector('.stage canvas', { timeout: 30000 }); await page.waitForTimeout(1500);
     }
 
-    /* The design changes while a picture renders (undo): not kept */
-    // An edit to undo mid-render: a cabinet added from the library
+    /* Ctrl+Z while a picture renders: the render dialog owns the keyboard (CS-654 W1), so the design behind it
+       can't change and the picture is kept. (Before W1 the key reached the design; a design that changes while a
+       picture is stored is still refused, as the save-sequence checks above show.) */
     await page.locator('button.lib-item').first().click();
     await page.waitForTimeout(800);
     const before = (await saved(page)).render!.images as Img[];
+    const cabsBefore = JSON.stringify((await saved(page)).cabinets);
     await startRender(page, 'all');
-    // Ctrl+Z, sent from the page (it lands between render passes, as a key press does; the test pointer can't get in while software WebGL renders)
     await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })), undefined);
-    await dialog(page).locator('[role=status]:has-text("not kept")').waitFor({ timeout: 10 * 60_000 });
+    await dialog(page).locator('[role=status]:has-text("saved on the Rendering tab")').waitFor({ timeout: 10 * 60_000 });
     const raced = (await saved(page)).render!.images as Img[];
-    eq('the design changed mid-render (undo): the picture isn’t kept, and the one before stays', `${raced.length}|${raced[0]?.url === before[0]?.url}|${/not kept \(cancelled, or the design changed/.test((await dialog(page).locator('[role=status]').textContent()) ?? '')}`, '1|true|true');
+    eq('Ctrl+Z during a render: the dialog keeps the key, the design is unchanged, and the new picture is kept in place of the old', `${JSON.stringify((await saved(page)).cabinets) === cabsBefore}|${raced.length}|${raced[0]?.url !== before[0]?.url}`, 'true|1|true');
     await dialog(page).locator('button:has-text("Done")').click();
 
     /* A single picture: cancel keeps nothing; stop-and-keep shows the picture so far */

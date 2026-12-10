@@ -1,3 +1,15 @@
+# Desktop handoff — CS-654 workspace refinement: W2–W3 (stop for independent review)
+
+- **Branch:** `sprint/ui-workspace`. Not merged or deployed. W1 provisionally accepted at fb620be.
+- **W2 (f35b4f9):** one Design tool row (Add ▾, 3D/Plan/Elevation ▾, Camera ▾, Show ▾, Capture ▾), the floating view caption, view tools, add toolbar and issue bar removed from the 3D view; a compact Add palette (A: search, Recent, catalog categories, My cabinets, Room items, Wall finishes, Furniture & parts); a corner cluster (zoom, frame Z, reset ⇧Z); a status bar (layout issues list, selection, view hint, estimate total with a per-device Settings toggle, never in Present or a meeting). View keys 1–6.
+- **W3 (902a7b7):** dividers that drag, take arrow keys and reset on double-click; [ and ] fold the outline and inspector (toolbar toggles too); automatic widths by window size with a 420 px minimum view; focus mode (F; Esc lets go of the selection first, then leaves); everything kept per device in `cabinet-studio.workspace.v1`, and Settings › Reset layout.
+- **Where things went:** `ui-workspace/inventory-map.json`. Screenshots in `ui-workspace/w3/`.
+- **W9 contract:** Codex's M3-D.11 desktop handoff (ed15774) is recorded in `ui-workspace/IMPLEMENTATION-PLAN.md` under W9. Nothing mobile is built in W2–W3.
+- **Known limitations:** no Select or Measure tool (there is no measure function to expose yet); Furniture and Parts stay as stage tabs until W6, though Add › Furniture & parts also opens them (D3); real trackpad, GPU, Retina and iPad touch are unverified (software WebGL in a container). CS-655: `check:browser-expenses` is unreliable (failed before W1, passed on W3), tracked separately.
+- **Next:** independent review of W2–W3. Do not start W4 until it is accepted.
+
+---
+
 # Desktop handoff — CS-654 workspace refinement: W1–W3
 
 - **Branch:** `sprint/ui-workspace`. Not merged or deployed. W0 accepted at 9a9b517.

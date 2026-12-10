@@ -642,3 +642,16 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   `rehearsal` passed; `npm test` passed; `check:design` 72; tsc clean. `check:layout` 68/0 against
   the W0 baseline. `check:browser-expenses` fails before and after W1 (pre-existing, open).
 - **Next action:** W2, the design toolbar and status bar.
+
+## 2026-12-10: CS-654 W2 and W3 (owner provisionally accepted W1 at fb620be)
+
+- **Last safe commit:** 902a7b7 (W3 code; W2 at f35b4f9), plus this docs commit. Pushed to `sprint/ui-workspace`; not merged or deployed. No financial changes.
+- **Changed files:**
+  - W2: src/ui/DesignToolbar.tsx, designUi.ts, StatusBar.tsx, frame.ts (new); roomItems.ts (from AddToolbar.tsx); src/App.tsx, styles.css, ui/Menu.tsx, Sidebar.tsx, ViewTools.tsx, actions.ts, Shell.tsx, workspacePrefs.ts.
+  - W3: src/ui/Panel.tsx (new); App.tsx, DesignToolbar.tsx, actions.ts, workspacePrefs.ts, styles.css.
+  - Scripts: check-workspace, browser-shell, check-layout, nav.ts, check-render, browser-design, browser-2d, rehearsal.
+  - Docs: ui-workspace/inventory-map.json, ui-workspace/w3/ screenshots, ui-workspace/IMPLEMENTATION-PLAN.md (W9 contract from M3-D.11), VERIFICATION.md, ISSUE-REGISTER.md (CS-654, new CS-655), HANDOFF.md.
+- **Tests:** `check:workspace` 57/0; `check:shell` 68/0; `check:layout` 73/0 against the W0 baseline (unobstructed Design view at 1280×800 258,924 → 478,170 px²); `check:render` 37/37; `check:usability` 0 findings; `check:browser-design` 15/15; `check:browser-2d` 15/15; `check:browser` 16/16; `check:browser-present` 25/25; `check:browser-bankrules` 8/8; `rehearsal` passed; `check:browser-expenses` 9/9 (CS-655, previously failing); `npm test` passed; `check:design` 72; `check:drawings` 45; `check:costs` 43; `check:presentation` 62; tsc clean. Browser suites time out when several run at once; each figure above is from a run on its own.
+- **Not verified:** real MacBook display, trackpad, GPU, iPad touch.
+- **Next action:** independent review of W2–W3. W4 not started.
+

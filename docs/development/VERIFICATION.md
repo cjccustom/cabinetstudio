@@ -352,3 +352,38 @@ Audit evidence only; no application code changed, so no regression suite was run
 | Model, design, types | `npm test`; `npm run check:design`; `npx tsc --noEmit -p .` | passed; 72; clean |
 | Customer Present screen | File ▸ Present at 1280×800 (`ui-workspace/w1/1280-Present-customer.png`) | no rail, top bar, save status or business navigation shown |
 | Known pre-existing failure | `npm run check:browser-expenses` | times out waiting for the expense table; fails identically on the pre-W1 build, so not caused by W1. Open |
+
+### CS-654 W2–W3 (design toolbar, Add palette, status bar; resizable, foldable panels and focus mode)
+
+Built app (`npm run build:preview`), Playwright headless shell, software WebGL. Run in this container; no real MacBook, trackpad, GPU or iPad touch.
+
+**Unobstructed Design view** (`check:layout`; the 3D view's area not covered by any control, measured in the page, at each size):
+
+| Size | W0 baseline | W2 | W3 (automatic panels) |
+|---|---|---|---|
+| MacBook 1280×800 | 628×665, 38% covered, 258,924 px² | 580×689, 2%, 391,628 px² | 700×690, 1%, 478,170 px² (47% of the window) |
+| MacBook 1440×900 | 409,918 px² | 740×789, 1%, 578,021 px² | 828×790, 1%, 647,579 px² (50%) |
+| MacBook Pro 14 1512×982 | 524,462 px² | 812×871, 1%, 700,179 px² | 900×872, 1%, 776,952 px² (52%) |
+| iPad landscape 1180×820 | 224,242 px² | 480×709, 2%, 333,514 px² | 832×710, 1%, 584,813 px² (60%) |
+| iPad portrait 820×1180 | 450,180 px² | 772×732, 1%, 559,453 px² | 772×732, 1%, 559,453 px² (58%) |
+
+Focus mode at 1280×800: the view is 1232 px wide (`check:shell`), with the tool row and status bar kept.
+
+| Check | Command | Result |
+|---|---|---|
+| Preferences, keys, panel fitting | `npm run check:workspace` | 57 passed, 0 failed (W2 48; W3 adds fitPanels at many widths, give-way order, [ ] F keys, F ignored in fields, Esc leaves focus only when nothing is picked) |
+| Shell and Design workflows | `npm run build:preview && npm run check:shell` | 68 passed, 0 failed: Add palette (A, search, Enter, recent, categories), Camera/Show/Capture menus, view keys 1–6, frame and reset change nothing in the project, issues list selects and frames, status-bar estimate equals Estimate's total and the Settings toggle hides it, Present shows no status bar, estimate or rail, a dialog opened from a popover outlives it; automatic widths at 1512/1440/1280/1180/1024, [ ] fold and persist through reload, divider drag kept after reload, right panel can't crush the view, double-click resets, arrow keys resize without touching the design, F focus, Esc order, keys typed in a field ignored, 1024×700 with the widest panels keeps a 420 px view with no sideways scroll, Reset layout |
+| Layout and inventory | `npm run check:layout` (on a snapshot of the build) | 73 passed, 0 failed on the final W3 build: every inventoried control shown or mapped (the W2 moves are in `inventory-map.json`); no screen at any size has more controls past the edge or under something; the unobstructed view larger at every size (table above). On the W2 build it was 71/2: 15+ moved controls not yet mapped, and the 3D view at 1280 narrower than W0 (580 vs 628 px), which W3's automatic widths fixed. A first W3 snapshot, taken before the two wrap fixes, also failed 71/2: one control past the edge in Design at 1280 and at 1180 |
+| Usability sweep | `npm run check:usability` | 0 findings across 42 views on the final build (6 "small" status-bar buttons found at W2, raised to 24 px) |
+| Browser design | `npm run check:browser-design` | 15/15 (selectors moved to the toolbar; run before the final two CSS wrap fixes) |
+| No-WebGL | `npm run check:browser-2d` | 15/15 (elevation through the Elevation menu) |
+| Saves | `npm run check:browser` | 16/16 |
+| Customer presentation | `npm run check:browser-present` | 25/25 |
+| Photo render | `npm run check:render` | 37/37, run alone. Two test changes, both in the harness: seeding once per page (below), and the undo-mid-render case. That case sent Ctrl+Z while the Photo render dialog was open; since W1 an open dialog owns the keyboard, so the key correctly no longer reaches the design. It now checks that the design is unchanged and the picture kept. A design that changes while a picture is stored is still refused: the save-sequence checks in the same suite cover it |
+| Bank rules; rehearsal | `npm run check:browser-bankrules`; `npm run rehearsal` | 8/8; passed (rehearsal's view loop moved to the tool row and Elevation menu). Both timed out when run alongside other browser suites; run alone, they pass |
+| Expense review (CS-655) | `npm run check:browser-expenses` | 9/9, twice on the W3 build; it had failed on the pre-W1 and W1 builds. Tracked as CS-655 |
+| Model, design, drawings, costs, presentation, types | `npm test`; `check:design`; `check:drawings`; `check:costs`; `check:presentation`; `npx tsc --noEmit -p .` | passed; 72; 45; 43; 62; clean |
+| Screenshots | `npm run check:shell -- docs/development/ui-workspace/w3` | `ui-workspace/w3/`: Design at 1280 and 1440, Add palette, issues, focus at 1280 and 1440, File menu, Present (customer screen: no rail, status bar or estimate) |
+
+**Harness fix found in this gate.** `check:render` "Stop after this one, two views" failed on W2 and W3 (twice) and passed on W1, with the render, store and save code byte-identical. The cause: the tests seeded storage on load unless a sessionStorage marker was present, and after a render on file:// the marker did not survive the test's reload. The harness re-seeded the original one-view project over the test's injected second view. `check:shell` hit the same on its panel-persistence reload. Both now seed once per page through `window.name`. The app's code is unchanged by this fix.
+

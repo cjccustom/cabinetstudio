@@ -234,7 +234,12 @@ async function app() {
   const modeOf: Record<string, string> = { Clients: 'clients', 'Sheet cutlist': 'cutlist', 'Solid wood': 'faceframe', Quote: 'quote', Drawings: 'drawings', Rendering: 'render', 'Part builder': 'parts', 'Furniture builder': 'furniture', 'Job & clock': 'job', Design: 'design' };
   const tab = (name: string) => ({ click: () => goTo(page, modeOf[name], 0) });
   const visitAll = async (label: string) => {
-    for (const v of ['3D', 'Plan', 'Back', 'Left', 'Right', 'Front']) { await page.getByRole('tab', { name: v, exact: true }).first().click(); await page.waitForTimeout(400); }
+    // Every view, from the Design tool row (W2): 3D and Plan buttons, the elevations in the Elevation menu
+    for (const v of ['3D', 'Plan', 'Back', 'Left', 'Right', 'Front']) {
+      if (v === '3D' || v === 'Plan') await page.locator('.toolbar .views > button', { hasText: v }).first().click();
+      else { await page.click('.view-elev .menu-btn'); await page.getByRole('menuitemcheckbox', { name: v }).click(); }
+      await page.waitForTimeout(400);
+    }
     for (const t of ['Clients', 'Sheet cutlist', 'Solid wood', 'Quote', 'Drawings', 'Rendering', 'Part builder', 'Furniture builder', 'Job & clock', 'Design']) {
       await tab(t).click(); await page.waitForTimeout(600);
       const text = await page.locator('body').innerText();
