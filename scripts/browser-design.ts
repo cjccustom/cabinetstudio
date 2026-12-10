@@ -74,7 +74,7 @@ async function main() {
   // Arrange: tops lined up; the message says what happened
   await page.getByRole('button', { name: 'Tops', exact: true }).click();
   await page.waitForTimeout(400);
-  const msg = await page.locator('section:has(h3:text("Arrange")) p.ok, section:has(h3:text("Arrange")) p.warn').first().innerText().catch(() => '');
+  const msg = await page.locator('section.isec:has(> h3:has-text("Arrange")) p.ok, section.isec:has(> h3:has-text("Arrange")) p.warn').first().innerText().catch(() => '');
   check('arrange: lining up tops reports what it did', /Tops lined up|Nothing changed/.test(msg), msg);
 
   // A design alternative: made, picked, and switching back restores the first
@@ -87,13 +87,13 @@ async function main() {
   await page.waitForTimeout(1200);
   await page.getByRole('radio', { name: 'Installation' }).click();
   await page.waitForTimeout(1500);
-  const qa = await page.locator('section:has(h3:text("Check the drawings"))').innerText().catch(() => '');
+  const qa = await page.locator('section.sec:has(> header > h3:has-text("Check the drawings"))').innerText().catch(() => '');
   check('drawings: the checks are listed for the set on screen', /to fix before printing/.test(qa), qa.slice(0, 80));
   check('drawings: the installation set is drawn', await page.locator('#sheet-I1').count() === 1 && /from the left corner/.test(await page.locator('#sheet-I2').innerText().catch(() => '')));
   // Measured on screen: a cover note too long for its space is caught as cut off
   await page.getByRole('radio', { name: 'For the customer' }).click();
   await page.waitForTimeout(1500);
-  const clean = await page.locator('section:has(h3:text("Check the drawings")) .qa-list').innerText().catch(() => '');
+  const clean = await page.locator('section.sec:has(> header > h3:has-text("Check the drawings")) .qa-list').innerText().catch(() => '');
   check('measured QA: the sample’s customer set has nothing cut off', !/cut off on paper \(measured\)/.test(clean), clean.slice(0, 120));
   // Written straight into the saved project; the app's own autosave can land just after and overwrite it, so write until it holds
   for (let i = 0; i < 10; i++) {
@@ -111,7 +111,7 @@ async function main() {
   await page.getByRole('radio', { name: 'For the customer' }).click();
   // The measurement runs after the sheets are laid out: give it time on a slow machine
   let long = '';
-  for (let i = 0; i < 40 && !/cut off on paper \(measured\)/.test(long); i++) { await page.waitForTimeout(500); long = await page.locator('section:has(h3:text("Check the drawings"))').innerText().catch(() => ''); }
+  for (let i = 0; i < 40 && !/cut off on paper \(measured\)/.test(long); i++) { await page.waitForTimeout(500); long = await page.locator('section.sec:has(> header > h3:has-text("Check the drawings"))').innerText().catch(() => ''); }
   check('measured QA: a cover note too long for its space is caught as cut off', /cut off on paper \(measured\)/.test(long), long.slice(0, 160));
   check('no crashes', errors.length === 0, errors.slice(0, 2).join(' | '));
   await browser.close();

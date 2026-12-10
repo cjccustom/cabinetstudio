@@ -1126,3 +1126,5 @@ aside.panel .empty button { white-space: normal; text-align: left; max-width: 10
 
 /* a revealed section lands below the sticky name header, not under it */
 .inspector.docked .isec { scroll-margin-top: 96px; }
+/* long action labels wrap inside the docked inspector instead of running past its edge */
+.inspector.docked button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

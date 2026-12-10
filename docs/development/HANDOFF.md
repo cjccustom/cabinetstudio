@@ -1,3 +1,17 @@
+# Desktop handoff — CS-654 workspace refinement: W4 (stop for independent review)
+
+- **Branch:** `sprint/ui-workspace`. Not merged or deployed. W2–W3 accepted at 2e2f36c; W4 code at 282c49c.
+- **What changed:** one docked inspector on the right replaces the floating Editor and the old sidebar Inspector (D2). It shows what is in hand: one cabinet (name, ‹ › stepper, Open all / Close all, Issues, then one folding section per former Editor tab, then the actions); a wall panel; several picked (the group panel, its sections folding); a room element (ceiling and coffers, lighting, ladder, sections and details, a door or window, with "‹ Room"); or nothing (Whole job, In this room). Which sections are open is kept per device. Double-click and every former "open the editor" path pick the item and open and scroll to its section; in focus mode the inspector comes back.
+- **Parity:** `npm run check:inspector` compares the docked inspector with a record of every Editor field and tab, taken on the pre-W4 build, for 50 Add-palette items. 145/0. The Editor was deleted only after it passed.
+- **Kept:** keyboard (Esc order, Enter and Space on section headings, the W1 dialog rule), undo and redo, engineering, pricing, drawings and project files (no model or file-format change).
+- **Fixed on the way:** CS-656 (one length edit took two undo steps), CS-657 (duplicate ids while the Editor was open).
+- **Registered for later:** measurement tools and field-verified dimension controls for Codex's scan-to-design work; live estimate recalculation timing in W8. Both are in `ui-workspace/IMPLEMENTATION-PLAN.md`; nothing is built for them.
+- **Known limitations:** CS-658: `check:render` and `check:browser-bankrules` are intermittent after a reload on file:// (also on W3); CS-655 is unchanged. The parity check runs in 2D mode. Real trackpad, GPU, Retina and iPad touch are unverified.
+- **Screenshots:** `ui-workspace/w4/1440-Inspector-{room,cabinet,ceiling,group}.png`.
+- **Next:** independent review of W4. Do not start W5 until it is accepted.
+
+---
+
 # Desktop handoff — CS-654 workspace refinement: W2–W3 (stop for independent review)
 
 - **Branch:** `sprint/ui-workspace`. Not merged or deployed. W1 provisionally accepted at fb620be.

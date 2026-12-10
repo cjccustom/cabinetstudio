@@ -246,6 +246,7 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   // Nothing picked: the room, the job, the room's elements
   await p.locator('.st-view').click(); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   ok((await heads()).join('|') === 'Whole job+|In this room+', `nothing picked: the room's sections (${(await heads()).join('|')})`);
+  await shot('1440-Inspector-room');
   // A cabinet: Size & placement and its openings open, the rest folded, actions once
   await p.locator('.add-menu .menu-btn').click(); await p.locator('.add-cats button', { hasText: 'Base' }).first().click(); await p.locator('.add-list .add-row > button:first-child').first().click(); await p.waitForTimeout(500);
   const h0 = (await heads()).filter((h) => !h.startsWith('Issues'));
@@ -285,6 +286,7 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   // A room item from Add reveals its element: the coffered ceiling, then Esc back to the room
   await p.locator('.add-menu .menu-btn').click(); await p.locator('.add-cats button', { hasText: 'Room items' }).first().click(); await p.locator('.add-list .add-row > button:first-child', { hasText: 'Coffered ceiling' }).click(); await p.waitForTimeout(500);
   ok((await heads()).join('|').startsWith('Ceiling+') && await p.locator('aside.panel .insp-head', { hasText: 'Ceiling & coffers' }).count() === 1, `Add › Coffered ceiling shows the ceiling in the inspector: ${(await heads()).join('|')}`);
+  await shot('1440-Inspector-ceiling');
   await p.locator('.st-view').click(); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
   ok((await heads()).join('|') === 'Whole job+|In this room+', 'Esc goes back to the room');
   await p.getByRole('button', { name: 'Rolling ladder', exact: true }).click(); await p.waitForTimeout(300);

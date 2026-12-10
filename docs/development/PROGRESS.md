@@ -655,3 +655,15 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **Not verified:** real MacBook display, trackpad, GPU, iPad touch.
 - **Next action:** independent review of W2–W3. W4 not started.
 
+## 2026-12-10: CS-654 W4, one docked contextual inspector (owner accepted W2–W3 at 2e2f36c)
+
+- **Last safe commit:** 282c49c (W4 code), plus the gate commit that records this entry. Pushed to `sprint/ui-workspace`; not merged or deployed. No financial changes.
+- **Changed files:**
+  - New: src/ui/DockedInspector.tsx, src/ui/InspectorSection.tsx; scripts/check-inspector.ts, scripts/names.ts; ui-workspace/editor-fields.json; ui-workspace/w4/ screenshots.
+  - Changed: src/App.tsx, store.ts (edit() picks and reveals; `reveal`), styles.css, ui/Inspector.tsx (`bare`, CabinetActions), ui/fields.tsx (Section folds in the inspector; LengthInput Enter, CS-656), ui/actions.ts (Esc).
+  - Deleted: src/ui/Editor.tsx, after field parity passed.
+  - Scripts: check-workspace, browser-shell, check-layout, browser-design; package.json (`check:inspector`).
+  - Docs: ui-workspace/inventory-map.json, ui-workspace/IMPLEMENTATION-PLAN.md (W4 as built; scan-to-design requirements; live estimate profiling in W8), VERIFICATION.md, ISSUE-REGISTER.md (CS-654; new CS-656, CS-657, CS-658), HANDOFF.md.
+- **Tests:** `check:inspector` 145/0 (field parity, 50 items; negative control fails as it should); `check:shell` 85/0; `check:workspace` 64/0; `check:layout` 73/0; `check:usability` 0 findings; `check:browser-design` 15/15; `check:browser-2d` 15/15; `check:browser` 16/16; `check:browser-present` 25/25; `check:render` 37/37 (intermittent, 2 of 5 runs failed: CS-658); `check:browser-bankrules` 8/8 (intermittent on W3 and W4: CS-658); `rehearsal` passed; `check:browser-expenses` 9/9; `npm test` passed; `check:design` 72; `check:drawings` 45; `check:costs` 43; `check:presentation` 62; `check:failures` 22; `bench` ran; `verify-*.py` 0 failures; tsc clean. Each browser figure is from a run on its own.
+- **Not verified:** real MacBook display, trackpad, GPU, iPad touch.
+- **Next action:** independent review of W4. W5 (Outline and Library) not started.
