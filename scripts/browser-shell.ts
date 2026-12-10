@@ -243,9 +243,10 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   // ── W4: one docked inspector ─────────────────────────────────────────────
   await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(300);
   const heads = () => p.locator('aside.panel .isec-head').evaluateAll((l) => l.map((b) => `${b.textContent}${b.getAttribute('aria-expanded') === 'true' ? '+' : '-'}`));
-  // Nothing picked: the room, the job, the room's elements
+  // Nothing picked: the room, the job, the room's elements; W5: then the room settings (from the old Room tab), folded
+  const roomView = async () => { const h = await heads(); return h[0] === 'Whole job+' && h[1] === 'In this room+' && h.slice(2).every((x) => x.endsWith('-')) && h.includes('Room size-'); };
   await p.locator('.st-view').click(); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
-  ok((await heads()).join('|') === 'Whole job+|In this room+', `nothing picked: the room's sections (${(await heads()).join('|')})`);
+  ok(await roomView(), `nothing picked: the room's sections, then its settings folded (${(await heads()).join('|')})`);
   await shot('1440-Inspector-room');
   // A cabinet: Size & placement and its openings open, the rest folded, actions once
   await p.locator('.add-menu .menu-btn').click(); await p.locator('.add-cats button', { hasText: 'Base' }).first().click(); await p.locator('.add-list .add-row > button:first-child').first().click(); await p.waitForTimeout(500);
@@ -276,11 +277,11 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   await p.getByRole('button', { name: 'Next cabinet' }).click(); await p.waitForTimeout(300);
   ok((await p.locator('aside.panel #cab-name').inputValue()) !== name0 && (await heads()).includes('How it’s built+'), 'Next cabinet steps through the job with the same sections open');
   // Open all / Close all
-  await p.getByRole('button', { name: 'Open all' }).click(); await p.waitForTimeout(400);
+  await p.locator('aside.panel').getByRole('button', { name: 'Open all' }).click(); await p.waitForTimeout(400);
   ok((await heads()).every((h) => h.endsWith('+')), 'Open all opens every section');
   const dupIds = await p.evaluate(() => { const seen = new Map<string, number>(); for (const e of document.querySelectorAll('[id]')) seen.set(e.id, (seen.get(e.id) ?? 0) + 1); return [...seen].filter(([, n]) => n > 1).map(([id]) => id); });
   ok(dupIds.length === 0, `with every section open, no element id is used twice (CS-657)${dupIds.length ? `: ${dupIds.join(', ')}` : ''}`);
-  await p.getByRole('button', { name: 'Close all' }).click(); await p.waitForTimeout(300);
+  await p.locator('aside.panel').getByRole('button', { name: 'Close all' }).click(); await p.waitForTimeout(300);
   ok((await heads()).every((h) => h.endsWith('-')), 'Close all folds every section');
   await p.locator('aside.panel .isec-head', { hasText: 'Size & placement' }).click(); await p.locator('aside.panel .isec-head', { hasText: 'Openings' }).click();
   // A room item from Add reveals its element: the coffered ceiling, then Esc back to the room
@@ -288,7 +289,7 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   ok((await heads()).join('|').startsWith('Ceiling+') && await p.locator('aside.panel .insp-head', { hasText: 'Ceiling & coffers' }).count() === 1, `Add › Coffered ceiling shows the ceiling in the inspector: ${(await heads()).join('|')}`);
   await shot('1440-Inspector-ceiling');
   await p.locator('.st-view').click(); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
-  ok((await heads()).join('|') === 'Whole job+|In this room+', 'Esc goes back to the room');
+  ok(await roomView(), 'Esc goes back to the room');
   await p.getByRole('button', { name: 'Rolling ladder', exact: true }).click(); await p.waitForTimeout(300);
   ok((await heads()).join('|') === 'Rolling ladder+', 'In this room › Rolling ladder opens it here');
   // Several picked: the group panel, its sections folding too
@@ -303,6 +304,118 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   await p.locator('.add-menu .menu-btn').click(); await p.locator('.add-cats button', { hasText: 'Room items' }).first().click(); await p.locator('.add-list .add-row > button:first-child', { hasText: 'Pilaster' }).click(); await p.waitForTimeout(500);
   ok((await widths()).right > 0 && !(await prefsNow()).focus && (await heads()).filter((h) => !h.startsWith('Issues'))[0] === 'Size & placement+', `in focus mode, adding a pilaster brings the inspector back at Size & placement: right ${(await widths()).right}, focus ${(await prefsNow()).focus}, ${(await heads()).join('|')}`);
   await shot('1440-Inspector-cabinet');
+  await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(300);
+
+  // ── W5: outline, library, context menu ───────────────────────────────────
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.evaluate(() => localStorage.removeItem('cabinet-studio.project.v1')); await p.reload(); await p.waitForTimeout(2500);
+  await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=design]'); await p.waitForTimeout(500);
+  const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? 'null'));
+  const row = (label: string) => p.locator('[role=treeitem]').filter({ has: p.locator('.ol-label', { hasText: new RegExp(`^${label}$`) }) });
+  if ((await p.locator('#left-outline').getAttribute('aria-selected')) !== 'true') await p.locator('#left-outline').click();
+  ok(await p.locator('[role=tablist][aria-label="Left panel"] [role=tab]').allInnerTexts().then((t) => t.join('|') === 'Outline|Library|Shop standards'), 'the left panel: Outline | Library | Shop standards');
+  const rowsNow = await p.locator('[role=treeitem]').count();
+  ok(rowsNow >= 15 && await row('Back wall').count() === 1 && await row('Room components').count() === 1, `the outline lists the room, its walls, cabinets and components (${rowsNow} rows)`);
+  // Outline → view and inspector
+  await row('B2').click(); await p.waitForTimeout(300);
+  ok((await p.locator('aside.panel #cab-name').inputValue()) === 'B2' && (await row('B2').getAttribute('aria-selected')) === 'true', 'clicking a cabinet row picks it: the inspector shows it and the row is marked');
+  await shot('1440-Outline');
+  // Inspector/view → outline: the stepper picks the next one; its row is marked and scrolled into view
+  await p.getByRole('button', { name: 'Next cabinet' }).click(); await p.waitForTimeout(300);
+  const nextName = await p.locator('aside.panel #cab-name').inputValue();
+  const inView = await row(nextName).evaluate((e) => { const r = e.getBoundingClientRect(), t = e.closest('.side-body')!.getBoundingClientRect(); return r.top >= t.top - 1 && r.bottom <= t.bottom + 1; });
+  ok(nextName !== 'B2' && (await row(nextName).getAttribute('aria-selected')) === 'true' && (await row('B2').getAttribute('aria-selected')) === 'false' && inView, `picking elsewhere marks the row (${nextName}) and keeps it in sight`);
+  await shot('1440-Outline-picked');
+  // Shift-click adds to the selection
+  const other = ['B5', 'B4', 'B1'].find((x) => x !== nextName)!;
+  await row(other).click({ modifiers: ['Shift'] }); await p.waitForTimeout(300);
+  ok(await p.locator('[role=treeitem][aria-selected=true]').count() === 2, 'Shift-click on a row adds it to the picked group');
+  await p.locator('.st-view').click(); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  // Open and shut groups; kept through a reload
+  await row('Back wall').click(); await p.waitForTimeout(200);
+  ok(await row('B1').count() === 0 && (await row('Back wall').getAttribute('aria-expanded')) === 'false', 'clicking a wall row shuts it');
+  await p.reload(); await p.waitForTimeout(2500);
+  ok(await row('B1').count() === 0 && (await prefsNow()).outline['w:back'] === false, 'a shut wall stays shut through a reload (workspace preferences)');
+  await row('Back wall').focus(); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200);
+  ok(await row('B1').count() === 1, 'ArrowRight opens it again');
+  // Keyboard through the tree
+  await p.keyboard.press('ArrowDown'); await p.waitForTimeout(100);
+  const k1 = await p.evaluate(() => (document.activeElement as HTMLElement).dataset.key);
+  await p.keyboard.press('End'); const kEnd = await p.evaluate(() => (document.activeElement as HTMLElement).dataset.key);
+  await p.keyboard.press('Home'); const kHome = await p.evaluate(() => (document.activeElement as HTMLElement).dataset.key);
+  const lastKey = await p.locator('[role=treeitem]').last().getAttribute('data-key');
+  ok(!!k1?.startsWith('c:') && kEnd === lastKey && !!kHome?.startsWith('r:'), `arrows, End and Home move through the rows (${k1}, ${kEnd}, ${kHome})`);
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+  ok((await p.locator('aside.panel #cab-name').count()) === 1, 'Enter on a cabinet row picks it');
+  // Search
+  await p.locator('.ol-search').fill('b4'); await p.waitForTimeout(250);
+  const found = await p.locator('[role=treeitem] .ol-label').allInnerTexts();
+  ok(found.includes('B4') && !found.includes('B1') && found.includes('Back wall'), `search keeps the match and the rows above it: ${found.join('|')}`);
+  await p.locator('.ol-search').press('Enter'); await p.waitForTimeout(250);
+  ok((await p.locator('aside.panel #cab-name').inputValue()) === 'B4', 'Enter in the search picks the first match');
+  await p.locator('.ol-search').press('Escape'); await p.waitForTimeout(200);
+  ok((await p.locator('.ol-search').inputValue()) === '' && await row('B1').count() === 1 && await p.locator('aside.panel #cab-name').count() === 1, 'Esc clears the search and keeps the pick');
+  // Issue badges add up to the status bar's count
+  const badge = Number(await p.locator('.ol-row.k-room .ol-issues').first().textContent().catch(() => '0'));
+  const bar = Number(((await p.locator('.issues-menu .menu-btn').textContent().catch(() => '')) ?? '').match(/\d+/)?.[0] ?? 0);
+  ok(badge === bar, `the room row's issue badge matches the status bar (${badge} / ${bar})`);
+  // Hide in the view, and show again
+  await row('B2').hover(); await p.getByRole('button', { name: 'Hide B2 in the view' }).click(); await p.waitForTimeout(200);
+  ok(await p.getByRole('button', { name: 'Show hidden (1)' }).count() === 1 && await p.locator('.ol-row.off').count() === 1, 'the eye hides a cabinet in the view; the row says so');
+  await p.getByRole('button', { name: 'Show hidden (1)' }).click(); await p.waitForTimeout(200);
+  ok(await p.locator('.ol-row.off').count() === 0, 'Show hidden brings it back');
+  // Context menu on a row: the registry's actions, keys shown, keyboard, Esc
+  const cabs0 = (await saved())?.cabinets.length ?? 11;
+  await row('B2').click({ button: 'right' }); await p.waitForTimeout(250);
+  const menuItems = await p.locator('.ctx-menu [role=menuitem] span').allInnerTexts();
+  ok(['Show in the inspector', 'Duplicate', 'Hide in view', 'Save to My cabinets…', 'Delete', 'Frame selection'].every((x) => menuItems.includes(x)), `right-click: ${menuItems.join('|')}`);
+  ok(await p.locator('.ctx-menu [role=menuitem]', { hasText: 'Duplicate' }).locator('kbd').count() === 1, 'menu menuItems show their keys');
+  await shot('1440-Context-menu');
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown');
+  ok(await p.evaluate(() => document.activeElement?.getAttribute('role')) === 'menuitem', 'arrow keys move through the menu');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  ok(await p.locator('.ctx-menu').count() === 0 && (await p.locator('aside.panel #cab-name').inputValue()) === 'B2', 'Esc closes the menu and keeps the pick');
+  await row('B2').click({ button: 'right' }); await p.locator('.ctx-menu [role=menuitem]', { hasText: 'Duplicate' }).click(); await p.waitForTimeout(400);
+  ok((await saved()).cabinets.length === cabs0 + 1, 'Duplicate from the menu adds one cabinet');
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(300);
+  ok((await saved()).cabinets.length === cabs0, 'undo takes it back');
+  await row('B2').click({ button: 'right' }); await p.locator('.ctx-menu [role=menuitem]', { hasText: 'Hide in view' }).click(); await p.waitForTimeout(200);
+  ok(await p.locator('.ol-row.off').count() === 1, 'Hide in view from the menu hides it');
+  await p.getByRole('button', { name: /^Show hidden/ }).click();
+  // Library: search, adds-to wall (kept), a saved custom cabinet
+  await p.locator('#left-library').click(); await p.waitForTimeout(250);
+  await p.locator('.library .ol-search').fill('sink'); await p.waitForTimeout(200);
+  const libHits = await p.locator('.library .lib-item').allInnerTexts();
+  ok(libHits.length >= 1 && libHits.every((t) => /sink/i.test(t)), `library search: ${libHits.map((t) => t.split('\n')[0]).join('|')}`);
+  await p.locator('.library .ol-search').fill('');
+  await p.selectOption('#lib-wall', 'left'); await p.locator('.library .lib-item', { hasText: 'Base, drawer over door' }).first().click(); await p.waitForTimeout(400);
+  ok((await saved()).cabinets.at(-1).wall === 'left' && (await prefsNow()).libWall === 'left', 'Adds to › Left wall puts it there and is remembered');
+  await p.selectOption('#lib-wall', 'auto');
+  p.once('dialog', (d) => void d.accept('Fictional test base'));
+  await p.getByRole('button', { name: /^Save .* to My cabinets…$/ }).click(); await p.waitForTimeout(400);
+  ok(await p.locator('.library .lib-item', { hasText: 'Fictional test base' }).count() === 1, 'Save to My cabinets puts it in the Library');
+  const nMine = (await saved()).cabinets.length;
+  await p.locator('.library .lib-item', { hasText: 'Fictional test base' }).click(); await p.waitForTimeout(300);
+  ok((await saved()).cabinets.length === nMine + 1, 'a saved cabinet adds like any other');
+  await shot('1440-Library');
+  await p.reload(); await p.waitForTimeout(2500);
+  ok((await p.locator('#left-library').getAttribute('aria-selected')) === 'true', 'the chosen left tab is kept through a reload');
+  await p.locator('#left-outline').click();
+  // A large job: 300 cabinets. The outline draws, and picking a row deep in the list is quick
+  await p.evaluate(() => { const pr = JSON.parse(localStorage.getItem('cabinet-studio.project.v1')!); const base = pr.cabinets[0]; pr.cabinets = Array.from({ length: 300 }, (_, i) => ({ ...base, id: `big_${i}`, name: `L${i}`, wall: ['back', 'left', 'right', 'front'][i % 4], offset: Math.floor(i / 4) * 20 })); localStorage.setItem('cabinet-studio.project.v1', JSON.stringify(pr)); });
+  await p.reload(); await p.waitForTimeout(4000);
+  const bigRows = await p.locator('[role=treeitem]').count();
+  // Timed in the page (event to the inspector showing it; typing to the narrowed tree): Playwright's own actions wait
+  // for frames, and software WebGL takes seconds per frame with 300 cabinets, which a GPU does not (see W8)
+  const pickMs = await p.evaluate(async () => { const t = performance.now(); document.querySelector('[role=treeitem][data-key="c:big_297"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    while ((document.querySelector('aside.panel #cab-name') as HTMLInputElement | null)?.value !== 'L297') await new Promise((r) => setTimeout(r, 5)); return Math.round(performance.now() - t); });
+  const findMs = await p.evaluate(async () => { const box = document.querySelector('.ol-search') as HTMLInputElement; const t = performance.now();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'l29'); box.dispatchEvent(new Event('input', { bubbles: true }));
+    while (document.querySelectorAll('[role=treeitem]').length >= 30) await new Promise((r) => setTimeout(r, 5)); return Math.round(performance.now() - t); });
+  ok(bigRows >= 300 && pickMs < 1500 && findMs < 500, `300 cabinets: ${bigRows} rows; picking a deep row shows it in the inspector in ${pickMs} ms, search narrows in ${findMs} ms`);
+  console.log(`  W5 timing: ${bigRows} rows, pick ${pickMs} ms, search ${findMs} ms`);
+  await p.locator('.ol-search').fill('');
+  await p.evaluate(() => localStorage.removeItem('cabinet-studio.project.v1')); await p.reload(); await p.waitForTimeout(2500);
   await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(300);
 
   // No horizontal page overflow at 1280 / 1440 / 1024 in Design

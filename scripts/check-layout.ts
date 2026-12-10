@@ -129,7 +129,10 @@ async function main() {
       add(t, await names(page, '.app'));
       // One level of tabs and sub-pages inside the workspace (not the workspace or view tabs)
       const inner = page.locator('.app > :not(.topbar) [role=tab]');
-      for (let i = 0; i < await inner.count(); i++) { await inner.nth(i).click().catch(() => undefined); await page.waitForTimeout(250); add(t, await names(page, '.app')); }
+      // W5: folding sections on screen (the room's settings under the empty inspector, the Library's groups) are
+      // opened before recording, as the inspector's are below
+      const unfold = async () => { for (let r = 0; r < 4; r++) { const c = page.locator('.app .isec-head[aria-expanded="false"]'); const n = await c.count(); if (!n) break; for (let i = n - 1; i >= 0; i--) await c.nth(i).click().catch(() => undefined); await page.waitForTimeout(150); } };
+      for (let i = 0; i < await inner.count(); i++) { await inner.nth(i).click().catch(() => undefined); await page.waitForTimeout(250); add(t, await names(page, '.app')); if (t === 'Design') { await unfold(); add(t, await names(page, '.app')); } }
       // The design toolbar's and status bar's menus and popovers: what moved into them is still there
       if (t === 'Design') {
         const btns = page.locator('.toolbar .menu-btn, .statusbar .menu-btn');

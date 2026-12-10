@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { Canvas, ThreeEvent, useThree } from '@react-three/fiber';
 import { PullModel } from './PullModel';
@@ -326,7 +326,9 @@ interface DragState {
   moved: boolean;
 }
 
-function CabinetModel(props: {
+// Memoized (CS-654 W5): picking one cabinet re-renders only the cabinets whose `selected` changed, not all of them;
+// with every prop the same object between renders, nothing else about a cabinet can have changed.
+const CabinetModel = memo(function CabinetModel(props: {
   cab: Cabinet; room: Room; settings: ShopSettings; finishes: Finishes; view: ViewMode; selected: boolean; issue: boolean;
 }) {
   const { cab, room, settings, finishes, view, selected, issue } = props;
@@ -552,7 +554,7 @@ function CabinetModel(props: {
       {lightsOn && <CabinetLights cab={cab} project={project} parts={parts} />}
     </group>
   );
-}
+});
 
 function DimLine({ a, b, y, z, label, tick = 2 }: { a: number; b: number; y: number; z: number; label: string; tick?: number }) {
   const pts: [number, number, number][] = [

@@ -37,7 +37,7 @@ export function Library() {
         <label className="lib-wall" htmlFor="lib-wall">
           <span>Adds to</span>
           <select id="lib-wall" value={choice} onChange={(e) => usePrefs.getState().setPrefs({ libWall: e.target.value as typeof choice })}>
-            <option value="auto">{view.startsWith('elev-') ? `The wall in view (${wallNames[wall]})` : 'The wall in view, else the back wall'}</option>
+            <option value="auto">{view.startsWith('elev-') ? `Wall in view (${wallNames[wall].replace(/ wall$/, '')})` : 'Wall in view, else back'}</option>
             {wallOrder.map((w) => <option key={w} value={w}>{wallNames[w]}</option>)}
           </select>
         </label>

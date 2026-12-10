@@ -16,7 +16,7 @@ import type { ViewMode } from '../store';
 /** Rows open until shut: rooms, walls that have something on them, islands. The rest start shut. */
 const openByDefault = (n: OutlineNode) => n.kind === 'room' || n.kind === 'islands' || n.kind === 'property' || n.kind === 'floor' || (n.kind === 'wall' && !!n.children?.length);
 
-export function Outline({ issuesFor }: { issuesFor: (id: string) => string[] }) {
+export function Outline({ issuesFor, ownIssues }: { issuesFor: (id: string) => string[]; ownIssues: (id: string) => number }) {
   const project = useStore((s) => s.project);
   const selectedId = useStore((s) => s.selectedId);
   const group = useStore((s) => s.group);
@@ -100,7 +100,10 @@ export function Outline({ issuesFor }: { issuesFor: (id: string) => string[] }) 
   };
 
   // Issues and hidden things, counted up the tree
-  const issueCount = (n: OutlineNode): number => (n.ref?.kind === 'cabinet' ? issuesFor(n.ref.id).length : 0) + (n.children ?? []).reduce((s, c) => s + issueCount(c), 0);
+  // A cabinet's row counts every issue that names it; a group counts each issue once, so the room's badge matches
+  // the status bar (an issue between two cabinets is on both rows, once in the total)
+  const groupIssues = (n: OutlineNode): number => (n.ref?.kind === 'cabinet' ? ownIssues(n.ref.id) : 0) + (n.children ?? []).reduce((s, c) => s + groupIssues(c), 0);
+  const issueCount = (n: OutlineNode): number => (n.ref?.kind === 'cabinet' ? issuesFor(n.ref.id).length : groupIssues(n));
   const hideable = (n: OutlineNode): string[] => (n.ref && (n.ref.kind === 'cabinet' || n.ref.kind === 'panel') ? [n.ref.id] : (n.children ?? []).flatMap(hideable));
 
   const keys = (e: React.KeyboardEvent) => {
@@ -144,13 +147,14 @@ export function Outline({ issuesFor }: { issuesFor: (id: string) => string[] }) 
             if (e.key === 'Escape' && q) { e.preventDefault(); e.stopPropagation(); setQ(''); }
           }} />
         <div className="ol-row-tools">
-          <button className="mini" title="Open every group" onClick={() => setOpen(all.filter((x) => x.node.children?.length).map((x) => x.node.key), true)}>Open all</button>
-          <button className="mini" title="Shut every group but the rooms" onClick={() => setOpen(all.filter((x) => x.node.children?.length && x.node.kind !== 'room').map((x) => x.node.key), false)}>Close all</button>
+          <button className="mini" title="Open every group" aria-label="Open every outline group" onClick={() => setOpen(all.filter((x) => x.node.children?.length).map((x) => x.node.key), true)}>Open all</button>
+          <button className="mini" title="Shut every group but the rooms" aria-label="Shut every outline group" onClick={() => setOpen(all.filter((x) => x.node.children?.length && x.node.kind !== 'room').map((x) => x.node.key), false)}>Close all</button>
           {hiddenHere > 0 && <button className="mini" onClick={() => useNav.getState().showAll()}>Show hidden ({hiddenHere})</button>}
         </div>
       </div>
       {searching && rows.length === 0 && <p className="hint">Nothing called “{q}” in this room. Other rooms are searched once they're open.</p>}
-      <div ref={tree} className="ol-tree" role="tree" aria-label="Project outline" aria-multiselectable="true" onKeyDown={keys}>
+      <div ref={tree} className="ol-tree" role="tree" aria-label="Project outline" aria-multiselectable="true" onKeyDown={keys}
+        onFocus={(e) => { const k = (e.target as HTMLElement).dataset.key; if (k && k !== focusKey) setFocusKey(k); }}>
         {rows.map(({ node, depth }) => {
           const ids = hideable(node);
           const off = ids.length > 0 && ids.every((id) => hidden.includes(id));

@@ -79,6 +79,8 @@ export default function App() {
     ...findIssues(project.room, project.cabinets, project.settings), ...openingIssues(project), ...ladderIssues(project), ...doorSwingIssues(project)], [project]);
   const issueIds = useMemo(() => new Set(issues.map((i) => i.cabinetId)), [issues]);
   const issuesFor = (id: string) => issues.filter((i) => i.cabinetId === id).map((i) => i.message);
+  /** Issues counted once (an issue between two cabinets is listed on the second as an echo), as the status bar does */
+  const ownIssues = (id: string) => issues.filter((i) => i.cabinetId === id && !i.echo).length;
 
   useEffect(() => { if (selectedId) setPanel('cabinet'); }, [selectedId]);
   // Double-click (or a room item from Add) reveals a section of the inspector: its tab, and the panel itself
@@ -194,7 +196,7 @@ export default function App() {
         </>
       ) : (
       <>
-      <Sidebar issuesFor={issuesFor} />
+      <Sidebar issuesFor={issuesFor} ownIssues={ownIssues} />
       {lay?.leftOpen && <Divider side="left" width={lay.left} />}
       {lay?.rightOpen && <Divider side="right" width={lay.right} />}
 

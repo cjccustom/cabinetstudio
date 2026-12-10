@@ -133,5 +133,52 @@ let opened = '';
 action('act:new').run({ openDialog: (k) => { opened = k; }, toggleSearch: () => undefined });
 check('New opens the new-job dialog through the shell', opened === 'new');
 
+// ── W5: the project outline (pure) and its preferences ─────────────────────────
+{
+  const { buildOutline, outlineFromRooms, roomContents, flatten, searchOutline, pathTo } = await import('../src/model/outline');
+  const { sampleProject } = await import('../src/model/defaults');
+  const sp = sampleProject();
+  const tree = buildOutline(sp);
+  const all = flatten(tree);
+  const keyOk = (s: string) => /^[a-z0-9:_-]{1,40}$/i.test(s);
+  check('every outline key is a valid, unique preference key', all.every((r) => keyOk(r.node.key)) && new Set(all.map((r) => r.node.key)).size === all.length);
+  const cabRows = all.filter((r) => r.node.kind === 'cabinet');
+  check('every cabinet is in the outline exactly once', cabRows.length === sp.cabinets.length && sp.cabinets.every((c) => cabRows.some((r) => r.node.ref && 'id' in r.node.ref && r.node.ref.id === c.id)));
+  const back = all.find((r) => r.node.key === 'w:back')!.node.children ?? [];
+  const offs = back.map((n) => [...sp.cabinets, ...(sp.panels ?? []), ...(sp.openings ?? [])].find((x) => n.ref && 'id' in n.ref && x.id === n.ref.id)!.offset);
+  check('items on a wall are in order along it', offs.every((o, i) => i === 0 || o >= offs[i - 1]), offs.join(' '));
+  check('one room, one floor: the room is at the top (no empty levels)', tree.length === 1 && tree[0].kind === 'room');
+  check('room components are listed', all.some((r) => r.node.key === 'e:ceiling') && all.some((r) => r.node.key === 'e:lights') && all.some((r) => r.node.key === 'e:details'));
+  const first = sp.cabinets[0];
+  const at = pathTo(tree, (r) => r.kind === 'cabinet' && r.id === first.id);
+  check('pathTo finds a cabinet and the rows above it (room, wall)', !!at && at.path.length === 2 && at.path[1] === `w:${first.wall}`, JSON.stringify(at));
+  const hits = searchOutline(tree, first.name.toLowerCase());
+  check('search keeps the match and the rows above it', !!at && hits.has(at.key) && at.path.every((x) => hits.has(x)));
+  check('search needs every word', searchOutline(tree, `${first.name} zzzz`).size === 0 && searchOutline(tree, '  ').size === 0);
+  // Fictional multi-property, multi-floor job with a scan (the levels W5 prepares for)
+  const rooms = [
+    { id: 'k', name: 'Kitchen', active: true, cabinets: 3, property: 'Main house', floor: 'Ground floor', scans: [{ id: 'scan1', name: 'Kitchen scan' }] },
+    { id: 'm', name: 'Mudroom', active: false, cabinets: 2, property: 'Main house', floor: 'Ground floor' },
+    { id: 'b', name: 'Bath', active: false, cabinets: 1, property: 'Main house', floor: 'Upstairs' },
+    { id: 'g', name: 'Garage shop', active: false, cabinets: 4, property: 'Guest cottage', floor: 'Ground floor' },
+  ];
+  const multi = outlineFromRooms(rooms, (r) => roomContents(sp, r.scans));
+  const mf = flatten(multi);
+  check('two properties: grouped by property, then floor where floors differ', multi.length === 2 && multi.every((n) => n.kind === 'property') && multi[0].children!.every((n) => n.kind === 'floor') && multi[1].children!.every((n) => n.kind === 'room'), multi.map((n) => `${n.label}[${n.children!.map((c) => c.kind).join(',')}]`).join(' '));
+  check('grouping keys are valid and unique', mf.every((r) => keyOk(r.node.key)) && new Set(mf.map((r) => r.node.key)).size === mf.length);
+  check('inactive rooms are one row each (a large job stays short)', mf.filter((r) => r.node.kind === 'room' && !(r.node.ref as { active: boolean }).active).every((r) => !r.node.children));
+  check('reference scans show under their room, marked reference only', mf.some((r) => r.node.kind === 'scan' && r.path.includes('scans')) && mf.find((r) => r.node.key === 'scans')!.node.detail!.includes('reference only'));
+  check('no scans: no scans group', !all.some((r) => r.node.kind === 'scans'));
+  // Large job: building and searching stays fast
+  const big = { ...sp, cabinets: Array.from({ length: 600 }, (_, i) => ({ ...sp.cabinets[i % sp.cabinets.length], id: `big${i}`, name: `B${i}`, offset: i * 10 })) };
+  const t0 = performance.now(); let n = 0; for (let i = 0; i < 20; i++) n += flatten(buildOutline(big)).length + searchOutline(buildOutline(big), 'b59').size; const ms = (performance.now() - t0) / 20;
+  check('600 cabinets: outline built and searched in under 25 ms', ms < 25 && n > 0, `${ms.toFixed(2)} ms`);
+  const pr = parsePrefs(JSON.stringify({ leftTab: 'library', outline: { 'w:back': false, 'r:k': true, 'bad key!': true, x: 'y' }, libWall: 'left' }));
+  check('W5 prefs: tab, open rows and Adds-to wall are kept', pr.leftTab === 'library' && eq(pr.outline, { 'w:back': false, 'r:k': true }) && pr.libWall === 'left', JSON.stringify([pr.leftTab, pr.outline, pr.libWall]));
+  const bad = parsePrefs(JSON.stringify({ leftTab: 'cabinets', outline: [1], libWall: 'ceiling' }));
+  check('W5 prefs: unknown values fall back (Outline tab, automatic wall)', bad.leftTab === 'outline' && eq(bad.outline, {}) && bad.libWall === 'auto');
+  check('context menu actions come from the registry', actions.filter((a) => a.where.includes('context')).length >= 8);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

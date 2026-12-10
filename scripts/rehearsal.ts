@@ -254,6 +254,7 @@ async function app() {
   // A blank room with one of everything in the library, along whichever wall has room
   await fileMenu(page, 'New job'); await page.waitForTimeout(400);
   await page.getByRole('button', { name: 'Blank room' }).click(); await page.waitForTimeout(600);
+  await page.locator('#left-library').click(); await page.waitForTimeout(200); // W5: the Library is a tab beside the Outline
   const items = await page.locator('.lib-item').count();
   for (let i = 0; i < items; i++) {
     await page.selectOption('#lib-wall', ['back', 'left', 'right', 'front'][i % 4]);

@@ -23,7 +23,7 @@ import { Field, LengthInput, Section } from './fields';
 
 /** The Design screen's left panel (CS-654 W5): the project outline, the component library, and shop standards
  *  (until they move to Settings in W6). The room's own settings are in the inspector when nothing is picked. */
-export function Sidebar({ issuesFor }: { issuesFor: (id: string) => string[] }) {
+export function Sidebar({ issuesFor, ownIssues }: { issuesFor: (id: string) => string[]; ownIssues: (id: string) => number }) {
   const tab = usePrefs((p) => p.leftTab);
   const set = (t: LeftTab) => usePrefs.getState().setPrefs({ leftTab: t });
   const tabs: [LeftTab, string][] = [['outline', 'Outline'], ['library', 'Library'], ['shop', 'Shop standards']];
@@ -35,7 +35,7 @@ export function Sidebar({ issuesFor }: { issuesFor: (id: string) => string[] }) 
         ))}
       </nav>
       <div className="side-body" id="left-body" role="tabpanel" aria-labelledby={`left-${tab}`}>
-        {tab === 'outline' && <Outline issuesFor={issuesFor} />}
+        {tab === 'outline' && <Outline issuesFor={issuesFor} ownIssues={ownIssues} />}
         {tab === 'library' && <Library />}
         {tab === 'shop' && <ShopPanel />}
       </div>

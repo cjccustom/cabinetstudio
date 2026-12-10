@@ -182,6 +182,7 @@ type Img = { id: string; url: string; design?: string; shotId?: string };
     /* Ctrl+Z while a picture renders: the render dialog owns the keyboard (CS-654 W1), so the design behind it
        can't change and the picture is kept. (Before W1 the key reached the design; a design that changes while a
        picture is stored is still refused, as the save-sequence checks above show.) */
+    await page.locator('#left-library').click(); // W5: the Library is a tab beside the Outline
     await page.locator('button.lib-item').first().click();
     await page.waitForTimeout(800);
     const before = (await saved(page)).render!.images as Img[];
