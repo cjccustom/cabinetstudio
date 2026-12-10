@@ -136,6 +136,8 @@ function RoomInspector() {
           {project.cabinets.some((c) => c.kind === 'wall' && c.rows.some((r) => r.type === 'doors')) && (
             <button className="mini" title="One lift-up door per opening on every upper, on Blum Aventos HK top lift systems (undo puts them back)" onClick={() => useStore.getState().commit((p) => ({ ...p, cabinets: p.cabinets.map((c) => (c.kind === 'wall' ? { ...c, rows: c.rows.map((r) => (r.type === 'doors' ? { ...r, doors: 1 as const, lift: true } : r)) } : c)) }))}>Lift-up doors on every upper</button>
           )}
+          <button className="mini" title="Release, doors and drawer fronts, drawer boxes, hardware, lighting, beadboard and mouldings (Shop › Orders)" onClick={() => useStore.getState().setMode('orders')}>Orders for this job…</button>
+          <button className="mini" title="Sheet layouts, labels and every part from the design (Shop › Cut lists)" onClick={() => useStore.getState().setMode('cutlist')}>Cut list for this job…</button>
         </div>
       </ISection>
       <ISection id="room:elements" title="In this room" defaultOpen count={4 + openings.length}>

@@ -418,6 +418,41 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   await p.evaluate(() => localStorage.removeItem('cabinet-studio.project.v1')); await p.reload(); await p.waitForTimeout(2500);
   await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(300);
 
+  // ── W6: the other workspaces ─────────────────────────────────────────────
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=design]'); await p.waitForTimeout(500);
+  await p.locator('.st-view').click(); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  ok(await p.locator('aside.panel [role=tab]').count() === 0, 'Design’s right panel is the inspector only (Cut list and Orders moved to Shop)');
+  await p.getByRole('button', { name: 'Orders for this job…' }).click(); await p.waitForTimeout(600);
+  ok((await mode())?.includes('orders') && await p.locator('[role=tab][data-mode=orders][aria-selected=true]').count() === 1, 'Whole job › Orders for this job opens Shop › Orders');
+  ok(await p.locator('.orders-stage h2', { hasText: 'Orders for' }).count() === 1 && await p.getByRole('button', { name: 'Drawer box calculator…' }).count() === 1, 'Shop › Orders has the release, order lists and the drawer box calculator');
+  await p.getByRole('button', { name: 'Drawer box calculator…' }).click(); await p.waitForTimeout(300);
+  ok(await p.locator('[aria-modal=true]').count() === 1, 'the drawer box calculator opens from Orders'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  await shot('1280-Shop-Orders');
+  await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=design]'); await p.waitForTimeout(400);
+  await p.getByRole('button', { name: 'Cut list for this job…' }).click(); await p.waitForTimeout(600);
+  ok((await mode())?.includes('cutlist'), 'Whole job › Cut list for this job opens Shop › Cut lists');
+  // Drawings: one toolbar row, Add dimension whole
+  await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=drawings]'); await p.waitForTimeout(1500);
+  const dwBar = await p.locator('.dw-bar').evaluate((e) => { const b = e.getBoundingClientRect(); const btn = e.querySelector('button')!.getBoundingClientRect(); const btnEl = e.querySelector('button')!; const z = e.querySelector('.dw-zoom') as HTMLElement; return { h: Math.round(b.height), cut: btnEl.scrollWidth > btnEl.clientWidth + 1 || btn.right > b.right || z.scrollWidth > z.clientWidth + 1 }; });
+  ok(dwBar.h <= 44 && !dwBar.cut, `Drawings toolbar is one row; Add dimension and the zoom figure are whole (${dwBar.h} px)`);
+  await shot('1280-Drawings');
+  // Business: a side list with the page marked
+  await p.click('.rail [data-ws=business]'); await p.click('[role=tab][data-mode=biz]'); await p.waitForTimeout(600);
+  await p.locator('.side-nav button', { hasText: 'Bank rules' }).click(); await p.waitForTimeout(400);
+  ok(await p.locator('.side-nav button[aria-current=page]').innerText() === 'Bank rules' && await p.locator('.side-nav button').evaluateAll((l) => l.every((b) => getComputedStyle(b).textAlign === 'left')), 'Business pages are a left-aligned list with the page on screen marked');
+  await p.locator('.side-nav button', { hasText: 'Financial baseline' }).click(); await p.waitForTimeout(300);
+  await shot('1280-Business');
+  // Furniture: captions stay inside their cards
+  await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=furniture]'); await p.waitForTimeout(800);
+  const spill = await p.locator('.fb-card').evaluateAll((l) => l.filter((c) => [...c.querySelectorAll('b, .hint')].some((t) => { const a = t.getBoundingClientRect(), b = c.getBoundingClientRect(); return a.left < b.left - 1 || a.right > b.right + 1; })).length);
+  ok(spill === 0 && await p.locator('.fb-card').count() > 5, `Furniture cards: no caption past its card (${spill})`);
+  await shot('1280-Furniture');
+  // Clients: the right column says where a job goes
+  await p.click('.rail [data-ws=clients]'); await p.waitForTimeout(800);
+  ok(await p.locator('aside.panel .stage-steps li').count() >= 3, 'Clients: with no client open, the right column lists the job’s stages');
+  await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=design]'); await p.waitForTimeout(400);
+
   // No horizontal page overflow at 1280 / 1440 / 1024 in Design
   for (const [w, h] of [[1024, 768], [1280, 800], [1440, 900]]) {
     await p.setViewportSize({ width: w, height: h });

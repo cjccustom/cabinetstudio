@@ -20,8 +20,9 @@ export const workspaces: Workspace[] = [
     { mode: 'furniture', label: 'Furniture', title: 'Furniture builder: tables, beds and case pieces' },
     { mode: 'parts', label: 'Parts', title: 'Part builder: custom parts for the shop library' },
   ] },
-  { id: 'shop', label: 'Shop', title: 'Shop: cut lists, solid wood, and the job and clock', stages: [
+  { id: 'shop', label: 'Shop', title: 'Shop: cut lists, orders, solid wood, and the job and clock', stages: [
     { mode: 'cutlist', label: 'Cut lists', title: 'Sheet cut list and layouts (was Sheet cutlist)' },
+    { mode: 'orders', label: 'Orders', title: 'Release, doors and drawer fronts, drawer boxes, hardware, lighting, beadboard and mouldings for the job (was Design’s Orders tab)' },
     { mode: 'faceframe', label: 'Solid wood', title: 'Face frames, mouldings and solid-wood parts' },
     { mode: 'job', label: 'Job & clock', title: 'The job’s production and the shop clock' },
   ] },

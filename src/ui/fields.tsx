@@ -13,8 +13,10 @@ export function LengthInput(props: {
   /** Shown but not editable (and why, as its tooltip). */
   disabled?: boolean;
   title?: string;
+  /** Accessible name when no visible <label> points at it (e.g. a table cell). */
+  label?: string;
 }) {
-  const { id, value, onChange, min = 0, allowAuto, placeholder, disabled, title } = props;
+  const { id, value, onChange, min = 0, allowAuto, placeholder, disabled, title, label } = props;
   const shown = value == null ? '' : fmt(value);
   const [text, setText] = useState(shown);
   const [bad, setBad] = useState(false);
@@ -38,6 +40,7 @@ export function LengthInput(props: {
   return (
     <input disabled={disabled}
       id={id}
+      aria-label={label}
       className={`len${bad ? ' bad' : ''}`}
       value={text}
       placeholder={placeholder}

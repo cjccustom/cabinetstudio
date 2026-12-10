@@ -41,7 +41,8 @@ export function BizSide() {
     <aside className="sidebar">
       <div className="side-body">
         <Section title="Business">
-          <div className="checks">{PARTS.map(([id, label]) => <button key={id} className={`link-btn${part === id ? ' on' : ''}`} aria-pressed={part === id} onClick={() => go(id)}>{label}</button>)}</div>
+          {/* W6 (UX-30): a list down the left, the page on screen marked, instead of centered links */}
+          <nav className="side-nav" aria-label="Planning and books">{PARTS.map(([id, label]) => <button key={id} className={part === id ? 'on' : ''} aria-pressed={part === id} aria-current={part === id ? 'page' : undefined} onClick={() => go(id)}>{label}</button>)}</nav>
           <p className="hint">QuickBooks stays the books of record: figures come in from its reports, and nothing here writes to it.</p>
         </Section>
         <OwnerSettingsPanel />

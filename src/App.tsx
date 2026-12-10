@@ -1,5 +1,4 @@
 import { FurnitureBuilder } from './ui/FurnitureBuilder';
-import { roomProjects } from './model/rooms';
 import { RoomTabs } from './ui/RoomTabs';
 import { DrawingsMain, DrawingsPanel, DrawingsSide } from './ui/Drawings';
 import { ConfirmHost } from './ui/Confirm';
@@ -18,8 +17,7 @@ import { Sidebar } from './ui/Sidebar';
 import { DockedInspector } from './ui/DockedInspector';
 import { DesignToolbar, ViewCorner } from './ui/DesignToolbar';
 import { StatusBar } from './ui/StatusBar';
-import { OrderList, PartsTable } from './ui/PartsTable';
-import { ReleasePanel } from './ui/Release';
+import { OrdersPage } from './ui/Orders';
 import { SaveStatus } from './ui/SaveStatus';
 import { AltTabs } from './ui/AltTabs';
 import { CommandSearch } from './ui/Commands';
@@ -31,10 +29,7 @@ import { Divider } from './ui/Panel';
 import { DashMain, DashSide } from './ui/Dashboard';
 import { startAutoTrack } from './shop/autoTrack';
 import { BizMain, BizSide } from './ui/Business';
-import { EagleRequests } from './ui/EagleRequests';
 import { MoneyMain, MoneySide } from './ui/Money';
-import { HardwareOrder } from './ui/HardwareOrder';
-import { LightingOrder } from './ui/LightingOrder';
 import { JobClock, JobMain, JobSide } from './ui/Job';
 import { openingIssues } from './model/room';
 import { ladderIssues } from './model/ladder';
@@ -43,8 +38,6 @@ import { doorSwingIssues } from './model/doorSwing';
 import { ProjectDialog } from './ui/ProjectDialog';
 import { PartBuilder } from './ui/PartBuilder';
 import { DrawerCalculator } from './ui/DrawerCalculator';
-import { BeadboardOrder } from './ui/BeadboardOrder';
-import { DoorOrderList, MoldingOrder } from './ui/MoldingOrder';
 import { QuoteBreakdown, QuoteInputs, QuoteSummary } from './ui/Quote';
 import { CutlistInputs, CutlistLayouts, CutlistSummary } from './ui/Cutlist';
 import { FaceFrameBreakdown, FaceFrameInputs, FaceFrameSummary } from './ui/FaceFrames';
@@ -59,12 +52,10 @@ export default function App() {
   // The shop's shared data (machine, work-at-height prices, saved cabinets...) from the start, whatever tab opens first
   useEffect(() => { void startShop(); startAutoTrack(); }, []);
   const project = useStore((s) => s.project);
-  const selectedId = useStore((s) => s.selectedId);
   const view = useStore((s) => s.view);
   const mode = useStore((s) => s.mode);
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
-  const [panel, setPanel] = useState<'cabinet' | 'cutlist' | 'order'>('cabinet');
   // The sidebar shows the everyday settings; everything else is a double-click away, unless asked for here
   const [dialog, setDialog] = useState<null | 'file' | 'new' | 'drawer'>(null);
   // Command search: ⌘K or Ctrl+K anywhere
@@ -82,13 +73,11 @@ export default function App() {
   /** Issues counted once (an issue between two cabinets is listed on the second as an echo), as the status bar does */
   const ownIssues = (id: string) => issues.filter((i) => i.cabinetId === id && !i.echo).length;
 
-  useEffect(() => { if (selectedId) setPanel('cabinet'); }, [selectedId]);
   // Double-click (or a room item from Add) reveals a section of the inspector: its tab, and the panel itself
   // if it was folded or focus mode had it hidden
   const reveal = useStore((s) => s.reveal);
   useEffect(() => {
     if (!reveal) return;
-    setPanel('cabinet');
     const w = window.innerWidth, p = usePrefs.getState();
     if (w > 860 && !fitPanels(panelLayout(p, w), w).rightOpen) p.setPrefs({ focus: false, rightOpen: true });
   }, [reveal]);
@@ -188,6 +177,8 @@ export default function App() {
           <QuoteBreakdown />
           <QuoteSummary />
         </>
+      ) : mode === 'orders' ? (
+        <OrdersPage openDrawerCalculator={() => setDialog('drawer')} />
       ) : mode === 'faceframe' ? (
         <>
           <FaceFrameInputs />
@@ -205,35 +196,9 @@ export default function App() {
         {has3d && <ViewCorner />}
       </main>
 
-      <aside className="panel">
-        <nav className="tabs" role="tablist">
-          <button role="tab" aria-selected={panel === 'cabinet'} className={panel === 'cabinet' ? 'on' : ''} onClick={() => setPanel('cabinet')}>Cabinet</button>
-          <button role="tab" aria-selected={panel === 'cutlist'} className={panel === 'cutlist' ? 'on' : ''} onClick={() => setPanel('cutlist')}>Cut list</button>
-          <button role="tab" aria-selected={panel === 'order'} className={panel === 'order' ? 'on' : ''} onClick={() => setPanel('order')}>Orders</button>
-        </nav>
+      <aside className="panel" aria-label="Inspector">
         <div className="panel-body">
-          {panel === 'cabinet' && <DockedInspector issuesFor={issuesFor} />}
-          {panel === 'cutlist' && (
-            <div>
-              <p className="hint">Everything cut in the shop, grouped by material. Sheet counts are a rough estimate until the sheet optimizer is built.</p>
-              <PartsTable cabinets={project.cabinets} />
-            </div>
-          )}
-          {panel === 'order' && (
-            <div>
-              <p className="hint">Doors, drawer fronts and dovetail drawer boxes for the whole job, sized from the face frame openings. Sizes are finished width × height.</p>
-              <p><button onClick={() => setDialog('drawer')}>Drawer box calculator…</button></p>
-              <ReleasePanel />
-              {(project.rooms?.length ?? 0) > 0 && <p className="hint">Every room of the job ({roomProjects(project).map((r) => r.roomName).join(', ')}): the same size from two rooms is one line.</p>}
-              <OrderList cabinets={roomProjects(project).flatMap((r) => r.cabinets)} />
-              <EagleRequests />
-              <HardwareOrder />
-              <LightingOrder />
-              <BeadboardOrder />
-              <MoldingOrder />
-              <DoorOrderList />
-            </div>
-          )}
+          <DockedInspector issuesFor={issuesFor} />
         </div>
       </aside>
       </>

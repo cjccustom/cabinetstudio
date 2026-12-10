@@ -43,6 +43,14 @@ The plan starts after the owner reviews the layout (`PROPOSED-WORKSPACE.md`, dec
 - **Context menu** (`src/ui/ContextMenu.tsx`): the registry's actions marked `context` (Show in the inspector, Duplicate, Pick everything on this wall, Show this wall's elevation, Hide in view, Save to My cabinets…, Delete, Frame selection), with their keys. The same actions run from keys, the palette and the menu. Opened from a row, the 3D view or the 2D view.
 - Not built: drag from the Library into the view (adding goes to the chosen wall's first open spot, as before); multi-room search (other rooms are searched once opened).
 
+**W6 as built (2026-12-10).** The remaining workspaces were audited screen by screen at 1280 px and fixed where they fell short; nothing was dropped:
+- **Purchasing.** Design's right panel is the inspector only. Its old **Orders** tab is now **Shop › Orders** (release, doors and drawer fronts, drawer boxes, hardware, lighting, beadboard and mouldings, the drawer box calculator; the same components and numbers as before). Its **Cut list** tab duplicated **Shop › Cut lists** ("Parts from the design") and is retired. The inspector's Whole job section links to both ("Orders for this job…", "Cut list for this job…"), and both are in ⌘K.
+- **Drawings.** The sheet toolbar stays one row at 1280 px: the hints shrink with an ellipsis (full text on hover) and the buttons and zoom figure are never cut.
+- **Business.** Its side navigation is a left-aligned list with the current view marked (`aria-current`), replacing the centred links.
+- **Furniture and parts.** Card captions wrap instead of spilling out of the card. Builders stay reachable from Add ▾ and their stage tabs.
+- **Clients.** With no client linked, the right column also shows a job's stages, so the column isn't left almost empty.
+- Left as they were after the audit: Present and Quote (they already fit), Settings (it already hosts Shop standards), the estimating pages (their speed is W8's job).
+
 **W9 integration contract (from Codex's M3-D.11 desktop handoff, `origin/mobile/m3d11-commissioning` at ed15774, `docs/mobile/M3D11-COMMISSIONING-HANDOFF.md`; reviewed during W2–W3, nothing implemented yet).** The desktop redesign hosts the mobile exchange; it does not absorb it:
 - Issuance, exact-base validation and the local archive stay behind `workspace.mjs` and the platform-neutral CSX contract. The desktop calls that boundary and never reimplements it.
 - The sync controls are a small review/publishing panel (or the existing scoped client drives them). The desktop passes in only the selected project's identity and the issued or verified return URL.

@@ -448,18 +448,18 @@ export function DrawingsMain() {
         {adding ? (
           <>
             <b>{!adding.a ? 'Click the first point' : !adding.b ? 'Click the second point' : 'Click where the dimension line goes'}</b>
-            <span className="muted">Snaps to corners and line ends. {addHint} Esc to stop.</span>
+            <span className="muted dw-hint" title={`Snaps to corners and line ends. ${addHint} Esc to stop.`}>Snaps to corners and line ends. {addHint} Esc to stop.</span>
             <button className="mini" onClick={cancelAdd}>Cancel</button>
           </>
         ) : (
           <>
             <button className="mini primary" onClick={() => setAdding({})}>Add dimension</button>
-            <span className="muted">{sheets.length} sheet{sheets.length === 1 ? '' : 's'} · click a dimension to change it · double-click a sheet to add a note</span>
+            <span className="muted dw-hint" title="Click a dimension to change it; double-click a sheet to add a note">{sheets.length} sheet{sheets.length === 1 ? '' : 's'} · click a dimension to change it · double-click a sheet to add a note</span>
           </>
         )}
         <span className="grow" />
         <button className="icon-btn" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.25)}>−</button>
-        <span className="muted">{Math.round(zoom * 100)}%</span>
+        <span className="muted dw-zoom">{Math.round(zoom * 100)}%</span>
         <button className="icon-btn" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>+</button>
         <button className="mini" onClick={() => setZoom(fit())}>Fit</button>
       </div>

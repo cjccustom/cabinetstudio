@@ -99,7 +99,7 @@ async function main() {
     return page;
   };
   // Screens keep the names the W0 baseline recorded them under; the shell reaches them by mode
-  const screens: [string, string][] = [['Dashboard', 'dash'], ['Clients', 'clients'], ['Design', 'design'], ['Sheet cutlist', 'cutlist'], ['Solid wood', 'faceframe'], ['Quote', 'quote'], ['Drawings', 'drawings'], ['Rendering', 'render'], ['Part builder', 'parts'], ['Furniture builder', 'furniture'], ['Job & clock', 'job'], ['Money', 'money'], ['Business', 'biz'], ['Settings', 'settings']];
+  const screens: [string, string][] = [['Dashboard', 'dash'], ['Clients', 'clients'], ['Design', 'design'], ['Sheet cutlist', 'cutlist'], ['Orders', 'orders'], ['Solid wood', 'faceframe'], ['Quote', 'quote'], ['Drawings', 'drawings'], ['Rendering', 'render'], ['Part builder', 'parts'], ['Furniture builder', 'furniture'], ['Job & clock', 'job'], ['Money', 'money'], ['Business', 'biz'], ['Settings', 'settings']];
   const tabs = screens.map(([t]) => t);
   const goTab = (page: Page, t: string) => goTo(page, screens.find(([n]) => n === t)![1], 0);
 
@@ -173,7 +173,11 @@ async function main() {
       if (steps > 1) { await page.getByRole('button', { name: 'Next cabinet' }).click().catch(() => undefined); await page.waitForTimeout(300); }
     }
     // The panel's other tabs for what was added
-    for (const pt of ['Cut list', 'Orders', 'Cabinet']) { await page.locator('aside.panel [role=tab]', { hasText: pt }).first().click().catch(() => undefined); await page.waitForTimeout(250); await openAll(); add(`Design panel › ${pt}`, await names(page, 'aside.panel')); }
+    // W6: the right panel's Cut list and Orders tabs moved to Shop › Cut lists and Shop › Orders; what they showed
+    // for this job is recorded there, under the same places as before
+    add('Design panel › Cabinet', await names(page, 'aside.panel'));
+    await goTab(page, 'Orders'); await page.waitForTimeout(400); add('Design panel › Orders', await names(page, '.app'));
+    await goTab(page, 'Sheet cutlist'); await page.waitForTimeout(400); add('Design panel › Cut list', await names(page, '.app'));
     await page.context().close();
   }
   const total = Object.values(inv).reduce((n, l) => n + l.length, 0);

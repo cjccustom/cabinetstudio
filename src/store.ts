@@ -75,7 +75,7 @@ interface State {
   /** Slide everything picked along its wall by `along`, and up or down by `up`. */
   moveGroup: (along: number, up?: number) => void;
   view: ViewMode;
-  mode: 'design' | 'cutlist' | 'faceframe' | 'quote' | 'job' | 'render' | 'clients' | 'drawings' | 'parts' | 'furniture' | 'money' | 'dash' | 'biz' | 'settings';
+  mode: 'design' | 'cutlist' | 'orders' | 'faceframe' | 'quote' | 'job' | 'render' | 'clients' | 'drawings' | 'parts' | 'furniture' | 'money' | 'dash' | 'biz' | 'settings';
   setMode: (m: State['mode']) => void;
   dragging: boolean;
   past: Project[];
@@ -140,7 +140,7 @@ export const useStore = create<State>((set, get) => ({
   },
   group: [],
   view: '3d',
-  mode: (() => { try { const m = localStorage.getItem('cabinet-studio.mode'); return m === 'job' || m === 'money' || m === 'dash' || m === 'biz' || m === 'render' || m === 'clients' || m === 'drawings' || m === 'quote' || m === 'cutlist' || m === 'faceframe' || m === 'parts' || m === 'furniture' || m === 'settings' ? m : 'design'; } catch { return 'design'; } })(),
+  mode: (() => { try { const m = localStorage.getItem('cabinet-studio.mode'); return m === 'job' || m === 'money' || m === 'dash' || m === 'biz' || m === 'render' || m === 'clients' || m === 'drawings' || m === 'quote' || m === 'cutlist' || m === 'orders' || m === 'faceframe' || m === 'parts' || m === 'furniture' || m === 'settings' ? m : 'design'; } catch { return 'design'; } })(),
   setMode: (mode) => { try { localStorage.setItem('cabinet-studio.mode', mode); } catch { /* storage blocked */ } set({ mode }); },
   dragging: false,
   past: [],

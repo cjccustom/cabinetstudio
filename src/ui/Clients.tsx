@@ -570,9 +570,16 @@ export function ClientPanel() {
     <aside className="panel">
       <div className="panel-body">
         {!link ? (
+          <>
           <Section title="Dropbox">
             <p className="hint">Start with New client, or open a client’s folder from the list. Their folder lives in {JOBS_ROOT}, in the folder for its stage.</p>
           </Section>
+          {/* W6 (UX-34): the column shows where a job goes from here, instead of one line */}
+          <Section title="A job’s stages">
+            <ol className="stage-steps">{stages.map((st) => <li key={st.id}>{st.folder}</li>)}</ol>
+            <p className="hint">Saving a new client makes their folder under the first stage. Once a client is open, this column moves the folder from stage to stage, lists its files and shows when each document was last saved.</p>
+          </Section>
+          </>
         ) : (
           <>
             <Section title="Stage">

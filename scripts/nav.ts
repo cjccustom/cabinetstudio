@@ -2,7 +2,7 @@
 // its stage tab. `mode` is the app's own name for the screen (design, quote, biz…).
 import type { Page } from 'playwright';
 
-export const allModes = ['dash', 'clients', 'design', 'quote', 'drawings', 'render', 'furniture', 'parts', 'cutlist', 'faceframe', 'job', 'money', 'biz', 'settings'] as const;
+export const allModes = ['dash', 'clients', 'design', 'quote', 'drawings', 'render', 'furniture', 'parts', 'cutlist', 'orders', 'faceframe', 'job', 'money', 'biz', 'settings'] as const;
 
 export async function goTo(page: Page, mode: string, settle = 600): Promise<void> {
   const tab = page.locator(`[role=tab][data-mode="${mode}"]`);

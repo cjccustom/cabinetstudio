@@ -72,6 +72,7 @@ export function ReleasePanel() {
                     <td className="num">
                       <LengthInput
                         id={`rel-${c.id}`}
+                        label={`${c.label}, measured on site`}
                         value={c.measured ?? null}
                         allowAuto
                         placeholder="—"
