@@ -69,7 +69,7 @@ export function Field({ label, htmlFor, children, hint }: { label: string; htmlF
 export function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
   // In the docked inspector's panel and group views, each section folds (CS-654 W4)
   const host = useContext(SectionHost);
-  if (host) return <ISection id={`${host.prefix}:${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`.slice(0, 40)} title={title} defaultOpen aside={aside}>{children}</ISection>;
+  if (host) return <ISection id={`${host.prefix}:${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`.slice(0, 40)} title={title} defaultOpen={!host.shut} aside={aside}>{children}</ISection>;
   return (
     <section className="sec">
       <header>

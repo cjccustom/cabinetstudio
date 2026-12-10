@@ -7,6 +7,7 @@ import { useStore, type ViewMode } from '../store';
 import { floorPlan, wallElevation } from '../drawings/views';
 import { drawingCss } from '../drawings/draw';
 import { pieceDrawingSvg } from '../drawings/pieceViews';
+import { useContextMenu } from './ContextMenu';
 import { fmt } from '../units';
 import type { TablePart } from '../model/tableParts';
 import type { WallId } from '../model/types';
@@ -62,10 +63,11 @@ export function Design2D({ view }: { view: ViewMode }) {
   return (
     <div className="design-2d">
       <div className="design-2d-pick" aria-label="Cabinets in this view">
-        {inView.length === 0 && <span className="hint">No cabinets {wall ? 'on this wall' : 'in this room'} yet: add them from the list on the left.</span>}
+        {inView.length === 0 && <span className="hint">No cabinets {wall ? 'on this wall' : 'in this room'} yet: add them from the Library on the left, or Add (A).</span>}
         {inView.map((c) => (
           <button key={c.id} className={`chip${on.has(c.id) ? ' on' : ''}`} aria-pressed={on.has(c.id)} title="Click to select; Shift-click to add to a group"
-            onClick={(e) => select(c.id, e.shiftKey || e.metaKey || e.ctrlKey)}>
+            onClick={(e) => select(c.id, e.shiftKey || e.metaKey || e.ctrlKey)}
+            onContextMenu={(e) => { e.preventDefault(); if (!on.has(c.id)) select(c.id); useContextMenu.getState().open(e.clientX, e.clientY); }}>
             {c.name || c.id} <span className="muted">{fmt(c.width)} · {c.wall}</span>
           </button>
         ))}

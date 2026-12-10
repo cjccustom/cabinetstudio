@@ -15,6 +15,7 @@ import { picked, useStore, type Editing } from '../store';
 import { CabinetActions, Inspector, inspectorTabs, kindLabel } from './Inspector';
 import { PanelInspector } from './PanelInspector';
 import { GroupPanel } from './GroupPanel';
+import { RoomPanel } from './Sidebar';
 import { CofferSection, FasciaSection } from './CofferSection';
 import { LightingSection, OpeningEditor } from './RoomDetails';
 import { LadderSection } from './LadderSection';
@@ -105,7 +106,7 @@ function RoomElement({ editing }: { editing: RoomEditing }) {
       {editing.kind === 'details' && <ISection id="room:details" title="Sections & details" defaultOpen><DetailsSection /></ISection>}
       {opening && (
         <ISection id="room:opening" title="Door or window" defaultOpen>
-          <OpeningEditor o={opening} species={species}
+          <OpeningEditor key={opening.id} o={opening} species={species} open
             put={(patch) => commit((p) => ({ ...p, openings: (p.openings ?? []).map((o) => (o.id === opening.id ? { ...o, ...patch } : o)) }))}
             remove={() => { commit((p) => ({ ...p, openings: (p.openings ?? []).filter((x) => x.id !== opening.id) })); back(); }} />
         </ISection>
@@ -127,7 +128,7 @@ function RoomInspector() {
       </div>
       <div className="empty">
         <p><strong>Click a cabinet</strong> to edit its size, openings and placement; double-click to open a section.</p>
-        <p>Add cabinets with Add (A). Set how you build them under <em>Shop standards</em>; the room's walls, floor and trim are under <em>Room</em> on the left.</p>
+        <p>Add cabinets from the <em>Library</em> on the left or with Add (A); the <em>Outline</em> lists everything in the job. The room's size, finishes, walls, floor and trim are below.</p>
       </div>
       <ISection id="room:job" title="Whole job" defaultOpen>
         <div className="isec-list">
@@ -146,6 +147,8 @@ function RoomInspector() {
           {openings.map((o) => <button key={o.id} className="mini" onClick={() => edit({ kind: 'opening', id: o.id })}>{o.name}</button>)}
         </div>
       </ISection>
+      {/* The room's own settings (the left panel's Room page until W5), shut until opened */}
+      <SectionHost.Provider value={{ prefix: 'rset', shut: true }}><RoomPanel /></SectionHost.Provider>
     </div>
   );
 }

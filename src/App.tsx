@@ -3,6 +3,7 @@ import { roomProjects } from './model/rooms';
 import { RoomTabs } from './ui/RoomTabs';
 import { DrawingsMain, DrawingsPanel, DrawingsSide } from './ui/Drawings';
 import { ConfirmHost } from './ui/Confirm';
+import { ContextMenu } from './ui/ContextMenu';
 import { ClientMain, ClientPanel, ClientsSide } from './ui/Clients';
 import { RenderInputs, RenderSide, RenderStage } from './ui/Rendering';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -193,7 +194,7 @@ export default function App() {
         </>
       ) : (
       <>
-      <Sidebar />
+      <Sidebar issuesFor={issuesFor} />
       {lay?.leftOpen && <Divider side="left" width={lay.left} />}
       {lay?.rightOpen && <Divider side="right" width={lay.right} />}
 
@@ -253,6 +254,7 @@ export default function App() {
         </div>
       )}
       <ConfirmHost />
+      <ContextMenu run={(a) => a.run(ctx)} />
     </div>
   );
 }
@@ -276,7 +278,7 @@ function useKeyboard(ctx: ActionContext) {
       // A control that handled the key itself (a divider's arrows) keeps it
       if (e.defaultPrevented) return;
       // An open menu or popover keeps its keys (arrows, Enter; Escape closes it): no shortcut runs underneath
-      if (document.querySelector('.menu-pop, .pop-panel:not([hidden])')) return;
+      if (document.querySelector('.menu-pop, .pop-panel:not([hidden]), .ctx-menu')) return;
       const inField = !!el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
       // Listed keys (undo, redo, ⌘K, duplicate, delete, Escape) come from the action list
       const a = actionForKey(e, inField);

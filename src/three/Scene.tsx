@@ -11,6 +11,7 @@ import { Html, Line, OrbitControls, OrthographicCamera, PerspectiveCamera } from
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { finishColors, woodColor } from '../model/woodColors';
 import { freeStanding, picked, runWall, useStore, type ViewMode } from '../store';
+import { useContextMenu } from '../ui/ContextMenu';
 import type { Cabinet, Finishes, Project, Room, ShopSettings, WallId, WallPanel } from '../model/types';
 import { canSpots, lightsOf } from '../model/lighting';
 import { ceilingAt, hasSlopes } from '../model/ceiling';
@@ -531,6 +532,7 @@ function CabinetModel(props: {
       onPointerUp={onUp}
       onClick={(e) => { if (useStore.getState().present && !useNav.getState().walk && view === '3d' && e.delta < 6) { e.stopPropagation(); useNav.getState().toggleOpen(cab.id); } }}
       onDoubleClick={(e) => { e.stopPropagation(); useStore.getState().edit({ kind: 'cabinet', id: cab.id }); }}
+      onContextMenu={(e) => { if (useStore.getState().present) return; e.stopPropagation(); e.nativeEvent.preventDefault(); const st = useStore.getState(); if (!picked(st).includes(cab.id)) st.select(cab.id); useContextMenu.getState().open(e.nativeEvent.clientX, e.nativeEvent.clientY); }}
       onPointerOver={(e) => { e.stopPropagation(); document.body.style.cursor = 'grab'; }}
       onPointerOut={() => { document.body.style.cursor = ''; }}
     >

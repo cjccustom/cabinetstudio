@@ -7,7 +7,8 @@ import { usePrefs } from './workspacePrefs';
 
 /** Inside the inspector, a plain `Section` (fields.tsx) becomes collapsible under this id prefix; null turns that off
  *  again for the sections inside a section. */
-export const SectionHost = createContext<{ prefix: string } | null>(null);
+/** Inside a host, a plain `Section` folds; `shut` starts its sections shut (the room's settings). */
+export const SectionHost = createContext<{ prefix: string; shut?: boolean } | null>(null);
 
 // The last reveal acted on: one double-click opens one section once, not again each time a section mounts
 let handled = 0;

@@ -1718,7 +1718,7 @@ function SaveToMine({ cab }: { cab: Cabinet }) {
     if (same && !(await askConfirm(`Replace “${same.name}” in My cabinets with this one?`, 'Replace'))) return;
     await saveCabinet({ id: same?.id ?? uid('mycab'), name: n, cab: JSON.parse(JSON.stringify(cab)), updatedAt: Date.now() });
     setOpen(false);
-    setMsg(`Saved as “${n}”. Find it under Cabinets → My cabinets.`);
+    setMsg(`Saved as “${n}”. Find it in the Library under My cabinets.`);
   };
   return (
     <div className="save-mine">

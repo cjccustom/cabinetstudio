@@ -1128,3 +1128,41 @@ aside.panel .empty button { white-space: normal; text-align: left; max-width: 10
 .inspector.docked .isec { scroll-margin-top: 96px; }
 /* long action labels wrap inside the docked inspector instead of running past its edge */
 .inspector.docked button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+
+/* ── CS-654 W5: outline, library, context menu ─────────────────────────────── */
+.sidebar .side-body { padding: 8px 10px 24px; }
+.ol-tools { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.ol-search { width: 100%; }
+.ol-row-tools { display: flex; flex-wrap: wrap; gap: 4px; }
+.ol-tree { display: flex; flex-direction: column; }
+.ol-row { display: flex; align-items: center; gap: 2px; min-height: 26px; border-radius: 5px; }
+.ol-row:hover { background: var(--sunk); }
+.ol-row.on { background: var(--accent-soft); }
+.ol-row.off .ol-label, .ol-row.off .ol-detail { opacity: 0.5; }
+.ol-twisty { flex: none; width: 18px; height: 22px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 11px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.ol-item { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; padding: 3px 4px; border-radius: 4px; cursor: pointer; outline-offset: -2px; }
+.ol-item:focus-visible { outline: 2px solid var(--accent); }
+.ol-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k-room > .ol-item .ol-label, .k-property > .ol-item .ol-label, .k-floor > .ol-item .ol-label { font-weight: 600; }
+.k-wall > .ol-item .ol-label, .k-islands > .ol-item .ol-label, .k-components > .ol-item .ol-label, .k-scans > .ol-item .ol-label { font-weight: 500; }
+.ol-detail { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ol-issues { flex: none; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn-soft, #fde8e4); color: var(--warn, #c2412d); font-size: 11px; font-weight: 600; text-align: center; line-height: 18px; }
+.ol-eye { flex: none; width: 24px; height: 24px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 10px; cursor: pointer; opacity: 0; }
+.ol-row:hover .ol-eye, .ol-row.on .ol-eye, .ol-eye.off, .ol-eye:focus-visible { opacity: 1; }
+@media (hover: none) { .ol-eye { opacity: 1; } }
+.lib-wall { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.lib-wall span { flex: none; color: var(--muted); }
+.lib-wall select { flex: 1; min-width: 0; }
+.lib.compact { gap: 1px; }
+.lib.compact .lib-item { padding: 2px 6px 2px 2px; min-height: 0; }
+.lib.compact .glyph { width: 30px; height: 30px; flex: none; }
+.lib.compact .lib-text { display: flex; flex-direction: column; line-height: 1.25; font-size: 13px; }
+.lib.compact .lib-text .muted { font-size: 11px; }
+.ctx-menu { position: fixed; z-index: 60; width: 240px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(20 30 45 / 0.2); }
+.ctx-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 4px 8px; border: 0; border-radius: 5px; background: none; text-align: left; cursor: pointer; }
+.ctx-item span { flex: 1; }
+.ctx-item.sep { margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0 0 5px 5px; }
+.ctx-item:hover, .ctx-item:focus-visible { background: var(--accent-soft); outline: none; }
+.ctx-item.danger { color: var(--warn, #c2412d); }
+.ctx-item kbd { font: 11px var(--font-mono); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.ctx-empty { padding: 6px 8px; }

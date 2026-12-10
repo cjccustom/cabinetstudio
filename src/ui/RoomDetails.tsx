@@ -205,13 +205,13 @@ export function LightingSection() {
   );
 }
 
-export function OpeningEditor({ o, species, put, remove }: { o: Opening; species: string; put: (p: Partial<Opening>) => void; remove: () => void }) {
+export function OpeningEditor({ o, species, put, remove, open }: { o: Opening; species: string; put: (p: Partial<Opening>) => void; remove: () => void; /** Shown open (the opening is what's picked) rather than as one row of a list. */ open?: boolean }) {
   const room = useStore((s) => s.project.room);
   const len = wallLength(room, o.wall);
   const t = o.trim;
   const setTrim = (patch: Partial<OpeningTrim>) => put({ trim: { ...t, ...patch } });
   return (
-    <details className="opening">
+    <details className="opening" open={open}>
       <summary>
         <input aria-label="Name" value={o.name} onClick={(e) => e.stopPropagation()} onChange={(e) => put({ name: e.target.value })} />
         <span className="muted">{fmt(o.width)} × {fmt(o.height)} · {wallNames[o.wall]}</span>

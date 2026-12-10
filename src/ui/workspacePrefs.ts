@@ -1,6 +1,7 @@
 // How the workspace is laid out on this device: panel widths, which panels are open, focus mode, which
 // inspector sections are open, the last stage of each workspace, the add palette's category and whether the
-// quote total shows in the status bar. Kept in this browser only, never in the project file, so a project
+// quote total shows in the status bar; the left panel's page, which outline rows are open and where the library
+// adds (W5). Kept in this browser only, never in the project file, so a project
 // opens the same everywhere. A bad, old or hand-edited value falls back to the default for that field alone.
 import { create } from 'zustand';
 
@@ -28,13 +29,23 @@ export interface WorkspacePrefs {
   showPrice: boolean;
   /** Every cabinet setting in the sidebar (today's checkbox), until the one inspector replaces it. */
   sidebarAll: boolean;
+  /** The Design left panel's page (W5): the outline, the library, or shop standards. */
+  leftTab: LeftTab;
+  /** Outline rows by key: true open, false shut; a missing key uses the row's default (W5). */
+  outline: Record<string, boolean>;
+  /** Where the library adds a catalog cabinet: a wall, or the wall in view ('auto'). */
+  libWall: 'auto' | 'back' | 'left' | 'right' | 'front';
 }
+export type LeftTab = 'outline' | 'library' | 'shop';
+const leftTabs: LeftTab[] = ['outline', 'library', 'shop'];
+const libWalls = ['auto', 'back', 'left', 'right', 'front'] as const;
 
 export const LIMITS = { left: [200, 360], right: [280, 440] } as const;
 
 export const defaultPrefs: WorkspacePrefs = {
   version: 1, leftWidth: null, rightWidth: null, leftOpen: null, rightOpen: null, focus: false,
   sections: {}, lastStage: {}, addCategory: 'recent', recent: [], showPrice: true, sidebarAll: false,
+  leftTab: 'outline', outline: {}, libWall: 'auto',
 };
 
 /** The panels when the person hasn't set them, by window width (PROPOSED-WORKSPACE.md, "Panels"). */
@@ -86,6 +97,9 @@ export function parsePrefs(raw: string | null, legacySidebarAll: string | null =
     recent: Array.isArray(v.recent) ? [...new Set(v.recent.filter(isId))].slice(0, 8) : [],
     showPrice: bool(v.showPrice, d.showPrice),
     sidebarAll: bool(v.sidebarAll, legacySidebarAll === '1'),
+    leftTab: leftTabs.includes(v.leftTab as LeftTab) ? (v.leftTab as LeftTab) : d.leftTab,
+    outline: record(v.outline, isBool),
+    libWall: (libWalls as readonly unknown[]).includes(v.libWall) ? (v.libWall as WorkspacePrefs['libWall']) : d.libWall,
   };
 }
 
@@ -107,6 +121,7 @@ interface PrefsStore extends WorkspacePrefs {
 const pick = (s: PrefsStore): WorkspacePrefs => ({
   version: 1, leftWidth: s.leftWidth, rightWidth: s.rightWidth, leftOpen: s.leftOpen, rightOpen: s.rightOpen, focus: s.focus,
   sections: s.sections, lastStage: s.lastStage, addCategory: s.addCategory, recent: s.recent, showPrice: s.showPrice, sidebarAll: s.sidebarAll,
+  leftTab: s.leftTab, outline: s.outline, libWall: s.libWall,
 });
 
 export const usePrefs = create<PrefsStore>((set, get) => ({

@@ -8,6 +8,7 @@ import { saveToDropbox } from './Clients';
 import { useDesignUi } from './designUi';
 import { frameSelection } from './frame';
 import { useNav } from '../three/navigation';
+import { saveToMine } from './mine';
 import { fitPanels, panelLayout, usePrefs } from './workspacePrefs';
 
 type Mode = Parameters<ReturnType<typeof useStore.getState>['setMode']>[0];
@@ -50,6 +51,8 @@ const oneInDesign = () => { const s = st(); return !!s.selectedId && s.mode === 
 /** Design is on screen (single-key tools apply). */
 const inDesign = () => st().mode === 'design';
 const anyInDesign = () => { const s = st(); return !!s.selectedId && s.mode === 'design' && !s.editing; };
+/** The one cabinet picked in Design (not a wall panel), if any. */
+const oneCab = () => { const s = st(); if (!oneInDesign()) return null; return s.project.cabinets.find((c) => c.id === s.selectedId) ?? null; };
 
 /** Every screen, by its name in the new shell; the old tab names stay searchable (⌘K "go quote" still works). */
 export const workspaces: [string, Mode, string][] = [['Home', 'dash', 'dashboard'], ['Clients', 'clients', ''], ['Design', 'design', 'project'], ['Cut lists', 'cutlist', 'sheet cutlist shop'], ['Solid wood', 'faceframe', 'face frame shop'], ['Estimate', 'quote', 'quote price project'], ['Drawings', 'drawings', 'project'], ['Present', 'render', 'rendering pictures presentation project'], ['Part builder', 'parts', 'parts project'], ['Furniture builder', 'furniture', 'furniture project'], ['Job & clock', 'job', 'shop'], ['Money', 'money', 'business'], ['Planning & books', 'biz', 'business bank rules expense review pipeline'], ['Settings', 'settings', 'shop standards layout reset']];
@@ -66,21 +69,39 @@ export const actions: Action[] = [
   { id: 'act:alt', label: 'New design alternative (a copy of this one)', group: 'Action', keywords: 'option version', where: ['palette'], run: () => { const n = window.prompt('Name the new alternative:'); if (n != null) st().commit((p) => addAlt(p, n)); } },
   { id: 'act:drawer-calc', label: 'Drawer box calculator', group: 'Action', keywords: 'dovetail order', where: ['palette'], run: (c) => c.openDialog('drawer') },
   // Design selection: the same keys as before, now listed
-  { id: 'sel:duplicate', label: 'Duplicate', group: 'Selection', keyLabel: '⌘D', keys: [{ key: 'd', mod: true }], where: ['shortcut'], when: oneInDesign, run: () => { const id = st().selectedId; if (id) st().duplicateCabinet(id); } },
-  { id: 'sel:delete', label: 'Delete', group: 'Selection', keyLabel: '⌫', keys: [{ key: 'delete', mod: 'any' }, { key: 'backspace', mod: 'any' }], where: ['shortcut'], when: oneInDesign, run: () => { const id = st().selectedId; if (id) st().removeCabinet(id); } },
+  // The context menu (W5) lists the 'context' ones that apply, in this order
+  { id: 'sel:inspect', label: 'Show in the inspector', group: 'Selection', keywords: 'edit details settings', where: ['context', 'palette'], when: () => !!oneCab(), run: () => { const c = oneCab(); if (c) st().edit({ kind: 'cabinet', id: c.id }); } },
+  { id: 'sel:duplicate', label: 'Duplicate', group: 'Selection', keyLabel: '⌘D', keys: [{ key: 'd', mod: true }], where: ['shortcut', 'context'], when: () => !!oneCab(), run: () => { const id = st().selectedId; if (id) st().duplicateCabinet(id); } },
+  { id: 'sel:wall', label: 'Pick everything on this wall', group: 'Selection', keywords: 'run select all move together', where: ['context', 'palette'], when: () => { const c = oneCab(); return !!c && !c.island; }, run: () => { const c = oneCab(); if (c) st().selectWall(c.wall); } },
+  { id: 'sel:elevation', label: 'Show this wall’s elevation', group: 'Selection', where: ['context', 'palette'], when: () => { const c = oneCab(); return !!c && !c.island; }, run: () => { const c = oneCab(); if (c) st().setView(`elev-${c.wall}` as ViewMode); } },
+  { id: 'sel:hide', label: 'Hide in view', group: 'Selection', keywords: 'see past', keyLabel: 'H', keys: [{ key: 'h', mod: false, shift: false }], where: ['shortcut', 'context', 'palette'], when: anyInDesign, hint: 'Hides what is picked in the design view to see past it; Show hidden brings it back.', run: () => { const s = st(); for (const id of picked(s)) useNav.getState().hide(id); s.select(null); } },
+  { id: 'view:show-hidden', label: 'Show hidden items', group: 'View', keywords: 'unhide reveal', where: ['context', 'palette'], when: () => inDesign() && useNav.getState().hidden.length > 0, run: () => { useNav.getState().showAll(); } },
+  { id: 'sel:save-mine', label: 'Save to My cabinets…', group: 'Selection', keywords: 'library reuse custom', where: ['context', 'palette'], when: () => !!oneCab(), run: () => { const c = oneCab(); if (c) void saveToMine(c); } },
+  { id: 'sel:delete', label: 'Delete', group: 'Selection', keyLabel: '⌫', keys: [{ key: 'delete', mod: 'any' }, { key: 'backspace', mod: 'any' }], where: ['shortcut', 'context'], when: oneInDesign, run: () => { const id = st().selectedId; if (id) st().removeCabinet(id); } },
   // Escape lets go of the selection first; with nothing picked it leaves focus mode
   { id: 'sel:clear', label: 'Deselect', group: 'Selection', keyLabel: 'Esc', keys: [{ key: 'escape', mod: 'any' }], keepDefault: true, where: ['shortcut'], when: () => anyInDesign() || (inDesign() && (!!st().editing || usePrefs.getState().focus)), run: () => { if (st().selectedId || st().editing) st().select(null); else usePrefs.getState().setPrefs({ focus: false }); } },
   ...workspaces.map(([label, mode, keywords]): Action => ({ id: `tab:${mode}`, label: `Go to ${label}`, group: 'Tab', keywords: keywords || undefined, where: ['palette'], run: () => st().setMode(mode) })),
   ...designViews.map(([label, v], i): Action => ({ id: `view:${v}`, label: `Show ${label}`, group: 'View', keyLabel: String(i + 1), keys: [{ key: String(i + 1), mod: false }], where: ['palette', 'toolbar', 'shortcut'], run: () => { st().setMode('design'); st().setView(v); } })),
   // The design toolbar and the view's corner (W2): single keys, only while Design is on screen
   { id: 'add:palette', label: 'Add to the design', group: 'Design', keywords: 'cabinet catalog island ladder room items furniture part', keyLabel: 'A', keys: [{ key: 'a', mod: false, shift: false }], when: inDesign, where: ['toolbar', 'palette', 'shortcut'], hint: 'The catalog, My cabinets, room items, furniture and parts.', run: () => { st().setMode('design'); setTimeout(() => useDesignUi.getState().setPop('add'), 0); } },
-  { id: 'cam:frame', label: 'Frame selection', group: 'View', keywords: 'zoom fit', keyLabel: 'Z', keys: [{ key: 'z', mod: false, shift: false }], when: inDesign, where: ['toolbar', 'palette', 'shortcut'], hint: 'Fits what is picked, or the whole job, in the view.', run: () => { frameSelection(); } },
+  { id: 'cam:frame', label: 'Frame selection', group: 'View', keywords: 'zoom fit', keyLabel: 'Z', keys: [{ key: 'z', mod: false, shift: false }], when: inDesign, where: ['toolbar', 'palette', 'shortcut', 'context'], hint: 'Fits what is picked, or the whole job, in the view.', run: () => { frameSelection(); } },
   // Panels and focus mode (W3): Design only, kept on this device
+  { id: 'panel:outline', label: 'Show the outline', group: 'Layout', keywords: 'tree hierarchy rooms walls navigator', where: ['palette'], when: inDesign, run: () => showLeft('outline') },
+  { id: 'panel:library', label: 'Show the library', group: 'Layout', keywords: 'catalog my cabinets components', where: ['palette'], when: inDesign, run: () => showLeft('library') },
   { id: 'panel:left', label: 'Show or hide the left panel', group: 'Layout', keywords: 'outline library catalog sidebar collapse', keyLabel: '[', keys: [{ key: '[', mod: false }], when: inDesign, where: ['toolbar', 'palette', 'shortcut'], run: () => togglePanel('left') },
   { id: 'panel:right', label: 'Show or hide the right panel', group: 'Layout', keywords: 'inspector cabinet collapse', keyLabel: ']', keys: [{ key: ']', mod: false }], when: inDesign, where: ['toolbar', 'palette', 'shortcut'], run: () => togglePanel('right') },
   { id: 'view:focus', label: 'Focus mode', group: 'Layout', keywords: 'full screen hide panels maximize', keyLabel: 'F', keys: [{ key: 'f', mod: false, shift: false }], when: inDesign, where: ['toolbar', 'palette', 'shortcut'], hint: 'Only the model and the tools; F or Esc comes back.', run: () => { st().setMode('design'); usePrefs.getState().setPrefs({ focus: !usePrefs.getState().focus }); } },
   { id: 'cam:reset', label: 'Reset view', group: 'View', keywords: 'camera home start', keyLabel: '⇧Z', keys: [{ key: 'z', mod: false, shift: true }], when: inDesign, where: ['toolbar', 'palette', 'shortcut'], hint: 'Back to the starting view.', run: () => useNav.getState().reset() },
 ];
+
+/** Open the left panel at one of its pages. */
+export function showLeft(tab: 'outline' | 'library' | 'shop') {
+  st().setMode('design');
+  usePrefs.getState().setPrefs({ leftTab: tab, leftOpen: true, focus: false });
+}
+
+/** The context menu's actions for what is picked now, in registry order. */
+export const contextActions = (): Action[] => actions.filter((a) => a.where.includes('context') && (!a.when || a.when()));
 
 /** Open or close a design panel from what's on screen now (automatic or set). From focus mode, it comes back
  *  with just that panel. */

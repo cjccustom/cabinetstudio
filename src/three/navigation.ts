@@ -40,6 +40,8 @@ export const useNav = create<{
   hidden: string[];
   walls: boolean;
   hide: (id: string) => void;
+  /** Bring back one hidden item (the outline's eye). */
+  show: (id: string) => void;
   showAll: () => void;
   setWalls: (on: boolean) => void;
   /** Cabinets shown with their doors open and drawers out in the 3D view, or all of them. */
@@ -72,6 +74,7 @@ export const useNav = create<{
   hidden: [],
   walls: true,
   hide: (id) => set((s) => ({ hidden: s.hidden.includes(id) ? s.hidden : [...s.hidden, id] })),
+  show: (id) => set((s) => ({ hidden: s.hidden.filter((x) => x !== id) })),
   showAll: () => set({ hidden: [], walls: true }),
   setWalls: (walls) => set({ walls }),
   open: [],

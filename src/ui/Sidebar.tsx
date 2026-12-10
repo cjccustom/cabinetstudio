@@ -1,5 +1,4 @@
 import { defaultVein, stoneKinds, stoneOf, type StoneKind } from '../model/surfaces';
-import { useState } from 'react';
 import { useStore } from '../store';
 import { joineryLabel } from '../model/parts';
 import type { FrameJoinery } from '../model/types';
@@ -8,11 +7,12 @@ import { PaintColorPicker } from './PaintColorPicker';
 import { newPanel, panelAbove, panelBetween } from '../model/panels';
 import { amSpecies } from '../model/moldings';
 import { lumberNames, priceBook, setJobFinish } from '../model/pricebook';
-import { useShop, deleteCabinet } from '../shop/shop';
-import { askConfirm } from './Confirm';
-import { wallNames, wallOrder } from '../model/layout';
+import { useShop } from '../shop/shop';
 import type { PanelMode, ShopSettings, WallId } from '../model/types';
 import { RoomDetails } from './RoomDetails';
+import { Outline } from './Outline';
+import { Library } from './Library';
+import { usePrefs, type LeftTab } from './workspacePrefs';
 import { pullFinishes, pullStyles } from '../model/pulls';
 import { MaterialsSection } from './Materials';
 import { finishColors } from '../model/woodColors';
@@ -21,22 +21,22 @@ import { centerPanels, doorMaterials, doorStyles, hingeTypes, outsideEdges, pane
 import { closetRod, realOverhang } from '../model/parts';
 import { Field, LengthInput, Section } from './fields';
 
-type Tab = 'add' | 'room' | 'shop';
-
-export function Sidebar() {
-  const [tab, setTab] = useState<Tab>('add');
+/** The Design screen's left panel (CS-654 W5): the project outline, the component library, and shop standards
+ *  (until they move to Settings in W6). The room's own settings are in the inspector when nothing is picked. */
+export function Sidebar({ issuesFor }: { issuesFor: (id: string) => string[] }) {
+  const tab = usePrefs((p) => p.leftTab);
+  const set = (t: LeftTab) => usePrefs.getState().setPrefs({ leftTab: t });
+  const tabs: [LeftTab, string][] = [['outline', 'Outline'], ['library', 'Library'], ['shop', 'Shop standards']];
   return (
     <aside className="sidebar">
-      <nav className="tabs" role="tablist">
-        {(['add', 'room', 'shop'] as Tab[]).map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-            {t === 'add' ? 'Cabinets' : t === 'room' ? 'Room' : 'Shop standards'}
-          </button>
+      <nav className="tabs" role="tablist" aria-label="Left panel">
+        {tabs.map(([t, label]) => (
+          <button key={t} role="tab" id={`left-${t}`} aria-selected={tab === t} aria-controls="left-body" className={tab === t ? 'on' : ''} onClick={() => set(t)}>{label}</button>
         ))}
       </nav>
-      <div className="side-body">
-        {tab === 'add' && <Library />}
-        {tab === 'room' && <RoomPanel />}
+      <div className="side-body" id="left-body" role="tabpanel" aria-labelledby={`left-${tab}`}>
+        {tab === 'outline' && <Outline issuesFor={issuesFor} />}
+        {tab === 'library' && <Library />}
         {tab === 'shop' && <ShopPanel />}
       </div>
     </aside>
@@ -66,96 +66,8 @@ export function addBacksplash(wall: WallId) {
   st.addPanel((picked.length ? panelBetween(st.project, picked) : null) ?? (cab ? panelAbove(st.project, cab) : newPanel(wall, 0, 48, 18.5, 30, st.project.panels ?? [])));
 }
 
-function Library() {
-  const view = useStore((s) => s.view);
-  const add = useStore((s) => s.addFromPreset);
-  const addBeadboard = () => addBacksplash(wall);
-  const [wall, setWall] = useState<WallId>(view.startsWith('elev-') ? (view.slice(5) as WallId) : 'back');
-  const groups = catalogGroups;
-  return (
-    <div>
-      <Field label="Add to" htmlFor="lib-wall">
-        <select id="lib-wall" value={wall} onChange={(e) => setWall(e.target.value as WallId)}>
-          {wallOrder.map((w) => <option key={w} value={w}>{wallNames[w]}</option>)}
-        </select>
-      </Field>
-      <p className="hint">New cabinets go in the first open spot on that wall. Corner cabinets go in whichever corner of it is free.</p>
-      <MyCabinets wall={wall} />
-      {groups.map((g) => (
-        <Section key={g.kind} title={g.title}>
-          <div className="lib">
-            {presetsIn(g).map((p) => (
-              <button key={p.id} className="lib-item" onClick={() => add(p.id, wall)}>
-                <PresetGlyph rows={p.rows().map((r) => ({ type: r.type, doors: r.doors, h: r.height }))} w={p.width} h={p.height} kind={p.kind} />
-                <span className="lib-text">
-                  <span>{p.label}</span>
-                  <span className="muted mono">{fmt(p.width)} × {fmt(p.height)} × {fmt(p.depth)}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </Section>
-      ))}
-      <Section title="Wall finishes">
-        <button className="lib-item" onClick={addBeadboard}>
-          <svg className="glyph" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
-            <rect x="6" y="10" width="32" height="24" className="g-frame" />
-            {[10, 14, 18, 22, 26, 30, 34].map((x) => <line key={x} x1={x} x2={x} y1="10" y2="34" className="g-bead" />)}
-            <rect x="5" y="8" width="34" height="3" className="g-door" />
-          </svg>
-          <span className="lib-text">
-            <span>Beadboard backsplash</span>
-            <span className="muted">Above the selected cabinet, up to the upper</span>
-          </span>
-        </button>
-      </Section>
-    </div>
-  );
-}
-
-/** The shop's own saved cabinets: saved from a job with "Save to My cabinets" under the cabinet's buttons. */
-function MyCabinets({ wall }: { wall: WallId }) {
-  const mine = useShop((s) => s.cabinets);
-  const list = Object.values(mine).sort((a, b) => a.name.localeCompare(b.name));
-  const add = (cab: import('../model/types').Cabinet) => {
-    const st = useStore.getState();
-    st.addSavedCabinet(cab, wall);
-    const id = useStore.getState().selectedId;
-    if (id) st.edit({ kind: 'cabinet', id });
-  };
-  return (
-    <Section title={`My cabinets${list.length ? ` (${list.length})` : ''}`}>
-      {!list.length && <p className="hint">None saved yet. Pick a cabinet you build often, then press “Save to My cabinets” under its buttons. It keeps everything: rows, rails, toe kick, shelves, construction.</p>}
-      <div className="lib">
-        {list.map((m) => (
-          <div key={m.id} className="lib-row">
-            {m.assembly ? (
-              <button className="lib-item" onClick={() => { const problem = useStore.getState().addAssembly(m.assembly!, wall); if (problem) void askConfirm(problem, 'OK'); }}>
-                <AssemblyGlyph a={m.assembly} />
-                <span className="lib-text">
-                  <span>{m.name}</span>
-                  <span className="muted mono">{m.assembly.cabs.length} cabinets · {fmt(m.assembly.width)} wide</span>
-                </span>
-              </button>
-            ) : (
-            <button className="lib-item" onClick={() => add(m.cab)}>
-              <PresetGlyph rows={m.cab.rows.map((r) => ({ type: r.type, doors: r.doors, h: r.height }))} w={m.cab.width} h={m.cab.height} kind={m.cab.kind} />
-              <span className="lib-text">
-                <span>{m.name}</span>
-                <span className="muted mono">{fmt(m.cab.width)} × {fmt(m.cab.height)} × {fmt(m.cab.depth)}</span>
-              </span>
-            </button>
-            )}
-            <button className="mini danger" aria-label={`Delete ${m.name} from My cabinets`} onClick={async () => { if (await askConfirm(`Delete “${m.name}” from My cabinets? Jobs already using it keep their cabinets.`, 'Delete')) void deleteCabinet(m.id); }}>×</button>
-          </div>
-        ))}
-      </div>
-    </Section>
-  );
-}
-
 /** An assembly's cabinets as boxes, front on, to scale. */
-function AssemblyGlyph({ a }: { a: import('../model/assembly').Assembly }) {
+export function AssemblyGlyph({ a }: { a: import('../model/assembly').Assembly }) {
   const top = Math.max(...a.cabs.map((c) => c.elevation + c.height));
   const k = 36 / Math.max(a.width, top);
   return (
@@ -166,7 +78,7 @@ function AssemblyGlyph({ a }: { a: import('../model/assembly').Assembly }) {
 }
 
 /** A tiny front elevation of the preset, so the library reads like a catalog page. */
-function PresetGlyph({ rows, w, h, kind }: { rows: { type: string; doors: number; h: number | null }[]; w: number; h: number; kind: string }) {
+export function PresetGlyph({ rows, w, h, kind }: { rows: { type: string; doors: number; h: number | null }[]; w: number; h: number; kind: string }) {
   if (kind === 'mantel') {
     return (
       <svg className="glyph" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
@@ -218,7 +130,7 @@ function PresetGlyph({ rows, w, h, kind }: { rows: { type: string; doors: number
   );
 }
 
-function RoomPanel() {
+export function RoomPanel() {
   const room = useStore((s) => s.project.room);
   const finishes = useStore((s) => s.project.finishes);
   const settings = useStore((s) => s.project.settings);
