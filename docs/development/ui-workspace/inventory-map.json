@@ -85,5 +85,8 @@
   "select:pn-prof": "W4: same control in the docked inspector, now named by its label: W0 recorded it by id because two copies (sidebar and Editor) shared the id and the label belonged to the other copy (CS-657). Present per check:inspector (matched by id alias)",
   "select:pn-sp": "W4: same control in the docked inspector, now named by its label: W0 recorded it by id because two copies (sidebar and Editor) shared the id and the label belonged to the other copy (CS-657). Present per check:inspector (matched by id alias)",
   "select:pn-t": "W4: same control in the docked inspector, now named by its label: W0 recorded it by id because two copies (sidebar and Editor) shared the id and the label belonged to the other copy (CS-657). Present per check:inspector (matched by id alias)",
-  "select:pn-wall": "W4: same control in the docked inspector, now named by its label: W0 recorded it by id because two copies (sidebar and Editor) shared the id and the label belonged to the other copy (CS-657). Present per check:inspector (matched by id alias)"
+  "select:pn-wall": "W4: same control in the docked inspector, now named by its label: W0 recorded it by id because two copies (sidebar and Editor) shared the id and the label belonged to the other copy (CS-657). Present per check:inspector (matched by id alias)",
+  "tab:Cabinets": "Design left panel tab Library (W5): the same catalog groups, My cabinets and Wall finishes, with a search; also Add ▾ (A)",
+  "tab:Room": "Design inspector with nothing picked (W5): the old Room tab's sections (Project, Room size, Finishes, …) folded under Whole job and In this room; ⌘K Show the outline/library",
+  "select:Add to": "Design left panel › Library › Adds to (W5; #lib-wall, kept per device)"
 }

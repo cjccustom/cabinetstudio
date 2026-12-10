@@ -1,3 +1,16 @@
+# Desktop handoff — CS-654 workspace refinement: W5 (stop for independent review)
+
+- **Branch:** `sprint/ui-workspace`. Not merged or deployed. W4 provisionally accepted at e342199.
+- **What changed:** the left panel is **Outline | Library | Shop standards**. The Outline shows the job as room › walls (cabinets, wall panels, doors and windows in order) › Islands › Room components; picking works both ways with the view and the inspector; groups fold and stay folded; search, eye (hide in view), issue badges (each issue counted once, matching the status bar), a keyboard tree and right-click. The Library has search, "Adds to" (kept), My cabinets (save any cabinet, from the Library, the inspector or right-click) and compact catalog groups. The old Room tab's settings are in the inspector when nothing is picked, folded. One context menu (row, 3D or 2D) runs the same registry actions as the keys and ⌘K.
+- **Prepared, not built:** the outline's tree takes rooms with a property, a floor and reference scans; those levels show only when they tell rooms apart. Nothing is in the project model yet, and no mobile UI was added.
+- **Parity hardened:** `check:inspector` runs the hash-pinned W4 record (not the current palette), fails if a recorded item leaves the palette, and checks 12 representative edits with exact undo and redo. 197/0; the negative control fails as it should.
+- **Kept:** engineering, pricing, drawings, manufacturing and project files (no model or file-format change; verify scripts 0 failures). `CabinetModel` is memoized (render output unchanged; render suite 37/37).
+- **Known limitations:** CS-658 reload-after-storage checks are intermittent (one each in check:shell and browser-design this round, both passed on rerun); CS-655 unchanged; both need reliable persistence verification before the consolidated release. Large-job picking in 3D is ~1 s here with software WebGL (W8 to profile on a GPU). Not built: drag from the Library into the view; searching rooms that aren't open.
+- **Screenshots:** `ui-workspace/w5/1440-{Outline,Outline-picked,Context-menu,Library,Inspector-room}.png`.
+- **Next:** independent review of W5. Do not start W6 until it is accepted.
+
+---
+
 # Desktop handoff — CS-654 workspace refinement: W4 (stop for independent review)
 
 - **Branch:** `sprint/ui-workspace`. Not merged or deployed. W2–W3 accepted at 2e2f36c; W4 code at 282c49c.
