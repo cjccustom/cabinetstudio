@@ -5,8 +5,8 @@
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { fileMenu, goTo } from './nav';
+import { committed, ORIGIN, serveBuild } from './persist';
 
 const { chromium } = createRequire(resolve('package.json'))('playwright') as typeof import('playwright');
 let failed = 0, passed = 0;
@@ -17,12 +17,15 @@ writeFileSync(`${dir}/statement.csv`, 'Posted Date,Description,Debit,Credit\n10/
 const KEY = 'cabinet-studio.bank-rules.private.v1';
 
 const b = await chromium.launch();
-const page = await b.newPage({ viewport: { width: 1400, height: 1000 } });
+// W8 (CS-658): served over http, and reloaded only once the rule is committed (read from a second page)
+const ctx = await b.newContext({ viewport: { width: 1400, height: 1000 }, serviceWorkers: 'block' });
+const appUrl = await serveBuild(ctx);
+const page = await ctx.newPage();
 const sent: string[] = [];
-page.on('request', (r) => { if (!/^(file|data|blob):/.test(r.url())) sent.push(`${r.method()} ${r.url()} ${r.postData() ?? ''}`); });
+page.on('request', (r) => { if (!/^(file|data|blob):/.test(r.url()) && !r.url().startsWith(ORIGIN)) sent.push(`${r.method()} ${r.url()} ${r.postData() ?? ''}`); });
 page.on('dialog', (d) => void d.accept());
 await page.addInitScript(() => { try { localStorage.setItem('cabinet-studio.biz.part.v1', 'bankrules'); } catch { /* */ } });
-await page.goto(`${pathToFileURL(resolve('dist-preview/index.html')).href}?graphics=2d`);
+await page.goto(`${appUrl}?graphics=2d`);
 await goTo(page, 'biz', 0);
 const file = page.getByLabel('Bank statement CSV');
 eq('the file waits until the account is named', await file.isDisabled(), true);
@@ -39,6 +42,8 @@ await page.getByText(/Rule added/).waitFor();
 eq('coverage after the rule: both fuel lines caught', await page.getByText(/2 of 3/).count(), 1);
 eq('ready for QuickBooks: one rule', await page.getByText(/1 rule ready/).count(), 1);
 await page.screenshot({ path: resolve('docs/development/evidence/7B/bank-rules-smoke.png') });
+const ruleCommitted = await committed(ctx, KEY, (v) => !!v && v.includes('DEMO FUEL'));
+eq('the rule reached this browser’s storage before the reload', ruleCommitted.ok, true);
 await page.reload();
 await goTo(page, 'biz', 0);
 await page.getByText(/2 of 3/).waitFor();

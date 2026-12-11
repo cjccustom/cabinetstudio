@@ -9,6 +9,7 @@ import { fromNewerApp } from '../model/schema';
 export function SaveStatus() {
   const project = useStore((s) => s.project);
   const local = useLocalSave((s) => s.error);
+  const elsewhere = useLocalSave((s) => s.elsewhere);
   const { busy, error, savedSig } = useDbx();
   const linked = !!project.dropbox;
   const dirty = useMemo(() => linked && sig(project) !== savedSig, [linked, project, savedSig]);
@@ -23,6 +24,7 @@ export function SaveStatus() {
     <span className="save-status" role="status">
       {fromNewerApp(project) && <span className="warn-text" title="This copy won’t save over it: Save keeps your changes as a separate copy. Reload to get the newest Cabinet Studio and keep working on the original.">Newer design: read-only here</span>}
       {local && <span className="warn-text" title={local}>Not kept on this device</span>}
+      {elsewhere && <span className="warn-text" title="Another window or tab saved this design after this one did. The next change here saves over it: keep working in one window, and reload the other.">Changed in another window</span>}
       {!linked ? <span className="muted" title="Kept on this device. Open or start a client to save it in Dropbox.">On this device</span>
         : busy ? <span className="muted">{busy}</span>
           : failed ? <button className="mini warn-btn" title={error} onClick={() => void saveToDropbox()}>Save failed · retry</button>

@@ -213,11 +213,40 @@ const orders: ((a: Item, b: Item) => number)[] = [
  * Lay out every material on its stock. Tries several sort orders and orientations and keeps the
  * one using the fewest sheets, then the one leaving the biggest clean leftover.
  */
+// W8: the layouts for one material depend only on that material's parts, its stock and the options, and the
+// search below (every order × fit × orientation) is the slowest step in pricing a large job (1.9 s of 2.0 s
+// at 300 cabinets). Results are kept by their exact inputs, so an edit re-packs only the material it changed
+// and the Estimate, status bar, cut list and drawings share one packing. Same inputs, same layout: the
+// figures can't differ from an uncached run (check:workspace compares them). Kept results are frozen copies.
+const packed = new Map<string, MaterialResult>();
+const PACKED_MAX = 64;
+const deepFreeze = <T>(v: T): T => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); for (const x of Object.values(v as object)) deepFreeze(x); } return v; };
+
 export function optimize(parts: CutPart[], stock: Stock[], o: OptimizerOptions): MaterialResult[] {
   const materials = [...new Set(parts.map((p) => p.material))];
   return materials.map((material) => {
     const ps = parts.filter((p) => p.material === material);
     const ss = stock.filter((s) => s.material === material);
+    const key = JSON.stringify([material, ps, ss, o]);
+    const hit = packed.get(key);
+    if (hit) { packed.delete(key); packed.set(key, hit); return hit; }
+    // A frozen copy, returned on the first call too: a caller that tried to change a layout would fail at once
+    // in the checks instead of altering what the next caller gets; the caller's own parts are never frozen
+    const result = deepFreeze(structuredClone(optimizeMaterial(material, ps, ss, o)));
+    packed.set(key, result);
+    if (packed.size > PACKED_MAX) packed.delete(packed.keys().next().value!);
+    return result;
+  });
+}
+
+/** For checks: pack without the kept results. */
+export function optimizeUncached(parts: CutPart[], stock: Stock[], o: OptimizerOptions): MaterialResult[] {
+  const materials = [...new Set(parts.map((p) => p.material))];
+  return materials.map((m) => optimizeMaterial(m, parts.filter((p) => p.material === m), stock.filter((s) => s.material === m), o));
+}
+
+function optimizeMaterial(material: string, ps: CutPart[], ss: Stock[], o: OptimizerOptions): MaterialResult {
+  {
     // Remnants first, so offcuts get used before new sheets are opened
     const ordered = [...ss].sort((a, b) => (a.qty == null ? 1 : 0) - (b.qty == null ? 1 : 0) || a.length * a.width - b.length * b.width);
     let best: ReturnType<typeof pack> | null = null;
@@ -241,5 +270,5 @@ export function optimize(parts: CutPart[], stock: Stock[], o: OptimizerOptions):
       return lay;
     });
     return { material, sheets, unplaced: best?.unplaced ?? ps };
-  });
+  }
 }

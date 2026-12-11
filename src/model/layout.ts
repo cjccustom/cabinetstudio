@@ -77,6 +77,19 @@ export function alongWall(room: Room, wall: WallId, x: number, z: number): numbe
 export interface Footprint { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number }
 
 /** Room-space bounding box of the case, face frame and any end panels (doors and counters excluded). */
+// W8: every cabinet's end treatment looks at the footprints of all the others, so pricing a job worked out
+// n² footprints (2.5 s of a 300-cabinet estimate). A footprint depends only on the room and the cabinet, and
+// both are immutable values in the store, so it is kept per (room, cabinet) object and reused; a changed
+// cabinet or room is a new object and gets a fresh one.
+const footprints = new WeakMap<Room, WeakMap<Cabinet, Footprint>>();
+function plainFootprint(room: Room, c: Cabinet): Footprint {
+  let byCab = footprints.get(room);
+  if (!byCab) footprints.set(room, (byCab = new WeakMap()));
+  let f = byCab.get(c);
+  if (!f) byCab.set(c, (f = Object.freeze(footprint(room, c))));
+  return f;
+}
+
 export function footprint(room: Room, c: Cabinet, ext = { left: 0, right: 0 }): Footprint {
   const { pos, rotY } = wallTransform(room, c.wall, c.offset, c.wallInset);
   const cos = Math.round(Math.cos(rotY));
@@ -264,7 +277,7 @@ export function resolveEnds(room: Room, cabinets: Cabinet[], c: Cabinet): EndInf
   };
   const others = cabinets
     .filter((o) => o.id !== c.id && o.elevation < c.elevation + c.height && c.elevation < o.elevation + o.height)
-    .map((o) => footprint(room, o));
+    .map((o) => plainFootprint(room, o));
   const covered = ([x, z]: [number, number]) =>
     x < 0 || z < 0 || x > room.width || z > room.depth ||
     others.some((f) => x >= f.x0 - tol && x <= f.x1 + tol && z >= f.z0 - tol && z <= f.z1 + tol);

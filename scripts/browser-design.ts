@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { seedOnLoad } from './persist';
 import { fileMenu, goTo } from './nav';
 
 let failed = 0, passed = 0;
@@ -95,16 +96,10 @@ async function main() {
   await page.waitForTimeout(1500);
   const clean = await page.locator('section.sec:has(> header > h3:has-text("Check the drawings")) .qa-list').innerText().catch(() => '');
   check('measured QA: the sample’s customer set has nothing cut off', !/cut off on paper \(measured\)/.test(clean), clean.slice(0, 120));
-  // Written straight into the saved project; the app's own autosave can land just after and overwrite it, so write until it holds
-  for (let i = 0; i < 10; i++) {
-    await page.evaluate(() => {
-      const p = JSON.parse(localStorage.getItem('cabinet-studio.project.v1')!);
-      p.drawings = { ...(p.drawings ?? {}), notes: Array.from({ length: 120 }, (_, i) => `Note line ${i + 1}: verify this on site before fabrication.`).join('\n') };
-      localStorage.setItem('cabinet-studio.project.v1', JSON.stringify(p));
-    });
-    await page.waitForTimeout(1500);
-    if (await page.evaluate(() => /Note line 120/.test(localStorage.getItem('cabinet-studio.project.v1') ?? ''))) break;
-  }
+  // W8 (CS-658): put in place before the app starts on the next load, so the app reads it instead of racing
+  // its own autosave (writing into the running page could be overwritten, or not yet committed at the reload)
+  const savedNow = await page.evaluate(() => JSON.parse(localStorage.getItem('cabinet-studio.project.v1')!));
+  await seedOnLoad(page, 'cabinet-studio.project.v1', { ...savedNow, drawings: { ...(savedNow.drawings ?? {}), notes: Array.from({ length: 120 }, (_, i) => `Note line ${i + 1}: verify this on site before fabrication.`).join('\n') } });
   await page.reload();
   await page.waitForTimeout(1500);
   await goTo(page, 'drawings', 0);

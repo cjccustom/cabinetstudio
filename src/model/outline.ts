@@ -36,19 +36,32 @@ export interface OutlineNode {
   children?: OutlineNode[];
 }
 
+/** A property or floor as the outline needs it: the opaque ID from the mobile exchange's location tuple
+ *  (`propertyID` / `floorID`, docs/mobile/CONSULTATION-EXCHANGE-V1.md) and the name people read. Rows are
+ *  grouped by the ID only; two floors with the same name stay apart, and a rename moves nothing. */
+export interface OutlinePlace { id: string; name: string }
+
 /** A room as the outline needs it; `property`, `floor` and `scans` are for later (none in the model yet). */
 export interface OutlineRoom {
   id: string;
   name: string;
   active: boolean;
   cabinets: number;
-  property?: string;
-  floor?: string;
+  property?: OutlinePlace;
+  floor?: OutlinePlace;
   scans?: { id: string; name: string }[];
 }
 
 const ins = (n: number) => `${Math.round(n * 100) / 100}"`;
-const k = (s: string) => s.toLowerCase().replace(/[^a-z0-9:_-]+/g, '-').slice(0, 40);
+/** FNV-1a, 32 bits, in base 36: a short, stable digest for row keys. */
+const digest = (s: string) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36).padStart(7, '0'); };
+/** A row key (kept in preferences: up to 40 of a-z 0-9 : _ -). An id that already fits is used as it is;
+ *  any other (capitals, spaces, long opaque IDs) keeps a readable start and adds a digest of the whole,
+ *  so two ids that read alike once cleaned up, or share their first 40 characters, never share a key. */
+export const k = (s: string) => {
+  const clean = s.toLowerCase().replace(/[^a-z0-9:_-]+/g, '-');
+  return clean === s && s.length <= 40 ? s : `${clean.slice(0, 32)}_${digest(s)}`;
+};
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 export const cabinetKindLabel: Record<Cabinet['kind'], string> = { base: 'Base', wall: 'Wall', tall: 'Tall', pilaster: 'Pilaster', shelf: 'Floating shelf', mantel: 'Mantel' };
@@ -97,16 +110,19 @@ export function outlineFromRooms(rooms: OutlineRoom[], active: (r: OutlineRoom) 
     key: k(`r:${r.id}`), kind: 'room', label: r.name, detail: plural(r.cabinets, 'cabinet') + (r.active ? '' : ' · open it'),
     ref: { kind: 'room', id: r.id, active: r.active }, children: r.active ? active(r) : undefined,
   });
-  const levels: ['property' | 'floor', (r: OutlineRoom) => string | undefined][] = [['property', (r) => r.property], ['floor', (r) => r.floor]];
+  const levels: ['property' | 'floor', (r: OutlineRoom) => OutlinePlace | undefined][] = [['property', (r) => r.property], ['floor', (r) => r.floor]];
   const group = (list: OutlineRoom[], depth: number, prefix: string): OutlineNode[] => {
     if (depth >= levels.length) return list.map(roomNode);
     const [kind, of] = levels[depth];
-    const names = [...new Set(list.map((r) => of(r) ?? ''))];
-    if (names.length < 2) return group(list, depth + 1, prefix);
-    return names.map((n) => {
-      const inside = list.filter((r) => (of(r) ?? '') === n);
-      const key = k(`${prefix}${kind[0]}:${n || 'none'}`);
-      return { key, kind, label: n || (kind === 'floor' ? 'No floor set' : 'No property set'), detail: plural(inside.length, 'room'), children: group(inside, depth + 1, `${key}_`) };
+    // Grouped by ID; the label is the name the first room in the group gives
+    const ids = [...new Set(list.map((r) => of(r)?.id ?? ''))];
+    if (ids.length < 2) return group(list, depth + 1, prefix);
+    return ids.map((id) => {
+      const inside = list.filter((r) => (of(r)?.id ?? '') === id);
+      const name = inside.map((r) => of(r)?.name?.trim()).find(Boolean);
+      const key = k(`${prefix}${kind[0]}:${id || 'none'}`);
+      return { key, kind, label: id ? name || (kind === 'floor' ? 'Unnamed floor' : 'Unnamed property') : (kind === 'floor' ? 'No floor set' : 'No property set'),
+        detail: plural(inside.length, 'room'), children: group(inside, depth + 1, `${prefix}${kind[0]}:${id || 'none'}/`) };
     });
   };
   return group(rooms, 0, '');

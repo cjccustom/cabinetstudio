@@ -320,8 +320,17 @@ useStore.subscribe((s, prev) => {
   }
 });
 
-/** Whether the copy kept on this device is up to date: an error when the last change couldn't be kept. */
-export const useLocalSave = create<{ error: string; at: number }>(() => ({ error: '', at: 0 }));
+/** Whether the copy kept on this device is up to date: an error when the last change couldn't be kept;
+ *  `elsewhere` when another window or tab of this browser saved the design over this one's (W8). */
+export const useLocalSave = create<{ error: string; at: number; elsewhere: boolean }>(() => ({ error: '', at: 0, elsewhere: false }));
+
+// The design on this device is one copy shared by every window: a save in another window replaces it. Say
+// so here (the expense review refuses such saves outright; a design keeps working and warns instead).
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === STORAGE_KEY && e.newValue != null && e.newValue !== JSON.stringify(useStore.getState().project)) useLocalSave.setState({ elsewhere: true });
+  });
+}
 
 /** What's picked: the group when there is one, else the one selected cabinet. */
 export function picked(st: { selectedId: string | null; group: string[] }): string[] {

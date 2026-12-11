@@ -65,7 +65,7 @@ check('no key is listed twice', new Set(keyIds).size === keyIds.length);
 check('labels start with a capital and have no full stop; hints are one sentence ending in one', actions.every((a) => /^[A-Z0-9]/.test(a.label) && !/\.$/.test(a.label) && (!a.hint || (/^[A-Z]/.test(a.hint) && /\.$/.test(a.hint)))),
   actions.filter((a) => !/^[A-Z0-9]/.test(a.label) || /\.$/.test(a.label) || (a.hint && !/\.$/.test(a.hint))).map((a) => a.id).join(', '));
 check('an action has keys exactly when it shows a key, and only where keys run', actions.every((a) => !!a.keys === !!a.keyLabel && (!a.keys || a.where.includes('shortcut'))));
-check('keys are spelled out off a Mac (Ctrl+, Shift+, Delete)', keyText('⇧⌘Z', false) === 'Shift+Ctrl+Z' && keyText('⌫', false) === 'Delete' && keyText('⌘K', true) === '⌘K');
+check('keys are spelled out off a Mac (Ctrl+, Shift+, Delete)', keyText('⇧⌘Z', false) === 'Shift+Ctrl+Z' && keyText('⌫', false) === 'Delete' && keyText('⌘K', true) === '⌘K' && keyText('⇧click', false) === 'Shift+click');
 const sheetRows = shortcutSheet().flatMap((g) => g.rows);
 check('the shortcut sheet lists every key in the action list', actions.filter((a) => a.keyLabel && a.where.includes('shortcut')).every((a) => sheetRows.some((r) => r.label === a.label && r.key === keyText(a.keyLabel!))), String(sheetRows.length));
 check('? opens the shortcut sheet; not while typing', actionForKey(key0('?', true), false)?.id === 'act:keys' && actionForKey(key0('?', true), true) === null);
@@ -179,15 +179,49 @@ check('New opens the new-job dialog through the shell', opened === 'new');
   check('search needs every word', searchOutline(tree, `${first.name} zzzz`).size === 0 && searchOutline(tree, '  ').size === 0);
   // Fictional multi-property, multi-floor job with a scan (the levels W5 prepares for)
   const rooms = [
-    { id: 'k', name: 'Kitchen', active: true, cabinets: 3, property: 'Main house', floor: 'Ground floor', scans: [{ id: 'scan1', name: 'Kitchen scan' }] },
-    { id: 'm', name: 'Mudroom', active: false, cabinets: 2, property: 'Main house', floor: 'Ground floor' },
-    { id: 'b', name: 'Bath', active: false, cabinets: 1, property: 'Main house', floor: 'Upstairs' },
-    { id: 'g', name: 'Garage shop', active: false, cabinets: 4, property: 'Guest cottage', floor: 'Ground floor' },
+    // IDs in the mobile exchange's form (opaque tokens); names only label the groups
+    { id: 'k', name: 'Kitchen', active: true, cabinets: 3, property: { id: 'prop-A', name: 'Main house' }, floor: { id: 'fl-1', name: 'Ground floor' }, scans: [{ id: 'scan1', name: 'Kitchen scan' }] },
+    { id: 'm', name: 'Mudroom', active: false, cabinets: 2, property: { id: 'prop-A', name: 'Main house' }, floor: { id: 'fl-1', name: 'Ground floor' } },
+    { id: 'b', name: 'Bath', active: false, cabinets: 1, property: { id: 'prop-A', name: 'Main house' }, floor: { id: 'fl-2', name: 'Upstairs' } },
+    { id: 'g', name: 'Garage shop', active: false, cabinets: 4, property: { id: 'prop-B', name: 'Guest cottage' }, floor: { id: 'fl-3', name: 'Ground floor' } },
   ];
   const multi = outlineFromRooms(rooms, (r) => roomContents(sp, r.scans));
   const mf = flatten(multi);
   check('two properties: grouped by property, then floor where floors differ', multi.length === 2 && multi.every((n) => n.kind === 'property') && multi[0].children!.every((n) => n.kind === 'floor') && multi[1].children!.every((n) => n.kind === 'room'), multi.map((n) => `${n.label}[${n.children!.map((c) => c.kind).join(',')}]`).join(' '));
   check('grouping keys are valid and unique', mf.every((r) => keyOk(r.node.key)) && new Set(mf.map((r) => r.node.key)).size === mf.length);
+  // W8: identity, not names. Two floors named alike stay apart; a rename moves nothing; long or unusual IDs never collide
+  {
+    const { k } = await import('../src/model/outline');
+    const sameName = outlineFromRooms([
+      { id: 'r1', name: 'Kitchen', active: true, cabinets: 1, floor: { id: 'f-a', name: 'Main floor' } },
+      { id: 'r2', name: 'Den', active: false, cabinets: 1, floor: { id: 'f-b', name: 'Main floor' } },
+    ], () => []);
+    check('two floors with the same name are two groups (grouped by ID)', sameName.length === 2 && sameName.every((n) => n.kind === 'floor' && n.label === 'Main floor') && sameName[0].key !== sameName[1].key);
+    const renamed = outlineFromRooms(rooms.map((r) => ({ ...r, property: r.property && { ...r.property, name: r.property.name + ' (renamed)' } })), (r) => roomContents(sp, r.scans));
+    check('renaming a property changes its label, not its rows’ keys (open/shut state kept)', eq(flatten(renamed).map((r) => r.node.key), mf.map((r) => r.node.key)) && renamed[0].label === 'Main house (renamed)');
+    const uuidA = '7f3c2a10-1b2c-4d5e-8f90-a1b2c3d4e5f6-0001-aaaa', uuidB = '7f3c2a10-1b2c-4d5e-8f90-a1b2c3d4e5f6-0001-bbbb';
+    const trial = ['c:Base 1', 'c:base-1', 'c:BASE_1', 'c:base 1', `c:${uuidA}`, `c:${uuidB}`, 'c:a/b', 'c:a-b', 'c:a b', 'c:é', 'c:e'];
+    const keys = trial.map(k);
+    check('row keys never collide: ids that read alike once cleaned up, or share a long prefix, get different keys', new Set(keys).size === trial.length && keys.every(keyOk), keys.join(' '));
+    check('an id that already fits is its own key (stored open/shut state carries over)', k('c:b2') === 'c:b2' && k('w:back') === 'w:back' && k('r:room-1') === 'r:room-1');
+    check('keys are stable (the same id gives the same key every time)', eq(trial.map(k), keys));
+  }
+  // W8: the cut-sheet and footprint caches give exactly what the uncached code gives, and a changed job is re-packed
+  {
+    const { optimize, optimizeUncached } = await import('../src/model/optimizer');
+    const { cutStock, defaultCutlist, optimizerParts } = await import('../src/model/cutlist');
+    const { findIssues } = await import('../src/model/layout');
+    const data = defaultCutlist(sp);
+    const parts = optimizerParts(sp, data), stock = cutStock(sp, data);
+    const a = optimize(parts, stock, data.options), b = optimize(parts, stock, data.options), u = optimizeUncached(parts, stock, data.options);
+    check('cached sheet layouts match the uncached optimizer exactly', JSON.stringify(a) === JSON.stringify(u) && JSON.stringify(b) === JSON.stringify(u));
+    const wider = { ...sp, cabinets: sp.cabinets.map((c, i) => (i === 0 ? { ...c, width: c.width + 6 } : c)) };
+    const wp = optimizerParts(wider, data);
+    check('a changed job is packed again, not served from the cache', JSON.stringify(optimize(wp, cutStock(wider, data), data.options)) === JSON.stringify(optimizeUncached(wp, cutStock(wider, data), data.options)) && JSON.stringify(optimize(wp, cutStock(wider, data), data.options)) !== JSON.stringify(a));
+    let threw = false; try { (a[0].sheets as unknown[]).push(1); } catch { threw = true; }
+    check('cached layouts are read-only (a caller cannot change what the next caller gets)', threw);
+    check('layout issues are the same on a repeat call (footprints reused)', JSON.stringify(findIssues(sp.room, sp.cabinets, sp.settings)) === JSON.stringify(findIssues(sp.room, sp.cabinets, sp.settings)));
+  }
   check('inactive rooms are one row each (a large job stays short)', mf.filter((r) => r.node.kind === 'room' && !(r.node.ref as { active: boolean }).active).every((r) => !r.node.children));
   check('reference scans show under their room, marked reference only', mf.some((r) => r.node.kind === 'scan' && r.path.includes('scans')) && mf.find((r) => r.node.key === 'scans')!.node.detail!.includes('reference only'));
   check('no scans: no scans group', !all.some((r) => r.node.kind === 'scans'));

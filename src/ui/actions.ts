@@ -136,8 +136,8 @@ export function tooltip(a: Action, label = a.label): string {
 
 /** Keys the app answers outside the action list (moving, picking, the outline), for the shortcut sheet. */
 export const otherKeys: [string, string, string][] = [
-  ['Selection', '← → ↑ ↓', 'Move what is picked 1/16" (with ⇧, 1")'],
-  ['Selection', '⇧-click', 'Add to what is picked'],
+  ['Selection', '← → ↑ ↓', 'Move what is picked 1/16" (1" with Shift held)'],
+  ['Selection', '⇧click', 'Add to what is picked'],
   ['Selection', '⇧F10', 'Open the context menu for the focused row'],
   ['Outline', '↑ ↓ ← → Home End', 'Move through the outline; → opens a group, ← shuts it'],
   ['Outline', 'Enter', 'Pick the row; on a wall, show its elevation'],
