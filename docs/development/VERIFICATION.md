@@ -503,3 +503,18 @@ Baseline: the accepted desktop release candidate 3dd352a is preserved as branch 
 | Usability and layout | `check:usability`; `check:layout` | 0 findings (45 views); 73/0 (the consultation section is off by default and adds nothing to the baseline) |
 
 Not claimed: anything about Cabinet Studio Exchange on the Mac, real iPad returns, device sync or hardware; the browser runs Codex's catalog and review only, read-only. Each browser suite ran alone against `dist-preview`.
+
+## CS-659 W9 review fixes and stages 4–5: reference scans and site measurements (sprint/ui-workspace, 2026-12-11)
+
+Review fixes after 5aa9dac committed at `0cff284`; stages 4–5 at `033bf87`. Baseline branch `baseline/cs-654-desktop-rc1` re-checked at 3dd352a (`git ls-remote`). Codex's scan-to-design modules vendored from `31594d1` with SHA-256 provenance. All data is synthetic: the "Scanned exchange" fixture is built by Codex's own `workspace.mjs`, `roomplan` and `field-review` code (`node scripts/exchange/make-workspace.mjs <dir>`), with a fictional project and observer.
+
+| Check | Command | Result |
+|---|---|---|
+| Types | `npx tsc --noEmit -p .` | clean |
+| Review fixes (Node, the browser shims) | `npm run check:exchange` at 0cff284 | 60 passed, 0 failed: one-room binding mints unique, stable `room_` IDs (on and off screen; a legacy `room-1` binding reported); authority and project refused across binding, name refresh, checking, opening and preview; 14 malformed registries and the port's no-project, conflicting, foreign-authority, unreadable and smuggled-return cases fail closed |
+| Stages 4–5 (Node, the browser shims) | `npm run check:exchange` | 87 passed, 0 failed. The scan and Codex's `proposeRoom` digests are identical in the browser shims and under Node, for two alignments. Fitted bounds are 0–157.48 × 0–118.11 × 0–98.43 in. Estimates, unresolved flags, quarter turns, capture mode and the curved pantry are covered. Cache: hit, miss on a room change, a new object or another revision; results refused after a folder is reopened. Field readings and the comparison digest match Codex's. The job is unchanged, with no scan data. Wall-coordinate parity covers 128 poses, 48 cabinets and 4 openings in 8 rooms |
+| Design panel, overlay, badge, present mode | `npm run build:preview`; `npm run check:browser-exchange` | 48 passed, 0 failed (25 earlier, 23 new). The section appears only with the flag on and opens the folder from Design. It covers: both revisions numbered with the latest picked; alignment stated; estimates beside the design; unresolved geometry listed; readings showing instrument, standing and observer; only the tape-versus-laser width readings flagged; no apply control; the overlay hidden until asked; 3D pixels change and the badge names the scan, revision, alignment and "estimated · read-only"; size labels in plan; turn, superseded revision and as-captured shown; present mode shows nothing; the saved job is unchanged; no page errors |
+| Regression (targeted) | `npm test`; `check:workspace`; `check:costs`; `check:design`; `check:presentation`; `check:render` | passed; 97/0; 43/0; 72; 62; 37/37 (renders exclude the reference group) |
+| Shell, layout, usability | `check:shell`; `check:layout`; `check:usability` | 131/0; 73/0; 0 findings (45 views) |
+
+Not claimed: real RoomPlan captures from a device, Cabinet Studio Exchange on the Mac, Safari folder picking, or hardware timing. The fitted alignment is the desktop's estimate and is never saved. Each browser suite ran alone against `dist-preview`.

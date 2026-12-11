@@ -717,3 +717,17 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **Tests:** `check:exchange` 36/0; `check:browser-exchange` 25/0; `check:workspace` 97/0; `npm test` passed; `check:costs` 43/0; `check:design` 72; `check:presentation` 62; `check:shell` 131/0; `check:usability` 0 findings; `check:layout` 73/0; tsc clean.
 - **Not verified:** Cabinet Studio Exchange on the Mac, real device returns, Safari folder picking.
 - **Next action:** coordinated review of stages 1–3 with Codex (including the reported manifest-integrity finding). Do not start reference overlays, verified-measurement comparison or editable scan geometry before that review.
+
+## 2026-12-11: W9 review fixes and stages 4–5 (CS-659); owner provisionally accepted stages 1–3 at 5aa9dac
+
+- **Last safe commit:** the commit that records this entry (review fixes `0cff284`, stages 4–5 code `033bf87` before it). Pushed to `sprint/ui-workspace`; not merged or deployed. No financial changes; the exchange flag is off by default. Baseline branch `baseline/cs-654-desktop-rc1` still at 3dd352a.
+- **Changed files:**
+  - **Review fixes:** src/model/exchange.ts, src/exchange/port.ts, src/ui/Consultation.tsx, scripts/check-exchange.ts.
+  - **Stages 4–5, vendored and fixtures:** vendor/mobile-exchange/scan-to-design/ (Codex `31594d1`, unchanged) and PROVENANCE.json; scripts/exchange/make-workspace.mjs (the "Scanned exchange" fixture).
+  - **Stages 4–5, new source:** src/exchange/reference.ts, src/ui/useReference.ts, src/ui/SiteReference.tsx, src/three/ReferenceOverlay.tsx, src/three/referenceName.ts.
+  - **Stages 4–5, changed source:** src/exchange/port.ts (generation), src/ui/consult.ts and src/ui/Consultation.tsx (opening a folder from Design), src/ui/DockedInspector.tsx (the section), src/App.tsx (badge), src/three/Scene.tsx, cleanRender.ts, photoRender.ts and exportModel.ts (overlay excluded), src/styles.css.
+  - **Stages 4–5, checks:** scripts/check-exchange.ts (section 6), scripts/browser-exchange.ts (section 3).
+  - **Docs:** IMPLEMENTATION-PLAN, W9-JOINT-PLAN (decision 4), ISSUE-REGISTER (CS-659), VERIFICATION.
+- **Tests:** see VERIFICATION.md "CS-659 W9 review fixes and stages 4–5": `check:exchange` 87/0; `check:browser-exchange` 48/0; `check:shell` 131/0; `check:layout` 73/0; `check:usability` 0; `check:presentation` 62; `check:render` 37/37; `check:workspace` 97/0; `npm test`; `check:costs` 43/0; `check:design` 72; tsc clean.
+- **Not verified:** real device scans and returns, the Mac exchange app, Safari.
+- **Next action:** coordinated review of stages 4–5 with Codex. Do not build scan-to-design apply (stage 6) before revision-based conflict protection (decision 5) is designed and accepted.
