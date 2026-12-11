@@ -9,8 +9,7 @@
         96
       ],
       "cabinets": 5,
-      "openings": 0,
-      "state": "room-state-e440c0cae9b42db70b86c607244ba19d834073405679d17b0c62abd6bb75793f"
+      "openings": 0
     },
     {
       "name": "Mudroom",
@@ -20,8 +19,7 @@
         94.488
       ],
       "cabinets": 3,
-      "openings": 1,
-      "state": "room-state-e0c59b7c4d11075a13292f1c8aa6c960037010f21fa6c5ce75603f9dac12c70e"
+      "openings": 1
     }
   ],
   "applications": [
@@ -78,8 +76,7 @@
       "deposit",
       "4 measurements to take"
     ],
-    "afterSeparateDecisions": true,
-    "fingerprint": "f78c4366b9b98c89"
+    "afterSeparateDecisions": true
   },
   "mudroomDoorProvenance": {
     "kind": "captured",

@@ -172,6 +172,8 @@ const summary = {
   mudroomDoorProvenance: door.provenance?.fields,
 };
 put('summary.json', JSON.stringify(summary, null, 2));
-writeFileSync(resolve('docs/development/evidence/e2e-fictional-summary.json'), JSON.stringify(summary, null, 2) + '\n');
+// The committed copy leaves out what depends on generated ids (state digests, the fingerprint), so it only changes when an outcome does
+const stable = { ...summary, rooms: summary.rooms.map(({ state: _s, ...r }) => r), release: { fromScanAlone: before.waiting, afterSeparateDecisions: after.ready } };
+writeFileSync(resolve('docs/development/evidence/e2e-fictional-summary.json'), JSON.stringify(stable, null, 2) + '\n');
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
