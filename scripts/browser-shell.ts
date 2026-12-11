@@ -4,8 +4,7 @@
 import { createRequire } from 'node:module';
 import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { committed, fileProbe } from './persist';
+import { committed, serveBuild } from './persist';
 const out = process.argv[2];
 let pass = 0, fail = 0;
 const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
@@ -14,11 +13,13 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   const shell = existsSync('/opt/pw-browsers') ? readdirSync('/opt/pw-browsers').find((d) => /^chromium_headless_shell-\d/.test(d)) : undefined;
   const exe = process.env.PW_CHROMIUM ?? (shell ? readdirSync(`/opt/pw-browsers/${shell}`).map((d) => `/opt/pw-browsers/${shell}/${d}/headless_shell`).find((f) => existsSync(f)) : undefined);
   const b = await pw.chromium.launch({ ...(exe ? { executablePath: exe } : {}), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+  // W8 (CS-658): served over http, as the app runs for real; on file:// a reload could beat the storage commit
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  const appUrl = await serveBuild(ctx);
   const p = await ctx.newPage(); const errs: string[] = []; p.on('pageerror', (e) => errs.push(e.message));
-  // Clear storage once, on the first load only (window.name survives a reload; sessionStorage doesn't on file://)
+  // Clear storage once, on the first load only (window.name survives a reload)
   await p.addInitScript(() => { if (window.name !== 'seeded') { window.name = 'seeded'; localStorage.clear(); } });
-  await p.goto(pathToFileURL(resolve('dist-preview/index.html')).href); await p.waitForTimeout(3000);
+  await p.goto(appUrl); await p.waitForTimeout(3000);
   const mode = () => p.evaluate(() => localStorage.getItem('cabinet-studio.mode'));
   const shot = async (n: string) => out && p.screenshot({ path: `${out}/${n}.png` });
 
@@ -194,7 +195,7 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   await p.keyboard.press(']'); await p.waitForTimeout(300);
   ok((await widths()).right === 0 && (await widths()).stage === 1280 - 48, '] folds the right panel: the view takes the width');
   // W8 (CS-658): reload only once the choice is committed to the browser's storage (read from a second page)
-  const foldCommit = await committed(p.context(), 'cabinet-studio.workspace.v1', (v) => !!v && JSON.parse(v).leftOpen === false && JSON.parse(v).rightOpen === false, 5000, fileProbe());
+  const foldCommit = await committed(p.context(), 'cabinet-studio.workspace.v1', (v) => !!v && JSON.parse(v).leftOpen === false && JSON.parse(v).rightOpen === false, 5000);
   await p.reload(); await p.waitForTimeout(2500);
   ok(foldCommit.ok && (await widths()).left === 0 && (await widths()).right === 0, `folded panels stay folded after a reload (committed in ${foldCommit.ms} ms)`);
   await p.click('.panel-toggle.left'); await p.click('.panel-toggle.right'); await p.waitForTimeout(300);

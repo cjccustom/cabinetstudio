@@ -687,3 +687,17 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **Changed files:** new src/ui/Orders.tsx; src/App.tsx (right panel is the inspector only; Shop › Orders), src/store.ts and src/ui/shell.ts (the `orders` stage), src/ui/actions.ts (Go to Orders), src/ui/DockedInspector.tsx (Orders / Cut list for this job), src/ui/Drawings.tsx, src/ui/Business.tsx, src/ui/Clients.tsx, src/ui/fields.tsx and src/ui/Release.tsx (named site-measurement inputs), src/styles.css; scripts browser-shell, check-layout, check-workspace, nav; docs IMPLEMENTATION-PLAN (W6 as built), inventory-map.json, VERIFICATION.md, ui-workspace/w6 screenshots; ui-workspace/W9-JOINT-PLAN.md (draft, finished at the end of W8).
 - **Tests:** `check:shell` 123/0; `check:usability` 0 findings (45 views); `check:layout` 72/1 → the three retired names mapped (rerun on the W7 build); `check:browser-design` 15/15; `check:browser-2d` 15/15; `check:browser-present` 25/25; `check:inspector` 197/0; `npm test`, `check:design` 72, `check:drawings` 45, `check:costs` 43/0, `check:presentation` 62, `check:failures` 22, `check:workspace` 81/0; tsc clean.
 - **Next action:** W7 (interface consistency), then W8, then the consolidated gate.
+
+## 2026-12-10: CS-654 W7, interface consistency
+
+- **Commits:** code `64990ec`, verification `28a4647`. Pushed to `sprint/ui-workspace`; not merged or deployed.
+- **Changed files:** src/ui/actions.ts (keyboard shortcut sheet action, `keyText`, `shortcutSheet`), new src/ui/Shortcuts.tsx and src/ui/icons.ts, src/App.tsx (sheet; no shop shortcuts while presenting), Shell, ContextMenu, Commands, DesignToolbar; about 40 on-screen strings renamed to the shell's screen names (UI and model wording only, no figures); scripts check-workspace, browser-shell, check-render, review/renders.
+- **Tests:** `check:shell` 131/0; `check:workspace` 88/0; `check:layout` 72/1 → `button:Rendering tab` mapped; `check:usability` 0; `check:browser-present` 25/25; `check:browser-2d` 15/15; `check:browser-design` 15/15; `check:render` 37/37; `rehearsal` passed; node suites passed; tsc clean.
+
+## 2026-12-11: CS-654 W8, performance, persistence testing, hierarchy identity
+
+- **Commits:** code `0585be5`; verification commit records this entry. Pushed to `sprint/ui-workspace`; not merged or deployed. No financial changes.
+- **Changed files:** src/model/layout.ts (footprints reused), src/model/optimizer.ts (per-material sheet layouts reused, frozen), src/model/outline.ts (groups by ID; collision-free keys), src/store.ts and src/ui/SaveStatus.tsx ("Changed in another window"), src/ui/actions.ts (sheet wording); scripts persist.ts, new check-persistence.ts and check-performance.ts, browser-expenses, browser-bankrules, browser-design, browser-shell (served over http), check-workspace; package.json; docs ISSUE-REGISTER (CS-655, CS-658: harness, fixed), ui-workspace/IMPLEMENTATION-PLAN (W8 as built), VERIFICATION, ui-workspace/w8 (timings, screenshots).
+- **Tests:** see VERIFICATION.md "CS-654 W8". `check:performance` 5/0 (4/5 before); `check:persistence` (20 rounds) 9/0; `check:workspace` 97/0; storage suites 9/9, 9/9, 15/15, 16/16; node suites and verify-*.py unchanged.
+- **Not verified:** timings on the owner's hardware; Safari and iPad storage behaviour.
+- **Next action:** consolidated regression gate and desktop release candidate notes; W9 joint plan for review.

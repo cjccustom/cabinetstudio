@@ -1,0 +1,15 @@
+job,graphics,measure,ms,budget ms
+Sample kitchen,2D,pick a cabinet (outline row to inspector, painted),20,
+Sample kitchen,2D,width edit: Enter to the next painted frame,14,16
+Sample kitchen,2D,width edit: Enter to the status bar estimate updated,375,500
+Sample kitchen,2D,typing in the name field, per keystroke (painted),14,
+Sample kitchen,2D,open the Estimate,211,
+Sample kitchen,2D,open Drawings (first sheet drawn),114,
+Sample kitchen,2D,back to Design,23,
+300 cabinets,2D,pick a cabinet (outline row to inspector, painted),85,
+300 cabinets,2D,width edit: Enter to the next painted frame,314,16
+300 cabinets,2D,width edit: Enter to the status bar estimate updated,2188,500
+300 cabinets,2D,typing in the name field, per keystroke (painted),278,
+300 cabinets,2D,open the Estimate,30345,
+300 cabinets,2D,open Drawings (first sheet drawn),2034,
+300 cabinets,2D,back to Design,165,
