@@ -4,6 +4,7 @@
 // ceiling (cjc-ceiling) go in whole: the portal's viewer hides them when they'd block the view, as
 // the app does. Lights stay behind (the viewer has its own).
 import * as THREE from 'three';
+import { REFERENCE_GROUP } from './referenceName';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { useStore } from '../store';
 import { live, useNav } from './navigation';
@@ -69,7 +70,8 @@ export async function exportModel(): Promise<ArrayBuffer> {
     variants.forEach((g) => scene.add(g));
     // Lights and anything hidden stay out of the model
     const lights: THREE.Object3D[] = [];
-    scene.traverse((o) => { if ((o as THREE.Light).isLight && o.visible) { lights.push(o); o.visible = false; } });
+    // W9: the reference scan never goes to the customer's model (hidden with the lights, put back with them)
+    scene.traverse((o) => { if (((o as THREE.Light).isLight || o.name === REFERENCE_GROUP) && o.visible) { lights.push(o); o.visible = false; } });
     // The wall to face first when the client stands in the room (glTF extras)
     const was = { face: scene.userData.cjcFace, choices: scene.userData.cjcChoices };
     scene.userData.cjcFace = mainWall(useStore.getState().project);
@@ -110,7 +112,7 @@ async function exportRooms(): Promise<ArrayBuffer> {
       // The room's name rides along (glTF extras), for the client page's room switcher
       room.userData = { ...room.userData, cjcRoom: t.name, cjcFace: mainWall(useStore.getState().project) };
       for (const child of sc.children) {
-        if ((child as THREE.Light).isLight || (child as THREE.Camera).isCamera || !child.visible) continue;
+        if ((child as THREE.Light).isLight || (child as THREE.Camera).isCamera || !child.visible || child.name === REFERENCE_GROUP) continue;
         room.add(child.clone(true));
       }
       for (const g of await frontVariants(others)) room.add(g);

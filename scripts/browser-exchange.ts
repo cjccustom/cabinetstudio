@@ -10,6 +10,8 @@ import { serveBuild, seedOnLoad } from './persist';
 import { sampleProject } from '../src/model/defaults';
 import { addRoom, roomTabs, switchRoom } from '../src/model/rooms';
 import { normalize } from '../src/store';
+import { bindRoom } from '../src/model/exchange';
+import type { Registry } from '../src/model/exchange';
 
 let pass = 0, fail = 0;
 const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
@@ -107,7 +109,74 @@ const expected = JSON.parse(readFileSync(join(fx, 'expected.json'), 'utf8'));
 
   // Nothing written outside the job: the fixture folder is unchanged on disk (checked by check:exchange too)
   ok(errs.length === 0, 'no page errors (on): ' + errs.join('; '));
-  await ctx.close(); await b.close();
+  await ctx.close();
+
+  // 3. Stages 4–5 in Design: a job whose room is bound to the scanned kitchen; the folder opened from the room's
+  // inspector; the reference scan over plan and 3D, labelled; the site measurements with their provenance;
+  // nothing in present mode; the saved job unchanged.
+  {
+    const S = expected.scanned;
+    const reg = { ...S.catalog, projectID: expected.projectID } as Registry;
+    let kjob = normalize({ ...sampleProject(), projectId: expected.projectID });
+    const bound = bindRoom(kjob, roomTabs(kjob)[0].id, reg, reg.locations.find((r) => r.roomName === 'Design room')!);
+    if ('error' in bound) throw new Error(bound.error);
+    kjob = bound.project;
+    const { p, errs, ctx } = await open(async (pg) => {
+      await seedOnLoad(pg, 'cabinet-studio.project.v1', JSON.stringify(kjob));
+      await seedOnLoad(pg, 'cabinet-studio.features.v1', { exchange: true });
+    });
+    const saved = async () => JSON.parse((await p.evaluate(() => localStorage.getItem('cabinet-studio.project.v1'))) ?? '{}');
+    const keep = (j: any) => JSON.stringify({ room: j.room, cabinets: j.cabinets, openings: j.openings, exchange: j.exchange, projectId: j.projectId, rooms: j.rooms });
+    await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=design]'); await p.waitForTimeout(800);
+    const before = keep(await saved());
+    const sec = p.locator('[data-sec="room:site"]');
+    ok(await sec.count() === 1, 'Design: the room inspector has a “Site scan & measurements” section (feature on)');
+    if (await sec.locator('.isec-body').count() === 0) await sec.locator('.isec-head').click();
+    ok(/Bound to .*Design room/.test(await sec.innerText()) && /Open the exchange folder/.test(await sec.innerText()), 'it names the bound location and offers to open the folder');
+    await sec.locator('input[type=file]').setInputFiles(S.root); await p.waitForTimeout(2500);
+    const panel = sec.locator('[data-testid=site-ref]');
+    ok(await panel.count() === 1, 'the folder opens from Design (no trip to Clients)');
+    const opts = await panel.locator('select[aria-label="Scan revision"] option').allInnerTexts();
+    ok(opts.length === 2 && /revision 1 of 2/.test(opts[0]) && /revision 2 of 2 \(latest\)/.test(opts[1]), 'both scan revisions listed, numbered, the latest marked: ' + opts.join(' | '));
+    ok((await panel.locator('select[aria-label="Scan revision"]').inputValue()) === 'scan-kitchen-r2', 'the latest revision is picked by default');
+    const ptext = await panel.innerText();
+    ok(/estimates/.test(ptext) && /Fitted by the desktop/.test(ptext), 'the scan is called an estimate and the alignment is stated');
+    ok(/Width\s+[\d.]+″\s+≈157\.48″/.test(ptext) && /Depth\s+[\d.]+″\s+≈118\.11″/.test(ptext) && /Height\s+[\d.]+″\s+≈98\.43″/.test(ptext), 'estimated sizes beside the design’s');
+    ok(await panel.locator('[data-testid=ref-unresolved] li').count() >= 2, 'unresolved geometry listed');
+    // Site measurements: verified readings with who/how/when, the manual one marked, and disagreements flagged
+    const mt = panel.locator('table[aria-label="Site measurements"]');
+    const mtext = await mt.innerText();
+    ok(await mt.locator('tbody tr').count() >= 4, 'site measurements table lists the readings');
+    ok(/Verified by Field tech A/.test(mtext) && /Manual, not verified/.test(mtext) && /tape/.test(mtext) && /laser/.test(mtext) && /4002 mm/.test(mtext), 'each reading shows instrument, standing and observer');
+    ok((mtext.match(/Verified readings disagree/g) ?? []).length === 1 && await mt.locator('tr.flag:has-text("4002 mm")').count() === 1, 'the width’s tape (157.5″) and laser (4002 mm) readings are flagged as disagreeing, nothing else is');
+    ok(/Nothing here changes the design/.test(ptext) && /revision-based protection/.test(ptext) && await panel.locator('button:has-text("Apply"), button:has-text("Use")').count() === 0, 'read-only: no apply control, and it says why');
+    // Overlay: off until asked; on, in plan (labels) and 3D (pixels change), with the badge
+    ok(await p.locator('[data-testid=ref-badge]').count() === 0, 'no overlay or badge until asked');
+    await p.click('.views button:has-text("3D")'); await p.waitForTimeout(600);
+    const shot = async () => (await p.locator('.stage canvas').first().screenshot()).toString('base64');
+    const off3d = await shot();
+    await panel.locator('label:has-text("Show it over the plan and 3D views") input').check(); await p.waitForTimeout(900);
+    const badge = p.locator('[data-testid=ref-badge]');
+    ok(await badge.count() === 1 && /scan-kitchen · revision 2 of 2/.test(await badge.innerText()) && /fitted/.test(await badge.innerText()) && /estimated · read-only/.test(await badge.innerText()), '3D: badge names scan, revision, alignment, “estimated · read-only”');
+    ok((await shot()) !== off3d, '3D: the reference lines are drawn');
+    await p.click('.views button:has-text("Plan")'); await p.waitForTimeout(900);
+    ok(await p.locator('.ref-label').count() >= 1 && /≈157\.5″ scan · estimated/.test(await p.locator('.ref-label').first().innerText()), 'plan: estimated size labels on the overlay');
+    ok(await badge.count() === 1, 'plan: badge shown');
+    await panel.locator('button:has-text("Turn 90°")').click(); await p.waitForTimeout(700);
+    ok(/turned 90°/.test(await badge.innerText()), 'turning the alignment shows in the badge');
+    await panel.locator('select[aria-label="Scan revision"]').selectOption('scan-kitchen-r1'); await p.waitForTimeout(700);
+    ok(/revision 1 of 2 \(superseded\)/.test(await badge.innerText()) && /later revision/.test(await panel.innerText()), 'an earlier revision is shown as superseded');
+    await panel.locator('input[name=ref-align]').nth(1).check(); await p.waitForTimeout(700);
+    ok(/as captured/.test(await badge.innerText()) && /not aligned to the design/.test(await panel.innerText()), 'capture coordinates are labelled as not aligned, with no size estimate');
+    // Present mode: nothing of the scan
+    await p.click('.file-menu .menu-btn'); await p.getByRole('menuitem', { name: /^Present/ }).click(); await p.waitForTimeout(1200);
+    ok(await p.locator('[data-testid=ref-badge], .ref-label').count() === 0 && !/scan-kitchen|Reference scan/.test(await p.locator('body').innerText()), 'present mode: no overlay, labels or badge');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(600);
+    ok(keep(await saved()) === before, 'the saved job is unchanged: no scan data, design geometry kept');
+    ok(errs.length === 0, 'no page errors (Design reference): ' + errs.join('; '));
+    await ctx.close();
+  }
+  await b.close();
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

@@ -24,6 +24,7 @@ import { ApplianceModel } from './ApplianceModel';
 import { live, onWheel, useNav } from './navigation';
 import { WalkControls, mainWall } from './WalkControls';
 import { RoomModel } from './RoomModel';
+import { ReferenceOverlay } from './ReferenceOverlay';
 import { CofferModel } from './CofferModel';
 import { LadderModel } from './LadderModel';
 import { BedModels, CaseModels, TableModels } from './TableModel';
@@ -127,6 +128,8 @@ export function Scene({ issueIds }: { issueIds: Set<string> }) {
       ))}
       {elevWall && <ElevationDims room={room} wall={elevWall} cabinets={visible} tags={!present} />}
       {view === 'plan' && <PlanLabels room={room} cabinets={project.cabinets} />}
+      {/* W9: the reference scan, read-only (flag, binding and an open exchange folder needed; never while presenting) */}
+      <ReferenceOverlay view={view} />
     </Canvas>
   );
 }

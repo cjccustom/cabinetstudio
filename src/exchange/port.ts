@@ -47,12 +47,22 @@ export interface ExchangeWorkspace {
   returns: ArchivedReturn[];
   /** Why the workspace can't be used for binding or review (empty when it can). Codex's own messages. */
   problems: string[];
+  /** Which opening of a folder this is: derived data (scans, comparisons) is cached per generation. */
+  generation: number;
 }
 export interface ReturnPreview extends ReviewResult { issuedRevisionID: string; file: string }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** The workspace opened last, as checked: previews are refused unless it opened cleanly. */
 let opened: { projectID: string } | null = null;
+/** Bumped each time a folder is opened: the in-memory files are replaced, so anything read from the old ones is stale. */
+let generation = 0;
+export const currentGeneration = () => generation;
+/** Where a workspace's packages are in the in-memory file system (for the reference module). */
+export const issuedPath = (file: string) => `${ROOT}/Issued/${file}`;
+export const returnPath = (file: string) => `${ROOT}/Approved Returns/${file}`;
+/** The workspace's project, when it opened without problems (null otherwise). */
+export const openedProject = () => opened?.projectID ?? null;
 const foreign = (m: { project?: { id?: string; authority?: string } }, projectID?: string) => m.project?.authority !== AUTHORITY || !projectID || m.project?.id !== projectID;
 const csx = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.csx')).sort() : []);
 
@@ -63,7 +73,8 @@ const csx = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((n) => n
 export function openWorkspace(name: string, picked: ExchangeFile[]): ExchangeWorkspace {
   const total = picked.reduce((n, f) => n + f.bytes.length, 0);
   opened = null;
-  if (total > MAX_BYTES) return { name, locations: [], issued: [], returns: [], problems: ['This folder is larger than 256 MB; open it in Cabinet Studio Exchange.'] };
+  generation++;
+  if (total > MAX_BYTES) return { name, generation, locations: [], issued: [], returns: [], problems: ['This folder is larger than 256 MB; open it in Cabinet Studio Exchange.'] };
   const strip = (p: string) => { const parts = p.split('/').filter(Boolean); return parts.length > 1 && parts[0] === name ? parts.slice(1).join('/') : parts.join('/'); };
   mount(picked.map((f) => ({ path: `${ROOT}/${strip(f.path)}`, bytes: f.bytes })));
   const problems: string[] = [];
@@ -98,7 +109,7 @@ export function openWorkspace(name: string, picked: ExchangeFile[]): ExchangeWor
   }
   returns.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   if (!problems.length && registry.projectID) opened = { projectID: registry.projectID };
-  return { name, projectID: registry.projectID, locations: registry.locations ?? [], issued, returns, problems };
+  return { name, generation, projectID: registry.projectID, locations: registry.locations ?? [], issued, returns, problems };
 }
 
 /**

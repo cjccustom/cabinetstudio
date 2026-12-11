@@ -10,26 +10,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { roomTabs } from '../model/rooms';
 import { bindRoom, checkBinding, currentLocation, refreshNames, sameLocation, suggestLocation, unbindRoom, type Location, type Registry, type RegistryRoom } from '../model/exchange';
-import type { ExchangeFile, Visit } from '../exchange/port';
+import type { Visit } from '../exchange/port';
 import { useExchangeFlag } from '../exchange/flag';
-import { useConsult } from './consult';
+import { loadExchange, readPicked as read, useConsult } from './consult';
 
-type Port = typeof import('../exchange/port');
-// The exchange code is loaded the first time it is used, so with the feature off it never runs
-let port: Promise<Port> | null = null;
-const loadPort = () => (port ??= import('../exchange/port'));
-
-const MAX = 256 * 1024 * 1024;
 const placeLabel = (r: { propertyName: string; floorName: string; roomName: string }) => `${r.propertyName} › ${r.floorName} › ${r.roomName}`;
 const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 const short = (id: string) => id.slice(0, 8);
 const provenance: Record<string, string> = { estimated: 'estimated', tapeVerified: 'tape, verified', laserVerified: 'laser, verified' };
 
-async function read(list: FileList | null): Promise<ExchangeFile[]> {
-  const files = [...(list ?? [])];
-  if (files.reduce((n, f) => n + f.size, 0) > MAX) throw new Error('These files are larger than 256 MB; open them in Cabinet Studio Exchange.');
-  return Promise.all(files.map(async (f) => ({ path: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name, bytes: new Uint8Array(await f.arrayBuffer()) })));
-}
 
 export function ConsultationReview() {
   const on = useExchangeFlag((f) => f.on);
@@ -40,7 +29,7 @@ export function ConsultationReview() {
 function Review() {
   const project = useStore((s) => s.project);
   const commit = useStore((s) => s.commit);
-  const { ask, room: focusRoom, clearRoom, ws, setWs, preview, setPreview } = useConsult();
+  const { ask, room: focusRoom, clearRoom, ws, preview, setPreview } = useConsult();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [previewError, setPreviewError] = useState('');
@@ -70,20 +59,15 @@ function Review() {
 
   const open = async (list: FileList | null) => {
     setError(''); setPreview(null); setPreviewError('');
-    const files = await read(list).catch((e: Error) => { setError(e.message); return null; });
-    if (!files?.length) return;
+    if (!list?.length) return;
     setBusy('Reading the exchange folder…');
-    try {
-      const p = await loadPort();
-      const name = files[0].path.includes('/') ? files[0].path.split('/')[0] : 'Exchange folder';
-      setWs(p.openWorkspace(name, files));
-    } catch (e) { setError((e as Error).message); } finally { setBusy(''); }
+    try { await useConsult.getState().openFolder(list); } catch (e) { setError((e as Error).message); } finally { setBusy(''); }
   };
   const previewFile = async (list: FileList | null) => {
     setPreview(null); setPreviewError('');
     const files = await read(list).catch((e: Error) => { setPreviewError(e.message); return null; });
     if (!files?.[0]) return;
-    try { setPreview((await loadPort()).previewReturn(files[0])); } catch (e) { setPreviewError((e as Error).message); }
+    try { setPreview((await loadExchange()).previewReturn(files[0])); } catch (e) { setPreviewError((e as Error).message); }
   };
   const bind = (roomId: string, place: RegistryRoom) => {
     if (!registry) return;

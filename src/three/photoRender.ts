@@ -3,6 +3,7 @@
 // a soft sky through the openings plus the cans; evening by the cans and the cabinet lighting alone.
 // Exposure sets itself from the first samples, like a camera.
 import * as THREE from 'three';
+import { REFERENCE_GROUP } from './referenceName';
 import { DenoiseMaterial, GradientEquirectTexture, WebGLPathTracer } from 'three-gpu-pathtracer';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
@@ -34,6 +35,8 @@ export async function photoRender(scene: THREE.Scene, view: THREE.Camera, o: Pho
   renderer.toneMappingExposure = 1;
   // Outlines, labels and helpers are the drawing, not the work: off while the photo is taken
   const hidden: THREE.Object3D[] = [];
+  // W9: the reference scan is never in a picture
+  scene.traverse((x) => { if (x.name === REFERENCE_GROUP && x.visible) { hidden.push(x); x.visible = false; } });
   scene.traverse((x) => { if (((x as THREE.Line).isLine || (x as THREE.LineSegments).isLineSegments || (x as THREE.Points).isPoints || (x as THREE.Sprite).isSprite) && x.visible) { hidden.push(x); x.visible = false; } });
   // The room's light from outside: a soft sky by day, near dark in the evening
   const was = { env: scene.environment, envI: scene.environmentIntensity, bg: scene.background };

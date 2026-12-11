@@ -6,6 +6,7 @@
 // surface, which the room's fill light stands in for.
 import { upgradeForPhoto } from './photoMaterials';
 import * as THREE from 'three';
+import { REFERENCE_GROUP } from './referenceName';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
@@ -46,6 +47,8 @@ export async function cleanRender(scene: THREE.Scene, view: THREE.Camera, o: Pho
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // Outlines, labels and helpers are the drawing, not the work
   const hidden: THREE.Object3D[] = [];
+  // W9: the reference scan is never in a picture
+  scene.traverse((x) => { if (x.name === REFERENCE_GROUP && x.visible) { hidden.push(x); x.visible = false; } });
   scene.traverse((x) => { if (((x as THREE.Line).isLine || (x as THREE.LineSegments).isLineSegments || (x as THREE.Points).isPoints || (x as THREE.Sprite).isSprite) && x.visible) { hidden.push(x); x.visible = false; } });
   // Every light casts a sharp-enough shadow for the picture; each is moved about within its own size
   type L = { l: THREE.SpotLight | THREE.DirectionalLight | THREE.PointLight; pos: THREE.Vector3; cast: boolean; size: number; r: number; i: number };

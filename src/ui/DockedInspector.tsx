@@ -21,6 +21,7 @@ import { LightingSection, OpeningEditor } from './RoomDetails';
 import { LadderSection } from './LadderSection';
 import { DetailButtons, DetailsSection } from './DetailsSection';
 import { ISection, SectionHost, setSections } from './InspectorSection';
+import { SiteReference } from './SiteReference';
 import type { Cabinet } from '../model/types';
 
 export function DockedInspector({ issuesFor }: { issuesFor: (id: string) => string[] }) {
@@ -149,6 +150,8 @@ function RoomInspector() {
           {openings.map((o) => <button key={o.id} className="mini" onClick={() => edit({ kind: 'opening', id: o.id })}>{o.name}</button>)}
         </div>
       </ISection>
+      {/* W9: the room's reference scan and site measurements (exchange feature only) */}
+      <SiteReference />
       {/* The room's own settings (the left panel's Room page until W5), shut until opened */}
       <SectionHost.Provider value={{ prefix: 'rset', shut: true }}><RoomPanel /></SectionHost.Provider>
     </div>

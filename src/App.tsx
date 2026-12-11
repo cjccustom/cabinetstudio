@@ -15,6 +15,7 @@ import { Design2D, Viewport3D } from './ui/Viewport';
 import { useGraphics } from './graphics';
 import { Sidebar } from './ui/Sidebar';
 import { DockedInspector } from './ui/DockedInspector';
+import { ReferenceBadge } from './ui/SiteReference';
 import { DesignToolbar, ViewCorner } from './ui/DesignToolbar';
 import { StatusBar } from './ui/StatusBar';
 import { OrdersPage } from './ui/Orders';
@@ -195,6 +196,7 @@ export default function App() {
       <main className="stage">
         <Viewport3D what="Showing the design" fallback={<Design2D view={view} />}><Scene issueIds={issueIds} /></Viewport3D>
         {has3d && <ViewCorner />}
+        <ReferenceBadge />
       </main>
 
       <aside className="panel" aria-label="Inspector">

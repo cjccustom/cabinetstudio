@@ -1209,3 +1209,19 @@ details.consult[open] > summary::before { content: '▾ '; }
 .warn-box { border: 1px solid #c2410c; border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 12px; }
 @media (max-width: 600px) { .consult table { display: block; overflow-x: auto; } }
 .consult .warn-text { color: var(--warn, #b45309); }
+
+/* W9 stages 4–5: the reference scan (read-only) and the room's site measurements */
+.ref-label { font-size: 11px; color: #0e7490; background: color-mix(in srgb, var(--bg, #fff) 85%, transparent); padding: 1px 5px; border-radius: 3px; white-space: nowrap; pointer-events: none; }
+.ref-badge { position: absolute; left: 10px; bottom: 10px; z-index: 4; max-width: calc(100% - 20px); font-size: 12px; padding: 4px 8px; border-radius: 4px; border: 1px solid #0e7490; background: var(--panel, #fff); color: var(--text, inherit); pointer-events: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ref-badge-flag { color: #be185d; }
+.site-ref h4 { margin: 12px 0 4px; font-size: 12.5px; }
+.site-ref .warn-text { color: var(--warn, #b45309); font-size: 12px; margin: 4px 0; }
+.site-ref select { max-width: 100%; }
+.site-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; margin-top: 6px; }
+.site-row .check-inline { margin-top: 0; }
+.site-prov { font-size: 11.5px; margin: 4px 0; overflow-wrap: anywhere; }
+.site-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+.site-table th, .site-table td { text-align: left; padding: 3px 4px; border-bottom: 1px solid var(--line, #e5e7eb); vertical-align: top; }
+.site-table tr.flag td { background: color-mix(in srgb, #be185d 7%, transparent); }
+.site-unresolved { font-size: 12px; margin-top: 8px; }
+.site-unresolved ul { margin: 4px 0 0; padding-left: 18px; }

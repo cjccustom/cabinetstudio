@@ -9,6 +9,15 @@
     "desktop/workspace.mjs": "e56433ed6dd4e2ea99415d733444676f21da281651480b64beccfdae5797976d",
     "fixtures/cabinet-studio-design.json": "689bad3fcd7c2828e13e1fea0cf94324b49b42b93f456905ed3e4501e94c2800",
     "fixtures/issued-proposal.pdf": "cb19d4800b8519bcef17400d8a9a5079032b54f061c1ea28a24ff7d96f84302c",
-    "fixtures/issued-drawings.pdf": "e724be1dcf3e1cabb7ffa3eeb08f4b6bd9e2e8fbfe79c4651b1cc1177ab07590"
+    "fixtures/issued-drawings.pdf": "e724be1dcf3e1cabb7ffa3eeb08f4b6bd9e2e8fbfe79c4651b1cc1177ab07590",
+    "scan-to-design/roomplan.mjs": "f24838d065be89bd47564c18a6c2956c50a24fd198cfd834f3fab57077d20d14",
+    "scan-to-design/floor-alignment.mjs": "e19723a60d85f1a27f605a11baeb5d754d2331e79f9e2c96412b86f4db733b71",
+    "scan-to-design/room-proposal.mjs": "98a05784eea7ce3e8aa00de7886ab2d97638ab8ab804c42ae7a6e09d5d2fb026",
+    "scan-to-design/field-review.mjs": "4131894cb257f4608930e4c18030fb3e73758e5591feb440effe6cb5e948b6b9",
+    "scan-to-design/room-application.mjs": "b2ab46d0e6ce02c1d650a0a324ba6948be4c10f6d16de38de01e328d1d8beeef",
+    "scan-to-design/room-proposal.test.mjs": "ef8292dc9e94c418821ccbdf4a1c38bb8fb48b9b9cc0005a305495d7c68d7fc3",
+    "scan-to-design/measurement-application.test.mjs": "3f913a67669f0f4bbb04df53970b5d91ca9b5ac55939e48d343b277e53d99adc",
+    "scan-to-design/fixtures/catalyst-room.json": "c27f5afbfaa55e3bcbb4d2e63cc1ea478e526a526f5edb5091ac705540b70feb",
+    "scan-to-design/fixtures/catalyst-curved-room.json": "52aa928bffd7f5bec12bded19f4a97f65c6898aa9197631f189b5160499aea49"
   }
 }

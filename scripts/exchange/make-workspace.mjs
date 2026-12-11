@@ -5,11 +5,13 @@
 //   node scripts/exchange/make-workspace.mjs OUT_DIR
 //
 // Everything is fictional: Codex's demo design (CSX-DEMO-912, example.invalid contact), made-up visits.
-import { cpSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync, copyFileSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hash, inspect } from '../../vendor/mobile-exchange/adapter.mjs';
 import { workspace } from '../../vendor/mobile-exchange/desktop/workspace.mjs';
+import { proposeRoom, readRoomPlanExchange } from '../../vendor/mobile-exchange/scan-to-design/room-proposal.mjs';
+import { compareFieldMeasurements, readFieldObservations } from '../../vendor/mobile-exchange/scan-to-design/field-review.mjs';
 
 const out = resolve(process.argv[2] ?? 'node_modules/.cache/exchange-fixture');
 const fixtures = fileURLToPath(new URL('../../vendor/mobile-exchange/fixtures/', import.meta.url));
@@ -112,6 +114,91 @@ const byName = (n) => workspace(edited, 'catalog').locations.find((r) => r.roomN
 workspace(edited, 'edit-room', byName('Pantry'), 'Primary property', 'Main floor', 'Butler pantry');
 workspace(edited, 'edit-room', byName('Mudroom'), 'Primary property', 'Main floor', 'Mudroom');
 expected.edited = { root: edited, catalog: workspace(edited, 'catalog') };
+
+// W9 stages 4–5: a copy where a later visit brought back RoomPlan captures and field measurements, approved on
+// the Mac. The kitchen ("Design room") was captured twice (revision 2 supersedes 1) in a rotated capture frame;
+// the pantry is Codex's real-wire curved-wall capture (reference only). Field readings follow Codex's
+// fieldObservation contract (tape and laser, verified with observer and time, one manual).
+const scanned = resolve(out, 'Scanned exchange');
+cpSync(root, scanned, { recursive: true });
+{
+  const yaw = (a, [x, y, z] = [0, 0, 0]) => { const c = Math.cos(a), s = Math.sin(a); return [c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, x, y, z, 1]; };
+  const apply = (m, [x, y, z]) => [0, 1, 2].map((i) => m[i] * x + m[i + 4] * y + m[i + 8] * z + m[i + 12]);
+  // A 4.00 m × 3.00 m room, 2.50 m high, captured turned 30° and offset (the capture frame isn't the design's)
+  const room = ({ width = 4, depth = 3, height = 2.5, turn = Math.PI / 6, at = [1.5, 0, -0.8] } = {}) => {
+    const frame = yaw(turn, at);
+    const f = (identifier, center, dimensions, angle = 0, extra = {}) => ({ identifier, transform: yaw(turn + angle, apply(frame, center)), dimensions, ...extra });
+    return {
+      identifier: 'captured-kitchen', story: 0, version: 2,
+      walls: [
+        f('wall-back', [width / 2, height / 2, 0], [width, height, 0], Math.PI),
+        f('wall-front', [width / 2, height / 2, depth], [width, height, 0]),
+        f('wall-left', [0, height / 2, depth / 2], [depth, height, 0], -Math.PI / 2),
+        f('wall-right', [width, height / 2, depth / 2], [depth, height, 0], Math.PI / 2),
+      ],
+      floors: [f('floor', [width / 2, 0, depth / 2], [width, 0, depth], 0, { polygonCorners: [[-width / 2, 0, -depth / 2], [width / 2, 0, -depth / 2], [width / 2, 0, depth / 2], [-width / 2, 0, depth / 2]] })],
+      doors: [f('door-back', [0.9, 1.0, 0], [0.9, 2.0, 0], Math.PI, { parentIdentifier: 'wall-back' })],
+      windows: [f('window-front', [2.6, 1.5, depth], [1.0, 1.0, 0], 0, { parentIdentifier: 'wall-front' })],
+      // An opening whose parent wall wasn't recognised: the capture can't place it (unresolved)
+      openings: [f('passage-unparented', [0, 1.0, 2.2], [0.8, 2.0, 0], -Math.PI / 2, { parentIdentifier: 'wall-missing' })],
+      objects: [f('object-table', [2, 0.4, 1.5], [1.2, 0.8, 0.8], 0, { category: { table: {} } })],
+    };
+  };
+  const json1 = Buffer.from(JSON.stringify(room({ width: 3.98, depth: 3.01 })));
+  const json2 = Buffer.from(JSON.stringify(room()));
+  const curved = readFileSync(resolve(fixtures, '../scan-to-design/fixtures/catalyst-curved-room.json'));
+  const usdz = (n) => Buffer.from('fictional USDZ original bytes ' + n);
+  const asset = (id, role, mediaType, bytes) => ({ id, title: id, role, mediaType, byteCount: bytes.length, sha256: hash(bytes) });
+  const [kitchen, pantry] = rooms;
+  const space = { id: 'ar-space-1', method: 'continuousARSession', verification: 'delegateObservedV2' };
+  const t1 = '2026-12-09T15:00:00Z', t2 = '2026-12-09T15:20:00Z', rec = '2026-12-09T16:00:00Z';
+  const field = (id, subject, value, unit, instrument, standing, extra = {}) => ({
+    id, label: `Room ${subject}`, location: kitchen.location, value, unit, provenance: 'estimated',
+    fieldObservation: { version: 1, subject, instrument, reference: subject === 'height' ? 'Floor to ceiling at the sink wall' : 'Wall to wall at counter height', observer: standing === 'verified' ? 'Field tech A' : '', standing, ...(standing === 'verified' ? { verifiedAt: rec } : {}), ...extra } });
+  const visit = { visitID: 'visit-scan', revisionID: 'visit-scan:1', visitedAt: t1, recordedAt: rec,
+    discussion: 'Captured the kitchen and pantry with the iPad; measured the kitchen by hand', decisions: '',
+    selections: [], utilities: [], followUps: [], issuedDocumentRevisionIDs: [],
+    measurements: [
+      field('m-width-tape', 'width', 157.5, 'in', 'tape', 'verified'),
+      field('m-width-laser', 'width', 4002, 'mm', 'laser', 'verified'),
+      field('m-depth-laser', 'depth', 118.0, 'in', 'laser', 'verified'),
+      field('m-height-manual', 'height', 98.5, 'in', 'tape', 'manual'),
+    ] };
+  const { project, projectRevisionID, format } = issued2.manifest;
+  const manifest = { format, version: 2, direction: 'visitReturn', packageID: 'visit-scan', createdAt: rec, project, projectRevisionID,
+    issuedFingerprint: issued2.fingerprint, visits: [visit],
+    scans: [
+      { scanID: 'scan-kitchen', revisionID: 'scan-kitchen-r1', recordedAt: t1, format: 'roomPlan', standing: 'estimated', location: kitchen.location, jsonAssetID: 'k1-json', usdzAssetID: 'k1-usdz', captureSpace: space },
+      { scanID: 'scan-kitchen', revisionID: 'scan-kitchen-r2', previousRevisionID: 'scan-kitchen-r1', recordedAt: t2, format: 'roomPlan', standing: 'estimated', location: kitchen.location, jsonAssetID: 'k2-json', usdzAssetID: 'k2-usdz', captureSpace: space },
+      { scanID: 'scan-pantry', revisionID: 'scan-pantry-r1', recordedAt: t2, format: 'roomPlan', standing: 'estimated', location: pantry.location, jsonAssetID: 'p1-json', usdzAssetID: 'p1-usdz' },
+    ],
+    assets: [asset('k1-json', 'scanJSON', 'application/json', json1), asset('k1-usdz', 'scanUSDZ', 'model/vnd.usdz+zip', usdz(1)),
+      asset('k2-json', 'scanJSON', 'application/json', json2), asset('k2-usdz', 'scanUSDZ', 'model/vnd.usdz+zip', usdz(2)),
+      asset('p1-json', 'scanJSON', 'application/json', curved), asset('p1-usdz', 'scanUSDZ', 'model/vnd.usdz+zip', usdz(3))] };
+  const bytes = Buffer.from(JSON.stringify(manifest));
+  const file = resolve(returns, 'visit-scan.csx');
+  writeFileSync(file, Buffer.concat([Buffer.from('CSX2\n' + bytes.length.toString(16).padStart(8, '0') + '\n'), bytes, json1, usdz(1), json2, usdz(2), curved, usdz(3)]));
+  const pre = workspace(scanned, 'review', file);
+  workspace(scanned, 'approve', file, pre.approvalToken);
+}
+expected.scanned = { root: scanned, catalog: workspace(scanned, 'catalog') };
+{
+  // What Codex's scan-to-design code gives under Node, for the browser port to match (fixed inputs)
+  const issuedFile = resolve(scanned, 'Issued', readdirSync(resolve(scanned, 'Issued')).find((n) => inspect(resolve(scanned, 'Issued', n)).manifest.projectRevisionID === issued2.manifest.projectRevisionID));
+  const archived = readdirSync(resolve(scanned, 'Approved Returns')).map((n) => resolve(scanned, 'Approved Returns', n));
+  const withScans = archived.find((f) => inspect(f).manifest.scans.length);
+  const kitchen = rooms[0].location;
+  const scan = readRoomPlanExchange(issuedFile, withScans, 'scan-kitchen-r2');
+  const c = Math.cos(-Math.PI / 6), s = Math.sin(-Math.PI / 6);
+  const matrices = { identity: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], turned: [c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, 0.3, 0, 1.1, 1] };
+  const target = { project: scan.source.project, location: kitchen, issuedRevisionID: scan.source.issuedRevisionID, issuedFingerprint: scan.source.issuedFingerprint,
+    design: { id: 'design-fixed', revisionID: 'state-fixed', room: { width: 150, depth: 120, height: 96 }, openings: [], cabinets: [] } };
+  const proposals = Object.fromEntries(Object.entries(matrices).map(([k, matrix]) => [k, proposeRoom(scan, target, { id: 'fixed-' + k, scanRevisionID: 'scan-kitchen-r2', matrix })]));
+  const readings = readFieldObservations(issuedFile, archived.filter((f) => inspect(f).manifest.visits.length), kitchen);
+  expected.scanned.reference = { kitchen, matrices, target, features: scan.features.length, jsonSHA256: scan.source.jsonSHA256,
+    proposals: Object.fromEntries(Object.entries(proposals).map(([k, p]) => [k, { sha: p.proposalSHA256, kind: p.kind, dimensions: p.dimensions.map((d) => [d.subject, d.estimate.valueInches]), issues: p.issues }])),
+    readings: readings.map((r) => r.id).sort(), comparison: compareFieldMeasurements(proposals.turned, readings).comparisonSHA256 };
+}
 
 writeFileSync(resolve(out, 'expected.json'), JSON.stringify(expected, null, 2));
 console.log(out);

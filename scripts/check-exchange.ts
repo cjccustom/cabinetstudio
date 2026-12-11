@@ -22,6 +22,14 @@ import { buildOutline } from '../src/model/outline';
 import { privateFields } from '../src/model/presentation';
 import { priceQuote } from '../src/model/quote';
 import type { Project } from '../src/model/types';
+import { alignmentFor, compareReadings, fieldReadings, loadScan, referenceOverlay, scanRevisions, stats } from '../src/exchange/reference';
+import { proposeRoom, readRoomPlanExchange, digestJSON } from '../vendor/mobile-exchange/scan-to-design/room-proposal.mjs';
+import { issuedPath, returnPath } from '../src/exchange/port';
+import { roomProjects } from '../src/model/rooms';
+import { footprint as deskFootprint, wallAxes, wallTransform } from '../src/model/layout';
+import { samples, mudroom102 } from './review/samples';
+import { copyFileSync, mkdirSync, writeFileSync } from 'fs';
+import { pathToFileURL } from 'url';
 
 let passed = 0, failed = 0;
 const check = (name: string, ok: boolean, detail = '') => { if (ok) passed++; else failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail && !ok ? ` (${detail})` : ''}`); };
@@ -222,6 +230,116 @@ const file = (p: string): ExchangeFile => ({ path: p.split('/').pop()!, bytes: n
   const good = openWorkspace('Alder Kitchen exchange', base);
   check('…opening the good folder again clears the refusal; previews work', !good.problems.length && attempt(() => previewReturn(file(join(out, 'returns', 'visit-2.csx')))).ok);
   check('port: a return for another project is refused on preview', !attempt(() => previewReturn(file(join(out, 'returns', 'foreign.csx')))).ok);
+}
+
+// 6. Stages 4–5: reference scans and field measurements, read with Codex's scan-to-design code in the browser port
+{
+  const R = expected.scanned.reference;
+  const ws = openWorkspace('Scanned exchange', pick(expected.scanned.root));
+  check('the scanned workspace opens cleanly (two approved returns)', !ws.problems.length && ws.returns.length === 2, ws.problems.join(' / '));
+  const kitchenLoc = R.kitchen;
+  const pantryLoc = ws.locations.find((r) => r.roomName === 'Pantry')!.location;
+  const revs = scanRevisions(ws, kitchenLoc);
+  check('the kitchen has two scan revisions, numbered by their chain, the second the latest', revs.length === 2 && revs.map((r) => `${r.revisionID}:${r.number}/${r.of}:${r.latest}`).join() === 'scan-kitchen-r1:1/2:false,scan-kitchen-r2:2/2:true', JSON.stringify(revs));
+  check('…captured against the current issued revision, in a verified shared capture space', revs.every((r) => !r.earlierIssue && r.sharedCaptureSpace && r.issuedFile));
+  const r2 = revs[1];
+  const scan = loadScan(ws, r2);
+  check('the browser reads the scan revision exactly as Codex does under Node (same JSON digest and features)', scan.source.jsonSHA256 === R.jsonSHA256 && scan.features.length === R.features && scan.standing === 'estimated' && scan.units === 'm');
+  const same = Object.entries(R.matrices as Record<string, number[]>).every(([k, matrix]) => proposeRoom(scan, R.target, { id: 'fixed-' + k, scanRevisionID: 'scan-kitchen-r2', matrix }).proposalSHA256 === R.proposals[k].sha);
+  check('…and Codex\'s proposeRoom gives the same proposal (by digest) in the browser as under Node, for two alignments', same);
+
+  // A job whose first room is bound to the kitchen
+  let job = normalize({ ...sampleProject(), projectId: expected.projectID } as Project);
+  const reg = { ...expected.scanned.catalog, projectID: expected.projectID } as Registry;
+  const b = bindRoom(job, roomTabs(job)[0].id, reg, reg.locations.find((r) => r.roomName === 'Design room')!);
+  if ('error' in b) throw new Error(b.error);
+  job = b.project;
+  const before = JSON.stringify(job), priceBefore = priceQuote(job).total, roomObj = job.room, cabObj = job.cabinets;
+  const fit = referenceOverlay(ws, r2, { mode: 'fit', quarter: 0 }, job);
+  const span = (k: 0 | 1 | 2, kind = 'wall') => { const v = fit.features.filter((f) => f.kind === kind).flatMap((f) => f.outline.map((p) => p[k])); return [Math.min(...v), Math.max(...v)]; };
+  const near = (a: number, b: number, t = 1e-6) => Math.abs(a - b) <= t;
+  const [x0, x1] = span(0), [z0, z1] = span(2), [y0, y1] = span(1);
+  check('fitted alignment: the walls land on the design\'s frame, back-left corner at 0,0, floor at 0 (meters → inches once)', near(x0, 0) && near(z0, 0) && near(y0, 0) && near(x1, 4 / 0.0254) && near(z1, 3 / 0.0254) && near(y1, 2.5 / 0.0254), [x0, x1, z0, z1, y0, y1].map((n) => n.toFixed(4)).join(' '));
+  check('…estimated width, depth and height (inches) beside the design\'s own', fit.estimates.map((e) => `${e.subject}:${e.estimate.toFixed(2)}:${e.design}`).join() === `width:157.48:${job.room.width},depth:118.11:${job.room.depth},height:98.43:${job.room.height}`, JSON.stringify(fit.estimates));
+  check('…the alignment is explicit: fitted, quarter turn 0, an estimate not saved', fit.alignment.mode === 'fit' && /estimate, not saved/.test(fit.alignment.text) && fit.alignment.matrix.length === 16);
+  check('…unresolved geometry flagged: the opening with no recognised wall, and the furniture as reference only', fit.unresolved.some((u) => u.code === 'unresolved-opening-parent' && u.featureIDs.includes('passage-unparented')) && fit.unresolved.some((u) => u.code === 'object') && fit.features.find((f) => f.id === 'passage-unparented')?.unresolved === 'unresolved-opening-parent');
+  const turned = referenceOverlay(ws, r2, { mode: 'fit', quarter: 1 }, job);
+  check('a quarter turn swaps the width and depth estimates', near(turned.estimates[0].estimate, 3 / 0.0254) && near(turned.estimates[1].estimate, 4 / 0.0254));
+  const cap = referenceOverlay(ws, r2, { mode: 'capture', quarter: 0 }, job);
+  check('capture coordinates: shown as captured, labelled not aligned, no rectangle claimed', cap.alignment.mode === 'capture' && /not aligned/.test(cap.alignment.text) && cap.kind === 'reference-only' && cap.estimates.length === 0);
+  const pantryRev = scanRevisions(ws, pantryLoc)[0];
+  const pantry = referenceOverlay(ws, pantryRev, { mode: 'fit', quarter: 0 }, job);
+  check('the pantry\'s curved-wall capture (Codex\'s real-wire fixture) is reference only, its curved wall flagged', pantry.kind === 'reference-only' && pantry.unresolved.some((u) => u.code === 'curved-wall') && pantry.unresolved.some((u) => u.code === 'room-requires-reference-geometry'));
+
+  // Cache: reused while nothing changed; dropped when the room's design, the alignment, the revision or the folder changes
+  const h0 = stats.hits;
+  check('cache: the same revision, alignment and design reuse the overlay', referenceOverlay(ws, r2, { mode: 'fit', quarter: 0 }, job) === fit && stats.hits > h0);
+  const wider = { ...job, room: { ...job.room, width: job.room.width + 6 } };
+  const ov2 = referenceOverlay(ws, r2, { mode: 'fit', quarter: 0 }, wider);
+  check('cache: a changed room is recomputed (new design revision, new design width beside the same estimate)', ov2 !== fit && ov2.estimates[0].design === job.room.width + 6 && ov2.proposal.design.revisionID !== fit.proposal.design.revisionID && near(ov2.estimates[0].estimate, fit.estimates[0].estimate));
+  const sameValues = { ...job, room: { ...job.room } };
+  check('cache: a new room object is recomputed even with the same values (no stale object kept)', referenceOverlay(ws, r2, { mode: 'fit', quarter: 0 }, sameValues) !== fit);
+  const r1 = referenceOverlay(ws, revs[0], { mode: 'fit', quarter: 0 }, job);
+  check('cache: another scan revision is its own overlay (revision 1 measured 3.98 m wide)', r1 !== fit && near(r1.estimates[0].estimate, 3.98 / 0.0254) && r1.revision.revisionID === 'scan-kitchen-r1');
+  const reopened = openWorkspace('Scanned exchange', pick(expected.scanned.root));
+  check('cache: an overlay from a folder that was opened again is refused, not served stale', !attempt(() => referenceOverlay(ws, r2, { mode: 'fit', quarter: 0 }, job)).ok);
+  const m0 = stats.misses;
+  const fresh = referenceOverlay(reopened, scanRevisions(reopened, kitchenLoc)[1], { mode: 'fit', quarter: 0 }, job);
+  check('…and the reopened folder is read again (cache emptied) with the same result', stats.misses > m0 && fresh !== fit && fresh.proposalSHA256 === fit.proposalSHA256);
+
+  // Stage 5: field readings under Codex's provenance contract, compared with the scan's estimates
+  const readings = fieldReadings(reopened, kitchenLoc);
+  check('field readings: the four from the approved visit, as Codex reads them under Node', eq(readings.map((r) => r.id).sort(), R.readings));
+  const cmp = compareReadings(reopened, fresh);
+  const row = (s: string) => cmp.rows.find((r) => r.subject === s)!;
+  check('width: tape 157.5 in and laser 4002 mm (157.56 in), both verified with observer and time; they disagree, and differ from the scan', row('width').field.length === 2 && row('width').verifiedDisagreement && row('width').scanDisagreement && row('width').field.every((f) => f.standing === 'verified' && f.observer && f.verifiedAt) && near(row('width').field.find((f) => f.unit === 'mm')!.valueInches, 4002 / 25.4));
+  check('depth: one laser reading, verified; its difference from the scan is given', row('depth').field.length === 1 && row('depth').field[0].instrument === 'laser' && near(row('depth').field[0].deltaFromScanInches!, 118 - 3 / 0.0254));
+  check('height: a manual reading only: shown, never counted as verified', row('height').field.length === 1 && row('height').field[0].standing === 'manual' && !row('height').verifiedDisagreement && !row('height').scanDisagreement);
+  const turnedNode = proposeRoom(scan, R.target, { id: 'fixed-turned', scanRevisionID: 'scan-kitchen-r2', matrix: R.matrices.turned });
+  check('…and the comparison has the same digest as Codex\'s under Node', compareReadings(reopened, { ...fresh, proposal: turnedNode, proposalSHA256: turnedNode.proposalSHA256 } as typeof fresh).comparisonSHA256 === R.comparison);
+  check('the pantry has no field readings (none were taken there)', fieldReadings(reopened, pantryLoc).length === 0);
+
+  // Nothing above touched the design: geometry, pricing, objects
+  check('reading scans, overlays and comparisons leaves the job untouched (same JSON, same objects, same price)', JSON.stringify(job) === before && job.room === roomObj && job.cabinets === cabObj && priceQuote(job).total === priceBefore);
+  check('nothing from a scan or reading is in the project (customer packages can\'t carry it)', !/scan-kitchen|Field tech|m-width/.test(JSON.stringify(job)) && privateFields({ job: { room: job.room, cabinets: job.cabinets } }).length === 0);
+
+  // Wall-coordinate parity: Codex's wall poses and footprints (room-application.mjs, internal) against the desktop
+  // layout engine, for the sample jobs. The module is copied with an export line added (never edited in vendor/).
+  const dir = resolve('node_modules/.cache/parity');
+  mkdirSync(join(dir, 'scan-to-design'), { recursive: true });
+  for (const f of ['adapter.mjs', 'scan-to-design/roomplan.mjs', 'scan-to-design/room-proposal.mjs', 'scan-to-design/field-review.mjs']) copyFileSync(join('vendor/mobile-exchange', f), join(dir, f));
+  writeFileSync(join(dir, 'scan-to-design/room-application.mjs'), readFileSync('vendor/mobile-exchange/scan-to-design/room-application.mjs', 'utf8') + '\nexport { wallPose as __wallPose, footprint as __footprint, openingFootprint as __openingFootprint };\n');
+  const codex = await import(pathToFileURL(join(dir, 'scan-to-design/room-application.mjs')).href) as { __wallPose: (r: unknown, w: string, o: number, i?: number) => number[][]; __footprint: (r: unknown, c: unknown) => { x: number[]; z: number[]; y: number[] }; __openingFootprint: (r: unknown, o: unknown) => { axis: string; plane: number; along: number[] } };
+  const withOpenings = normalize(sampleProject());
+  withOpenings.openings = (['back', 'left', 'right', 'front'] as const).map((wall, i) => ({ id: `op-${wall}`, name: `${wall} opening`, kind: (['door', 'window', 'cased', 'open'] as const)[i], wall, offset: 8 + i * 7.25, width: 30 + i, height: i === 1 ? 40 : 80, sill: i === 1 ? 36 : 0 }) as NonNullable<Project['openings']>[number]);
+  const jobs = [...samples().projects, normalize({ ...sampleProject(), cabinets: mudroom102() } as Project), withOpenings];
+  const rooms = jobs.flatMap((p) => roomProjects(p));
+  let walls = 0, cabs = 0, opens = 0; const bad: string[] = [];
+  const close = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+  for (const p of rooms) {
+    for (const wall of ['back', 'left', 'right', 'front'] as const) for (const [offset, inset] of [[0, 0], [12.5, 0], [30, 3.25], [p.room.width / 3, 1]]) {
+      const [origin, along, out] = codex.__wallPose(p.room, wall, offset, inset);
+      const d = wallTransform(p.room, wall, offset, inset), ax = wallAxes[wall];
+      walls++;
+      if (!close(origin[0], d.pos[0]) || !close(origin[1], d.pos[2]) || !eq(along, ax.along) || !eq(out, ax.out)) bad.push(`pose ${wall} ${offset}/${inset}`);
+    }
+    for (const c of p.cabinets) {
+      if (c.island && c.islandSides && ![1, 2].includes(c.islandSides)) continue;
+      const k = codex.__footprint(p.room, { ...c, id: 'c' + digestJSON(c.id).slice(0, 16) });
+      const d = deskFootprint(p.room, c);
+      cabs++;
+      if (!close(k.x[0], d.x0) || !close(k.x[1], d.x1) || !close(k.z[0], d.z0) || !close(k.z[1], d.z1) || !close(k.y[0], d.y0) || !close(k.y[1], d.y1)) bad.push(`cabinet ${c.wall} ${c.offset}`);
+    }
+    for (const o of p.openings ?? []) {
+      const k = codex.__openingFootprint(p.room, { ...o, id: 'o' + digestJSON(o.id).slice(0, 16) });
+      const a = wallTransform(p.room, o.wall, o.offset).pos, e = wallTransform(p.room, o.wall, o.offset + o.width).pos;
+      const ax = k.axis === 'x' ? 0 : 2;
+      opens++;
+      if (!close(k.along[0], Math.min(a[ax], e[ax])) || !close(k.along[1], Math.max(a[ax], e[ax])) || !close(k.plane, a[2 - ax])) bad.push(`opening ${o.wall} ${o.offset}`);
+    }
+  }
+  check(`wall-coordinate parity: Codex's wall poses, cabinet footprints and openings match the desktop layout engine (${walls} poses, ${cabs} cabinets, ${opens} openings in ${rooms.length} rooms)`, !bad.length && cabs > 20 && opens > 0, bad.slice(0, 5).join('; '));
+  void issuedPath; void returnPath; void readRoomPlanExchange; void alignmentFor;
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
