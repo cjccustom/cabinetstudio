@@ -1225,3 +1225,10 @@ details.consult[open] > summary::before { content: '▾ '; }
 .site-table tr.flag td { background: color-mix(in srgb, #be185d 7%, transparent); }
 .site-unresolved { font-size: 12px; margin-top: 8px; }
 .site-unresolved ul { margin: 4px 0 0; padding-left: 18px; }
+/* W9 stage 6: applying a scan */
+.scan-apply { margin-top: 8px; padding: 8px; border: 1px solid var(--line, #e5e7eb); border-radius: 6px; }
+.scan-apply h4 { margin-top: 0; }
+.scan-apply select { max-width: 100%; font-size: 12px; }
+.scan-apply input { width: 100%; min-width: 80px; font-size: 12px; }
+.scan-apply .ok-text { color: var(--ok, #15803d); font-size: 12px; }
+.site-new { margin-top: 10px; }

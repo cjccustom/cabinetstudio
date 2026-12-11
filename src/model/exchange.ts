@@ -26,6 +26,46 @@ export interface ExchangeBinding {
   projectID: string;
   /** Desktop room id → the location it is. */
   rooms: Record<string, BoundPlace>;
+  /** Scans applied to the design (W9 stage 6), oldest first: what was taken from where, and why. */
+  applications?: ScanApplication[];
+}
+
+/** One dimension's decision when a scan was applied: keep the design's, or take an exact field-verified reading. */
+export interface AppliedDimension {
+  subject: 'width' | 'depth' | 'height';
+  action: 'keep-design' | 'use-verified';
+  valueInches: number;
+  reason: string | null;
+  /** The verified reading taken (Codex's fieldObservation record, as read). */
+  observationID?: string;
+}
+
+/**
+ * Provenance of a scan applied to a room (W9 stage 6). The scan's own estimates and every field reading are
+ * kept as they were, with their standing; nothing here counts as a manufacturing field check (release.measured).
+ */
+export interface ScanApplication {
+  version: 1;
+  id: string;
+  kind: 'update-room' | 'new-room';
+  roomId: string;
+  at: string;
+  location: Location;
+  source: { returnFile: string; returnFingerprint?: string; scanID: string; scanRevisionID: string; jsonSHA256: string; issuedRevisionID: string; issuedFingerprint: string; captureSpace?: unknown };
+  alignment: { id: string; mode: 'fit' | 'capture'; quarter: number; matrix: number[] };
+  proposalSHA256: string;
+  comparisonSHA256: string;
+  actionSHA256: string;
+  receiptSHA256?: string;
+  /** The scan's estimates, as Codex gave them (meters and inches), standing 'estimated'. */
+  estimates: { subject: string; valueMeters: number; valueInches: number; standing: 'estimated' }[];
+  /** Every field reading compared, as read (verified or manual), with its source. */
+  observations: unknown[];
+  decisions: AppliedDimension[];
+  /** Openings created from the scan (a new room): estimated, with the captured feature they came from. */
+  openings?: { openingId: string; featureID: string; standing: 'estimated' }[];
+  before: { room: { width: number; depth: number; height: number } | null; state: string };
+  after: { room: { width: number; depth: number; height: number }; state: string };
 }
 
 export const ID = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -114,7 +154,8 @@ export function unbindRoom(p: Project, roomId: string): Project {
   if (!p.exchange?.rooms[roomId]) return p;
   const rooms = { ...p.exchange.rooms };
   delete rooms[roomId];
-  return { ...p, exchange: Object.keys(rooms).length ? { ...p.exchange, rooms } : undefined };
+  // The applied-scan history stays with the job even when no room is bound any more
+  return { ...p, exchange: Object.keys(rooms).length || p.exchange.applications?.length ? { ...p.exchange, rooms } : undefined };
 }
 
 /** Check the file's binding against the registry (the authority). An empty list means it agrees. */

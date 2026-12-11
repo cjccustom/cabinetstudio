@@ -1,8 +1,8 @@
-// W9 stages 4–5 in Design: the room's reference scan and its field measurements, read-only, while the room is
-// being designed (owner decision 4: not only from manufacturing release). A folding section of the room's
-// inspector, shown only with the exchange feature on. Nothing here changes the design: the scan's sizes are
-// estimates, the readings are shown with who took them, how and when, and applying a measured size to the room
-// waits for revision-based conflict protection (decision 5).
+// W9 stages 4–6 in Design: the room's reference scan and its field measurements while the room is being
+// designed (owner decision 4: not only from manufacturing release). A folding section of the room's
+// inspector, shown only with the exchange feature on. Looking changes nothing: the scan's sizes are estimates
+// and the readings are shown with who took them, how and when. Applying a scan (stage 6) is an explicit step
+// in the same section (ScanApply.tsx), guarded by revision-based conflict protection (decision 5).
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { activeRoomId } from '../model/rooms';
@@ -10,6 +10,9 @@ import { useExchangeFlag } from '../exchange/flag';
 import { useConsult } from './consult';
 import { useReference } from './useReference';
 import { ISection } from './InspectorSection';
+import { ScanApply } from './ScanApply';
+import type { ScanRevision } from '../exchange/reference';
+import type { Location } from '../model/exchange';
 import type { ComparedReading } from '../../vendor/mobile-exchange/scan-to-design/field-review.mjs';
 
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
@@ -28,6 +31,7 @@ function Body() {
   const project = useStore((s) => s.project);
   const { reference, setReference, show } = useConsult();
   const [error, setError] = useState('');
+  const [applying, setApplying] = useState(false);
   const folder = useRef<HTMLInputElement>(null);
   useEffect(() => { folder.current?.setAttribute('webkitdirectory', ''); });
   const openFolder = (
@@ -41,6 +45,7 @@ function Body() {
     <div className="site-ref">
       <p className="hint">This room isn’t bound to a location in the exchange yet, so its scans and site measurements can’t be found.</p>
       <button className="mini" onClick={() => show(activeRoomId(project))}>Bind it in Clients › Consultation exchange…</button>
+      <NewRooms />
     </div>
   );
   const place = `${ref.place.propertyName} › ${ref.place.floorName} › ${ref.place.roomName}`;
@@ -122,7 +127,14 @@ function Body() {
       ) : readings.length ? (
         <ul>{readings.map((r) => <li key={r.id}>{SUBJECT[r.subject]}: {r.value} {r.unit}, {r.instrument}, {r.standing === 'verified' ? `verified by ${r.observer}` : 'manual, not verified'}</li>)}</ul>
       ) : <p className="muted">No field measurements for this room in the approved archive.</p>}
-      <p className="hint">Nothing here changes the design. Taking a measured size into the room isn’t available yet: it needs revision-based protection against conflicting changes first.</p>
+      {revision && !applying && (
+        <div className="site-row">
+          <button className="mini" data-testid="start-update" onClick={() => setApplying(true)}>Update this room from this scan…</button>
+          <span className="muted">You decide each size; nothing changes until you apply.</span>
+        </div>
+      )}
+      {revision && applying && <ScanApply key={`${revision.revisionID}|${reference.align.mode}|${reference.align.quarter}`} kind="update-room" location={{ propertyID: ref.place.propertyID, floorID: ref.place.floorID, roomID: ref.place.roomID }} rev={revision} align={reference.align} onClose={() => setApplying(false)} />}
+      <NewRooms />
     </div>
   );
 }
@@ -148,6 +160,37 @@ export function ReferenceBadge() {
       <span> · {overlay.alignment.mode === 'fit' ? `fitted${overlay.alignment.quarter ? `, turned ${overlay.alignment.quarter * 90}°` : ''}` : 'as captured'}</span>
       <span> · estimated · read-only</span>
       {overlay.unresolved.length > 0 && <span className="ref-badge-flag"> · {overlay.unresolved.length} unresolved</span>}
+    </div>
+  );
+}
+
+/** Locations scanned in the exchange that no room of the job is yet: offered as new rooms from their scans. */
+function NewRooms() {
+  const { ws, api } = useConsult();
+  const project = useStore((s) => s.project);
+  const [open, setOpen] = useState<{ location: Location; rev: ScanRevision } | null>(null);
+  const [quarter, setQuarter] = useState<0 | 1 | 2 | 3>(0);
+  if (!ws || !api || ws.problems.length || ws.projectID !== project.projectId) return null;
+  const bound = Object.values(project.exchange?.rooms ?? {});
+  const free = ws.locations.filter((r) => !r.retired && !bound.some((b) => b.propertyID === r.location.propertyID && b.floorID === r.location.floorID && b.roomID === r.location.roomID));
+  let rows: { place: (typeof free)[number]; rev: ScanRevision }[] = [];
+  try { rows = free.map((place) => ({ place, rev: api.scanRevisions(ws, place.location).filter((r) => r.latest).pop()! })).filter((x) => x.rev); } catch { return null; }
+  if (!rows.length) return null;
+  return (
+    <div className="site-new" data-testid="new-rooms">
+      <h4>Scanned rooms not in this job</h4>
+      {rows.map(({ place, rev }) => {
+        const here = open && open.rev.revisionID === rev.revisionID;
+        return (
+          <div key={rev.revisionID}>
+            <div className="site-row"><span>{place.propertyName} › {place.floorName} › <b>{place.roomName}</b> <span className="muted">({rev.scanID}, revision {rev.number} of {rev.of})</span></span>
+              {!here && <button className="mini" onClick={() => setOpen({ location: place.location, rev })}>Create a room from its scan…</button>}
+              {here && <button className="mini" onClick={() => setQuarter(((quarter + 1) % 4) as 0 | 1 | 2 | 3)}>Turn 90°</button>}
+            </div>
+            {here && <ScanApply key={`${rev.revisionID}|${quarter}`} kind="new-room" location={place.location} rev={rev} align={{ mode: 'fit', quarter }} onClose={() => setOpen(null)} />}
+          </div>
+        );
+      })}
     </div>
   );
 }

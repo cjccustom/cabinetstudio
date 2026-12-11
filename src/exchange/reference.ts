@@ -53,7 +53,7 @@ export interface ReferenceOverlay {
   proposal: RoomProposal;
 }
 
-const ISSUE_TEXT: Record<string, string> = {
+export const ISSUE_TEXT: Record<string, string> = {
   'room-requires-reference-geometry': 'The room isn’t a plain four-wall rectangle: its size is shown for reference only.',
   'unresolved-opening-parent': 'An opening whose wall wasn’t recognised in the capture.',
   'opening-off-parent-plane': 'An opening that doesn’t sit in its wall.',
@@ -187,8 +187,10 @@ export function referenceOverlay(ws: ExchangeWorkspace, rev: ScanRevision, choic
 }
 
 /** Field readings for a location from the approved visit returns against one issued revision (Codex's contract). */
-export function fieldReadings(ws: ExchangeWorkspace, location: Location, issuedRevisionID?: string): FieldObservation[] {
+export function fieldReadings(ws: ExchangeWorkspace, place: Location, issuedRevisionID?: string): FieldObservation[] {
   usable(ws);
+  // Codex compares locations by digest: pass the bare tuple (a bound place also carries names and a time)
+  const location: Location = { propertyID: place.propertyID, floorID: place.floorID, roomID: place.roomID };
   const issued = issuedRevisionID ? ws.issued.find((r) => r.revisionID === issuedRevisionID) : ws.issued.find((r) => r.head);
   if (!issued) return [];
   // Visit returns only (a scan-only transfer carries no visits, and Codex's reader takes visit returns)

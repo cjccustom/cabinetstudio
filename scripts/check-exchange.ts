@@ -30,10 +30,17 @@ import { footprint as deskFootprint, wallAxes, wallTransform } from '../src/mode
 import { samples, mudroom102 } from './review/samples';
 import { copyFileSync, mkdirSync, writeFileSync } from 'fs';
 import { pathToFileURL } from 'url';
+import { decideSave } from '../src/model/saveGuard';
+import { guardApplication, jobRoomsDigest, roomStateDigest } from '../src/exchange/roomState';
+import { commitApplication, defaultChoices, prepareApplication, previewApplication } from '../src/exchange/apply';
+import { undoRoomApplication } from '../vendor/mobile-exchange/scan-to-design/room-application.mjs';
+import { ROOM_KEYS, activeRoomId } from '../src/model/rooms';
+import type { MeasurementChoice } from '../vendor/mobile-exchange/scan-to-design/room-application.mjs';
 
 let passed = 0, failed = 0;
 const check = (name: string, ok: boolean, detail = '') => { if (ok) passed++; else failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail && !ok ? ` (${detail})` : ''}`); };
 const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const sameLoc = (a: { propertyID: string; floorID: string; roomID: string } | undefined, b: { propertyID: string; floorID: string; roomID: string }) => !!a && a.propertyID === b.propertyID && a.floorID === b.floorID && a.roomID === b.roomID;
 const attempt = <T>(f: () => T): { ok: true; value: T } | { ok: false; error: string } => { try { return { ok: true, value: f() }; } catch (e) { return { ok: false, error: (e as Error).message }; } };
 
 // 1. The vendored modules are Codex's, unchanged
@@ -340,6 +347,178 @@ const file = (p: string): ExchangeFile => ({ path: p.split('/').pop()!, bytes: n
   }
   check(`wall-coordinate parity: Codex's wall poses, cabinet footprints and openings match the desktop layout engine (${walls} poses, ${cabs} cabinets, ${opens} openings in ${rooms.length} rooms)`, !bad.length && cabs > 20 && opens > 0, bad.slice(0, 5).join('; '));
   void issuedPath; void returnPath; void readRoomPlanExchange; void alignmentFor;
+}
+
+
+// 7. Stage 6: revision-based conflict protection (step 1), then scan-to-design through Codex's modules (step 2)
+{
+  // 7a. Another window's newer save is never written over
+  check('save guard: an unchanged stored copy is written; another window’s newer one is refused; an identical one is not rewritten',
+    decideSave('A', 'A', 'B') === 'write' && decideSave(null, null, 'B') === 'write' && decideSave('C', 'A', 'B') === 'conflict' && decideSave('B', 'A', 'B') === 'same' && decideSave(null, 'A', 'B') === 'conflict');
+
+  // 7b. The room-state digest covers every room field and the construction settings; nothing else moves it
+  const A = expected.applying;
+  const ws = openWorkspace('Scan-to-design exchange', pick(A.root));
+  check('the scan-to-design workspace opens cleanly', !ws.problems.length, ws.problems.join(' / '));
+  const reg = { projectID: ws.projectID, authority: AUTHORITY, locations: ws.locations } as Registry;
+  const where = (loc: unknown) => ws.locations.find((r) => eq(r.location, loc))!;
+  const fresh = (): Project => {
+    let j = normalize({ ...sampleProject(), projectId: expected.projectID } as Project);
+    j = addRoom(j, 'Pantry'); j = switchRoom(j, roomTabs(j)[0].id);
+    const b = bindRoom(j, roomTabs(j)[0].id, reg, where(A.kitchen));
+    if ('error' in b) throw new Error(b.error);
+    return b.project;
+  };
+  const job = fresh();
+  const rid = activeRoomId(job);
+  const d0 = roomStateDigest(job, rid)!;
+  const mutate: Record<string, (p: Project) => Project> = {
+    room: (p) => ({ ...p, room: { ...p.room, height: p.room.height + 0.0625 } }),
+    slopes: (p) => ({ ...p, room: { ...p.room, slopes: { back: { knee: 60, pitch: 8 } } as Project['room']['slopes'] } }),
+    cabinets: (p) => ({ ...p, cabinets: p.cabinets.map((c, i) => (i ? c : { ...c, offset: c.offset + 0.0625 })) }),
+    openings: (p) => ({ ...p, openings: [...(p.openings ?? []), { id: 'o-x', name: 'Door x', kind: 'door', wall: 'left', offset: 3, width: 30, height: 80, sill: 0, trim: { flat: 3.5 } }] }),
+    panels: (p) => ({ ...p, panels: [...(p.panels ?? []), { id: 'panel-x' } as never] }),
+    roomTrim: (p) => ({ ...p, roomTrim: { ...(p.roomTrim ?? {}), crown: 'X-1' } as Project['roomTrim'] }),
+    wallFinishes: (p) => ({ ...p, wallFinishes: { back: 'paint' } as never }),
+    lights: (p) => ({ ...p, lights: [{ id: 'l' } as never] }),
+    floor: (p) => ({ ...p, floor: { kind: 'tile' } as never }),
+    ceiling: (p) => ({ ...p, ceiling: { kind: 'beams' } as never }),
+    ladder: (p) => ({ ...p, ladder: { on: true } as never }),
+    tvs: (p) => ({ ...p, tvs: [{ id: 'tv' } as never] }),
+    details: (p) => ({ ...p, details: [{ id: 'd' } as never] }),
+    drawings: (p) => ({ ...p, drawings: { ...(p.drawings ?? {}), notes: 'changed' } as never }),
+    cabLighting: (p) => ({ ...p, cabLighting: { on: true } as never }),
+    settings: (p) => ({ ...p, settings: { ...p.settings, toeKick: (p.settings as { toeKick?: number }).toeKick === 4 ? 5 : 4 } as never }),
+  };
+  const moved = Object.entries(mutate).filter(([, f]) => roomStateDigest(f(job), rid) === d0).map(([k]) => k);
+  check(`room-state digest: every room field (${ROOM_KEYS.length}), slopes and the construction settings change it`, !moved.length && ROOM_KEYS.every((k) => k in mutate), moved.join(', '));
+  check('room-state digest: unchanged by a copy of the job, by a rename or by another room’s edit; packed and on screen agree',
+    roomStateDigest(structuredClone(job), rid) === d0 && roomStateDigest({ ...job, roomName: 'Renamed' }, rid) === d0 &&
+    roomStateDigest({ ...job, rooms: job.rooms!.map((r) => ({ ...r, cabinets: [] })) }, rid) === d0 &&
+    roomStateDigest(switchRoom(job, roomTabs(job)[1].id), rid) === d0);
+
+  // 7c. Update the kitchen: a job with cabinets on the back wall only (nothing moves when width and depth change)
+  const backOnly = (p: Project): Project => ({ ...p, room: { width: 150, depth: 120, height: 96 }, cabinets: p.cabinets.filter((c) => c.wall === 'back' && !c.island && !(c.wallInset ?? 0) && c.offset + c.width <= 140).slice(0, 3), openings: [] });
+  const kjob = backOnly(job);
+  const revs = scanRevisions(ws, A.kitchen);
+  const krev = revs.find((r) => r.revisionID === 'scan-kitchen-b-r1')!;
+  const setup = prepareApplication(ws, kjob, { kind: 'update-room', location: A.kitchen, rev: krev, align: { mode: 'fit', quarter: 0 } });
+  check('the clean kitchen capture is representable (Codex: rectangular-preview) and its readings are compared', !setup.reasons.length && setup.proposal.kind === 'rectangular-preview' && setup.observations.length === 4 && !!setup.comparison, setup.reasons.join(' / '));
+  const pv0 = previewApplication(setup, kjob, defaultChoices());
+  check('keeping the design everywhere is refused while the width’s verified readings disagree (a reason is required, Codex)', !pv0.ready && /Explain each/.test(pv0.error ?? ''), pv0.error ?? 'no error');
+  const row = (sub: string) => setup.comparison!.rows.find((r) => r.subject === sub)!;
+  const tape = row('width').field.find((f) => f.instrument === 'tape')!, laserD = row('depth').field.find((f) => f.instrument === 'laser')!;
+  const manualH = row('height').field.find((f) => f.standing === 'manual')!;
+  const choices: MeasurementChoice[] = [
+    { subject: 'width', action: 'use-verified', observationID: tape.id, reason: 'Tape at counter height; the laser shot hit the casing' },
+    { subject: 'depth', action: 'use-verified', observationID: laserD.id, reason: 'Verified laser reading' },
+    { subject: 'height', action: 'keep-design' },
+  ];
+  const tryManual = previewApplication(setup, kjob, [choices[0], choices[1], { subject: 'height', action: 'use-verified', observationID: manualH.id, reason: 'manual' }]);
+  check('a manual (unverified) reading can’t be applied', !tryManual.ready && /exact field-verified/.test(tryManual.error ?? ''), tryManual.error ?? '');
+  const tryEstimate = previewApplication(setup, kjob, [choices[0], choices[1], { subject: 'height', action: 'use-estimate' as never }]);
+  check('an estimate can’t be applied to an existing room (only keep-design or a verified reading)', !tryEstimate.ready && !!tryEstimate.error);
+  const pv = previewApplication(setup, kjob, choices);
+  check('with explicit decisions Codex plans the change: before → after for each dimension and each wall',
+    pv.ready && pv.rows.map((r) => `${r.subject}:${r.before}->${r.after}`).join() === 'width:150->157.5,depth:120->118,height:96->96' && pv.walls.map((w) => `${w.wall}:${w.after}`).join() === 'back:157.5,front:157.5,left:118,right:118', JSON.stringify(pv.rows) + (pv.error ?? ''));
+  check('the preview names the scan’s openings as reference only for an existing room', pv.openings.filter((o) => /reference/.test(o.status)).length === 2);
+  const before = structuredClone(kjob);
+  const out1 = commitApplication(ws, kjob, setup, pv.action!, choices, { at: '2026-12-11T12:00:00Z' });
+  check('apply: refused nothing for a sound job', 'project' in out1, 'errors' in out1 ? out1.errors.join(' / ') : '');
+  if ('project' in out1) {
+    const nx = out1.project, rec = out1.record;
+    check('apply: the room takes exactly the chosen readings; everything else in the room is untouched',
+      nx.room.width === 157.5 && nx.room.depth === 118 && nx.room.height === 96 && eq(nx.cabinets, before.cabinets) && eq(nx.openings, before.openings) && eq(nx.rooms, before.rooms) && eq(nx.settings, before.settings));
+    check('apply: cabinet placements are kept exactly (same walls, offsets, insets; nothing repositioned)', nx.cabinets.every((c, i) => c.wall === before.cabinets[i].wall && c.offset === before.cabinets[i].offset && c.wallInset === before.cabinets[i].wallInset));
+    check('provenance: the scan’s estimates, all four field readings (verified and manual), each decision with its reason, and the source are kept',
+      rec.kind === 'update-room' && rec.estimates.length === 3 && rec.estimates.every((e) => e.standing === 'estimated') && rec.observations.length === 4 &&
+      rec.decisions.find((d) => d.subject === 'width')!.observationID === tape.id && rec.decisions.find((d) => d.subject === 'width')!.reason!.startsWith('Tape') &&
+      rec.source.scanRevisionID === 'scan-kitchen-b-r1' && !!rec.source.jsonSHA256 && !!rec.receiptSHA256 && rec.before.state === setup.base && rec.after.state === roomStateDigest(nx, rid));
+    check('manufacturing release untouched: no site measurement recorded, estimates never become field checks', eq(nx.release, before.release) && !JSON.stringify(nx.release ?? {}).includes('157.5'));
+    // Exact undo with Codex's receipt (and the job before is what the store's single undo step restores)
+    const k = setup.target.design;
+    const appliedDesign = { ...structuredClone(k), room: structuredClone({ ...k.room, width: 157.5, depth: 118, height: 96 }), revisionID: 'room-apply:' + rec.actionSHA256 };
+    const receipt = { version: 1, actionSHA256: rec.actionSHA256, designID: k.id, appliedRevisionID: appliedDesign.revisionID, appliedDesignSHA256: digestJSON(appliedDesign), previous: structuredClone(k.room) };
+    check('undo: the recorded receipt is Codex’s for exactly this applied design, and it restores the exact previous room',
+      digestJSON(receipt) === rec.receiptSHA256 && eq(undoRoomApplication(appliedDesign as never, { ...receipt, receiptSHA256: rec.receiptSHA256! } as never).room, k.room));
+    const tamperedDesign = { ...appliedDesign, room: { ...appliedDesign.room, width: 157.4375 } };
+    check('undo: refused by Codex once the applied room was changed afterwards', !attempt(() => undoRoomApplication(tamperedDesign as never, { ...receipt, receiptSHA256: rec.receiptSHA256! } as never)).ok);
+    const diff = Object.keys({ ...nx, ...before }).filter((key) => !eq((nx as never)[key], (before as never)[key]));
+    check('one transaction: only the room size and the job’s exchange record differ (so one undo step restores the job byte for byte)', eq(diff.sort(), ['exchange', 'room']), diff.join());
+    // Duplicates and stale previews
+    const again = commitApplication(ws, nx, setup, pv.action!, choices);
+    check('duplicate: applying the same preview again is refused (room changed, already applied)', 'errors' in again && again.errors.some((e) => /changed since the preview/.test(e)) && again.errors.some((e) => /already been applied/.test(e)), 'errors' in again ? again.errors.join(' / ') : 'applied twice');
+    const edited = { ...kjob, cabinets: kjob.cabinets.map((c, i) => (i ? c : { ...c, offset: c.offset + 1 })) };
+    const stale = commitApplication(ws, edited, setup, pv.action!, choices);
+    check('stale preview: a cabinet moved after the preview (this window or another) refuses the apply', 'errors' in stale && stale.errors.some((e) => /changed since the preview/.test(e)));
+    const other = { ...kjob, projectId: 'CSX-OTHER-002' };
+    const switched = commitApplication(ws, other, setup, pv.action!, choices);
+    check('project switching: another job open refuses the apply', 'errors' in switched && switched.errors.some((e) => /isn’t the exchange project/.test(e)));
+    const otherRoom = switchRoom(kjob, roomTabs(kjob)[1].id);
+    const offScreen = commitApplication(ws, otherRoom, setup, pv.action!, choices);
+    check('room switching: the preview’s room no longer on screen refuses the apply', 'errors' in offScreen && offScreen.errors.some((e) => /isn’t on screen/.test(e)));
+    const blocked = commitApplication(ws, kjob, setup, pv.action!, choices, { savesBlocked: true });
+    check('a window holding changes another window saved over can’t apply', 'errors' in blocked && blocked.errors.some((e) => /Another window/.test(e)));
+    const tampered = commitApplication(ws, kjob, setup, { ...pv.action!, next: { ...pv.action!.next, width: 200 } }, choices);
+    check('a tampered action is refused by Codex (recomputed from the live design)', 'errors' in tampered && tampered.errors.some((e) => /changed since review/.test(e)));
+    // Cache: the overlay for the room is recomputed for the new size
+    const m0 = stats.misses;
+    const ov = referenceOverlay(ws, krev, { mode: 'fit', quarter: 0 }, nx);
+    check('cache invalidation: the overlay is recomputed for the applied room and compares the scan with the new size', stats.misses > m0 && ov.estimates.find((e) => e.subject === 'width')!.design === 157.5);
+  }
+
+  // 7d. Bindings checked before any geometry: retired, duplicate, foreign, placeholder, malformed
+  const g = (p: Project, over: Partial<Parameters<typeof guardApplication>[0]> = {}) => guardApplication({ project: p, ws, location: A.kitchen, roomId: activeRoomId(p), base: roomStateDigest(p, activeRoomId(p))!, generation: ws.generation, ...over });
+  check('guard: a sound job passes', g(kjob).length === 0, g(kjob).join(' / '));
+  const dup = { ...kjob, exchange: { ...kjob.exchange!, rooms: { ...kjob.exchange!.rooms, [roomTabs(kjob)[1].id]: { ...kjob.exchange!.rooms[rid] } } } };
+  check('guard: two rooms bound to the scan’s location are refused', g(dup).some((e) => /Two rooms|More than one room/.test(e)));
+  const retiredWs = { ...ws, locations: ws.locations.map((r) => (eq(r.location, A.kitchen) ? { ...r, retired: true } : r)).concat([{ ...where(A.kitchen), location: { ...A.kitchen, floorID: 'floor-new' } }]) };
+  check('guard: a location retired in the registry is refused', g(kjob, { ws: retiredWs }).some((e) => /retired/.test(e)));
+  const foreignAuth = { ...kjob, exchange: { ...kjob.exchange!, authority: 'someone.else' } };
+  check('guard: a binding with another authority is refused', g(foreignAuth).some((e) => /authority|different exchange/.test(e)));
+  const placeholder = { ...kjob, roomId: undefined, exchange: { ...kjob.exchange!, rooms: { 'room-1': kjob.exchange!.rooms[rid] } } } as Project;
+  check('guard: a room under the temporary id is refused', g(placeholder, { roomId: 'room-1' }).some((e) => /permanent id|temporary room id/.test(e)));
+  check('guard: a malformed location is refused', g(kjob, { location: { propertyID: 'bad id', floorID: '', roomID: '' } }).some((e) => /malformed/.test(e)));
+  check('guard: a conflicting binding (room bound elsewhere) is refused', g(kjob, { location: where(A.mudroom).location }).some((e) => /different location/.test(e)));
+  check('guard: a malformed registry is refused before any geometry', g(kjob, { ws: { ...ws, locations: [...ws.locations, ws.locations[0]] } }).length > 0);
+  check('guard: a stale folder opening is refused', g(kjob, { generation: ws.generation - 1 }).some((e) => /opened again/.test(e)));
+
+  // 7e. A new room from the mudroom capture (no room of the job is the mudroom yet)
+  const mrev = scanRevisions(ws, A.mudroom)[0];
+  const ns = prepareApplication(ws, kjob, { kind: 'new-room', location: A.mudroom, rev: mrev, align: { mode: 'fit', quarter: 0 } });
+  const npv = previewApplication(ns, kjob, defaultChoices());
+  check('new room: representable, starts from the scan’s estimated rectangle and its door (estimated)', !ns.reasons.length && npv.ready && ns.newOpenings.length === 1 && ns.newOpenings[0].opening.kind === 'door' && Math.abs(npv.rows[0].after - 2.4 / 0.0254) < 1e-9, ns.reasons.join(' / ') + (npv.error ?? ''));
+  const made = commitApplication(ws, kjob, ns, npv.action!, defaultChoices(), { at: '2026-12-11T12:05:00Z' });
+  check('new room: created, on screen, bound to the mudroom location in the same step', 'project' in made && roomTabs(made.project).length === roomTabs(kjob).length + 1 && made.project.roomName === 'Mudroom' && eq(made.project.exchange!.rooms[activeRoomId(made.project)] && { ...A.mudroom }, { ...A.mudroom }) && sameLoc(made.project.exchange!.rooms[activeRoomId(made.project)], A.mudroom), 'errors' in made ? made.errors.join(' / ') : '');
+  if ('project' in made) {
+    const back = switchRoom(made.project, rid);
+    check('new room: the other rooms are untouched', roomStateDigest(back, rid) === roomStateDigest(kjob, rid) && roomStateDigest(back, roomTabs(kjob)[1].id) === roomStateDigest(kjob, roomTabs(kjob)[1].id));
+    check('new room: provenance marks its size and openings as estimated', made.record.kind === 'new-room' && made.record.openings?.[0].standing === 'estimated' && made.record.decisions.every((d) => d.action === 'keep-design') && made.record.estimates.length === 3);
+    const twice = commitApplication(ws, made.project, ns, npv.action!, defaultChoices());
+    check('new room: creating it twice is refused (location bound, job’s rooms changed)', 'errors' in twice && twice.errors.some((e) => /already bound/.test(e)) && twice.errors.some((e) => /rooms have changed/.test(e)));
+  }
+
+  // 7f. A room with cabinets that would move: flagged by name, never moved, refused
+  const full = { ...job, room: { width: 150, depth: 120, height: 96 }, openings: [] };
+  const fs = prepareApplication(ws, full, { kind: 'update-room', location: A.kitchen, rev: krev, align: { mode: 'fit', quarter: 0 } });
+  const fpv = previewApplication(fs, full, choices);
+  const moving = fpv.affected.filter((a) => a.blocking);
+  console.log('     e.g. ' + moving.map((m) => m.text).slice(0, 2).join(' | '));
+  check('conflicts: cabinets that would move, leave the room or collide are named and block the apply', !fpv.ready && moving.length > 0 && moving.every((a) => !/cabinet-\d/.test(a.text)), moving.map((m) => m.text).slice(0, 3).join(' | '));
+  const forced = commitApplication(ws, full, fs, fpv.action!, choices);
+  check('conflicts: applying anyway is refused by Codex; nothing is moved', 'errors' in forced && forced.errors.some((e) => /Resolve room application conflicts/.test(e)));
+
+  // 7g. Unsupported geometry stays reference-only
+  const sws = openWorkspace('Scanned exchange', pick(expected.scanned.root));
+  const srevs = scanRevisions(sws, expected.scanned.reference.kitchen);
+  const pantry = sws.locations.find((r) => r.roomName === 'Pantry')!.location;
+  const r2 = prepareApplication(sws, { ...kjob }, { kind: 'update-room', location: expected.scanned.reference.kitchen, rev: srevs.find((r) => r.revisionID === 'scan-kitchen-r2')!, align: { mode: 'fit', quarter: 0 } });
+  const curved = prepareApplication(sws, kjob, { kind: 'new-room', location: pantry, rev: scanRevisions(sws, pantry)[0], align: { mode: 'fit', quarter: 0 } });
+  check('reference-only: an unplaceable opening and a curved wall keep the capture from being applied', r2.reasons.length > 0 && curved.reasons.length > 0 && !previewApplication(r2, kjob, choices).ready && !previewApplication(curved, kjob, defaultChoices()).ready, [...r2.reasons, ...curved.reasons].join(' / '));
+  const ws2 = openWorkspace('Scan-to-design exchange', pick(A.root));
+  const asCaptured = prepareApplication(ws2, kjob, { kind: 'update-room', location: A.kitchen, rev: scanRevisions(ws2, A.kitchen)[0], align: { mode: 'capture', quarter: 0 } });
+  check('an unaligned (as captured) scan can’t be applied', asCaptured.reasons.some((r) => /Fitted/.test(r)));
+  void jobRoomsDigest;
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

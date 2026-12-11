@@ -2,7 +2,7 @@
 // Dropbox folder (when saved). Unsaved Dropbox changes, a failed save or a device that can't keep a
 // copy show here, and leaving the page with any of them asks first.
 import { useEffect, useMemo } from 'react';
-import { useLocalSave, useStore } from '../store';
+import { keepThisWindow, takeOtherWindow, useLocalSave, useStore } from '../store';
 import { saveToDropbox, sig, useDbx } from './Clients';
 import { fromNewerApp } from '../model/schema';
 
@@ -10,21 +10,28 @@ export function SaveStatus() {
   const project = useStore((s) => s.project);
   const local = useLocalSave((s) => s.error);
   const elsewhere = useLocalSave((s) => s.elsewhere);
+  const blocked = useLocalSave((s) => s.blocked);
   const { busy, error, savedSig } = useDbx();
   const linked = !!project.dropbox;
   const dirty = useMemo(() => linked && sig(project) !== savedSig, [linked, project, savedSig]);
   const failed = linked && !!error && dirty;
   useEffect(() => {
-    if (!dirty && !local) return;
+    if (!dirty && !local && !blocked) return;
     const stop = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
     window.addEventListener('beforeunload', stop);
     return () => window.removeEventListener('beforeunload', stop);
-  }, [dirty, local]);
+  }, [dirty, local, blocked]);
   return (
     <span className="save-status" role="status">
       {fromNewerApp(project) && <span className="warn-text" title="This copy won’t save over it: Save keeps your changes as a separate copy. Reload to get the newest Cabinet Studio and keep working on the original.">Newer design: read-only here</span>}
       {local && <span className="warn-text" title={local}>Not kept on this device</span>}
-      {elsewhere && <span className="warn-text" title="Another window or tab saved this design after this one did. The next change here saves over it: keep working in one window, and reload the other.">Changed in another window</span>}
+      {(elsewhere || blocked) && (
+        <span className="save-conflict" role={blocked ? 'alert' : 'status'}>
+          <span className="warn-text" title={blocked ? 'Another window or tab saved this design after this one did, so this window’s changes weren’t saved over it. They’re kept as a recovery copy until you choose.' : 'Another window or tab saved this design after this one did. A change here won’t save over it: choose which version to keep.'}>{blocked ? 'Changed in another window · not saved here' : 'Changed in another window'}</span>
+          <button className="mini" title="Load the other window’s newer version. This window’s version is kept in Recovery copies." onClick={() => takeOtherWindow()}>Use the newer version</button>
+          <button className="mini" title="Save this window’s version over the other window’s" onClick={() => { if (confirm('Save this window’s version over the one another window saved? The other window’s changes stay only in that window.')) keepThisWindow(); }}>Keep this window’s</button>
+        </span>
+      )}
       {!linked ? <span className="muted" title="Kept on this device. Open or start a client to save it in Dropbox.">On this device</span>
         : busy ? <span className="muted">{busy}</span>
           : failed ? <button className="mini warn-btn" title={error} onClick={() => void saveToDropbox()}>Save failed · retry</button>

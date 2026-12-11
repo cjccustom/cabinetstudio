@@ -200,5 +200,67 @@ expected.scanned = { root: scanned, catalog: workspace(scanned, 'catalog') };
     readings: readings.map((r) => r.id).sort(), comparison: compareFieldMeasurements(proposals.turned, readings).comparisonSHA256 };
 }
 
+// W9 stage 6: a copy whose captures are plain rectangles Codex's proposal accepts ('rectangular-preview'):
+// the kitchen ("Design room") for updating an existing room, and the mudroom (no room in the desktop job yet)
+// for creating one. The kitchen's field readings disagree on the width (tape against laser), so applying needs
+// an explicit choice with a reason. Everything fictional.
+const applyRoot = resolve(out, 'Scan-to-design exchange');
+cpSync(root, applyRoot, { recursive: true });
+{
+  const yaw = (a, [x, y, z] = [0, 0, 0]) => { const c = Math.cos(a), s = Math.sin(a); return [c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, x, y, z, 1]; };
+  const apply = (m, [x, y, z]) => [0, 1, 2].map((i) => m[i] * x + m[i + 4] * y + m[i + 8] * z + m[i + 12]);
+  const box = (name, { width, depth, height, turn, at, door, window: win }) => {
+    const frame = yaw(turn, at);
+    const f = (identifier, center, dimensions, angle = 0, extra = {}) => ({ identifier, transform: yaw(turn + angle, apply(frame, center)), dimensions, ...extra });
+    return {
+      identifier: name, story: 0, version: 2,
+      walls: [
+        f('wall-back', [width / 2, height / 2, 0], [width, height, 0], Math.PI),
+        f('wall-front', [width / 2, height / 2, depth], [width, height, 0]),
+        f('wall-left', [0, height / 2, depth / 2], [depth, height, 0], -Math.PI / 2),
+        f('wall-right', [width, height / 2, depth / 2], [depth, height, 0], Math.PI / 2),
+      ],
+      floors: [f('floor', [width / 2, 0, depth / 2], [width, 0, depth], 0, { polygonCorners: [[-width / 2, 0, -depth / 2], [width / 2, 0, -depth / 2], [width / 2, 0, depth / 2], [-width / 2, 0, depth / 2]] })],
+      doors: door ? [f('door-back', [door, 1.0, 0], [0.9, 2.0, 0], Math.PI, { parentIdentifier: 'wall-back' })] : [],
+      windows: win ? [f('window-front', [win, 1.5, depth], [1.0, 1.0, 0], 0, { parentIdentifier: 'wall-front' })] : [],
+      openings: [], objects: [],
+    };
+  };
+  const kitchenJSON = Buffer.from(JSON.stringify(box('captured-kitchen', { width: 4, depth: 3, height: 2.5, turn: Math.PI / 6, at: [1.5, 0, -0.8], door: 0.9, window: 2.6 })));
+  const mudJSON = Buffer.from(JSON.stringify(box('captured-mudroom', { width: 2.4, depth: 1.8, height: 2.4, turn: 0, at: [0, 0, 0], door: 0.8 })));
+  const usdz = (n) => Buffer.from('fictional USDZ original bytes ' + n);
+  const asset = (id, role, mediaType, bytes) => ({ id, title: id, role, mediaType, byteCount: bytes.length, sha256: hash(bytes) });
+  const [kitchen, , mudroom] = rooms;
+  const space = { id: 'ar-space-2', method: 'continuousARSession', verification: 'delegateObservedV2' };
+  const t = '2026-12-10T15:00:00Z', rec = '2026-12-10T16:00:00Z';
+  const field = (id, subject, value, unit, instrument, standing) => ({
+    id, label: `Room ${subject}`, location: kitchen.location, value, unit, provenance: 'estimated',
+    fieldObservation: { version: 1, subject, instrument, reference: subject === 'height' ? 'Floor to ceiling at the sink wall' : 'Wall to wall at counter height', observer: standing === 'verified' ? 'Field tech B' : '', standing, ...(standing === 'verified' ? { verifiedAt: rec } : {}) } });
+  const visit = { visitID: 'visit-apply', revisionID: 'visit-apply:1', visitedAt: t, recordedAt: rec,
+    discussion: 'Captured the kitchen and the mudroom; measured the kitchen', decisions: '',
+    selections: [], utilities: [], followUps: [], issuedDocumentRevisionIDs: [],
+    measurements: [
+      field('a-width-tape', 'width', 157.5, 'in', 'tape', 'verified'),
+      field('a-width-laser', 'width', 4002, 'mm', 'laser', 'verified'),
+      field('a-depth-laser', 'depth', 118.0, 'in', 'laser', 'verified'),
+      field('a-height-manual', 'height', 98.5, 'in', 'tape', 'manual'),
+    ] };
+  const { project, projectRevisionID, format } = issued2.manifest;
+  const manifest = { format, version: 2, direction: 'visitReturn', packageID: 'visit-apply', createdAt: rec, project, projectRevisionID,
+    issuedFingerprint: issued2.fingerprint, visits: [visit],
+    scans: [
+      { scanID: 'scan-kitchen-b', revisionID: 'scan-kitchen-b-r1', recordedAt: t, format: 'roomPlan', standing: 'estimated', location: kitchen.location, jsonAssetID: 'kb-json', usdzAssetID: 'kb-usdz', captureSpace: space },
+      { scanID: 'scan-mudroom', revisionID: 'scan-mudroom-r1', recordedAt: t, format: 'roomPlan', standing: 'estimated', location: mudroom.location, jsonAssetID: 'mb-json', usdzAssetID: 'mb-usdz' },
+    ],
+    assets: [asset('kb-json', 'scanJSON', 'application/json', kitchenJSON), asset('kb-usdz', 'scanUSDZ', 'model/vnd.usdz+zip', usdz(4)),
+      asset('mb-json', 'scanJSON', 'application/json', mudJSON), asset('mb-usdz', 'scanUSDZ', 'model/vnd.usdz+zip', usdz(5))] };
+  const bytes = Buffer.from(JSON.stringify(manifest));
+  const file = resolve(returns, 'visit-apply.csx');
+  writeFileSync(file, Buffer.concat([Buffer.from('CSX2\n' + bytes.length.toString(16).padStart(8, '0') + '\n'), bytes, kitchenJSON, usdz(4), mudJSON, usdz(5)]));
+  const pre = workspace(applyRoot, 'review', file);
+  workspace(applyRoot, 'approve', file, pre.approvalToken);
+  expected.applying = { root: applyRoot, catalog: workspace(applyRoot, 'catalog'), kitchen: kitchen.location, mudroom: mudroom.location };
+}
+
 writeFileSync(resolve(out, 'expected.json'), JSON.stringify(expected, null, 2));
 console.log(out);

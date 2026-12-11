@@ -7,6 +7,7 @@ import { setCustomDrawings } from './model/moldings';
 import { crownFit } from './model/parts';
 import { fileVersion, SCHEMA_VERSION } from './model/schema';
 import { shrinkSnapshots, SNAP_EVERY, takeSnapshot } from './snapshots';
+import { decideSave } from './model/saveGuard';
 import { placeAssembly } from './model/assembly';
 import { priceWentOut, stampCalc } from './model/quote';
 
@@ -16,9 +17,15 @@ const STORAGE_KEY = 'cabinet-studio.project.v1';
 /** The design last replaced by opening another one. */
 export const BACKUP_KEY = 'cabinet-studio.replaced.v1';
 
+/** The working copy this window last read or wrote (W9 stage 6: a newer copy from another window is never saved over). */
+let known: string | null = null;
+/** The latest work this window couldn't save because another window saved first. */
+export const CONFLICT_KEY = 'cabinet-studio.unsaved-window.v1';
+
 function loadSaved(): Project | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
+    known = raw;
     return raw ? normalize(JSON.parse(raw)) : null;
   } catch {
     return null;
@@ -307,8 +314,21 @@ useStore.subscribe((s, prev) => {
   const dragEnded = prev.dragging && !s.dragging;
   if ((s.project === prev.project && !dragEnded) || s.dragging) return;
   try {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s.project)); }
-    catch { shrinkSnapshots(); localStorage.setItem(STORAGE_KEY, JSON.stringify(s.project)); } // the working copy comes first
+    const next = JSON.stringify(s.project);
+    const decision = decideSave(localStorage.getItem(STORAGE_KEY), known, next);
+    if (decision === 'conflict') {
+      // Another window saved after this one: keep this window's work aside, never over the newer copy
+      const first = !useLocalSave.getState().blocked;
+      try { localStorage.setItem(CONFLICT_KEY, JSON.stringify({ at: Date.now(), project: s.project })); } catch { /* full: the snapshot below still tries */ }
+      if (first) takeSnapshot(s.project, 'This window’s changes, not saved: another window saved first');
+      useLocalSave.setState({ elsewhere: true, blocked: true });
+      return;
+    }
+    if (decision === 'write') {
+      try { localStorage.setItem(STORAGE_KEY, next); }
+      catch { shrinkSnapshots(); localStorage.setItem(STORAGE_KEY, next); } // the working copy comes first
+    }
+    known = next;
     if (useLocalSave.getState().error) useLocalSave.setState({ error: '' });
     useLocalSave.setState({ at: Date.now() });
     // A recovery copy every ten minutes while it's being worked on
@@ -322,7 +342,32 @@ useStore.subscribe((s, prev) => {
 
 /** Whether the copy kept on this device is up to date: an error when the last change couldn't be kept;
  *  `elsewhere` when another window or tab of this browser saved the design over this one's (W8). */
-export const useLocalSave = create<{ error: string; at: number; elsewhere: boolean }>(() => ({ error: '', at: 0, elsewhere: false }));
+export const useLocalSave = create<{ error: string; at: number; elsewhere: boolean; blocked: boolean }>(() => ({ error: '', at: 0, elsewhere: false, blocked: false }));
+
+/** Resolve a save refused because another window saved first: keep this window's version (an explicit overwrite). */
+export function keepThisWindow() {
+  const next = JSON.stringify(useStore.getState().project);
+  localStorage.setItem(STORAGE_KEY, next);
+  known = next;
+  try { localStorage.removeItem(CONFLICT_KEY); } catch { /* blocked */ }
+  useLocalSave.setState({ elsewhere: false, blocked: false, at: Date.now() });
+}
+
+/** …or take the other window's newer copy. This window's version is kept as a recovery snapshot and as the replaced design. */
+export function takeOtherWindow(): boolean {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) return false;
+  let other: Project;
+  try { other = normalize(JSON.parse(raw)); } catch { return false; }
+  takeSnapshot(useStore.getState().project, 'This window’s version, replaced by another window’s');
+  known = raw;
+  useStore.getState().loadProject(other);
+  useLocalSave.setState({ elsewhere: false, blocked: false });
+  return true;
+}
+
+/** Whether this window may write the working copy now (no newer copy from another window). */
+export const savesBlocked = () => useLocalSave.getState().blocked;
 
 // The design on this device is one copy shared by every window: a save in another window replaces it. Say
 // so here (the expense review refuses such saves outright; a design keeps working and warns instead).

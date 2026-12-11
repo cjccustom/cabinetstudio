@@ -6,10 +6,10 @@ import { useStore } from '../store';
 import type { ExchangeFile, ExchangeWorkspace, ReturnPreview } from '../exchange/port';
 import type { AlignChoice } from '../exchange/reference';
 
-export type ExchangeApi = typeof import('../exchange/port') & typeof import('../exchange/reference');
+export type ExchangeApi = typeof import('../exchange/port') & typeof import('../exchange/reference') & typeof import('../exchange/apply') & typeof import('../exchange/roomState');
 // The exchange code is loaded the first time it is used, so with the feature off it never runs
 let loading: Promise<ExchangeApi> | null = null;
-export const loadExchange = () => (loading ??= Promise.all([import('../exchange/port'), import('../exchange/reference')]).then(([a, b]) => ({ ...a, ...b }) as ExchangeApi));
+export const loadExchange = () => (loading ??= Promise.all([import('../exchange/port'), import('../exchange/reference'), import('../exchange/apply'), import('../exchange/roomState')]).then(([a, b, c, d]) => ({ ...a, ...b, ...c, ...d }) as ExchangeApi));
 
 const MAX = 256 * 1024 * 1024;
 /** The picked files, read into memory, refused before reading when they total more than 256 MB (see the W9 notes). */

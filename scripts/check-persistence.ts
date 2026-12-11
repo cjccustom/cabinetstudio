@@ -77,6 +77,30 @@ await other.locator('#proj-name').fill('Edited in the other window');
 await page.waitForSelector('.save-status :text("Changed in another window")', { timeout: 5000 }).catch(() => undefined);
 ok(await page.locator('.save-status', { hasText: 'Changed in another window' }).count() === 1, 'a save in another window shows "Changed in another window" here');
 ok(await other.locator('.save-status', { hasText: 'Changed in another window' }).count() === 0, 'the window that saved shows no warning');
+// W9 stage 6: a change here no longer saves over the other window's newer copy; it is kept aside until chosen
+const stored = async () => JSON.parse((await page.evaluate((k) => localStorage.getItem(k), PROJECT)) ?? '{}');
+const snaps = async () => JSON.parse((await page.evaluate(() => localStorage.getItem('cabinet-studio.snapshots.v1'))) ?? '[]') as { reason: string; json: string }[];
+await (await nameField()).fill('Edited here, after the other window');
+await page.waitForTimeout(400);
+ok((await stored()).name === 'Edited in the other window', 'a change in the stale window does not save over the other window’s newer copy');
+ok(await page.locator('.save-status', { hasText: 'not saved here' }).count() === 1 && await page.locator('.save-status button', { hasText: 'Use the newer version' }).count() === 1, 'the stale window says it isn’t saving and offers both versions');
+ok((await snaps()).some((x) => /another window saved first/.test(x.reason) && JSON.parse(x.json).name === 'Edited here, after the other window'), 'this window’s unsaved work is kept as a recovery copy');
+ok(JSON.parse((await page.evaluate(() => localStorage.getItem('cabinet-studio.unsaved-window.v1'))) ?? '{}').project?.name === 'Edited here, after the other window', '…and its latest version is kept aside too');
+await page.locator('.save-status button', { hasText: 'Use the newer version' }).click(); await page.waitForTimeout(400);
+ok((await (await nameField()).inputValue()) === 'Edited in the other window' && (await stored()).name === 'Edited in the other window' && await page.locator('.save-status', { hasText: 'Changed in another window' }).count() === 0, '“Use the newer version” loads the other window’s copy; nothing is overwritten');
+ok((await snaps()).some((x) => JSON.parse(x.json).name === 'Edited here, after the other window'), '…and this window’s version stays in the recovery copies (no data lost)');
+await (await nameField()).fill('Saved normally afterwards'); await page.waitForTimeout(300);
+ok((await stored()).name === 'Saved normally afterwards', 'after choosing, this window saves normally again');
+// The other way: keep this window's version, explicitly
+ok(await other.locator('.save-status', { hasText: 'Changed in another window' }).count() === 1, 'the other window, now the stale one, is told in turn');
+await other.reload(); await other.waitForSelector('.topbar');
+await other.click('.rail [data-ws=project]'); await other.click('[role=tab][data-mode=design]');
+if (!(await other.locator('#proj-name').count())) await other.locator('.isec-head', { hasText: /^Project$/ }).click();
+await other.locator('#proj-name').fill('Other window, second edit'); await page.waitForTimeout(400);
+await (await nameField()).fill('This window wins'); await page.waitForTimeout(400);
+ok((await stored()).name === 'Other window, second edit', 'a second conflict is refused the same way');
+await page.locator('.save-status button', { hasText: 'Keep this window’s' }).click(); await page.waitForTimeout(300);
+ok((await stored()).name === 'This window wins' && await page.locator('.save-status', { hasText: 'not saved here' }).count() === 0, '“Keep this window’s” saves over it only when asked (confirmed)');
 await other.close();
 
 // 5. Storage that refuses writes: said on screen, never silently
