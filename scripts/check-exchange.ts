@@ -30,7 +30,14 @@ import { footprint as deskFootprint, wallAxes, wallTransform } from '../src/mode
 import { samples, mudroom102 } from './review/samples';
 import { copyFileSync, mkdirSync, writeFileSync } from 'fs';
 import { pathToFileURL } from 'url';
-import { decideSave } from '../src/model/saveGuard';
+import { decideSave, saveToken } from '../src/model/saveGuard';
+import { headOf, SETTLE_MS } from '../src/model/saveRegister';
+import { patchOpening, provenanceNote } from '../src/model/openingProvenance';
+import { addAlt, switchAlt, activeAltId } from '../src/model/alternatives';
+import { listSnapshots, snapshotProject, takeSnapshot, type KV } from '../src/snapshots';
+import { releaseStatus, releasedChanged } from '../src/model/release';
+import { blocking, designChecks } from '../src/model/validate';
+import { designFingerprint } from '../src/model/revisions';
 import { guardApplication, jobRoomsDigest, roomStateDigest } from '../src/exchange/roomState';
 import { commitApplication, defaultChoices, prepareApplication, previewApplication } from '../src/exchange/apply';
 import { undoRoomApplication } from '../vendor/mobile-exchange/scan-to-design/room-application.mjs';
@@ -54,6 +61,15 @@ const attempt = <T>(f: () => T): { ok: true; value: T } | { ok: false; error: st
     upstream = same ? 'same' : 'different';
   } catch { /* the commit isn't in this clone */ }
   check(`…and match the commit itself in git: ${upstream}`, upstream !== 'different');
+  // CS-660: once Codex's mobile-exchange/ is in the same tree (an integration branch), there must be one
+  // implementation: the vendored copy may not differ from it by a byte (and is to be removed in favour of it)
+  const root = 'mobile-exchange';
+  let shared = 'not in this tree (before integration)';
+  try {
+    const differ = Object.keys(prov.files).filter((f) => { try { return !readFileSync(join(root, f)).equals(readFileSync(join('vendor/mobile-exchange', f))); } catch { throw new Error('absent'); } });
+    shared = differ.length ? `DIFFERENT: ${differ.join(', ')}` : 'identical';
+  } catch { /* no mobile-exchange/ at the root */ }
+  check(`one source for shared exchange logic: Codex's mobile-exchange/ in this tree is ${shared}`, !shared.startsWith('DIFFERENT'));
 }
 
 // 2. The browser's SHA-256 gives Node's digests (sizes around the block edges, and a large file in pieces)
@@ -518,6 +534,88 @@ const file = (p: string): ExchangeFile => ({ path: p.split('/').pop()!, bytes: n
   const ws2 = openWorkspace('Scan-to-design exchange', pick(A.root));
   const asCaptured = prepareApplication(ws2, kjob, { kind: 'update-room', location: A.kitchen, rev: scanRevisions(ws2, A.kitchen)[0], align: { mode: 'capture', quarter: 0 } });
   check('an unaligned (as captured) scan can’t be applied', asCaptured.reasons.some((r) => /Fitted/.test(r)));
+
+  // 8. Consolidation (CS-660). 7g opened the folder again, so this section works on its own opening.
+  const ws3 = openWorkspace('Scan-to-design exchange', pick(A.root));
+  // 8a. The atomic save register's pure parts: the head decided against, and the copy's token
+  const now = 1_000_000;
+  check('save register: a head written through it is decided against while fresh, or while it matches the stored copy',
+    headOf({ token: 'A', at: now - 10 }, 'K', now) === 'A' && headOf({ token: 'A', at: now - SETTLE_MS * 5 }, 'A', now) === 'A');
+  check('save register: an old head that disagrees with the stored copy yields to it (a copy put in place another way); no head → the stored copy',
+    headOf({ token: 'A', at: now - SETTLE_MS - 1 }, 'S', now) === 'S' && headOf(undefined, 'S', now) === 'S' && headOf(undefined, null, now) === null);
+  check('save tokens: equal for equal copies, different for a one-character change, null for none',
+    saveToken('{"a":1}') === saveToken('{"a":1}') && saveToken('{"a":1}') !== saveToken('{"a":2}') && saveToken(JSON.stringify(kjob)) !== saveToken(JSON.stringify({ ...kjob, name: kjob.name + ' ' })) && saveToken(null) === null);
+
+  // 8b. Opening and room provenance: scan estimates, the scan's classification, assumptions, field-verified, entered
+  if ('project' in made && 'project' in out1) {
+    const mp = made.project, door = (mp.openings ?? [])[0];
+    const f = door?.provenance?.fields ?? {};
+    check('opening provenance: a scanned door’s position and size are scan estimates, its kind and wall the scan’s, its casing and door hand assumed',
+      door?.provenance?.source === 'scan' && door.provenance.application === made.record.id && ['offset', 'width', 'height', 'sill'].every((k) => f[k as keyof typeof f] === 'estimated') && f.kind === 'captured' && f.wall === 'captured' && f.trim === 'assumed' && f.door === 'assumed', JSON.stringify(door?.provenance));
+    check('opening provenance: the inspector says what is still an estimate or an assumption, and that it isn’t a field measurement',
+      /width.*scan estimate/.test(provenanceNote(door)) && /casing.*assumed/.test(provenanceNote(door)) && /Not a field measurement/.test(provenanceNote(door)), provenanceNote(door));
+    const edited = patchOpening(patchOpening(door, { width: 32 }), { trim: { ...door.trim, flat: 2.5 } });
+    check('opening provenance: a property edited by hand becomes entered; the others keep their standing; an unchanged value doesn’t',
+      edited.provenance!.fields.width === 'entered' && edited.provenance!.fields.trim === 'entered' && edited.provenance!.fields.height === 'estimated' && patchOpening(door, { height: door.height }).provenance!.fields.height === 'estimated' && !/width/.test(provenanceNote(edited)));
+    const hand = { id: 'o-h', name: 'Door', kind: 'door' as const, wall: 'left' as const, offset: 3, width: 30, height: 80, sill: 0, trim: { flat: 3.5 } };
+    check('opening provenance: an opening drawn by hand has none and says nothing', !patchOpening(hand, { width: 31 }).provenance && provenanceNote(hand) === '');
+    check('room provenance: a new room’s dimensions stand as scan estimates and its other properties are listed as assumed defaults; the record keeps each opening’s property standing',
+      made.record.standing?.width === 'estimated' && made.record.standing?.height === 'estimated' && made.record.assumed?.join() === 'roomTrim,wallFinishes,floor,ceiling,lights' && made.record.openings?.[0].fields?.trim === 'assumed');
+    // A new room created after an update: the earlier application stays in the history (found by the end-to-end job)
+    const ns2 = prepareApplication(ws3, out1.project, { kind: 'new-room', location: A.mudroom, rev: scanRevisions(ws3, A.mudroom)[0], align: { mode: 'fit', quarter: 0 } });
+    const made2 = commitApplication(ws3, out1.project, ns2, previewApplication(ns2, out1.project, defaultChoices()).action!, defaultChoices());
+    check('history: creating a room after an update keeps the update’s record (both applications kept, in order)',
+      'project' in made2 && made2.project.exchange!.applications!.map((x) => x.kind).join() === 'update-room,new-room' && eq(made2.project.exchange!.applications![0], out1.record), 'errors' in made2 ? made2.errors.join(' / ') : made2.project.exchange!.applications!.map((x) => x.kind).join());
+    check('room provenance: an updated room’s dimensions stand as field-verified (the chosen readings) or the design’s own (kept)',
+      out1.record.standing?.width === 'field-verified' && out1.record.standing?.depth === 'field-verified' && out1.record.standing?.height === 'design');
+
+    // 8c. Release safeguards: a scan never fills in the site measurements, and its conflicts go through the same checks
+    const measuredJob = { ...kjob, release: { depositDate: '', depositAmount: 0, measured: { [`${rid}|wall:back`]: 150 }, accepted: {} } } as Project;
+    const mjBefore = releaseStatus(measuredJob).checks.find((c) => c.id === `${rid}|wall:back`);
+    const ms = prepareApplication(ws3, measuredJob, { kind: 'update-room', location: A.kitchen, rev: krev, align: { mode: 'fit', quarter: 0 } });
+    const mout = commitApplication(ws3, measuredJob, ms, previewApplication(ms, measuredJob, choices).action!, choices);
+    if ('project' in mout) {
+      const after = releaseStatus(mout.project).checks.find((c) => c.id === `${rid}|wall:back`);
+      check('release: applying verified readings leaves the site measurements as they were; a wall that changed is flagged again (no automatic qualification)',
+        mjBefore?.status === 'ok' && JSON.stringify(mout.project.release) === JSON.stringify(measuredJob.release) && after?.status === 'off' && !releaseStatus(mout.project).ready, `${mjBefore?.status} -> ${after?.status}`);
+    } else check('release: the measured job applies', false, mout.errors.join(' / '));
+    check('release: a scanned update leaves every measurement open on a job never measured (nothing counts as measured)',
+      JSON.stringify(out1.project.release ?? null) === JSON.stringify(kjob.release ?? null) && releaseStatus(out1.project).checks.length > 0 && releaseStatus(out1.project).checks.every((c) => c.status === 'open'));
+    const releasedJob = { ...kjob, release: { depositDate: '', depositAmount: 0, measured: {}, accepted: {}, released: { at: 1, fingerprint: designFingerprint(kjob) } } } as Project;
+    const rs = prepareApplication(ws3, releasedJob, { kind: 'update-room', location: A.kitchen, rev: krev, align: { mode: 'fit', quarter: 0 } });
+    const rout = commitApplication(ws3, releasedJob, rs, previewApplication(rs, releasedJob, choices).action!, choices);
+    check('release: a job already released and then changed by a scan says it has to be released again',
+      'project' in rout && releasedChanged(rout.project) && releaseStatus(rout.project).waiting.some((w) => /releasing again/.test(w)));
+    // A cabinet put across the scanned door in the new room: the design checks catch it, and they hold the release back
+    const across = { ...mp, cabinets: [{ ...structuredClone(kjob.cabinets[0]), id: 'c-across', wall: door.wall, offset: Math.max(0, door.offset - 2) }] } as Project;
+    const flagged = designChecks(across).filter((c) => /door|opening/i.test(c.message));
+    const rel = releaseStatus(across, blocking(designChecks(across), 'orders').length);
+    check('release: a cabinet over a scanned (estimated) door is flagged by the existing design checks, and the new room’s measurements are open, so it can’t be released',
+      flagged.length > 0 && !rel.ready && rel.checks.some((c) => c.status === 'open' && (c.room === activeRoomId(across) || !c.room)), flagged.map((c) => c.message).slice(0, 2).join(' | '));
+
+    // 8d. Geometry, provenance and history survive export, import, duplication and recovery
+    const kept = (a: Project, b: Project, label: string) => {
+      const rooms = roomTabs(a).map((t) => t.id);
+      const same = rooms.every((id) => roomStateDigest(a, id) === roomStateDigest(b, id)) && rooms.length === roomTabs(b).length;
+      const hist = eq(a.exchange?.applications, b.exchange?.applications) && eq(a.exchange?.rooms, b.exchange?.rooms);
+      const prov = eq((a.openings ?? []).map((o) => o.provenance ?? null), (b.openings ?? []).map((o) => o.provenance ?? null));
+      check(`round trip, ${label}: every room’s state, the bindings, the application history and the opening provenance are kept`, same && hist && prov, `rooms ${same} history ${hist} provenance ${prov}`);
+    };
+    for (const [name, P] of [['new room', mp], ['updated room', out1.project]] as const) {
+      const file = normalize(JSON.parse(JSON.stringify(P)));
+      kept(P, file, `${name} exported to a design file and opened again`);
+      const mem = new Map<string, string>();
+      const kv: KV = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => { mem.set(k, v); } };
+      takeSnapshot(P, 'Before opening another design', kv, 5);
+      kept(P, normalize(snapshotProject(listSnapshots(kv)[0])), `${name} restored from a recovery copy`);
+      const dup = addAlt(P, 'Copy');
+      kept(P, dup, `${name} duplicated as a design alternative`);
+      kept(P, switchAlt(dup, activeAltId(P)), `${name} after switching back from its duplicate`);
+      const was = name === 'new room' ? ns : setup;
+      const again = commitApplication(ws3, file, { ...was, generation: ws3.generation }, name === 'new room' ? npv.action! : pv.action!, name === 'new room' ? defaultChoices() : choices);
+      check(`round trip, ${name}: after opening the file again the same application is still refused as already applied`, 'errors' in again && again.errors.some((e) => /already/.test(e)), 'errors' in again ? again.errors.slice(0, 3).join(' / ') : 'applied twice');
+    }
+  }
   void jobRoomsDigest;
 }
 

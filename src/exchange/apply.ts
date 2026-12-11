@@ -17,6 +17,7 @@
 // the change is refused until the decisions avoid that. Applying is one undoable step in the store, guarded
 // by roomState.ts (revision, project, binding, authority, folder, other windows). Nothing is written to
 // manufacturing release: estimates never count as field checks.
+import { scannedOpening } from '../model/openingProvenance';
 import { digestJSON, proposeRoom, type Alignment, type DesignTarget, type RoomProposal } from '../../vendor/mobile-exchange/scan-to-design/room-proposal.mjs';
 import { compareFieldMeasurements, type FieldComparison, type FieldObservation } from '../../vendor/mobile-exchange/scan-to-design/field-review.mjs';
 import { applyRoomApplication, planRoomApplication, undoRoomApplication, type Choices, type Conflict, type MeasurementChoice, type Receipt, type RoomAction, type Subject } from '../../vendor/mobile-exchange/scan-to-design/room-application.mjs';
@@ -24,7 +25,7 @@ import type { NormalizedScan } from '../../vendor/mobile-exchange/scan-to-design
 import { alignmentFor, fieldReadings, ISSUE_TEXT, loadScan, type AlignChoice, type ScanRevision } from './reference';
 import { guardApplication, jobRoomsDigest, registryOf, roomStateDigest } from './roomState';
 import type { ExchangeWorkspace } from './port';
-import { activeRoomId, activeRoomName, addRoom } from '../model/rooms';
+import { activeRoomId, activeRoomName, addRoom, ROOM_KEYS } from '../model/rooms';
 import { bindRoom, PLACEHOLDER_ROOM, sameLocation, type AppliedDimension, type Location, type ScanApplication } from '../model/exchange';
 import { uid } from '../model/defaults';
 import { findIssues } from '../model/layout';
@@ -204,6 +205,9 @@ export function previewApplication(s: ApplySetup, p: Project, choices: Measureme
 }
 
 /** Apply the reviewed action to the job as it is now: one new project (one undo step), or why not. */
+/** A scanned room's properties a scan can't capture: trim, finishes, floor, ceiling treatment and lighting. */
+const ASSUMED_ROOM_KEYS: (typeof ROOM_KEYS)[number][] = ['roomTrim', 'wallFinishes', 'floor', 'ceiling', 'lights'];
+
 export function commitApplication(ws: ExchangeWorkspace, p: Project, s: ApplySetup, reviewed: RoomAction, choices: MeasurementChoice[], opts: { savesBlocked?: boolean; at?: string } = {}): { project: Project; record: ScanApplication } | { errors: string[] } {
   const errors = guardApplication({ project: p, ws, location: s.location, roomId: s.roomId, base: s.base, generation: s.generation, actionSHA256: reviewed.actionSHA256, savesBlocked: opts.savesBlocked });
   if (s.reasons.length) errors.push(...s.reasons);
@@ -236,7 +240,9 @@ export function commitApplication(ws: ExchangeWorkspace, p: Project, s: ApplySet
     const base = p.roomId ? p : { ...p, roomId: activeRoomId(p) === PLACEHOLDER_ROOM ? uid('room') : activeRoomId(p) };
     const added = addRoom(base, s.roomName, { width: applied.room.width, depth: applied.room.depth, height: applied.room.height });
     roomId = activeRoomId(added);
-    const withOpenings = { ...added, openings: s.newOpenings.map(({ opening }) => opening) };
+    // Each opening says which of its properties are scan estimates and which were assumed (CS-660)
+    const appId = `scan-apply-${reviewed.actionSHA256.slice(0, 16)}`;
+    const withOpenings = { ...added, openings: s.newOpenings.map(({ opening, featureID }) => ({ ...opening, provenance: scannedOpening(opening.kind, appId, featureID) })) };
     const listed = ws.locations.find((r) => sameLocation(r.location, s.location))!;
     const bound = bindRoom(withOpenings, roomId, registryOf(ws), listed, at);
     if ('error' in bound) return { errors: [bound.error] };
@@ -251,7 +257,14 @@ export function commitApplication(ws: ExchangeWorkspace, p: Project, s: ApplySet
     estimates: s.proposal.dimensions.map((d) => ({ subject: d.subject, valueMeters: d.estimate.valueMeters, valueInches: d.estimate.valueInches, standing: 'estimated' as const })),
     observations: structuredClone(s.comparison?.rows.flatMap((r) => r.field) ?? []),
     decisions,
-    ...(s.kind === 'new-room' ? { openings: s.newOpenings.map(({ opening, featureID }) => ({ openingId: opening.id, featureID, standing: 'estimated' as const })) } : {}),
+    // Where each of the room's dimensions now stands: the design's own, an exact field-verified reading, or the scan's estimate
+    standing: Object.fromEntries(decisions.map((d) => [d.subject, d.action === 'use-verified' ? 'field-verified' : s.kind === 'new-room' ? 'estimated' : 'design'])) as ScanApplication['standing'],
+    ...(s.kind === 'new-room' ? {
+      openings: s.newOpenings.map(({ opening, featureID }) => ({ openingId: opening.id, featureID, standing: 'estimated' as const, fields: scannedOpening(opening.kind, '', featureID).fields })),
+      // The new room's other properties weren't in the scan: Cabinet Studio's defaults, assumed
+      // (set or not: an unset one is the default look, which is just as much an assumption)
+      assumed: ASSUMED_ROOM_KEYS.filter((k) => ROOM_KEYS.includes(k)),
+    } : {}),
     before: { room: s.kind === 'update-room' ? dims(p.room) : null, state: s.base },
     after: { room: dims(applied.room), state: '' },
   };

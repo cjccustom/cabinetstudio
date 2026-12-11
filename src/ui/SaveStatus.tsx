@@ -11,6 +11,7 @@ export function SaveStatus() {
   const local = useLocalSave((s) => s.error);
   const elsewhere = useLocalSave((s) => s.elsewhere);
   const blocked = useLocalSave((s) => s.blocked);
+  const pending = useLocalSave((s) => s.pending);
   const { busy, error, savedSig } = useDbx();
   const linked = !!project.dropbox;
   const dirty = useMemo(() => linked && sig(project) !== savedSig, [linked, project, savedSig]);
@@ -22,7 +23,7 @@ export function SaveStatus() {
     return () => window.removeEventListener('beforeunload', stop);
   }, [dirty, local, blocked]);
   return (
-    <span className="save-status" role="status">
+    <span className="save-status" role="status" data-saving={pending ? 'yes' : undefined}>
       {fromNewerApp(project) && <span className="warn-text" title="This copy won’t save over it: Save keeps your changes as a separate copy. Reload to get the newest Cabinet Studio and keep working on the original.">Newer design: read-only here</span>}
       {local && <span className="warn-text" title={local}>Not kept on this device</span>}
       {(elsewhere || blocked) && (

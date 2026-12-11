@@ -63,7 +63,11 @@ export interface ScanApplication {
   observations: unknown[];
   decisions: AppliedDimension[];
   /** Openings created from the scan (a new room): estimated, with the captured feature they came from. */
-  openings?: { openingId: string; featureID: string; standing: 'estimated' }[];
+  openings?: { openingId: string; featureID: string; standing: 'estimated'; /** Per property: estimate, the scan's classification or assumed (CS-660). */ fields?: Partial<Record<string, string>> }[];
+  /** Per dimension after the apply: the design's own value, an exact field-verified reading, or the scan's estimate (CS-660). */
+  standing?: Partial<Record<'width' | 'depth' | 'height', 'design' | 'field-verified' | 'estimated'>>;
+  /** A new room's properties that came from Cabinet Studio's defaults, not the scan (CS-660). */
+  assumed?: string[];
   before: { room: { width: number; depth: number; height: number } | null; state: string };
   after: { room: { width: number; depth: number; height: number }; state: string };
 }
@@ -147,7 +151,7 @@ export function bindRoom(p: Project, roomId: string, registry: Registry, place: 
     base = roomId === activeRoomId(p) ? { ...p, roomId: id } : { ...p, rooms: (p.rooms ?? []).map((r) => (r.id === roomId ? { ...r, id } : r)) };
   }
   const bound: BoundPlace = { ...listed.location, propertyName: listed.propertyName, floorName: listed.floorName, roomName: listed.roomName, boundAt: at };
-  return { project: { ...base, exchange: { authority: AUTHORITY, projectID: registry.projectID!, rooms: { ...(p.exchange?.rooms ?? {}), [id]: bound } } } };
+  return { project: { ...base, exchange: { ...(p.exchange?.applications ? { applications: p.exchange.applications } : {}), authority: AUTHORITY, projectID: registry.projectID!, rooms: { ...(p.exchange?.rooms ?? {}), [id]: bound } } } };
 }
 
 export function unbindRoom(p: Project, roomId: string): Project {

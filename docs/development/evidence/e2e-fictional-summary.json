@@ -1,0 +1,94 @@
+{
+  "note": "Fictional end-to-end job (CS-660). Everything here is invented; produced by npm run check:e2e.",
+  "rooms": [
+    {
+      "name": "Kitchen",
+      "size": [
+        157.5,
+        118,
+        96
+      ],
+      "cabinets": 5,
+      "openings": 0,
+      "state": "room-state-e440c0cae9b42db70b86c607244ba19d834073405679d17b0c62abd6bb75793f"
+    },
+    {
+      "name": "Mudroom",
+      "size": [
+        94.488,
+        70.866,
+        94.488
+      ],
+      "cabinets": 3,
+      "openings": 1,
+      "state": "room-state-e0c59b7c4d11075a13292f1c8aa6c960037010f21fa6c5ce75603f9dac12c70e"
+    }
+  ],
+  "applications": [
+    {
+      "kind": "update-room",
+      "standing": {
+        "width": "field-verified",
+        "depth": "field-verified",
+        "height": "design"
+      },
+      "decisions": [
+        "width:use-verified",
+        "depth:use-verified",
+        "height:keep-design"
+      ],
+      "assumed": []
+    },
+    {
+      "kind": "new-room",
+      "standing": {
+        "width": "estimated",
+        "depth": "estimated",
+        "height": "estimated"
+      },
+      "decisions": [
+        "width:keep-design",
+        "depth:keep-design",
+        "height:keep-design"
+      ],
+      "assumed": [
+        "roomTrim",
+        "wallFinishes",
+        "floor",
+        "ceiling",
+        "lights"
+      ]
+    }
+  ],
+  "estimate": {
+    "sellingPrice": 15480,
+    "manufacturingCost": 9441.02,
+    "shopHours": 41.63
+  },
+  "manufacturing": {
+    "components": 135,
+    "cutParts": 69,
+    "sheets": 10,
+    "hardwareLines": 5,
+    "doors": 3
+  },
+  "drawingSets": 6,
+  "release": {
+    "fromScanAlone": [
+      "deposit",
+      "4 measurements to take"
+    ],
+    "afterSeparateDecisions": true,
+    "fingerprint": "f78c4366b9b98c89"
+  },
+  "mudroomDoorProvenance": {
+    "kind": "captured",
+    "wall": "captured",
+    "offset": "estimated",
+    "width": "estimated",
+    "height": "estimated",
+    "sill": "estimated",
+    "trim": "assumed",
+    "door": "assumed"
+  }
+}

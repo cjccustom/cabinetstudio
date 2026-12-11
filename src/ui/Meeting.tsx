@@ -2,6 +2,7 @@
 // Pencil, measurements that go straight into the design (a laser in keyboard mode types into the
 // box that's selected, then it moves on to the next), what's on the walls, the site conditions, and
 // photos into the client's Dropbox folder. Done saves it all to the client's file.
+import { patchOpening } from '../model/openingProvenance';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { clientName, clientOf, type ClientInfo } from '../model/client';
@@ -448,7 +449,7 @@ function MeasureTab({ v, put }: { v: Visit; put: Put }) {
   const room = project.room;
   const openings = project.openings ?? [];
   const setRoom = (patch: Partial<typeof room>) => commit((p) => ({ ...p, room: { ...p.room, ...patch } }));
-  const setOpening = (id: string, patch: Partial<Opening>) => commit((p) => ({ ...p, openings: (p.openings ?? []).map((o) => (o.id === id ? { ...o, ...patch } : o)) }));
+  const setOpening = (id: string, patch: Partial<Opening>) => commit((p) => ({ ...p, openings: (p.openings ?? []).map((o) => (o.id === id ? patchOpening(o, patch) : o)) }));
   const addOpening = (kind: Opening['kind']) => commit((p) => ({ ...p, openings: [...(p.openings ?? []), newOpening(kind, 'back', p)] }));
   const setU = (id: string, patch: Partial<Utility>) => put((x) => ({ utilities: x.utilities.map((u) => (u.id === id ? { ...u, ...patch } : u)) }));
   const wallSel = (val: WallId, on: (w: WallId) => void, id: string) => (

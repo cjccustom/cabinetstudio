@@ -1,4 +1,5 @@
 import { newTV, tvSize, tvSizes, tvsOf, type WallTV } from '../model/tv';
+import { patchOpening, provenanceNote } from '../model/openingProvenance';
 import { topThick } from '../model/parts';
 import { PhotoRoomButton, ScanImportButton } from './PhotoRoom';
 import { PlanImportButton } from './PlanImport';
@@ -35,7 +36,7 @@ export function RoomDetails() {
   const openings = project.openings ?? [];
   const trim = roomTrimOf(project);
   const floor = floorOf(project);
-  const putOpening = (id: string, patch: Partial<Opening>) => commit((p) => ({ ...p, openings: (p.openings ?? []).map((o) => (o.id === id ? { ...o, ...patch } : o)) }));
+  const putOpening = (id: string, patch: Partial<Opening>) => commit((p) => ({ ...p, openings: (p.openings ?? []).map((o) => (o.id === id ? patchOpening(o, patch) : o)) }));
   const putTrim = (patch: Partial<RoomTrim>) => commit((p) => ({ ...p, roomTrim: { ...roomTrimOf(p), ...patch } }));
   const putFloor = (patch: Partial<Floor>) => commit((p) => ({ ...p, floor: { ...floorOf(p), ...patch } }));
   const putScope = (what: 'doors' | 'roomTrim', on: boolean) => commit((p) => ({ ...p, scope: { ...p.scope, [what]: on } }));
@@ -216,6 +217,7 @@ export function OpeningEditor({ o, species, put, remove, open }: { o: Opening; s
         <input aria-label="Name" value={o.name} onClick={(e) => e.stopPropagation()} onChange={(e) => put({ name: e.target.value })} />
         <span className="muted">{fmt(o.width)} × {fmt(o.height)} · {wallNames[o.wall]}</span>
       </summary>
+      {provenanceNote(o) && <p className="muted small opening-provenance" data-testid="opening-provenance">{provenanceNote(o)}</p>}
       <div className="grid3">
         <Field label="Wall" htmlFor={`op-wall-${o.id}`}>
           <select id={`op-wall-${o.id}`} value={o.wall} onChange={(e) => put({ wall: e.target.value as WallId, offset: Math.min(o.offset, Math.max(0, wallLength(room, e.target.value as WallId) - o.width)) })}>

@@ -11,6 +11,7 @@
 //
 // Every section renders the same components the Editor did, so each field is the same field (the parity is
 // checked in the browser by `check:inspector` against the Editor's record). Open sections are kept per device.
+import { patchOpening } from '../model/openingProvenance';
 import { picked, useStore, type Editing } from '../store';
 import { CabinetActions, Inspector, inspectorTabs, kindLabel } from './Inspector';
 import { PanelInspector } from './PanelInspector';
@@ -108,7 +109,7 @@ function RoomElement({ editing }: { editing: RoomEditing }) {
       {opening && (
         <ISection id="room:opening" title="Door or window" defaultOpen>
           <OpeningEditor key={opening.id} o={opening} species={species} open
-            put={(patch) => commit((p) => ({ ...p, openings: (p.openings ?? []).map((o) => (o.id === opening.id ? { ...o, ...patch } : o)) }))}
+            put={(patch) => commit((p) => ({ ...p, openings: (p.openings ?? []).map((o) => (o.id === opening.id ? patchOpening(o, patch) : o)) }))}
             remove={() => { commit((p) => ({ ...p, openings: (p.openings ?? []).filter((x) => x.id !== opening.id) })); back(); }} />
         </ISection>
       )}

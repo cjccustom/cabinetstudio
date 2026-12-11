@@ -479,6 +479,8 @@ export interface Opening {
   trim: OpeningTrim;
   /** Doors: the Reeb design hung in it, which side the hinges are on (facing it from inside this room), how many leaves, and which way it swings (into this room unless out). */
   door?: { design?: string; hinge: 'left' | 'right'; leaves: 1 | 2; prehung: boolean; swing?: 'in' | 'out' };
+  /** Made from a site scan: which properties are estimates, the scan's, assumed or since entered (CS-660). */
+  provenance?: import('./openingProvenance').OpeningProvenance;
 }
 
 /** Casing on the room side of an opening: a profiled casing, or flat stock with a back band and header cap. */

@@ -103,6 +103,52 @@ await page.locator('.save-status button', { hasText: 'Keep this window’s' }).c
 ok((await stored()).name === 'This window wins' && await page.locator('.save-status', { hasText: 'not saved here' }).count() === 0, '“Keep this window’s” saves over it only when asked (confirmed)');
 await other.close();
 
+// 4b. Truly simultaneous saves (CS-660): two windows change the design in the same millisecond, many times.
+// The compare-and-set runs in an IndexedDB transaction, so exactly one wins each round and the other is told
+// and keeps its work; no window may believe it saved while its change is gone. Then the same rounds with
+// IndexedDB taken away (the synchronous fallback) to show the race the register closes (reported, not required).
+const openName = async (pg: typeof page) => {
+  await pg.click('.rail [data-ws=project]'); await pg.click('[role=tab][data-mode=design]');
+  if (!(await pg.locator('#proj-name').count())) await pg.locator('.isec-head', { hasText: /^Project$/ }).click();
+};
+const fireAt = (pg: typeof page, at: number, name: string) => pg.evaluate(({ at, name }) => new Promise<void>((done) => {
+  const el = document.querySelector('#proj-name') as HTMLInputElement;
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  const go = () => { set.call(el, name); el.dispatchEvent(new Event('input', { bubbles: true })); done(); };
+  const spin = () => { if (Date.now() >= at) go(); else if (at - Date.now() > 4) setTimeout(spin, at - Date.now() - 3); else queueMicrotask(spin); };
+  spin();
+}), { at, name });
+async function simultaneous(withoutRegister: boolean, rounds: number) {
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+  await serveBuild(c);
+  if (withoutRegister) await c.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { value: undefined }); });
+  const a = await c.newPage(), b = await c.newPage();
+  let lost = 0, bothBlocked = 0, oneWinner = 0;
+  for (let r = 0; r < rounds; r++) {
+    for (const pg of [a, b]) { await (r ? pg.reload() : pg.goto(`${url}?graphics=2d`)); await pg.waitForSelector('.topbar'); await openName(pg); }
+    await a.waitForTimeout(150);
+    const at = Date.now() + 300;
+    await Promise.all([fireAt(a, at, `Round ${r} A`), fireAt(b, at, `Round ${r} B`)]);
+    await a.waitForTimeout(500);
+    const storedName = JSON.parse((await a.evaluate((k) => localStorage.getItem(k), PROJECT)) ?? '{}').name;
+    const refused = async (pg: typeof page) => (await pg.locator('.save-status', { hasText: 'not saved here' }).count()) === 1;
+    const ra = await refused(a), rb = await refused(b);
+    if ((storedName !== `Round ${r} A` && !ra) || (storedName !== `Round ${r} B` && !rb)) lost++;
+    if (ra && rb) bothBlocked++;
+    if ((storedName === `Round ${r} A`) !== (storedName === `Round ${r} B`) && ra !== rb) oneWinner++;
+  }
+  await c.close();
+  return { lost, bothBlocked, oneWinner };
+}
+{
+  const R = 12;
+  const guarded = await simultaneous(false, R);
+  ok(guarded.lost === 0, `simultaneous saves from two windows: no change lost without its window being told (${R} rounds, lost ${guarded.lost})`);
+  ok(guarded.oneWinner === R && guarded.bothBlocked === 0, `…exactly one window's save is kept each round and only the other is refused (${guarded.oneWinner}/${R})`);
+  const fallback = await simultaneous(true, R);
+  console.log(`Without IndexedDB (synchronous check only): ${fallback.lost} of ${R} simultaneous rounds lost a change silently, ${fallback.oneWinner} had one clean winner`);
+}
+
 // 5. Storage that refuses writes: said on screen, never silently
 const blocked = await ctx.newPage();
 await blocked.addInitScript(() => {
@@ -114,6 +160,7 @@ await blocked.evaluate(() => { (window as unknown as { __full?: boolean }).__ful
 await blocked.click('.rail [data-ws=project]'); await blocked.click('[role=tab][data-mode=design]');
 if (!(await blocked.locator('#proj-name').count())) await blocked.locator('.isec-head', { hasText: /^Project$/ }).click();
 await blocked.locator('#proj-name').fill('Not kept');
+await blocked.waitForSelector('.save-status :text("Not kept on this device")', { timeout: 3000 }).catch(() => undefined);
 ok(await blocked.locator('.save-status', { hasText: 'Not kept on this device' }).count() === 1, 'a full device says "Not kept on this device" instead of losing the change silently');
 await blocked.close();
 

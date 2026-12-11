@@ -7,7 +7,8 @@ import { setCustomDrawings } from './model/moldings';
 import { crownFit } from './model/parts';
 import { fileVersion, SCHEMA_VERSION } from './model/schema';
 import { shrinkSnapshots, SNAP_EVERY, takeSnapshot } from './snapshots';
-import { decideSave } from './model/saveGuard';
+import { decideSave, type SaveDecision } from './model/saveGuard';
+import { indexedDbRegister, registerAvailable } from './model/saveRegister';
 import { placeAssembly } from './model/assembly';
 import { priceWentOut, stampCalc } from './model/quote';
 
@@ -313,44 +314,108 @@ useStore.subscribe((s, prev) => {
   if (s.project.profiles !== prev.project.profiles) setCustomDrawings(s.project.profiles);
   const dragEnded = prev.dragging && !s.dragging;
   if ((s.project === prev.project && !dragEnded) || s.dragging) return;
+  requestSave(s.project);
+});
+
+// Saves run one at a time, latest first: a change made while one is being decided is saved next (CS-660).
+let saving: Promise<void> = Promise.resolve();
+let queued: Project | null = null;
+let draining = false;
+/** Bumped whenever a conflict is resolved, so a decision made before it doesn't reopen it. */
+let resolution = 0;
+function requestSave(project: Project) {
+  queued = project;
+  useLocalSave.setState({ pending: true });
+  if (draining) return;
+  draining = true;
+  saving = saving.then(async () => {
+    while (queued) { const p = queued; queued = null; inFlight = p; await saveOnce(p); inFlight = null; }
+    draining = false;
+    useLocalSave.setState({ pending: false });
+  });
+}
+// Leaving the page while a save is still being decided (it takes milliseconds): write it now with the
+// synchronous check, so the last change isn't lost. The atomic register can't be awaited during unload; the
+// synchronous check still refuses a copy another window is known to have saved.
+let inFlight: Project | null = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    const last = queued ?? inFlight;
+    if (!last || useLocalSave.getState().blocked) return;
+    try {
+      const next = JSON.stringify(last);
+      if (decideSave(localStorage.getItem(STORAGE_KEY), known, next) === 'write') { localStorage.setItem(STORAGE_KEY, next); known = next; }
+    } catch { /* storage refused: nothing more can be done while the page goes */ }
+  });
+}
+
+/** Resolves once every save asked for so far has been decided (tests and the exchange apply wait on it). */
+export const savesSettled = () => saving;
+
+async function decide(next: string): Promise<SaveDecision> {
+  const stored = () => localStorage.getItem(STORAGE_KEY);
+  if (registerAvailable()) {
+    try { return await indexedDbRegister.claim(known, next, stored); }
+    catch { /* IndexedDB refused (private window, storage blocked): the synchronous check below */ }
+  }
+  return decideSave(stored(), known, next);
+}
+
+async function saveOnce(project: Project) {
   try {
-    const next = JSON.stringify(s.project);
-    const decision = decideSave(localStorage.getItem(STORAGE_KEY), known, next);
+    const next = JSON.stringify(project);
+    const gen = resolution;
+    const decision = await decide(next);
     if (decision === 'conflict') {
+      if (gen !== resolution) return; // the person resolved a conflict meanwhile: this refusal is out of date
       // Another window saved after this one: keep this window's work aside, never over the newer copy
       const first = !useLocalSave.getState().blocked;
-      try { localStorage.setItem(CONFLICT_KEY, JSON.stringify({ at: Date.now(), project: s.project })); } catch { /* full: the snapshot below still tries */ }
-      if (first) takeSnapshot(s.project, 'This window’s changes, not saved: another window saved first');
+      try { localStorage.setItem(CONFLICT_KEY, JSON.stringify({ at: Date.now(), project })); } catch { /* full: the snapshot below still tries */ }
+      if (first) takeSnapshot(project, 'This window’s changes, not saved: another window saved first');
       useLocalSave.setState({ elsewhere: true, blocked: true });
       return;
     }
     if (decision === 'write') {
       try { localStorage.setItem(STORAGE_KEY, next); }
-      catch { shrinkSnapshots(); localStorage.setItem(STORAGE_KEY, next); } // the working copy comes first
+      catch {
+        shrinkSnapshots();
+        try { localStorage.setItem(STORAGE_KEY, next); }
+        catch (e) {
+          // Not written after all: give the claim back so other windows aren't refused over a copy that isn't there
+          if (registerAvailable() && known != null) await indexedDbRegister.force(known).catch(() => undefined);
+          throw e;
+        }
+      }
     }
     known = next;
     if (useLocalSave.getState().error) useLocalSave.setState({ error: '' });
     useLocalSave.setState({ at: Date.now() });
     // A recovery copy every ten minutes while it's being worked on
-    if (Date.now() - lastSnap > SNAP_EVERY) { lastSnap = Date.now(); takeSnapshot(s.project, 'While working'); }
+    if (Date.now() - lastSnap > SNAP_EVERY) { lastSnap = Date.now(); takeSnapshot(project, 'While working'); }
   } catch (e) {
     // Storage can be unavailable (private windows) or full; the session still works, but say so:
     // a reload would lose what isn't saved anywhere else
     useLocalSave.setState({ error: /quota/i.test(String((e as Error)?.name ?? '') + String((e as Error)?.message ?? '')) ? 'This device’s storage is full, so the design isn’t being kept here.' : 'This browser isn’t letting Cabinet Studio keep the design on this device.' });
   }
-});
+}
 
 /** Whether the copy kept on this device is up to date: an error when the last change couldn't be kept;
  *  `elsewhere` when another window or tab of this browser saved the design over this one's (W8). */
-export const useLocalSave = create<{ error: string; at: number; elsewhere: boolean; blocked: boolean }>(() => ({ error: '', at: 0, elsewhere: false, blocked: false }));
+export const useLocalSave = create<{ error: string; at: number; elsewhere: boolean; blocked: boolean; pending: boolean }>(() => ({ error: '', at: 0, elsewhere: false, blocked: false, pending: false }));
 
 /** Resolve a save refused because another window saved first: keep this window's version (an explicit overwrite). */
-export function keepThisWindow() {
-  const next = JSON.stringify(useStore.getState().project);
-  localStorage.setItem(STORAGE_KEY, next);
-  known = next;
-  try { localStorage.removeItem(CONFLICT_KEY); } catch { /* blocked */ }
-  useLocalSave.setState({ elsewhere: false, blocked: false, at: Date.now() });
+export function keepThisWindow(): Promise<void> {
+  resolution++;
+  queued = null;
+  saving = saving.then(async () => {
+    const next = JSON.stringify(useStore.getState().project);
+    if (registerAvailable()) await indexedDbRegister.force(next).catch(() => undefined);
+    localStorage.setItem(STORAGE_KEY, next);
+    known = next;
+    try { localStorage.removeItem(CONFLICT_KEY); } catch { /* blocked */ }
+    useLocalSave.setState({ elsewhere: false, blocked: false, at: Date.now() });
+  });
+  return saving;
 }
 
 /** …or take the other window's newer copy. This window's version is kept as a recovery snapshot and as the replaced design. */
@@ -360,6 +425,8 @@ export function takeOtherWindow(): boolean {
   let other: Project;
   try { other = normalize(JSON.parse(raw)); } catch { return false; }
   takeSnapshot(useStore.getState().project, 'This window’s version, replaced by another window’s');
+  resolution++;
+  queued = null; // this window's unsaved versions are in the snapshot; none of them may be written now
   known = raw;
   useStore.getState().loadProject(other);
   useLocalSave.setState({ elsewhere: false, blocked: false });
