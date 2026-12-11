@@ -13,6 +13,7 @@
 import type { Cabinet, Opening, Project, WallId, WallPanel } from './types';
 import { wallNames, wallOrder } from './layout';
 import { activeRoomId, roomTabs } from './rooms';
+import { placeOf } from './exchange';
 
 export type OutlineKind = 'property' | 'floor' | 'room' | 'wall' | 'islands' | 'components' | 'scans' | 'cabinet' | 'panel' | 'opening' | 'element' | 'scan';
 export type ElementKind = 'ceiling' | 'lights' | 'ladder' | 'details';
@@ -132,7 +133,7 @@ export function outlineFromRooms(rooms: OutlineRoom[], active: (r: OutlineRoom) 
 export function buildOutline(p: Project): OutlineNode[] {
   const here = activeRoomId(p);
   const others = new Map((p.rooms ?? []).map((r) => [r.id, r]));
-  const rooms: OutlineRoom[] = roomTabs(p).map((t) => ({ id: t.id, name: t.name, active: t.active, cabinets: t.active ? p.cabinets.length : others.get(t.id)?.cabinets?.length ?? 0 }));
+  const rooms: OutlineRoom[] = roomTabs(p).map((t) => ({ id: t.id, name: t.name, active: t.active, cabinets: t.active ? p.cabinets.length : others.get(t.id)?.cabinets?.length ?? 0, ...placeOf(p, t.id) }));
   if (!rooms.length) rooms.push({ id: here, name: p.roomName?.trim() || 'Room', active: true, cabinets: p.cabinets.length });
   return outlineFromRooms(rooms, () => roomContents(p));
 }

@@ -630,6 +630,8 @@ export interface Project {
    * finishes). Their picks come back to you as a note to approve; nothing changes until you apply them.
    */
   clientChoices?: { doors?: string[]; paints?: string[]; hardware?: string[] };
+  /** W9: which exchange location (property, floor, room IDs from the mobile exchange's registry) each room is; see exchange.ts. */
+  exchange?: import('./exchange').ExchangeBinding;
   /** The other rooms of a multi-room job (the one on screen lives in the fields above); see rooms.ts. */
   rooms?: import('./rooms').RoomTab[];
   /** Design alternatives not on screen (model/alternatives.ts); the one on screen is the project's own fields. */

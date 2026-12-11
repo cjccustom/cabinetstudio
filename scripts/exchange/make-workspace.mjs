@@ -5,7 +5,7 @@
 //   node scripts/exchange/make-workspace.mjs OUT_DIR
 //
 // Everything is fictional: Codex's demo design (CSX-DEMO-912, example.invalid contact), made-up visits.
-import { mkdirSync, readFileSync, writeFileSync, copyFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hash, inspect } from '../../vendor/mobile-exchange/adapter.mjs';
@@ -103,6 +103,15 @@ copyFileSync(first.path, resolve(damaged, 'Issued', 'issue-1.csx'));
 const flipped = readFileSync(second.path); flipped[flipped.length - 20] ^= 0xff;
 writeFileSync(resolve(damaged, 'Issued', 'issue-2.csx'), flipped);
 expected.damaged = { root: damaged, catalog: attempt(() => workspace(damaged, 'catalog')) };
+
+// A copy where, on the Mac, the pantry was renamed and the mudroom moved up to the main floor (Codex's
+// edit-room: a rename keeps the location; a move retires the old tuple and keeps the room ID)
+const edited = resolve(out, 'Edited registry');
+cpSync(root, edited, { recursive: true });
+const byName = (n) => workspace(edited, 'catalog').locations.find((r) => r.roomName === n && !r.retired).location.roomID;
+workspace(edited, 'edit-room', byName('Pantry'), 'Primary property', 'Main floor', 'Butler pantry');
+workspace(edited, 'edit-room', byName('Mudroom'), 'Primary property', 'Main floor', 'Mudroom');
+expected.edited = { root: edited, catalog: workspace(edited, 'catalog') };
 
 writeFileSync(resolve(out, 'expected.json'), JSON.stringify(expected, null, 2));
 console.log(out);

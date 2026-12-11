@@ -189,7 +189,7 @@ export function presentationData(p: Project, plan: PresentationPlan, today = new
  * What must never reach a customer: costs, margins, markup, labor standards and hours, rates, overhead,
  * profit, manufacturing detail. Returns the offending paths (empty = safe).
  */
-const PRIVATE = /^(cost|costs|materialsCost|margin|markup|labor|laborHours|hours|estHours|rate|rates|overhead|profit|wage|standards|shopHours|installHours|cutlist|parts|toolpath|gcode|sheets|bf|boardFeet|supplier|eagle|order)$/i;
+const PRIVATE = /^(cost|costs|materialsCost|margin|markup|labor|laborHours|hours|estHours|rate|rates|overhead|profit|wage|standards|shopHours|installHours|cutlist|parts|toolpath|gcode|sheets|bf|boardFeet|supplier|eagle|order|exchange)$/i;
 export function privateFields(o: unknown, path = ''): string[] {
   if (Array.isArray(o)) return o.flatMap((x, i) => privateFields(x, `${path}[${i}]`));
   if (o && typeof o === 'object') return Object.entries(o).flatMap(([k, v]) => [...(PRIVATE.test(k) ? [`${path}.${k}`] : []), ...privateFields(v, `${path}.${k}`)]);

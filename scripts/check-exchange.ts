@@ -14,6 +14,14 @@ import { createHash } from '../src/exchange/node/crypto';
 import { READ_ONLY } from '../src/exchange/node/fs';
 import { openWorkspace, previewReturn, type ExchangeFile } from '../src/exchange/port';
 import { workspace } from '../vendor/mobile-exchange/desktop/workspace.mjs';
+import { bindRoom, checkBinding, currentLocation, refreshNames, suggestLocation, unbindRoom, type Registry } from '../src/model/exchange';
+import { addRoom, roomTabs, switchRoom } from '../src/model/rooms';
+import { sampleProject } from '../src/model/defaults';
+import { normalize } from '../src/store';
+import { buildOutline } from '../src/model/outline';
+import { privateFields } from '../src/model/presentation';
+import { priceQuote } from '../src/model/quote';
+import type { Project } from '../src/model/types';
 
 let passed = 0, failed = 0;
 const check = (name: string, ok: boolean, detail = '') => { if (ok) passed++; else failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail && !ok ? ` (${detail})` : ''}`); };
@@ -80,6 +88,49 @@ const file = (p: string): ExchangeFile => ({ path: p.split('/').pop()!, bytes: n
   check(`one changed byte in an issued drawing is caught ("${expected.damaged.catalog.error}")`, !expected.damaged.catalog.ok && damaged.problems.some((p) => p.includes(expected.damaged.catalog.error)), damaged.problems.join(' / '));
   const empty = openWorkspace('Random folder', [{ path: 'Random folder/notes.txt', bytes: new TextEncoder().encode('hello') }]);
   check('a folder that isn\'t an exchange workspace says so', empty.problems.length === 1 && /identity\.json/.test(empty.problems[0]));
+}
+
+// 4. Stage 2: binding desktop rooms to the registry's locations (explicit, verbatim, checked on every open)
+{
+  const reg = { ...expected.catalog, projectID: expected.projectID } as Registry;
+  const by = (name: string, r: Registry = reg) => r.locations.find((x) => x.roomName === name && !x.retired)!;
+  let job = normalize({ ...sampleProject(), projectId: expected.projectID } as Project);
+  job = addRoom(job, 'Pantry'); job = addRoom(job, 'Mudroom'); job = switchRoom(job, roomTabs(job)[0].id);
+  const [kitchenId, pantryId, mudId] = roomTabs(job).map((t) => t.id);
+  const before = JSON.stringify(job);
+  const priceBefore = priceQuote(job).total;
+  check('rooms are never bound by name: a matching name is only a suggestion', suggestLocation('pantry', reg)?.roomName === 'Pantry' && !job.exchange);
+  const steps: [string, string][] = [[kitchenId, 'Design room'], [pantryId, 'Pantry'], [mudId, 'Mudroom']];
+  for (const [id, name] of steps) { const r = bindRoom(job, id, reg, by(name), '2026-12-11T00:00:00Z'); if ('error' in r) throw new Error(r.error); job = r.project; }
+  check('three rooms bound, each to the registry tuple copied exactly', Object.keys(job.exchange!.rooms).length === 3 && steps.every(([id, n]) => { const b = job.exchange!.rooms[id], l = by(n).location; return b.propertyID === l.propertyID && b.floorID === l.floorID && b.roomID === l.roomID; }));
+  check('the binding agrees with the registry (no issues)', checkBinding(job, reg).length === 0, JSON.stringify(checkBinding(job, reg)));
+  const saved = normalize(JSON.parse(JSON.stringify(job)));
+  check('the binding is kept in the project file (saved and opened again)', JSON.stringify(saved.exchange) === JSON.stringify(job.exchange));
+  check('binding changes nothing else in the job (pricing, rooms, cabinets)', priceQuote(job).total === priceBefore && JSON.stringify({ ...job, exchange: undefined }) === JSON.stringify({ ...JSON.parse(before), exchange: undefined }));
+  const tree = buildOutline(job);
+  check('the outline groups by floor (Main floor, Lower level) by ID, labelled by name', tree.length === 2 && tree.every((n) => n.kind === 'floor') && tree.map((n) => n.label).join('|') === 'Main floor|Lower level', tree.map((n) => `${n.kind}:${n.label}`).join(' '));
+  const err = (r: ReturnType<typeof bindRoom>) => ('error' in r ? r.error : 'bound');
+  check('refused: another project\'s registry', /another project/.test(err(bindRoom(job, kitchenId, { ...reg, projectID: 'CSX-OTHER-001' }, by('Design room')))));
+  check('refused: a location another room already is', /already/.test(err(bindRoom(job, kitchenId, reg, by('Pantry')))));
+  check('refused: a location the registry doesn\'t have', /not in the exchange registry/.test(err(bindRoom(job, kitchenId, reg, { ...by('Pantry'), location: { ...by('Pantry').location, roomID: 'made-up-room' } }))));
+  check('refused: a room that is not in this job', /not in this job/.test(err(bindRoom(job, 'room-nowhere', reg, by('Pantry')))));
+  // The registry changed on the Mac: the pantry renamed, the mudroom moved to the main floor (Codex's edit-room)
+  const edited = { ...expected.edited.catalog, projectID: expected.projectID } as Registry;
+  const issues = checkBinding(job, edited);
+  check('opened against the edited registry: the rename and the move are reported, nothing changed silently', issues.length === 2 && issues.some((i) => i.kind === 'renamed' && /Butler pantry/.test(i.message)) && issues.some((i) => i.kind === 'retired' && /Main floor › Mudroom/.test(i.message)), JSON.stringify(issues));
+  const renamed = refreshNames(job, edited);
+  check('taking the new names keeps every ID', renamed.exchange!.rooms[pantryId].roomName === 'Butler pantry' && renamed.exchange!.rooms[pantryId].roomID === job.exchange!.rooms[pantryId].roomID && checkBinding(renamed, edited).length === 1);
+  const now = currentLocation(edited, job.exchange!.rooms[mudId])!;
+  const moved = bindRoom(renamed, mudId, edited, now);
+  check('the moved room is offered its current location (same room ID) and binds to it when asked', now.floorName === 'Main floor' && now.location.roomID === job.exchange!.rooms[mudId].roomID && !('error' in moved) && checkBinding(moved.project, edited).length === 0);
+  check('refused: binding to a retired location', /retired/.test(err(bindRoom(job, mudId, edited, edited.locations.find((r) => r.retired)!))));
+  const unbound = unbindRoom(unbindRoom(unbindRoom(job, kitchenId), pantryId), mudId);
+  check('unbinding every room leaves no exchange data in the file', unbound.exchange === undefined);
+  const plain = normalize(sampleProject());
+  check('a job never bound is unchanged: no exchange field, and the outline shows rooms at the top as before', plain.exchange === undefined && buildOutline(plain).every((n) => n.kind === 'room'));
+  check('the binding is marked private: it can never pass the customer package check', privateFields({ job: { exchange: job.exchange } }).length === 1);
+  const removed = { ...job, rooms: (job.rooms ?? []).filter((r) => r.id !== mudId) } as Project;
+  check('a bound room taken out of the job is reported, not silently dropped', checkBinding(removed, reg).some((i) => i.kind === 'orphan'));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
