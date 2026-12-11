@@ -1,6 +1,7 @@
 // The application shell (CS-654 W1): the workspace rail on the left, and in the one-row header the job,
 // room and alternative, the open workspace's stages, the save status, undo/redo, search and the File menu.
 import type { ReactNode } from 'react';
+import { useExchangeFlag } from '../exchange/flag';
 import { useStore } from '../store';
 import { usePrefs } from './workspacePrefs';
 import { entryMode, workspaceOf, workspaces, type WorkspaceId } from './shell';
@@ -80,6 +81,7 @@ export function SettingsPage() {
   const name = useStore((s) => s.project.name);
   const reset = usePrefs((p) => p.resetPrefs);
   const showPrice = usePrefs((p) => p.showPrice);
+  const exchange = useExchangeFlag((f) => f.on);
   return (
     <main className="stage settings-stage">
       <div className="settings-col">
@@ -93,6 +95,11 @@ export function SettingsPage() {
           Show the estimate total in Design’s status bar (this device only; never shown in Present or a meeting)
         </label>
         <button onClick={reset}>Reset layout</button>
+        <h2>Features on this device</h2>
+        <label className="check-inline">
+          <input type="checkbox" checked={exchange} onChange={(e) => useExchangeFlag.getState().set(e.target.checked)} />
+          Consultation exchange (preview): bind rooms to the mobile exchange and review visits in Clients › the job. Read-only; approvals stay in Cabinet Studio Exchange on the Mac.
+        </label>
       </div>
     </main>
   );

@@ -1,0 +1,14 @@
+{
+  "source": "Codex mobile exchange, branch origin/mobile/m3d11-device-commissioning",
+  "commit": "31594d1",
+  "path": "mobile-exchange/",
+  "policy": "Copied unchanged. Do not edit here: change it on Codex's branch and copy again; check:exchange compares every file with these hashes.",
+  "files": {
+    "adapter.mjs": "4d446f77b2b3a80581acb11aecbc900848944ba54f34d46937a7581de1830d77",
+    "desktop/workspace-identity.mjs": "9a1f4c3d15da5fac5a763c3d647f9caf7f95e0d62ed8ba1ec41a762946fd58cb",
+    "desktop/workspace.mjs": "e56433ed6dd4e2ea99415d733444676f21da281651480b64beccfdae5797976d",
+    "fixtures/cabinet-studio-design.json": "689bad3fcd7c2828e13e1fea0cf94324b49b42b93f456905ed3e4501e94c2800",
+    "fixtures/issued-proposal.pdf": "cb19d4800b8519bcef17400d8a9a5079032b54f061c1ea28a24ff7d96f84302c",
+    "fixtures/issued-drawings.pdf": "e724be1dcf3e1cabb7ffa3eeb08f4b6bd9e2e8fbfe79c4651b1cc1177ab07590"
+  }
+}
