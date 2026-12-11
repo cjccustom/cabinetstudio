@@ -12,7 +12,6 @@
 // Fictional samples.   npm run build:preview && npm run check:render
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { deflateSync, crc32 } from 'node:zlib';
 import { composeShot, type ShotKind } from '../src/model/renderLook';
 import { keepRendered } from '../src/model/renderKeep';
@@ -23,6 +22,7 @@ import { sampleProject } from '../src/model/defaults';
 import { furnitureJob, multiRoom } from './review/samples';
 import type { Project } from '../src/model/types';
 import { capture } from './nav';
+import { committed, serveBuild } from './persist';
 
 let failed = 0, passed = 0;
 const eq = (what: string, got: unknown, want: unknown) => { if (got !== want) { failed++; console.log(`FAIL ${what}: got ${String(got)}, want ${String(want)}`); } else { passed++; console.log(`ok   ${what}`); } };
@@ -117,12 +117,15 @@ type Img = { id: string; url: string; design?: string; shotId?: string };
   const { chromium } = createRequire(resolve('package.json'))('playwright') as typeof import('playwright');
   const browser = await chromium.launch();
   const open = async (p: Project, mode = 'design', viewport = { width: 1500, height: 950 }) => {
-    const page = await browser.newPage({ viewport });
+    // W8 (CS-658): served over http, and reloads wait until a write is committed (scripts/persist.ts)
+    const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' });
+    const appUrl = await serveBuild(ctx);
+    const page = await ctx.newPage();
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    // Seed once per page: window.name survives a reload (sessionStorage has not always, on file://, after a render)
+    // Seed once per page: window.name survives a reload
     await page.addInitScript(([proj, m]) => { if (window.name !== 'seeded') { localStorage.clear(); localStorage.setItem('cabinet-studio.project.v1', JSON.stringify(proj)); localStorage.setItem('cabinet-studio.mode', m as string); window.name = 'seeded'; } }, [p, mode] as const);
-    await page.goto(pathToFileURL(resolve('dist-preview/index.html')).href);
+    await page.goto(appUrl);
     await page.waitForSelector('.stage canvas', { timeout: 30000 });
     await page.waitForTimeout(1500);
     return { page, errors };
@@ -165,6 +168,8 @@ type Img = { id: string; url: string; design?: string; shotId?: string };
     {
       const two = (await saved(page)).render!;
       await page.evaluate((sh) => { const k = 'cabinet-studio.project.v1'; const pr = JSON.parse(localStorage.getItem(k)!); pr.render.shots = [...pr.render.shots, sh]; localStorage.setItem(k, JSON.stringify(pr)); }, { ...shot, id: 'shot-2', name: 'Second view', pos: [100, 60, 150] });
+      const added = await committed(page.context(), 'cabinet-studio.project.v1', (v) => !!v && JSON.parse(v).render?.shots?.length === 2);
+      if (!added.ok) console.log('   (harness: the second view was not committed before the reload)');
       await page.reload(); await page.waitForSelector('.stage canvas', { timeout: 30000 }); await page.waitForTimeout(1500);
       const imgsBefore = two.images as Img[];
       await startRender(page, 'all');
@@ -176,6 +181,7 @@ type Img = { id: string; url: string; design?: string; shotId?: string };
       await dialog(page).locator('button:has-text("Done")').click();
       // Back to the one kept view for the tests that follow
       await page.evaluate(() => { const k = 'cabinet-studio.project.v1'; const pr = JSON.parse(localStorage.getItem(k)!); pr.render.shots = pr.render.shots.filter((x: { id: string }) => x.id !== 'shot-2'); localStorage.setItem(k, JSON.stringify(pr)); });
+      await committed(page.context(), 'cabinet-studio.project.v1', (v) => !!v && JSON.parse(v).render?.shots?.length === 1);
       await page.reload(); await page.waitForSelector('.stage canvas', { timeout: 30000 }); await page.waitForTimeout(1500);
     }
 
