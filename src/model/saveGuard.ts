@@ -28,7 +28,7 @@ export function saveToken(text: string | null): string | null {
 /** Where the decision is made atomically. `head` is the token of the copy last written by any window. */
 export interface SaveRegister {
   /** Compare-and-set in one serialized step: decides with decideSave on tokens and, on 'write', records next as the head. */
-  claim(known: string | null, next: string, fallbackStored: () => string | null): Promise<SaveDecision>;
+  claim(known: string | null, next: string, read: () => { stored: string | null; marker: string | null }): Promise<SaveDecision>;
   /** Make next the head unconditionally (an explicit "keep this window's"). */
   force(next: string): Promise<void>;
 }

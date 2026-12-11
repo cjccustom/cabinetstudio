@@ -195,7 +195,7 @@ const expected = JSON.parse(readFileSync(join(fx, 'expected.json'), 'utf8'));
     });
     p.on('dialog', (d) => void d.accept());
     // CS-660: saves are decided in an IndexedDB transaction; read storage once the save status says it's done
-    const stored = async () => { await p.waitForSelector('.save-status:not([data-saving])', { timeout: 5000 }).catch(() => undefined); return (await p.evaluate(() => localStorage.getItem('cabinet-studio.project.v1'))) ?? ''; };
+    const stored = async () => { await p.waitForFunction(() => !document.querySelector('.save-status[data-saving]'), undefined, { timeout: 5000 }).catch(() => undefined); return (await p.evaluate(() => localStorage.getItem('cabinet-studio.project.v1'))) ?? ''; };
     const parsed = async () => JSON.parse(await stored());
     await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=design]'); await p.waitForTimeout(800);
     const sec = p.locator('[data-sec="room:site"]');

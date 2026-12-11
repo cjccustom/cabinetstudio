@@ -154,7 +154,7 @@ async function main() {
       const e = edits.find(([k]) => k === key);
       if (e) {
         const [, sec, label, value] = e;
-        const project = () => p.evaluate(() => localStorage.getItem('cabinet-studio.project.v1') ?? '');
+        const project = async () => { await p.waitForFunction(() => !document.querySelector('.save-status[data-saving]'), undefined, { timeout: 5000 }).catch(() => undefined); return p.evaluate(() => localStorage.getItem('cabinet-studio.project.v1') ?? ''); };
         const scope = sec ? p.locator('aside.panel section.isec').filter({ has: p.locator(':scope > h3 > button', { hasText: new RegExp(`^${sec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) }).first() : p.locator('aside.panel');
         const box = scope.getByLabel(label, { exact: true }).locator('visible=true').first();
         // Let the add itself settle into storage first

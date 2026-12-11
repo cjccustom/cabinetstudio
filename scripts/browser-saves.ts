@@ -111,6 +111,8 @@ async function main() {
     const text = await t.page.locator('#pf-text').inputValue();
     await t.page.locator('#pf-text').fill(text.replace('"Browser save test"', '"Browser save test, edited"'));
     await t.page.getByRole('button', { name: 'Open pasted project' }).click();
+    // Local saves are decided asynchronously (CS-660): wait for this one to settle before reading the status
+    await t.page.waitForFunction(() => !document.querySelector('.save-status[data-saving]'), undefined, { timeout: 10000 }).catch(() => undefined);
     await t.page.waitForTimeout(500);
     check('storage full: the top bar says the design isn’t kept on this device', /Not kept on this device/.test(await t.status()), await t.status());
     check('storage full: no crash', t.errors.length === 0, t.errors.join(' | '));

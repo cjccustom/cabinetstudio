@@ -7,8 +7,8 @@ import { setCustomDrawings } from './model/moldings';
 import { crownFit } from './model/parts';
 import { fileVersion, SCHEMA_VERSION } from './model/schema';
 import { shrinkSnapshots, SNAP_EVERY, takeSnapshot } from './snapshots';
-import { decideSave, type SaveDecision } from './model/saveGuard';
-import { indexedDbRegister, registerAvailable } from './model/saveRegister';
+import { decideSave, saveToken, type SaveDecision } from './model/saveGuard';
+import { indexedDbRegister, MARK_KEY, registerAvailable } from './model/saveRegister';
 import { placeAssembly } from './model/assembly';
 import { priceWentOut, stampCalc } from './model/quote';
 
@@ -22,6 +22,12 @@ export const BACKUP_KEY = 'cabinet-studio.replaced.v1';
 let known: string | null = null;
 /** The latest work this window couldn't save because another window saved first. */
 export const CONFLICT_KEY = 'cabinet-studio.unsaved-window.v1';
+
+/** Write the working copy and its marker (the token the save register knows it by). */
+function writeCopy(next: string) {
+  localStorage.setItem(STORAGE_KEY, next);
+  try { localStorage.setItem(MARK_KEY, saveToken(next)!); } catch { /* full: the copy came first; the marker only speeds the next decision */ }
+}
 
 function loadSaved(): Project | null {
   try {
@@ -344,7 +350,7 @@ if (typeof window !== 'undefined') {
     if (!last || useLocalSave.getState().blocked) return;
     try {
       const next = JSON.stringify(last);
-      if (decideSave(localStorage.getItem(STORAGE_KEY), known, next) === 'write') { localStorage.setItem(STORAGE_KEY, next); known = next; }
+      if (decideSave(localStorage.getItem(STORAGE_KEY), known, next) === 'write') { writeCopy(next); known = next; }
     } catch { /* storage refused: nothing more can be done while the page goes */ }
   });
 }
@@ -355,7 +361,7 @@ export const savesSettled = () => saving;
 async function decide(next: string): Promise<SaveDecision> {
   const stored = () => localStorage.getItem(STORAGE_KEY);
   if (registerAvailable()) {
-    try { return await indexedDbRegister.claim(known, next, stored); }
+    try { return await indexedDbRegister.claim(known, next, () => ({ stored: stored(), marker: localStorage.getItem(MARK_KEY) })); }
     catch { /* IndexedDB refused (private window, storage blocked): the synchronous check below */ }
   }
   return decideSave(stored(), known, next);
@@ -376,10 +382,10 @@ async function saveOnce(project: Project) {
       return;
     }
     if (decision === 'write') {
-      try { localStorage.setItem(STORAGE_KEY, next); }
+      try { writeCopy(next); }
       catch {
         shrinkSnapshots();
-        try { localStorage.setItem(STORAGE_KEY, next); }
+        try { writeCopy(next); }
         catch (e) {
           // Not written after all: give the claim back so other windows aren't refused over a copy that isn't there
           if (registerAvailable() && known != null) await indexedDbRegister.force(known).catch(() => undefined);
@@ -410,7 +416,7 @@ export function keepThisWindow(): Promise<void> {
   saving = saving.then(async () => {
     const next = JSON.stringify(useStore.getState().project);
     if (registerAvailable()) await indexedDbRegister.force(next).catch(() => undefined);
-    localStorage.setItem(STORAGE_KEY, next);
+    writeCopy(next);
     known = next;
     try { localStorage.removeItem(CONFLICT_KEY); } catch { /* blocked */ }
     useLocalSave.setState({ elsewhere: false, blocked: false, at: Date.now() });

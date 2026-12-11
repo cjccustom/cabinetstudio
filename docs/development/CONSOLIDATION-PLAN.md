@@ -29,7 +29,7 @@ Prepared on `sprint/ui-workspace` after W9 stage 6 was accepted at `15c9a06`. Fa
 | Changed by both | `portal/src/worker.ts` only | |
 
 - **Textual conflicts: none.** `git merge-tree` of the two tips merges cleanly; `worker.ts` auto-merges (the desktop adds the finance review route and the ledger export; Codex threads `waitUntil` into the clock and RPC handlers, in different hunks).
-- **A trial merge (local only, never pushed) of `15c9a06` with `31594d1`** passed: the desktop's `tsc`, `check:portal`, `check:exchange` 130/0 and `check:clock` 114/114, and Codex's own Node tests (`node --test` over the 7 `mobile-exchange/*.test.mjs` files: 34 tests: 33 passed, 0 failed, 1 skipped by the suite itself). Codex's `check-clock-commissioning.mjs` needs Miniflare, which isn't installed here: not run.
+- **Trial merges (local only, never pushed).** Of `3427eb6`+`4c0e4ca` (this checkpoint) with `31594d1`: `tsc` clean, `check:exchange` 155/0 including the new one-source check (Codex's `mobile-exchange/` and the vendored copy identical), `check:e2e` 15/0. Of `15c9a06` with `31594d1`, earlier: the desktop's `tsc`, `check:portal`, `check:exchange` 130/0 and `check:clock` 114/114, and Codex's own Node tests (`node --test` over the 7 `mobile-exchange/*.test.mjs` files: 34 tests: 33 passed, 0 failed, 1 skipped by the suite itself). Codex's `check-clock-commissioning.mjs` needs Miniflare, which isn't installed here: not run.
 
 ## 4. Duplicated modules
 
@@ -59,7 +59,7 @@ No desktop module reimplements exchange or scan-to-design logic: the desktop's o
 |---|---|---|
 | Node | 22 (checks run on v22.23.5). Codex's modules use `node:*` built-ins only | both |
 | Desktop app | React 18.3.1, three 0.169.0, zustand 4.5.5, TypeScript 5.6.3, Vite 5.4.10. Codex's branch leaves `package.json` as on `main` (the desktop only added scripts) | desktop |
-| Browser | IndexedDB for the atomic save register (CS-660); without it the synchronous check of W9 stage 6 applies, and the race it can't close is measured in `check:persistence` | desktop |
+| Browser | IndexedDB for the atomic save register (CS-660), with a marker key (`cabinet-studio.project.token`) beside the working copy so a copy written another way is recognised; without it the synchronous check of W9 stage 6 applies, and the race it can't close is measured in `check:persistence` | desktop |
 | Exchange format | CSX package and `identity.json` as written by `workspace.mjs` at `31594d1`; authority `cabinet-studio.desktop` | Codex |
 | iOS | Deployment target 17.0, Swift 5, XcodeGen (`ios/unified.yml`), RoomPlan | Codex |
 | Portal | Cloudflare Workers; Durable Objects `ShopClock` (both sides) and `RecatLedger` (desktop). Miniflare for Codex's commissioning check | both |

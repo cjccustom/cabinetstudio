@@ -130,7 +130,7 @@ type Img = { id: string; url: string; design?: string; shotId?: string };
     await page.waitForTimeout(1500);
     return { page, errors };
   };
-  const saved = async (page: import('playwright').Page) => JSON.parse((await page.evaluate(() => localStorage.getItem('cabinet-studio.project.v1'))) ?? '{}') as Project;
+  const saved = async (page: import('playwright').Page) => { await page.waitForFunction(() => !document.querySelector('.save-status[data-saving]'), undefined, { timeout: 5000 }).catch(() => undefined); return JSON.parse((await page.evaluate(() => localStorage.getItem('cabinet-studio.project.v1'))) ?? '{}') as Project; };
   const dialog = (page: import('playwright').Page) => page.locator('[role=dialog]:has(#pr-title)');
   const startRender = async (page: import('playwright').Page, which: string) => {
     await capture(page, 'Photo render');

@@ -746,3 +746,15 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - the preview was keyed on an object rebuilt every render, so it silently followed the live job and could never be stale.
 - **Not verified:** device captures, the Mac exchange app, Safari, cross-device editing.
 - **Next action:** independent review of stage 6. Not to be started without the owner's decision: scanned openings on existing rooms, non-rectangular rooms, any sync adapter, merge or deployment.
+
+## 2026-12-11: CS-660 consolidation readiness; owner provisionally accepted W9 stage 6 at 15c9a06
+
+- **Last safe commit:** the commit that records this entry, on `sprint/ui-workspace` (after `3427eb6`, `4c0e4ca`). Recoverable W9 baseline: branch `baseline/cs-659-w9-stage6` at `15c9a06` (the annotated tag push was cut off by the remote and not retried; the branch is the checkpoint). Not merged or deployed; no financial changes; no live data.
+- **Changed files:**
+  - **New:** src/model/saveRegister.ts, src/model/openingProvenance.ts, scripts/e2e-fictional.ts, docs/development/CONSOLIDATION-PLAN.md, docs/development/evidence/e2e-fictional-summary.json.
+  - **Changed source:** src/model/saveGuard.ts (tokens, register interface); src/store.ts (queued async saves through the register, marker key, pagehide flush, `savesSettled`); src/ui/SaveStatus.tsx (`data-saving`); src/model/types.ts and src/model/exchange.ts (opening provenance, application standing and assumed fields, `bindRoom` keeps the history); src/exchange/apply.ts; src/ui/Meeting.tsx, RoomDetails.tsx and DockedInspector.tsx (`patchOpening`, provenance note); package.json (`check:e2e`).
+  - **Checks:** scripts/check-exchange.ts (one-source check, section 8), scripts/check-persistence.ts (4b, simultaneous), scripts/browser-exchange.ts; save-settled waits in browser-shell, browser-design, browser-saves, check-inspector and check-render.
+  - **Docs:** CONSOLIDATION-PLAN, ISSUE-REGISTER (CS-660), VERIFICATION, this entry.
+- **Tests:** targeted: `check:exchange` 155/0, `check:persistence` 21/21, `check:browser-exchange` 72/0, `check:e2e` 15/0. Benchmarks 0 failures, identical to rc1 once IDs are masked. Trial merge with `31594d1` was clean. The consolidated gate passed except one check-timing failure in `check:browser`; after the fix it was rerun 16/16 twice. See VERIFICATION.md "CS-660 consolidation readiness".
+- **Not verified:** devices, the Mac exchange app, Safari, cross-device writes, real merges, `check-clock-commissioning.mjs`.
+- **Next action:** owner and Codex review of CONSOLIDATION-PLAN.md (the questions in its Codex handoff). Then integration step S1 only on the owner's approval. No merge, deployment or live synchronisation without approval.

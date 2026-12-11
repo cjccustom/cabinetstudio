@@ -544,3 +544,39 @@ Code at `db3d9a1`. Codex's modules from `31594d1` are used unchanged. All data i
 | Clock, kiosk, portal, packet, speed | `check:browser-clock`; `check:kiosk`; `check:portal5`; `check:consultation-packet`; `check:performance` | 13/13; 18/18; 46/46; 6/6; 5/5 |
 
 Not rerun in this gate: `review:benchmarks` and the `verify-*.py` scripts, because stage 6 changes no pricing, construction or cut-list code. Not claimed: real RoomPlan captures from a device, Cabinet Studio Exchange on the Mac, Safari, two browsers on different devices (the stale-window guard covers windows of one browser, which share one stored copy), or hardware timing. After each browser run, `docs/development/evidence` was restored and root CSVs were removed.
+
+## CS-660 consolidation readiness (sprint/ui-workspace, 2026-12-11)
+
+The W9 checkpoint is kept as branch `baseline/cs-659-w9-stage6` at `15c9a06`. CS-660 code is in `3427eb6`, `4c0e4ca` and the commit that records this section. All data is synthetic. The fictional job is "Avery Example" at an `example.invalid` address. Browser suites ran one at a time against `dist-preview` built from the final code, in headless Chromium in a Linux container.
+
+**Targeted checks**
+
+| Concern | Command | Result |
+|---|---|---|
+| Truly simultaneous writes | `npm run check:persistence` | **21/21.** Two fresh pages save at the same planned instant (`fireAt`), 12 rounds. With the IndexedDB compare-and-set register: 0 lost, 12/12 single winners, and the loser is offered both versions. Without IndexedDB (fallback: synchronous check): 12/12 rounds lost one write. This is reported, not hidden; it is the residual race on browsers that refuse IndexedDB. |
+| Register rules, provenance, release safeguards, round trips | `npm run check:exchange` | **155/0.** 25 new checks in section 8, plus the one-source check in section 1. Register: token and head rules, including the marker rule for copies written outside the app. Openings from a scan carry per-field standing, captured or assumed; editing a field makes it entered, and the note says "not a field measurement". The application record lists assumed room properties (trim, finishes, floor, ceiling, lights). Release: a measured job is flagged after an apply, with the release record untouched; a job never measured stays open; a released job must be released again; a cabinet over a scanned door is a blocking design check. Round trips: export and normalize, recovery snapshot, alternative duplicate, switching back, re-import with re-apply refused as already applied. |
+| In the app | `npm run check:browser-exchange` | **72/0.** Adds the scanned door's provenance and the note shown in Room details. |
+| Fictional end-to-end job | `npm run check:e2e` | **15/0.** Consultation, then scan intake (Codex fixture), verified tape and laser readings applied to the kitchen, mudroom created from its scan, cabinetry, estimate (`priceQuote`), customer, shop and install drawing sets, components, cut list, hardware and front requests. Release is refused on scan data alone and allowed after entered measurements, a deposit and client approval. Output goes to `review-build/e2e-fictional/`; the stable summary is `docs/development/evidence/e2e-fictional-summary.json` (15480 sell, 135 components, 69 cut parts, 10 sheets, 5 hardware lines, 3 front requests). |
+
+**Found and fixed:** creating a room from a scan dropped the project's earlier application history (`bindRoom`). The fictional job found this; it is now covered in section 8.
+
+**Benchmarks against the consolidated build:** `npm run review:benchmarks`, then `python3 -I docs/development/verify-{cabinetry,construction,furniture,benchmarks,costs}.py review-build/benchmarks`. 0 failures in each (cabinetry 44 checked; bottoms 38/0; 10 cost benchmarks). The outputs were also regenerated at rc1 `3dd352a` in a separate worktree: all 153 files are identical once generated IDs are masked. Pricing, construction and manufacturing output are unchanged by W9 and CS-660.
+
+**Trial merge** with Codex's mobile head `31594d1`: a local worktree, never pushed. No conflicts. tsc clean; `check:portal` clean; `check:exchange` 155/0, with the one-source check reporting `mobile-exchange/` identical to the vendored copy; `check:e2e` 15/0; `check:clock` 114/114. Codex's Node tests: 34 run, 33 pass, 1 skipped. `check-clock-commissioning.mjs` was not run because it needs Miniflare.
+
+**Consolidated regression gate** (final code; every suite exit 0)
+
+| Area | Commands | Results |
+|---|---|---|
+| Types | `npx tsc --noEmit -p .`; `check:portal` | clean; clean |
+| Exchange and end to end | `check:exchange`; `check:e2e` | 155/0; 15/0 |
+| Model and figures | `npm test`; `check:workspace`; `check:costs`; `check:design`; `check:drawings`; `check:failures`; `check:construction`; `check:engineering`; `check:furniture`; `check:release`; `check:job-costing`; `check:pricing-version`; `check:components`; `check:shop-drawing`; `check:phase4`; `check:phase5`; `check:phase6` | passed; 97; 43; 72; 45; 22; 56; 35; 40; 41; 30; 41; 39; 33; 93; 76; 54 |
+| Business and books | `check:business`; `check:audit`; `check:expense-review`; `check:bookkeeping`; `check:clock`; `check:presentation` | 97; 100; 40; 193; 92; 62 |
+| Shell, layout, inspector, usability | `check:shell`; `check:layout`; `check:inspector`; `check:usability` | 131/0; 73/0; 197/0; 0 findings (45 views) |
+| Design, present, no-WebGL, render, rehearsal | `check:browser-design`; `check:browser-present`; `check:browser-2d`; `check:render`; `rehearsal` | 15/15; 25/25; 15/15; 37/37; passed |
+| Saves and storage | `check:browser-exchange`; `check:persistence`; `check:browser`; `check:browser-expenses`; `check:browser-bankrules` | 72/0; 21/21; 16/16 (see below); 9/9; 9/9 |
+| Clock, kiosk, portal, packet, speed | `check:browser-clock`; `check:kiosk`; `check:portal5`; `check:consultation-packet`; `check:performance` | 13/13; 18/18; 46/46; 6/6; 5/5 |
+
+In the gate run, `check:browser` failed 1 of 16: "storage full" read the status bar 500 ms after the change, before the now-asynchronous save had settled. With a longer wait the status was correct. The test now waits for the save to settle like the other browser suites (`.save-status[data-saving]`); rerun twice, 16/16 both times. No product code changed after the gate. After each browser run, `docs/development/evidence` was restored and root CSVs were removed.
+
+Not claimed: device RoomPlan captures, the Mac exchange app, Safari, writes from two different devices (the register serializes windows of one browser profile), and real merges. No branch was merged, nothing was deployed, and no financial or live customer data was touched.

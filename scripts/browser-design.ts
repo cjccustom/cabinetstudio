@@ -30,7 +30,7 @@ async function main() {
   await page.addInitScript(() => { try { if (!sessionStorage.getItem('started')) { sessionStorage.setItem('started', '1'); localStorage.clear(); localStorage.setItem('cabinet-studio.mode', 'design'); } } catch { /* fine */ } });
   await page.goto(file.href);
   await page.waitForTimeout(2000);
-  const project = () => page.evaluate(() => JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? 'null'));
+  const project = async () => { await page.waitForFunction(() => !document.querySelector('.save-status[data-saving]'), undefined, { timeout: 5000 }).catch(() => undefined); return page.evaluate(() => JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? 'null')); };
   const cmd = async (text: string) => {
     await page.keyboard.press('Control+k');
     await page.locator('.cmd-q').fill(text);

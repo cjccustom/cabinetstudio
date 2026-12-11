@@ -87,7 +87,7 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   // ── W2: the design tool row, the view's corner and the status bar ─────────────
   await p.setViewportSize({ width: 1280, height: 800 });
   await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=design]'); await p.waitForTimeout(800);
-  const proj = () => p.evaluate(() => JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? '{}'));
+  const proj = async () => { await p.waitForFunction(() => !document.querySelector('.save-status[data-saving]'), undefined, { timeout: 5000 }).catch(() => undefined); return p.evaluate(() => JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? '{}')); };
   const count = async () => ((await proj()).cabinets ?? []).length;
   ok(await p.locator('.stage .view-tools, .stage .add-toolbar, .stage .issue-bar, .stage .render-view').count() === 0, 'nothing of the old overlays is left over the view');
   ok(await p.locator('.stage .view-corner button').count() === 4, 'the corner holds zoom out, zoom in, frame and reset');
@@ -270,7 +270,7 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   ok((await heads()).includes('How it’s built+'), 'after a reload the next cabinet opens with How it’s built still open');
   const w0 = await p.locator('aside.panel #cab-w').inputValue();
   await p.locator('aside.panel #cab-w').fill('27'); await p.keyboard.press('Enter'); await p.locator('.st-view').click(); await p.waitForTimeout(300);
-  const lastW = () => p.evaluate(() => JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? '{}').cabinets.at(-1).width);
+  const lastW = async () => { await p.waitForFunction(() => !document.querySelector('.save-status[data-saving]'), undefined, { timeout: 5000 }).catch(() => undefined); return p.evaluate(() => JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? '{}').cabinets.at(-1).width); };
   const w1 = await lastW();
   await p.keyboard.press('Control+z'); await p.waitForTimeout(300);
   const w2 = await lastW();
@@ -314,7 +314,7 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   await p.setViewportSize({ width: 1440, height: 900 });
   await p.evaluate(() => localStorage.removeItem('cabinet-studio.project.v1')); await p.reload(); await p.waitForTimeout(2500);
   await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=design]'); await p.waitForTimeout(500);
-  const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? 'null'));
+  const saved = async () => { await p.waitForFunction(() => !document.querySelector('.save-status[data-saving]'), undefined, { timeout: 5000 }).catch(() => undefined); return p.evaluate(() => JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? 'null')); };
   const row = (label: string) => p.locator('[role=treeitem]').filter({ has: p.locator('.ol-label', { hasText: new RegExp(`^${label}$`) }) });
   if ((await p.locator('#left-outline').getAttribute('aria-selected')) !== 'true') await p.locator('#left-outline').click();
   ok(await p.locator('[role=tablist][aria-label="Left panel"] [role=tab]').allInnerTexts().then((t) => t.join('|') === 'Outline|Library|Shop standards'), 'the left panel: Outline | Library | Shop standards');

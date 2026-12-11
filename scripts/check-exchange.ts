@@ -31,7 +31,7 @@ import { samples, mudroom102 } from './review/samples';
 import { copyFileSync, mkdirSync, writeFileSync } from 'fs';
 import { pathToFileURL } from 'url';
 import { decideSave, saveToken } from '../src/model/saveGuard';
-import { headOf, SETTLE_MS } from '../src/model/saveRegister';
+import { headOf } from '../src/model/saveRegister';
 import { patchOpening, provenanceNote } from '../src/model/openingProvenance';
 import { addAlt, switchAlt, activeAltId } from '../src/model/alternatives';
 import { listSnapshots, snapshotProject, takeSnapshot, type KV } from '../src/snapshots';
@@ -538,11 +538,10 @@ const file = (p: string): ExchangeFile => ({ path: p.split('/').pop()!, bytes: n
   // 8. Consolidation (CS-660). 7g opened the folder again, so this section works on its own opening.
   const ws3 = openWorkspace('Scan-to-design exchange', pick(A.root));
   // 8a. The atomic save register's pure parts: the head decided against, and the copy's token
-  const now = 1_000_000;
-  check('save register: a head written through it is decided against while fresh, or while it matches the stored copy',
-    headOf({ token: 'A', at: now - 10 }, 'K', now) === 'A' && headOf({ token: 'A', at: now - SETTLE_MS * 5 }, 'A', now) === 'A');
-  check('save register: an old head that disagrees with the stored copy yields to it (a copy put in place another way); no head → the stored copy',
-    headOf({ token: 'A', at: now - SETTLE_MS - 1 }, 'S', now) === 'S' && headOf(undefined, 'S', now) === 'S' && headOf(undefined, null, now) === null);
+  check('save register: while the stored copy and its marker agree (the app wrote it), the register’s head decides, even ahead of this window’s view',
+    headOf({ token: 'A', at: 1 }, 'K', 'K') === 'A' && headOf({ token: 'A', at: 1 }, 'A', 'A') === 'A');
+  check('save register: a copy written another way (marker disagrees: put in place, older app, cleared) is itself the head; no head → the stored copy',
+    headOf({ token: 'A', at: 1 }, 'S', 'K') === 'S' && headOf({ token: 'A', at: 1 }, null, 'K') === null && headOf({ token: 'A', at: 1 }, 'A', 'K') === 'A' && headOf(undefined, 'S', 'S') === 'S' && headOf(undefined, null, null) === null);
   check('save tokens: equal for equal copies, different for a one-character change, null for none',
     saveToken('{"a":1}') === saveToken('{"a":1}') && saveToken('{"a":1}') !== saveToken('{"a":2}') && saveToken(JSON.stringify(kjob)) !== saveToken(JSON.stringify({ ...kjob, name: kjob.name + ' ' })) && saveToken(null) === null);
 
