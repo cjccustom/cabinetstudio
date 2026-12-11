@@ -11,6 +11,7 @@
 // Pure data, no exchange code: the model checks run it without the browser port.
 import type { Project } from './types';
 import { activeRoomId, roomTabs } from './rooms';
+import { uid } from './defaults';
 
 export interface Location { propertyID: string; floorID: string; roomID: string }
 /** A registry room as identity.json has it (Codex's shape). */
@@ -28,11 +29,15 @@ export interface ExchangeBinding {
 }
 
 export const ID = /^[A-Za-z0-9._:-]{1,128}$/;
+/** The only exchange authority the desktop accepts (Codex's workspace.mjs writes it into identity.json and every manifest). */
+export const AUTHORITY = 'cabinet-studio.desktop';
+/** The id a one-room job reports before it has a stored one. Never kept as a bound room's identity. */
+export const PLACEHOLDER_ROOM = 'room-1';
 export const sameLocation = (a: Location, b: Location) => a.propertyID === b.propertyID && a.floorID === b.floorID && a.roomID === b.roomID;
 const key = (l: Location) => `${l.propertyID}/${l.floorID}/${l.roomID}`;
 
 export type BindingIssue =
-  | { kind: 'project'; message: string }
+  | { kind: 'project' | 'registry'; message: string }
   | { kind: 'unknown' | 'retired' | 'duplicate' | 'renamed' | 'orphan'; roomId: string; message: string };
 
 /** Is this a well-formed location, in Codex's token rules? */
@@ -42,12 +47,51 @@ export function validLocation(l: unknown): l is Location {
 }
 
 /**
+ * Is this registry safe to bind against? Fails closed: anything malformed, foreign or conflicting is a problem.
+ * Mirrors Codex's validateIdentity (workspace-identity.mjs) and adds what the desktop relies on, because Codex's
+ * catalog skips validation when identity.json has no projectID. An empty list means usable.
+ */
+export function validateRegistry(r: unknown): string[] {
+  const reg = r as Registry | null;
+  if (!reg || typeof reg !== 'object') return ['The exchange registry is missing or unreadable.'];
+  const out: string[] = [];
+  if (reg.authority !== AUTHORITY) out.push('The exchange registry was not written by Cabinet Studio Exchange (wrong or missing authority).');
+  if (typeof reg.projectID !== 'string' || !ID.test(reg.projectID)) out.push('The exchange registry has no valid project ID.');
+  if (!Array.isArray(reg.locations)) return [...out, 'The exchange registry has no list of locations.'];
+  const tuples = new Set<string>(), active = new Map<string, number>();
+  reg.locations.forEach((room, i) => {
+    const n = `Location ${i + 1}`;
+    if (!room || typeof room !== 'object') { out.push(`${n} is not a location.`); return; }
+    if (!validLocation(room.location)) { out.push(`${n} has a missing or malformed property, floor or room ID.`); return; }
+    if (![room.propertyName, room.floorName, room.roomName].every((x) => typeof x === 'string' && x.trim())) out.push(`${n} is missing a property, floor or room name.`);
+    if (room.retired !== undefined && typeof room.retired !== 'boolean') out.push(`${n} has an unreadable retired flag.`);
+    const k = key(room.location);
+    if (tuples.has(k)) out.push(`${room.roomName}: the same location is listed twice.`);
+    tuples.add(k);
+    if (room.retired !== true) active.set(room.location.roomID, (active.get(room.location.roomID) ?? 0) + 1);
+  });
+  for (const [roomID, n] of active) if (n > 1) out.push(`Room ${roomID} has ${n} current locations (conflicting registry).`);
+  for (const room of reg.locations) if (room && validLocation(room.location) && !active.has(room.location.roomID)) { out.push(`${room.roomName}: a retired location with no current location for its room.`); break; }
+  return out;
+}
+
+/** The registry, the job and its existing binding agree on authority and project; the reason when they don't. */
+function sameProject(p: Project, registry: Registry): string | undefined {
+  if (!p.projectId) return 'Save the job first: it needs its permanent project ID.';
+  const bad = validateRegistry(registry);
+  if (bad.length) return `The exchange registry can’t be used: ${bad[0]}`;
+  if (registry.projectID !== p.projectId) return 'This exchange workspace belongs to another project.';
+  if (p.exchange && (p.exchange.authority !== AUTHORITY || p.exchange.projectID !== registry.projectID)) return 'This job is already bound to a different exchange project.';
+  return undefined;
+}
+
+/**
  * Bind a desktop room to a registry location. Refused (with the reason) when the registry belongs to another
  * project, the location is retired or malformed, or another room of this job already is that location.
  */
 export function bindRoom(p: Project, roomId: string, registry: Registry, place: RegistryRoom, at = new Date().toISOString()): { project: Project } | { error: string } {
-  if (!p.projectId) return { error: 'Save the job first: it needs its permanent project ID.' };
-  if (!registry.projectID || registry.projectID !== p.projectId) return { error: 'This exchange workspace belongs to another project.' };
+  const wrong = sameProject(p, registry);
+  if (wrong) return { error: wrong };
   if (!roomTabs(p).some((t) => t.id === roomId)) return { error: 'That room is not in this job.' };
   if (!validLocation(place.location)) return { error: 'That location is not a valid exchange location.' };
   const listed = registry.locations.find((r) => sameLocation(r.location, place.location));
@@ -55,10 +99,15 @@ export function bindRoom(p: Project, roomId: string, registry: Registry, place: 
   if (listed.retired) return { error: 'That location is retired in the exchange; pick its current one.' };
   const taken = Object.entries(p.exchange?.rooms ?? {}).find(([id, b]) => id !== roomId && sameLocation(b, listed.location));
   if (taken) return { error: `Another room of this job is already ${listed.roomName}.` };
-  // A one-room job reports 'room-1' until it has a stored id; store it so the binding's key never moves
-  const base: Project = p.roomId || roomId !== activeRoomId(p) ? p : { ...p, roomId };
+  // A one-room job reports the placeholder 'room-1' until it has a stored id. The binding needs a permanent,
+  // unique id, so the room gets one now (the placeholder is never kept as its identity).
+  let base = p, id = roomId;
+  if (roomId === PLACEHOLDER_ROOM) {
+    id = uid('room');
+    base = roomId === activeRoomId(p) ? { ...p, roomId: id } : { ...p, rooms: (p.rooms ?? []).map((r) => (r.id === roomId ? { ...r, id } : r)) };
+  }
   const bound: BoundPlace = { ...listed.location, propertyName: listed.propertyName, floorName: listed.floorName, roomName: listed.roomName, boundAt: at };
-  return { project: { ...base, exchange: { authority: registry.authority ?? p.exchange?.authority ?? '', projectID: registry.projectID, rooms: { ...(p.exchange?.rooms ?? {}), [roomId]: bound } } } };
+  return { project: { ...base, exchange: { authority: AUTHORITY, projectID: registry.projectID!, rooms: { ...(p.exchange?.rooms ?? {}), [id]: bound } } } };
 }
 
 export function unbindRoom(p: Project, roomId: string): Project {
@@ -73,13 +122,18 @@ export function checkBinding(p: Project, registry: Registry): BindingIssue[] {
   const b = p.exchange;
   if (!b) return [];
   const out: BindingIssue[] = [];
-  if (registry.projectID !== b.projectID || (registry.authority && registry.authority !== b.authority)) out.push({ kind: 'project', message: 'This job is bound to a different exchange project than the workspace opened.' });
+  const bad = validateRegistry(registry);
+  if (bad.length) return bad.map((message) => ({ kind: 'registry' as const, message }));
+  if (b.authority !== AUTHORITY || registry.projectID !== b.projectID) out.push({ kind: 'project', message: 'This job is bound to a different exchange project than the workspace opened.' });
   if (b.projectID !== p.projectId) out.push({ kind: 'project', message: 'The binding names another design (its project ID differs from this job’s).' });
+  // Checked against nothing else when the project differs: names and locations would be another project's
+  if (out.length) return out;
   const rooms = new Set(roomTabs(p).map((t) => t.id));
   const seen = new Map<string, string>();
   for (const [roomId, place] of Object.entries(b.rooms)) {
     const listed = registry.locations.find((r) => sameLocation(r.location, place));
-    if (!rooms.has(roomId)) out.push({ kind: 'orphan', roomId, message: `A room that is no longer in this job is still bound to ${place.roomName}.` });
+    if (roomId === PLACEHOLDER_ROOM) out.push({ kind: 'orphan', roomId, message: `${place.roomName} is bound under the temporary room id; unbind it and bind it again to give the room a permanent id.` });
+    else if (!rooms.has(roomId)) out.push({ kind: 'orphan', roomId, message: `A room that is no longer in this job is still bound to ${place.roomName}.` });
     if (!validLocation(place) || !listed) out.push({ kind: 'unknown', roomId, message: `${place.roomName} is not in the exchange registry.` });
     else if (listed.retired) {
       const now = currentLocation(registry, place);
@@ -96,7 +150,8 @@ export function checkBinding(p: Project, registry: Registry): BindingIssue[] {
 
 /** Take the registry's current names for every bound room (the IDs never change). */
 export function refreshNames(p: Project, registry: Registry): Project {
-  if (!p.exchange) return p;
+  // Only from this job's own, valid registry: another project's names are never taken
+  if (!p.exchange || sameProject(p, registry)) return p;
   let changed = false;
   const rooms = Object.fromEntries(Object.entries(p.exchange.rooms).map(([id, b]) => {
     const r = registry.locations.find((x) => sameLocation(x.location, b) && !x.retired);
@@ -110,12 +165,14 @@ export function refreshNames(p: Project, registry: Registry): Project {
 /** Where a retired location's room is now: Codex keeps a moved room's roomID and retires the old tuple, so its
  *  one active location with the same roomID. Offered to the person; never applied on its own. */
 export function currentLocation(registry: Registry, l: Location): RegistryRoom | undefined {
+  if (validateRegistry(registry).length) return undefined;
   const active = registry.locations.filter((r) => !r.retired && r.location.roomID === l.roomID);
   return active.length === 1 ? active[0] : undefined;
 }
 
 /** A suggestion only: the active location whose room name matches this room's name (ignoring case), if exactly one does. */
 export function suggestLocation(roomName: string, registry: Registry, taken: Location[] = []): RegistryRoom | undefined {
+  if (validateRegistry(registry).length) return undefined;
   const n = roomName.trim().toLowerCase();
   const hits = registry.locations.filter((r) => !r.retired && r.roomName.trim().toLowerCase() === n && !taken.some((t) => sameLocation(t, r.location)));
   return hits.length === 1 ? hits[0] : undefined;

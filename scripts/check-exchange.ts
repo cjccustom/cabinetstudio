@@ -14,7 +14,7 @@ import { createHash } from '../src/exchange/node/crypto';
 import { READ_ONLY } from '../src/exchange/node/fs';
 import { openWorkspace, previewReturn, type ExchangeFile } from '../src/exchange/port';
 import { workspace } from '../vendor/mobile-exchange/desktop/workspace.mjs';
-import { bindRoom, checkBinding, currentLocation, refreshNames, suggestLocation, unbindRoom, type Registry } from '../src/model/exchange';
+import { AUTHORITY, bindRoom, checkBinding, currentLocation, refreshNames, suggestLocation, unbindRoom, validateRegistry, type Registry } from '../src/model/exchange';
 import { addRoom, roomTabs, switchRoom } from '../src/model/rooms';
 import { sampleProject } from '../src/model/defaults';
 import { normalize } from '../src/store';
@@ -96,23 +96,29 @@ const file = (p: string): ExchangeFile => ({ path: p.split('/').pop()!, bytes: n
   const by = (name: string, r: Registry = reg) => r.locations.find((x) => x.roomName === name && !x.retired)!;
   let job = normalize({ ...sampleProject(), projectId: expected.projectID } as Project);
   job = addRoom(job, 'Pantry'); job = addRoom(job, 'Mudroom'); job = switchRoom(job, roomTabs(job)[0].id);
-  const [kitchenId, pantryId, mudId] = roomTabs(job).map((t) => t.id);
+  const [kitchenId0, pantryId, mudId] = roomTabs(job).map((t) => t.id);
   const before = JSON.stringify(job);
+  const kitchenId = kitchenId0;
   const priceBefore = priceQuote(job).total;
   check('rooms are never bound by name: a matching name is only a suggestion', suggestLocation('pantry', reg)?.roomName === 'Pantry' && !job.exchange);
   const steps: [string, string][] = [[kitchenId, 'Design room'], [pantryId, 'Pantry'], [mudId, 'Mudroom']];
   for (const [id, name] of steps) { const r = bindRoom(job, id, reg, by(name), '2026-12-11T00:00:00Z'); if ('error' in r) throw new Error(r.error); job = r.project; }
+  // The first room had the placeholder id 'room-1': binding gave it a permanent one (review finding 1)
+  const placeholder = kitchenId;
+  const kitchenNow = roomTabs(job)[0].id;
+  check('the room with the placeholder id gets a permanent unique id when bound, never "room-1"', placeholder === 'room-1' && kitchenNow !== 'room-1' && /^room_/.test(kitchenNow) && !!job.exchange!.rooms[kitchenNow] && !job.exchange!.rooms['room-1'], `${placeholder} → ${kitchenNow}`);
+  steps[0][0] = kitchenNow;
   check('three rooms bound, each to the registry tuple copied exactly', Object.keys(job.exchange!.rooms).length === 3 && steps.every(([id, n]) => { const b = job.exchange!.rooms[id], l = by(n).location; return b.propertyID === l.propertyID && b.floorID === l.floorID && b.roomID === l.roomID; }));
   check('the binding agrees with the registry (no issues)', checkBinding(job, reg).length === 0, JSON.stringify(checkBinding(job, reg)));
   const saved = normalize(JSON.parse(JSON.stringify(job)));
   check('the binding is kept in the project file (saved and opened again)', JSON.stringify(saved.exchange) === JSON.stringify(job.exchange));
-  check('binding changes nothing else in the job (pricing, rooms, cabinets)', priceQuote(job).total === priceBefore && JSON.stringify({ ...job, exchange: undefined }) === JSON.stringify({ ...JSON.parse(before), exchange: undefined }));
+  check('binding changes nothing else in the job (pricing, rooms, cabinets; only the placeholder room id is made permanent)', priceQuote(job).total === priceBefore && JSON.stringify({ ...job, exchange: undefined, roomId: 'room-1' }) === JSON.stringify({ ...JSON.parse(before), exchange: undefined }));
   const tree = buildOutline(job);
   check('the outline groups by floor (Main floor, Lower level) by ID, labelled by name', tree.length === 2 && tree.every((n) => n.kind === 'floor') && tree.map((n) => n.label).join('|') === 'Main floor|Lower level', tree.map((n) => `${n.kind}:${n.label}`).join(' '));
   const err = (r: ReturnType<typeof bindRoom>) => ('error' in r ? r.error : 'bound');
-  check('refused: another project\'s registry', /another project/.test(err(bindRoom(job, kitchenId, { ...reg, projectID: 'CSX-OTHER-001' }, by('Design room')))));
-  check('refused: a location another room already is', /already/.test(err(bindRoom(job, kitchenId, reg, by('Pantry')))));
-  check('refused: a location the registry doesn\'t have', /not in the exchange registry/.test(err(bindRoom(job, kitchenId, reg, { ...by('Pantry'), location: { ...by('Pantry').location, roomID: 'made-up-room' } }))));
+  check('refused: another project\'s registry', /another project/.test(err(bindRoom(job, kitchenNow, { ...reg, projectID: 'CSX-OTHER-001' }, by('Design room')))));
+  check('refused: a location another room already is', /already/.test(err(bindRoom(job, kitchenNow, reg, by('Pantry')))));
+  check('refused: a location the registry doesn\'t have', /not in the exchange registry/.test(err(bindRoom(job, kitchenNow, reg, { ...by('Pantry'), location: { ...by('Pantry').location, roomID: 'made-up-room' } }))));
   check('refused: a room that is not in this job', /not in this job/.test(err(bindRoom(job, 'room-nowhere', reg, by('Pantry')))));
   // The registry changed on the Mac: the pantry renamed, the mudroom moved to the main floor (Codex's edit-room)
   const edited = { ...expected.edited.catalog, projectID: expected.projectID } as Registry;
@@ -124,13 +130,98 @@ const file = (p: string): ExchangeFile => ({ path: p.split('/').pop()!, bytes: n
   const moved = bindRoom(renamed, mudId, edited, now);
   check('the moved room is offered its current location (same room ID) and binds to it when asked', now.floorName === 'Main floor' && now.location.roomID === job.exchange!.rooms[mudId].roomID && !('error' in moved) && checkBinding(moved.project, edited).length === 0);
   check('refused: binding to a retired location', /retired/.test(err(bindRoom(job, mudId, edited, edited.locations.find((r) => r.retired)!))));
-  const unbound = unbindRoom(unbindRoom(unbindRoom(job, kitchenId), pantryId), mudId);
+  const unbound = unbindRoom(unbindRoom(unbindRoom(job, kitchenNow), pantryId), mudId);
   check('unbinding every room leaves no exchange data in the file', unbound.exchange === undefined);
   const plain = normalize(sampleProject());
   check('a job never bound is unchanged: no exchange field, and the outline shows rooms at the top as before', plain.exchange === undefined && buildOutline(plain).every((n) => n.kind === 'room'));
   check('the binding is marked private: it can never pass the customer package check', privateFields({ job: { exchange: job.exchange } }).length === 1);
   const removed = { ...job, rooms: (job.rooms ?? []).filter((r) => r.id !== mudId) } as Project;
   check('a bound room taken out of the job is reported, not silently dropped', checkBinding(removed, reg).some((i) => i.kind === 'orphan'));
+}
+
+// 5. Review findings at 5aa9dac: permanent room identity; authority and project enforced everywhere; fail closed
+{
+  const reg = { ...expected.catalog, projectID: expected.projectID } as Registry;
+  const by = (name: string, r: Registry = reg) => r.locations.find((x) => x.roomName === name && !x.retired)!;
+  const err = (r: ReturnType<typeof bindRoom>) => ('error' in r ? r.error : 'bound');
+  // A one-room job: no stored room id at all
+  const one = normalize({ ...sampleProject(), projectId: expected.projectID } as Project);
+  const placeholder = roomTabs(one)[0].id;
+  const b1 = bindRoom(one, placeholder, reg, by('Design room'));
+  const id1 = 'error' in b1 ? '' : b1.project.roomId!;
+  check('one-room job: binding stores a new permanent unique room id (not the "room-1" placeholder)', placeholder === 'room-1' && !one.roomId && /^room_/.test(id1) && !('error' in b1) && Object.keys(b1.project.exchange!.rooms).join() === id1 && roomTabs(b1.project)[0].id === id1, id1);
+  const b2 = bindRoom(one, placeholder, reg, by('Design room'));
+  check('…and two jobs bound the same way get different ids (unique, not derived)', !('error' in b2) && b2.project.roomId !== id1);
+  const again = 'error' in b1 ? one : bindRoom(unbindRoom(b1.project, id1), id1, reg, by('Design room'));
+  check('…unbinding and binding again keeps the permanent id', !('error' in again) && 'project' in again && again.project.roomId === id1 && !!again.project.exchange!.rooms[id1]);
+  // 'room-1' stored on a room that isn't on screen (a job made multi-room before binding)
+  let multi = addRoom(one, 'Pantry');
+  const bm = bindRoom(multi, 'room-1', reg, by('Design room'));
+  const offId = 'error' in bm ? '' : Object.keys(bm.project.exchange!.rooms)[0];
+  check('a room off screen with the placeholder id is given a permanent id too', !('error' in bm) && offId !== 'room-1' && (bm.project.rooms ?? []).some((r) => r.id === offId) && !(bm.project.rooms ?? []).some((r) => r.id === 'room-1'));
+  multi = 'error' in bm ? multi : bm.project;
+  const legacy = { ...one, exchange: { authority: AUTHORITY, projectID: expected.projectID, rooms: { 'room-1': { ...by('Design room').location, propertyName: 'Primary property', floorName: 'Main floor', roomName: 'Design room', boundAt: 'x' } } } } as Project;
+  check('a file bound under the placeholder (stage 2 preview) is reported for rebinding', checkBinding(legacy, reg).some((i) => i.kind === 'orphan' && /temporary room id/.test(i.message)));
+
+  // Authority and project identity: binding, name refresh, current location, suggestions, checks
+  const bound = 'error' in b1 ? one : b1.project;
+  const foreignAuth = { ...reg, authority: 'someone.else' } as Registry;
+  const otherProject = { ...reg, projectID: 'CSX-OTHER-001', locations: reg.locations.map((r) => ({ ...r, roomName: r.roomName + ' (other)' })) } as Registry;
+  check('binding refused: a registry with another authority', /authority/.test(err(bindRoom(one, placeholder, foreignAuth, by('Design room')))));
+  check('binding refused: a registry with no authority', /authority/.test(err(bindRoom(one, placeholder, { ...reg, authority: undefined }, by('Design room')))));
+  check('binding refused: a job already bound to another exchange project, even if its project ID is changed to match', /already bound to a different/.test(err(bindRoom({ ...bound, projectId: 'CSX-OTHER-001' }, id1, otherProject, otherProject.locations[0]))));
+  check('binding refused: a binding with another authority in the file', /already bound to a different/.test(err(bindRoom({ ...bound, exchange: { ...bound.exchange!, authority: 'someone.else' } }, id1, reg, by('Design room')))));
+  check('name refresh ignores another project\'s registry (its names are never taken)', refreshNames(bound, otherProject) === bound);
+  check('name refresh ignores a registry with another authority', refreshNames(bound, { ...foreignAuth, locations: otherProject.locations.map((r, i) => ({ ...r, location: reg.locations[i].location })) }) === bound);
+  const cb = checkBinding(bound, otherProject);
+  check('checking against another project reports only that (no rename or move taken from it)', cb.length >= 1 && cb.every((i) => i.kind === 'project'), JSON.stringify(cb));
+  check('checking against a registry with another authority fails', checkBinding(bound, foreignAuth).some((i) => i.kind === 'registry'));
+
+  // Malformed, foreign and conflicting registries fail closed (model)
+  const L = reg.locations[0], M = reg.locations[1];
+  const bad: [string, unknown][] = [
+    ['not an object', null],
+    ['no authority', { ...reg, authority: undefined }],
+    ['another authority', foreignAuth],
+    ['no project ID', { ...reg, projectID: undefined }],
+    ['a malformed project ID', { ...reg, projectID: 'has spaces/slash' }],
+    ['locations not a list', { ...reg, locations: {} }],
+    ['a null location', { ...reg, locations: [...reg.locations, null] }],
+    ['a malformed location ID', { ...reg, locations: [{ ...L, location: { ...L.location, roomID: 'bad id' } }, ...reg.locations.slice(1)] }],
+    ['a missing floor ID', { ...reg, locations: [{ ...L, location: { propertyID: L.location.propertyID, roomID: L.location.roomID } }, ...reg.locations.slice(1)] }],
+    ['a missing name', { ...reg, locations: [{ ...L, roomName: '' }, ...reg.locations.slice(1)] }],
+    ['the same location twice', { ...reg, locations: [...reg.locations, { ...L, roomName: 'Copy' }] }],
+    ['two current locations for one room', { ...reg, locations: [...reg.locations, { ...M, location: { ...M.location, floorID: 'another-floor' } }] }],
+    ['a retired location with no current one', { ...reg, locations: [{ ...L, retired: true }, ...reg.locations.slice(1)] }],
+    ['an unreadable retired flag', { ...reg, locations: [{ ...L, retired: 'yes' }, ...reg.locations.slice(1)] }],
+  ];
+  const leaks = bad.filter(([, r]) => {
+    const R = r as Registry;
+    const ok = validateRegistry(r).length > 0;
+    const refused = (() => { try { return 'error' in bindRoom(one, placeholder, R, L); } catch { return true; } })();
+    const quiet = (() => { try { return !suggestLocation('Design room', R) && !currentLocation(R, L.location); } catch { return true; } })();
+    return !(ok && refused && quiet);
+  }).map(([n]) => n);
+  check(`${bad.length} malformed, foreign or conflicting registries are refused for binding, suggestions and current locations`, !leaks.length, leaks.join(', '));
+  check('…and the good registry is accepted', validateRegistry(reg).length === 0);
+
+  // Fail closed in the port: identity.json edited by hand (Codex's catalog skips checks without a project ID)
+  const base = pick(expected.root);
+  const swap = (f: (id: Record<string, unknown>) => unknown) => base.map((x) => x.path.endsWith('/identity.json') ? { ...x, bytes: new TextEncoder().encode(JSON.stringify(f(JSON.parse(new TextDecoder().decode(x.bytes))))) } : x);
+  const noProject = openWorkspace('Alder Kitchen exchange', swap((id) => ({ ...id, projectID: undefined })));
+  check('port: a registry without a project ID is refused (Codex\'s catalog alone would accept it)', noProject.problems.length > 0, noProject.problems.join(' / '));
+  check('…and a return cannot be previewed against it', !attempt(() => previewReturn(file(join(out, 'returns', 'visit-2.csx')))).ok);
+  const conflicting = openWorkspace('Alder Kitchen exchange', swap((id) => ({ ...id, locations: [...(id.locations as unknown[]), { ...M, location: { ...M.location, floorID: 'another-floor' } }] })));
+  check('port: a conflicting registry is refused', conflicting.problems.length > 0, conflicting.problems.join(' / '));
+  const foreignAuthority = openWorkspace('Alder Kitchen exchange', swap((id) => ({ ...id, authority: 'someone.else' })));
+  check('port: a registry from another authority is refused', foreignAuthority.problems.length > 0);
+  const notJson = openWorkspace('Alder Kitchen exchange', base.map((x) => x.path.endsWith('/identity.json') ? { ...x, bytes: new TextEncoder().encode('{not json') } : x));
+  check('port: an unreadable registry is refused', notJson.problems.length > 0);
+  const smuggled = openWorkspace('Alder Kitchen exchange', [...base, { path: 'Alder Kitchen exchange/Approved Returns/foreign.csx', bytes: new Uint8Array(readFileSync(join(out, 'returns', 'foreign.csx'))) }]);
+  check('port: another project\'s package in the archive is refused, not listed', smuggled.problems.some((p) => /another project/.test(p)) && smuggled.returns.every((r) => r.packageID !== 'foreign'), smuggled.problems.join(' / '));
+  const good = openWorkspace('Alder Kitchen exchange', base);
+  check('…opening the good folder again clears the refusal; previews work', !good.problems.length && attempt(() => previewReturn(file(join(out, 'returns', 'visit-2.csx')))).ok);
+  check('port: a return for another project is refused on preview', !attempt(() => previewReturn(file(join(out, 'returns', 'foreign.csx')))).ok);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

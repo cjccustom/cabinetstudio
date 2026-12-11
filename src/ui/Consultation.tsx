@@ -167,7 +167,7 @@ function Review() {
                   })}
                 </tbody>
               </table>
-              {issues.filter((i) => i.kind === 'project' || i.kind === 'orphan').map((i) => <p key={i.message} className="warn-text">{i.message}{'roomId' in i && <> <button className="mini" onClick={() => commit((p) => unbindRoom(p, i.roomId))}>Remove</button></>}</p>)}
+              {issues.filter((i) => i.kind === 'project' || i.kind === 'registry' || i.kind === 'orphan').map((i) => <p key={i.message} className="warn-text">{i.message}{'roomId' in i && <> <button className="mini" onClick={() => commit((p) => unbindRoom(p, i.roomId))}>Remove</button></>}</p>)}
               <p className="hint">Binding is by the exchange’s IDs, never by name: a name match is only offered. Locations are added, renamed and moved in Cabinet Studio Exchange.</p>
 
               <h4>Issued revisions</h4>

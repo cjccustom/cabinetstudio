@@ -17,9 +17,10 @@ import { inspect, type Manifest, type ReviewResult, type Scan, type Visit } from
 import type { Registry, RegistryRoom } from '../../vendor/mobile-exchange/desktop/workspace-identity.mjs';
 import { workspace } from '../../vendor/mobile-exchange/desktop/workspace.mjs';
 import { add, mount, readdirSync, existsSync } from './node/fs';
+import { AUTHORITY, validateRegistry } from '../model/exchange';
 
 /** The desktop's authority in package manifests (workspace.mjs `authority`; it isn't exported there). */
-export const AUTHORITY = 'cabinet-studio.desktop';
+export { AUTHORITY };
 const ROOT = '/workspace';
 const PICKED = '/picked';
 /** A package or folder larger than this is refused before it is read (Codex's per-package limit). */
@@ -50,6 +51,9 @@ export interface ExchangeWorkspace {
 export interface ReturnPreview extends ReviewResult { issuedRevisionID: string; file: string }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** The workspace opened last, as checked: previews are refused unless it opened cleanly. */
+let opened: { projectID: string } | null = null;
+const foreign = (m: { project?: { id?: string; authority?: string } }, projectID?: string) => m.project?.authority !== AUTHORITY || !projectID || m.project?.id !== projectID;
 const csx = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.csx')).sort() : []);
 
 /**
@@ -58,6 +62,7 @@ const csx = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((n) => n
  */
 export function openWorkspace(name: string, picked: ExchangeFile[]): ExchangeWorkspace {
   const total = picked.reduce((n, f) => n + f.bytes.length, 0);
+  opened = null;
   if (total > MAX_BYTES) return { name, locations: [], issued: [], returns: [], problems: ['This folder is larger than 256 MB; open it in Cabinet Studio Exchange.'] };
   const strip = (p: string) => { const parts = p.split('/').filter(Boolean); return parts.length > 1 && parts[0] === name ? parts.slice(1).join('/') : parts.join('/'); };
   mount(picked.map((f) => ({ path: `${ROOT}/${strip(f.path)}`, bytes: f.bytes })));
@@ -65,10 +70,13 @@ export function openWorkspace(name: string, picked: ExchangeFile[]): ExchangeWor
   let registry: Registry = { locations: [] };
   try { registry = workspace(ROOT, 'catalog'); } catch (e) { problems.push(message(e)); }
   if (!existsSync(`${ROOT}/identity.json`) && !problems.length) problems.push('This folder has no identity.json: it is not a Cabinet Studio exchange workspace, or nothing has been issued from it yet.');
+  // Fail closed on the registry itself (Codex's catalog doesn't validate one without a project ID)
+  else if (!problems.length) problems.push(...validateRegistry(registry));
   const issued: IssuedRevision[] = [];
   for (const file of csx(`${ROOT}/Issued`)) {
     try {
       const { manifest: m, fingerprint } = inspect(`${ROOT}/Issued/${file}`);
+      if (m.direction !== 'project' || foreign(m, registry.projectID)) { problems.push(`${file}: issued for another project or authority.`); continue; }
       issued.push({ file, revisionID: m.projectRevisionID, previousRevisionID: m.previousProjectRevisionID ?? null, createdAt: m.createdAt, fingerprint,
         phase: m.phase, head: false, rooms: m.snapshot?.rooms.length ?? 0, documents: m.assets.filter((a) => ['proposal', 'drawings'].includes(a.role)).map((a) => ({ role: a.role, title: a.title })) });
     } catch (e) { problems.push(`${file}: ${message(e)}`); }
@@ -84,10 +92,12 @@ export function openWorkspace(name: string, picked: ExchangeFile[]): ExchangeWor
   for (const file of csx(`${ROOT}/Approved Returns`)) {
     try {
       const { manifest: m, fingerprint } = inspect(`${ROOT}/Approved Returns/${file}`);
+      if (m.direction === 'project' || foreign(m, registry.projectID)) { problems.push(`${file}: a return for another project or authority is in the archive.`); continue; }
       returns.push({ file, fingerprint, packageID: m.packageID, createdAt: m.createdAt, projectRevisionID: m.projectRevisionID, visits: m.visits, scans: m.scans, photos: m.sitePhotos?.length ?? 0 });
     } catch (e) { problems.push(`${file}: ${message(e)}`); }
   }
   returns.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  if (!problems.length && registry.projectID) opened = { projectID: registry.projectID };
   return { name, projectID: registry.projectID, locations: registry.locations ?? [], issued, returns, problems };
 }
 
@@ -97,10 +107,12 @@ export function openWorkspace(name: string, picked: ExchangeFile[]): ExchangeWor
  */
 export function previewReturn(file: ExchangeFile): ReturnPreview {
   if (file.bytes.length > MAX_BYTES) throw new Error('This package is larger than 256 MB; open it in Cabinet Studio Exchange.');
+  if (!opened) throw new Error('Open a valid exchange folder first: returns are only checked against a workspace that opened without problems.');
   const name = file.path.split('/').pop() || 'return.csx';
   const path = `${PICKED}/${name}`;
   add(path, file.bytes);
   const result = workspace(ROOT, 'review', path);
+  if (foreign(result, opened.projectID)) throw new Error('This return belongs to another project or authority.');
   const issuedRevisionID = (inspect(result.issuedPath).manifest as Manifest).projectRevisionID;
   return { ...result, issuedRevisionID, file: name };
 }
