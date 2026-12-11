@@ -91,5 +91,6 @@
   "select:Add to": "Design left panel › Library › Adds to (W5; #lib-wall, kept per device)",
   "tab:Cabinet": "W6: Design's right panel is the inspector only; a picked cabinet's fields show there with no tab to choose",
   "tab:Cut list": "W6: Shop stage tab Cut lists (Design's Cut list tab duplicated its Parts from the design); inspector Whole job › Cut list for this job…",
-  "input:text:—": "W6: Shop › Orders › release site measurements; each input is now named \"<measure>, measured on site\" instead of by its — placeholder"
+  "input:text:—": "W6: Shop › Orders › release site measurements; each input is now named \"<measure>, measured on site\" instead of by its — placeholder",
+  "button:Rendering tab": "W7: renamed \"Go to Present\" (the screen is called Present in the shell); same action, opens Project › Present"
 }

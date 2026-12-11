@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { committed, fileProbe } from './persist';
 const out = process.argv[2];
 let pass = 0, fail = 0;
 const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
@@ -192,8 +193,10 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
   ok((await widths()).left === 0 && (await prefsNow()).leftOpen === false, '[ folds the left panel and keeps that');
   await p.keyboard.press(']'); await p.waitForTimeout(300);
   ok((await widths()).right === 0 && (await widths()).stage === 1280 - 48, '] folds the right panel: the view takes the width');
+  // W8 (CS-658): reload only once the choice is committed to the browser's storage (read from a second page)
+  const foldCommit = await committed(p.context(), 'cabinet-studio.workspace.v1', (v) => !!v && JSON.parse(v).leftOpen === false && JSON.parse(v).rightOpen === false, 5000, fileProbe());
   await p.reload(); await p.waitForTimeout(2500);
-  ok((await widths()).left === 0 && (await widths()).right === 0, 'folded panels stay folded after a reload');
+  ok(foldCommit.ok && (await widths()).left === 0 && (await widths()).right === 0, `folded panels stay folded after a reload (committed in ${foldCommit.ms} ms)`);
   await p.click('.panel-toggle.left'); await p.click('.panel-toggle.right'); await p.waitForTimeout(300);
   ok((await widths()).left === 232 && (await widths()).right === 300, 'the toolbar buttons open them again');
   // Drag a divider; the width is kept; double-click goes back to automatic
@@ -475,14 +478,20 @@ const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.lo
     ok(await p.getByRole('menuitem', { name: /Keyboard shortcuts/ }).count() === 1, 'File menu lists Keyboard shortcuts (with its key)');
     await p.keyboard.press('Escape'); await p.waitForTimeout(200);
     // Presenting: Delete, Undo, ⌘K and ? do nothing behind the customer's view
+    // Start from the sample kitchen (earlier checks may leave a blank job), so there is something to protect
+    await p.locator('.file-menu button').first().click(); await p.getByRole('menuitem', { name: /New job/ }).click();
+    await p.getByRole('button', { name: 'Sample kitchen' }).click(); await p.waitForTimeout(800);
+    await p.click('.rail [data-ws=project]'); await p.click('[role=tab][data-mode=design]'); await p.waitForTimeout(400);
     await p.locator('#left-outline').click().catch(() => undefined); await p.waitForTimeout(200);
-    await row('B2').click(); await p.waitForTimeout(200);
-    const before = (await proj()).cabinets.length;
+    const cabCount = () => p.evaluate(() => { try { return (JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? '{}').cabinets ?? []).length as number; } catch { return -1; } });
+    await p.locator('[role=treeitem][data-key^="c:"]').first().click(); await p.waitForTimeout(200);
+    const before = await cabCount();
     await p.locator('.file-menu button').first().click(); await p.getByRole('menuitem', { name: /Present to the client/ }).click(); await p.waitForTimeout(800);
     for (const k of ['Delete', 'Backspace', ctrlish ? 'Control+z' : 'Meta+z', ctrlish ? 'Control+k' : 'Meta+k', '?', 'a', 'h']) { await p.keyboard.press(k); await p.waitForTimeout(80); }
     ok(await p.locator('[aria-modal=true], .cmd, .pop-panel:not([hidden])').count() === 0, 'while presenting, no shop dialog, search or palette opens from a key');
     await p.keyboard.press('Escape'); await p.waitForTimeout(500);
-    ok((await proj()).cabinets.length === before && await p.locator('.topbar').count() === 1, `while presenting, Delete and Undo left the design alone (${before} cabinets)`);
+    const after = await cabCount();
+    ok(before > 0 && after === before && await p.locator('.topbar').count() === 1, `while presenting, Delete and Undo left the design alone (${before} → ${after} cabinets)`);
   }
 
   // No horizontal page overflow at 1280 / 1440 / 1024 in Design
