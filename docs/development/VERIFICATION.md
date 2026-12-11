@@ -518,3 +518,29 @@ Review fixes after 5aa9dac committed at `0cff284`; stages 4–5 at `033bf87`. Ba
 | Shell, layout, usability | `check:shell`; `check:layout`; `check:usability` | 131/0; 73/0; 0 findings (45 views) |
 
 Not claimed: real RoomPlan captures from a device, Cabinet Studio Exchange on the Mac, Safari folder picking, or hardware timing. The fitted alignment is the desktop's estimate and is never saved. Each browser suite ran alone against `dist-preview`.
+
+## CS-659 W9 stage 6: revision-based conflict protection and scan-to-design (sprint/ui-workspace, 2026-12-11)
+
+Code at `db3d9a1`. Codex's modules from `31594d1` are used unchanged. All data is synthetic: the "Scan-to-design exchange" fixture is made by Codex's `workspace.mjs`, with a fictional project and field tech. Browser suites ran one at a time against `dist-preview` built from `db3d9a1`; headless Chromium in a Linux container, not the owner's hardware.
+
+**Targeted checks (stage 6)**
+
+| Check | Command | Result |
+|---|---|---|
+| Conflict protection and apply (Node, browser shims) | `npm run check:exchange` | **130 passed, 0 failed.** 43 new checks: the save-guard decisions; the room-state digest moves with each of 14 room fields, slopes and settings, and with nothing else; the update workflow; the new-room workflow; conflicts; the guard cases; reference-only scans. The update workflow covers: Codex requires reasons; manual readings and estimates are refused; applying takes exactly the chosen verified readings with cabinets kept; provenance; release untouched; the receipt undoes exactly and is refused after a later change; only the room and the record differ; duplicate, stale, project switch, room switch, other-window and tampered applies are refused; the overlay cache is recomputed. The guard cases are a duplicate binding, a retired location, a foreign authority, the placeholder ID, a malformed location, a conflicting binding, a malformed registry and a stale folder |
+| Stale windows | `npm run check:persistence` | **19/19** (9 earlier, 10 new): a stale window's change doesn't save over the newer copy; both choices are offered; the work is kept in recovery; "Use the newer version" loses nothing; normal saving resumes; a second conflict in the other direction is handled; "Keep this window's" overwrites only when confirmed |
+| In the app | `npm run build:preview`; `npm run check:browser-exchange` | **70/0** (48 earlier, 22 new). Covers: the update preview (Apply disabled, Codex's message, the options, the manual reading disabled); before and after for dimensions and walls; the apply; cabinets kept; provenance; release untouched; Undo and Redo byte for byte; a preview made stale by a change refuses, and is allowed again back at the exact revision; another window's save refuses until a version is chosen; a new room from the mudroom scan is created, bound and recorded with estimated size and door, and removed by one Undo; the unresolved capture stays reference-only |
+
+**Consolidated W9 regression gate** (every suite passed, exit 0)
+
+| Area | Commands | Results |
+|---|---|---|
+| Types | `npx tsc --noEmit -p .`; `check:portal` | clean; clean |
+| Model and figures | `npm test`; `check:workspace`; `check:costs`; `check:design`; `check:drawings`; `check:failures`; `check:construction`; `check:engineering`; `check:furniture`; `check:release`; `check:job-costing`; `check:pricing-version`; `check:components`; `check:shop-drawing`; `check:phase4`; `check:phase5`; `check:phase6` | passed; 97/0; 43/0; 72; 45; 22; 56/0; 35/0; 40/0; 41/0; 30; 41/0; 39; 33; 93; 76; 54 |
+| Business and books | `check:business`; `check:audit`; `check:expense-review`; `check:bookkeeping`; `check:clock`; `check:presentation` | 97; 100; 40; 193; 92; 62 |
+| Shell, layout, inspector, usability | `check:shell`; `check:layout`; `check:inspector`; `check:usability` | 131/0; 73/0; 197/0; 0 findings (45 views) |
+| Design, present, no-WebGL, render, rehearsal | `check:browser-design`; `check:browser-present`; `check:browser-2d`; `check:render`; `rehearsal` | 15/15; 25/25; 15/15; 37/37; passed |
+| Saves and storage | `check:browser`; `check:persistence`; `check:browser-expenses`; `check:browser-bankrules` | 16/16; 19/19; 9/9; 9/9 |
+| Clock, kiosk, portal, packet, speed | `check:browser-clock`; `check:kiosk`; `check:portal5`; `check:consultation-packet`; `check:performance` | 13/13; 18/18; 46/46; 6/6; 5/5 |
+
+Not rerun in this gate: `review:benchmarks` and the `verify-*.py` scripts, because stage 6 changes no pricing, construction or cut-list code. Not claimed: real RoomPlan captures from a device, Cabinet Studio Exchange on the Mac, Safari, two browsers on different devices (the stale-window guard covers windows of one browser, which share one stored copy), or hardware timing. After each browser run, `docs/development/evidence` was restored and root CSVs were removed.

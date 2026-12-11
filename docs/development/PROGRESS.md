@@ -731,3 +731,18 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **Tests:** see VERIFICATION.md "CS-659 W9 review fixes and stages 4–5": `check:exchange` 87/0; `check:browser-exchange` 48/0; `check:shell` 131/0; `check:layout` 73/0; `check:usability` 0; `check:presentation` 62; `check:render` 37/37; `check:workspace` 97/0; `npm test`; `check:costs` 43/0; `check:design` 72; tsc clean.
 - **Not verified:** real device scans and returns, the Mac exchange app, Safari.
 - **Next action:** coordinated review of stages 4–5 with Codex. Do not build scan-to-design apply (stage 6) before revision-based conflict protection (decision 5) is designed and accepted.
+
+## 2026-12-11: W9 stage 6 (CS-659): revision-based conflict protection, then scan-to-design; owner provisionally accepted stages 4–5 at 606dc0e
+
+- **Last safe commit:** the commit that records this entry (code `db3d9a1`, as-built notes after it). Pushed to `sprint/ui-workspace`; not merged or deployed. No financial changes; the exchange flag is off by default; no live synchronisation.
+- **Changed files:**
+  - **New:** src/model/saveGuard.ts, src/exchange/roomState.ts, src/exchange/apply.ts, src/ui/ScanApply.tsx, vendor/mobile-exchange/scan-to-design/room-application.d.mts.
+  - **Changed source:** src/store.ts (stale-window guard, keep/take actions), src/ui/SaveStatus.tsx (the choice), src/model/exchange.ts (ScanApplication provenance; unbinding keeps the history), src/exchange/reference.ts (bare location for Codex's field reader; ISSUE_TEXT exported), src/ui/SiteReference.tsx (update and new-room entry points), src/ui/consult.ts (lazy apply modules), src/styles.css.
+  - **Checks and fixture:** scripts/exchange/make-workspace.mjs ("Scan-to-design exchange"), scripts/check-exchange.ts (section 7), scripts/check-persistence.ts, scripts/browser-exchange.ts (section 4; stage 5 assertions updated).
+  - **Docs:** IMPLEMENTATION-PLAN (stage 6 as built), W9-JOINT-PLAN (decision 5), ISSUE-REGISTER (CS-659), VERIFICATION.
+- **Tests:** targeted: `check:exchange` 130/0, `check:persistence` 19/19, `check:browser-exchange` 70/0. The consolidated W9 gate passed throughout: see VERIFICATION.md "CS-659 W9 stage 6".
+- **Found and fixed while testing:**
+  - the Design panel passed the bound place, with its names, as Codex's location, so no field readings matched. This also affected stage 5's raw-readings fallback;
+  - the preview was keyed on an object rebuilt every render, so it silently followed the live job and could never be stale.
+- **Not verified:** device captures, the Mac exchange app, Safari, cross-device editing.
+- **Next action:** independent review of stage 6. Not to be started without the owner's decision: scanned openings on existing rooms, non-rectangular rooms, any sync adapter, merge or deployment.
