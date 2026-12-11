@@ -701,3 +701,10 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **Tests:** see VERIFICATION.md "CS-654 W8". `check:performance` 5/0 (4/5 before); `check:persistence` (20 rounds) 9/0; `check:workspace` 97/0; storage suites 9/9, 9/9, 15/15, 16/16; node suites and verify-*.py unchanged.
 - **Not verified:** timings on the owner's hardware; Safari and iPad storage behaviour.
 - **Next action:** consolidated regression gate and desktop release candidate notes; W9 joint plan for review.
+
+## 2026-12-11: CS-654 consolidated regression gate and desktop release candidate
+
+- **Last safe commit:** the commit that records this entry; it is the release candidate SHA. Pushed to `sprint/ui-workspace`; not merged or deployed. No financial changes.
+- **Changed files:** scripts/check-render.ts (http, committed-write wait); docs VERIFICATION.md (gate), ISSUE-REGISTER.md (CS-654 status), ui-workspace/RELEASE-CANDIDATE.md (new), ui-workspace/W9-JOINT-PLAN.md (new, plan only), ui-workspace/IMPLEMENTATION-PLAN.md.
+- **Tests:** every suite listed in VERIFICATION.md "CS-654 consolidated regression gate" passed; `check:render` failed once (harness race on file://), was converted and passed 37/37.
+- **Next action:** independent review of W6–W8, the release candidate and the W9 joint plan. W9 is not to be implemented before that review. Merge and deployment need the owner's explicit approval.

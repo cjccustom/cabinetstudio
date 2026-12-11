@@ -469,3 +469,22 @@ Code: `0585be5` (the shell suite's move to http is in the verification commit). 
 | Benchmarks | `npm run review:benchmarks` then `python3 -I docs/development/verify-{cabinetry,construction,furniture,benchmarks,costs}.py review-build/benchmarks` | 0 failures in each; 38 bottom totals; 10 cost benchmarks |
 | Caches and identity | `npm run check:workspace` | **97 passed, 0 failed** (88 at W7): cached sheet layouts equal an uncached run; a changed job is re-packed; kept layouts are read-only; layout issues repeat exactly; same-named floors stay two groups; a rename keeps row keys; 11 look-alike or long IDs give 11 keys; IDs that already fit are their own keys; keys are stable; `Shift+click` on the sheet |
 | Types | `npx tsc --noEmit -p .` | clean |
+
+### CS-654 consolidated regression gate (W1–W8 desktop release candidate)
+
+Build: `npm run build:preview` from `0585be5` (no application code changed after it; later commits change only checks and docs). Browser suites run one at a time. Synthetic data only; headless Chromium in a Linux container, not the owner's hardware.
+
+| Check | Command | Result |
+|---|---|---|
+| Types | `npx tsc --noEmit -p .`; `npm run check:portal` | clean; clean |
+| Model and figures | `npm test`; `check:workspace`; `check:costs`; `check:design`; `check:drawings`; `check:failures`; `check:construction`; `check:engineering`; `check:furniture`; `check:release`; `check:job-costing`; `check:pricing-version`; `check:components`; `check:shop-drawing`; `check:phase4`; `check:phase5`; `check:phase6` | passed; 97/0; 43/0; 72; 45; 22; 56/0; 35/0; 40/0; 41/0; 30; 41/0; 39; 33; 93; 76; 54 |
+| Business and books | `check:business`; `check:audit`; `check:expense-review`; `check:bookkeeping`; `check:clock`; `check:presentation` | 97; 100; 40; 193; 92; 62 |
+| Benchmarks | `npm run review:benchmarks`; `python3 -I docs/development/verify-{cabinetry,construction,furniture,benchmarks,costs}.py review-build/benchmarks` | 0 failures in each; 38 bottom totals; 10 cost benchmarks |
+| Shell and layout | `check:shell` (×3); `check:layout` (snapshot) | 131/0 three times; **73 passed, 0 failed** (all W6–W7 names mapped; view 700×690 at 1280×800, 1% covered) |
+| Inspector, usability | `check:inspector`; `check:usability` | 197/0; 0 findings (45 views) |
+| Design, present, no-WebGL, render, rehearsal | `check:browser-design`; `check:browser-present`; `check:browser-2d`; `check:render`; `rehearsal` | 15/15; 25/25; 15/15; **37/37** after conversion (see below); passed |
+| Saves and storage | `check:browser`; `check:persistence`; `check:browser-expenses`; `check:browser-bankrules` | 16/16; 9/9; 9/9; 9/9 |
+| Clock, kiosk, portal, packet | `check:browser-clock`; `check:kiosk`; `check:portal5`; `check:consultation-packet` | 13/13; 18/18; 46/46; 6/6 |
+| Speed | `check:performance` (W8); `bench` | 5/0; ran (sample kitchen quote 8.5 ms, 55-cabinet stress 22.1 ms) |
+
+**One failure in the gate, a harness defect, fixed and rerun.** `check:render` crashed on its first gate run at "Stop after this one, two views": the check wrote a second view into storage and reloaded at once on `file://`, and the app came back without it, so "every kept view" was disabled (the CS-658 pattern, listed in W8 as not yet converted). The check now runs over http and waits for the write to be committed before reloading (`8b036c8`); rerun **37 passed, 0 failed**. After the runs, `docs/development/evidence` was restored and the root CSVs written by `bench` were removed.

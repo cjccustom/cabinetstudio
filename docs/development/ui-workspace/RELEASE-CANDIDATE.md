@@ -18,13 +18,13 @@ Unchanged by design: pricing policy and every figure (estimate, costs, cut lists
 
 ## Regression gate
 
-See `VERIFICATION.md`, "CS-654 consolidated regression gate", for the exact commands and counts.
+All suites pass: about 25 Node suites, five `verify-*.py` scripts and 18 browser suites, including shell 131/0 (three runs), layout 73/0, inspector 197/0 and render 37/37. The exact commands and counts are in `VERIFICATION.md`, under "CS-654 consolidated regression gate".
 
 ## Known limitations
 
 - Timings are from a headless Linux container, not from the owner's MacBook or iPad; trackpad, GPU and touch are unverified.
 - On a 300-cabinet job, opening the Estimate takes about 3.5 s and an edit paints in about 90 ms. Typical jobs (the sample kitchen) are within budget.
-- `check:render`'s "Stop after this one" reload check still uses the older reload pattern; it passed in the gate.
+- All browser checks that write storage and reload now use the W8 helpers; the gate's one failure (`check:render`, a harness race) was fixed in the check and passed on rerun.
 - The "Changed in another window" warning stays until reload; the later save still wins, as before, but is no longer silent.
 - Safari and iPad storage behaviour are not covered by the persistence suite (Chromium only).
 - W9 (mobile exchange, reference scans, verified measurements, scan-to-design) is planned only: `W9-JOINT-PLAN.md`.
