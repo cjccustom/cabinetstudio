@@ -1,6 +1,18 @@
 # W9 joint integration plan (desktop ↔ mobile)
 
-**Status: plan for independent review. Nothing here is implemented.** Prepared at the end of CS-654 W8, against the desktop branch `sprint/ui-workspace` and Codex's mobile checkpoint `31594d1` (`origin/mobile/m3d11-device-commissioning`, "Add verified field review and revision-bound room application"). Codex's scan-to-design work was written against the desktop W3 checkpoint `902a7b7`. W4–W8 changed the workspace UI but not the room model, wall coordinates, cabinet placement, pricing or file format, so its assumptions still hold. The parity check in step 4 confirms this rather than assuming it.
+**Status (2026-12-11): provisionally accepted by the owner with the five decisions below. Stages 1–3 (port, identity binding, consultation review) are built behind the flag, off by default; see `IMPLEMENTATION-PLAN.md` "W9 stages 1–3 as built". Stages 4–6 wait for coordinated review.** Originally: Prepared at the end of CS-654 W8, against the desktop branch `sprint/ui-workspace` and Codex's mobile checkpoint `31594d1` (`origin/mobile/m3d11-device-commissioning`, "Add verified field review and revision-bound room application"). Codex's scan-to-design work was written against the desktop W3 checkpoint `902a7b7`. W4–W8 changed the workspace UI but not the room model, wall coordinates, cabinet placement, pricing or file format, so its assumptions still hold. The parity check in step 4 confirms this rather than assuming it.
+
+## Owner decisions (2026-12-11)
+
+| # | Decision | Where it stands |
+|---|---|---|
+| 1 | Store the stable location tuples in the portable project file and validate them against the authoritative exchange registry | Built (stage 2): `project.exchange.rooms[roomId]` holds Codex's tuple verbatim with the names at bind time; `checkBinding` reports another project, unknown, retired (with its current location), renamed, duplicate and orphaned bindings every time the folder is opened |
+| 2 | The review drawer lives under Clients › Project, with contextual access from the Design outline | Built (stage 3): a folding section in Clients › the job; a room's right-click menu in the outline and ⌘K "Consultation review" open it, scoped to that room |
+| 3 | Keep browser inspection and preview where feasible; archive writes need an authorised environment | Built (stage 1): the browser runs Codex's `workspace.mjs` catalog and review unchanged over a read-only in-memory file layer; every write throws "read-only here"; approving, issuing and changing locations stay in Cabinet Studio Exchange on the Mac |
+| 4 | Verified measurement review is reachable during room design, not only from manufacturing release | Not built (stage 5, after review). Stage 3 already shows approved visits' measurements with their provenance per room, read-only, reachable from the room's menu in Design |
+| 5 | Revision-based conflict protection before any editable cross-device synchronisation | Not built. Nothing is synchronised and nothing editable crosses devices; the browser only reads. Required before stage 6 or any sync adapter |
+
+**Runtime check (asked for by the owner before relying on a Node bridge).** The desktop app is a browser app: one HTML file from Vite, opened over https or from disk. It has no Node process, no Electron or Tauri shell and no native bridge (checked in the source and build). Files come in only through file pickers. So the plan's "desktop shell's file layer" does not exist; Codex's native Cabinet Studio Exchange (Swift, running `workspace.mjs` with Node) is the authorised environment for archive writes, and the browser reuses Codex's modules read-only (see the implementation plan).
 
 ## What each side owns
 

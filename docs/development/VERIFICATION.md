@@ -488,3 +488,18 @@ Build: `npm run build:preview` from `0585be5` (no application code changed after
 | Speed | `check:performance` (W8); `bench` | 5/0; ran (sample kitchen quote 8.5 ms, 55-cabinet stress 22.1 ms) |
 
 **One failure in the gate, a harness defect, fixed and rerun.** `check:render` crashed on its first gate run at "Stop after this one, two views": the check wrote a second view into storage and reloaded at once on `file://`, and the app came back without it, so "every kept view" was disabled (the CS-658 pattern, listed in W8 as not yet converted). The check now runs over http and waits for the write to be committed before reloading (`8b036c8`); rerun **37 passed, 0 failed**. After the runs, `docs/development/evidence` was restored and the root CSVs written by `bench` were removed.
+
+## CS-659 W9 stages 1–3: exchange port, identity binding, consultation review (sprint/ui-workspace, 2026-12-11)
+
+Baseline: the accepted desktop release candidate 3dd352a is preserved as branch `baseline/cs-654-desktop-rc1` (pushed) and tag `cs-654-desktop-rc1` (local only: the proxy refused the tag push with HTTP 403; not retried). Codex's modules are vendored from `31594d1` with SHA-256 provenance. All data is synthetic (fictional project CSX-DEMO-912, `example.invalid`), made by Codex's own `workspace.mjs` (`node scripts/exchange/make-workspace.mjs <dir>`).
+
+| Check | Command | Result |
+|---|---|---|
+| Types | `npx tsc --noEmit -p .` | clean |
+| Exchange port and binding (Node, the same browser shims) | `npm run check:exchange` | 36 passed, 0 failed: vendored files match `31594d1`; SHA-256 parity; catalog, issued order, approved returns and review of 5 returns identical to Codex's Node run; approve refused read-only with the archive unchanged; broken, damaged and foreign folders refused; binding by ID only, round trip through the file, pricing unchanged, rename/move/retire/orphan reported |
+| Consultation review in the built app | `npm run build:preview`; `npm run check:browser-exchange` | 25 passed, 0 failed: off by default (no section, no ⌘K command, Settings toggle unchecked); on, the synthetic folder opens, 3 room rows, 2 issued revisions with one current, approved returns and the preview shown as separate states, nothing bound by opening, Bind stores the registry tuple verbatim, visit-2 previews "not approved yet", no approve control, a foreign return refused, the outline room menu opens Clients with the review open and the room picked out; no page errors |
+| Regression (targeted) | `npm test`; `check:workspace`; `check:costs`; `check:design`; `check:presentation` | passed; 97/0; 43/0; 72; 62 |
+| Shell | `check:shell` | 131/0 (708 s in this container; an earlier run cut off by a 600 s `timeout` I set was a harness limit, not a failure) |
+| Usability and layout | `check:usability`; `check:layout` | 0 findings (45 views); 73/0 (the consultation section is off by default and adds nothing to the baseline) |
+
+Not claimed: anything about Cabinet Studio Exchange on the Mac, real iPad returns, device sync or hardware; the browser runs Codex's catalog and review only, read-only. Each browser suite ran alone against `dist-preview`.

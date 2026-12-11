@@ -3,6 +3,8 @@
 // palette will too, so an action has one name, one tooltip and one key wherever it appears.
 // Ids are stable: command-search favorites are kept by id on this device.
 import { picked, useStore, type ViewMode } from '../store';
+import { useExchangeFlag } from '../exchange/flag';
+import { useConsult } from './consult';
 import { addAlt } from '../model/alternatives';
 import { saveToDropbox } from './Clients';
 import { useDesignUi } from './designUi';
@@ -74,6 +76,9 @@ export const actions: Action[] = [
   { id: 'sel:inspect', label: 'Show in the inspector', group: 'Selection', keywords: 'edit details settings', where: ['context', 'palette'], when: () => !!oneCab(), run: () => { const c = oneCab(); if (c) st().edit({ kind: 'cabinet', id: c.id }); } },
   { id: 'sel:duplicate', label: 'Duplicate', group: 'Selection', keyLabel: '⌘D', keys: [{ key: 'd', mod: true }], where: ['shortcut', 'context'], when: () => !!oneCab(), run: () => { const id = st().selectedId; if (id) st().duplicateCabinet(id); } },
   { id: 'sel:wall', label: 'Pick everything on this wall', group: 'Selection', keywords: 'run select all move together', where: ['context', 'palette'], when: () => { const c = oneCab(); return !!c && !c.island; }, run: () => { const c = oneCab(); if (c) st().selectWall(c.wall); } },
+  // W9: the consultation exchange, from a room row of the outline or ⌘K (only with the feature on in Settings)
+  { id: 'room:consultation', label: 'Consultation review…', group: 'Room', keywords: 'exchange visit measurements scans mobile ipad field', where: ['context'], when: () => useExchangeFlag.getState().on, hint: 'Opens this job’s consultation exchange in Clients, showing what the site visits recorded for this room.', run: () => { useConsult.getState().show(roomTarget.current); roomTarget.current = null; } },
+  { id: 'act:consultation', label: 'Consultation review', group: 'Go to', keywords: 'exchange visit measurements scans mobile ipad field returns', where: ['palette'], when: () => useExchangeFlag.getState().on, hint: 'This job’s consultation exchange in Clients: room locations, issued revisions and site visits.', run: () => useConsult.getState().show(null) },
   { id: 'sel:elevation', label: 'Show this wall’s elevation', group: 'Selection', where: ['context', 'palette'], when: () => { const c = oneCab(); return !!c && !c.island; }, run: () => { const c = oneCab(); if (c) st().setView(`elev-${c.wall}` as ViewMode); } },
   { id: 'sel:hide', label: 'Hide in view', group: 'Selection', keywords: 'see past', keyLabel: 'H', keys: [{ key: 'h', mod: false, shift: false }], where: ['shortcut', 'context', 'palette'], when: anyInDesign, hint: 'Hides what is picked in the design view to see past it; Show hidden brings it back.', run: () => { const s = st(); for (const id of picked(s)) useNav.getState().hide(id); s.select(null); } },
   { id: 'view:show-hidden', label: 'Show hidden items', group: 'View', keywords: 'unhide reveal', where: ['context', 'palette'], when: () => inDesign() && useNav.getState().hidden.length > 0, run: () => { useNav.getState().showAll(); } },
@@ -101,8 +106,13 @@ export function showLeft(tab: 'outline' | 'library' | 'shop') {
   usePrefs.getState().setPrefs({ leftTab: tab, leftOpen: true, focus: false });
 }
 
-/** The context menu's actions for what is picked now, in registry order. */
-export const contextActions = (): Action[] => actions.filter((a) => a.where.includes('context') && (!a.when || a.when()));
+/** The context menu's actions for what is picked now, in registry order. On a room row of the outline
+ *  (`room` set), only the room actions (ids starting "room:"); elsewhere, never those. */
+export const contextActions = (room: string | null = null): Action[] =>
+  actions.filter((a) => a.where.includes('context') && a.id.startsWith('room:') === !!room && (!a.when || a.when()));
+
+/** The room a room action applies to: the outline row it was opened on (set by the menu just before it runs). */
+export const roomTarget: { current: string | null } = { current: null };
 
 /** Open or close a design panel from what's on screen now (automatic or set). From focus mode, it comes back
  *  with just that panel. */

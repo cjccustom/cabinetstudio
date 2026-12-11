@@ -3,20 +3,23 @@
 // design view or a row of the outline, or with the menu key / Shift+F10 on an outline row.
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
-import { contextActions, keyText, type Action } from './actions';
+import { contextActions, keyText, roomTarget, type Action } from './actions';
 
-interface MenuState { at: { x: number; y: number } | null; open: (x: number, y: number) => void; close: () => void }
+/** `room`: the menu is for a room row of the outline (W9), and lists the room actions only. */
+interface MenuState { at: { x: number; y: number } | null; room: string | null; open: (x: number, y: number, room?: string) => void; close: () => void }
 export const useContextMenu = create<MenuState>((set) => ({
   at: null,
-  open: (x, y) => set({ at: { x, y } }),
-  close: () => set({ at: null }),
+  room: null,
+  open: (x, y, room) => set({ at: { x, y }, room: room ?? null }),
+  close: () => set({ at: null, room: null }),
 }));
 
 export function ContextMenu({ run }: { run: (a: Action) => void }) {
   const at = useContextMenu((s) => s.at);
   const close = useContextMenu((s) => s.close);
   const ref = useRef<HTMLDivElement>(null);
-  const items = at ? contextActions() : [];
+  const room = useContextMenu((s) => s.room);
+  const items = at ? contextActions(room) : [];
   // Where focus was, to give it back on Esc
   const back = useRef<Element | null>(null);
   useEffect(() => {
@@ -47,7 +50,7 @@ export function ContextMenu({ run }: { run: (a: Action) => void }) {
       {!items.length && <div className="ctx-empty muted">Nothing to do here</div>}
       {items.map((a, i) => (
         <button key={a.id} role="menuitem" className={`ctx-item${i > 0 && items[i - 1].group !== a.group ? ' sep' : ''}${a.id === 'sel:delete' ? ' danger' : ''}`}
-          onClick={() => { close(); (back.current as HTMLElement | null)?.focus?.(); run(a); }}>
+          onClick={() => { close(); (back.current as HTMLElement | null)?.focus?.(); if (room) roomTarget.current = room; run(a); }}>
           <span>{a.label}</span>
           {a.keyLabel && <kbd>{keyText(a.keyLabel)}</kbd>}
         </button>

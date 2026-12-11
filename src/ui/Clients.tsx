@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ConsultationReview } from './Consultation';
 import { LeadSection } from './Business';
 import { askConfirm } from './Confirm';
 import { create } from 'zustand';
@@ -442,6 +443,8 @@ export function ClientMain() {
         <ClientPortal />
 
         <JobBusiness />
+
+        <ConsultationReview />
 
         <section className="sheet-sec">
           <h3>Measurements</h3>

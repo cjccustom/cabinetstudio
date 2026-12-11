@@ -1191,3 +1191,21 @@ aside.panel .empty button { white-space: normal; text-align: left; max-width: 10
 .keys-row dt { min-width: 0; }
 .keys-row dd { margin: 0; flex: none; }
 .cmd-run kbd { margin-left: auto; }
+
+/* W9 consultation exchange (preview) */
+details.consult > summary { cursor: pointer; list-style: none; }
+details.consult > summary h3 { display: inline; }
+details.consult > summary::before { content: '▸ '; color: var(--muted, #888); }
+details.consult[open] > summary::before { content: '▾ '; }
+.consult h4 { margin: 16px 0 6px; font-size: 13px; }
+.consult table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.consult th, .consult td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.consult tr.focus td { background: color-mix(in srgb, var(--accent, #3b82f6) 10%, transparent); }
+.consult select { max-width: 100%; }
+.consult .tag { margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; background: var(--line); }
+.consult-states { margin: 0; padding-left: 18px; font-size: 12px; }
+.consult-visit, .consult-preview { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 12px; }
+.consult-visit p { margin: 2px 0; }
+.warn-box { border: 1px solid #c2410c; border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 12px; }
+@media (max-width: 600px) { .consult table { display: block; overflow-x: auto; } }
+.consult .warn-text { color: var(--warn, #b45309); }

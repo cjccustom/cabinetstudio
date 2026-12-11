@@ -79,6 +79,22 @@ The plan starts after the owner reviews the layout (`PROPOSED-WORKSPACE.md`, dec
 
 **Integration gate after W4, W6 and W9:** the full suites (`npm test`, `check:design`, `check:browser-design`, `check:drawings`, `check:costs`, `check:presentation`, `check:browser-present`, `check:usability`, `check:browser`, `check:failures`, `bench`, `verify-*.py`). Exact commands and counts go in `VERIFICATION.md`.
 
+### W9 stages 1–3 as built (2026-12-11; owner provisionally accepted the joint plan; baseline `cs-654-desktop-rc1` = 3dd352a)
+
+Feature flag: Settings › Features on this device › "Consultation exchange (preview)", stored per device under `cabinet-studio.features.v1`, **off by default**. Off, nothing is shown and the exchange code never runs (it is imported on first use; the single-file build inlines it).
+
+**Runtime and file access (verified, not assumed).** The app is a browser build (Vite, one HTML file); there is no Node process, Electron/Tauri shell or native bridge, so there is no Node-to-desktop bridge to rely on. Codex's native "Cabinet Studio Exchange" app runs `workspace.mjs` with Node on the Mac and is the authorised environment for archive writes.
+
+**Stage 1, exchange port (1524d73).** Codex's modules are vendored unchanged from `31594d1` in `vendor/mobile-exchange/` (`adapter.mjs`, `desktop/workspace.mjs`, `desktop/workspace-identity.mjs`, fictional fixtures; `PROVENANCE.json` pins each file's SHA-256 and the check compares them with `git show 31594d1:…`). They are reused, not reimplemented: Vite aliases `node:fs`, `node:crypto`, `node:path` and `node:url` to small stand-ins in `src/exchange/node/` (an in-memory, read-only file system over the picked files; a synchronous SHA-256; `Buffer`). `src/exchange/port.ts` calls `workspace(root, 'catalog')` and `workspace(root, 'review', file)` exactly as the Mac app does. Every write (`writeFileSync`, `renameSync`, `rmSync`, …) throws "The exchange archive is read-only here…", so approve, issue, add-room and edit-room cannot run in the browser. Manual offline exchange is unchanged.
+
+**Stage 2, identity binding (1c5d619).** `src/model/exchange.ts` (pure): the job file gains optional `exchange: {authority, projectID, rooms: {desktopRoomId: {propertyID, floorID, roomID, names, boundAt}}}`. Binding is explicit and by ID; a same-name location is only suggested. Refused: an unsaved job, another project's registry, a room not in the job, an unknown or retired location, a location already bound to another room. Renames are reported and taken only on request (IDs kept); a moved room (same roomID, new floor) is reported with its current location. The outline groups by the bound property and floor. The customer-package privacy guard flags the field. Pricing and the rest of the job are byte-identical after binding.
+
+**Stage 3, consultation review (this commit).** `src/ui/Consultation.tsx`, a folding section in Clients › the job; `src/ui/consult.ts` (opens it, remembers the opened folder in memory only for the session); a room's right-click menu in the outline and ⌘K "Consultation review" (actions only exist with the flag on). It opens an exchange folder (picker, 256 MB limit) and shows, as separate states: issued revisions (read-only, current marked, documents), returns approved into the archive (visits with measurements and their provenance, utilities, decisions, follow-ups, filterable by room) and a return previewed here (Codex's own review result: "not approved yet", or its refusal reason). There is no approve control; approval happens in Cabinet Studio Exchange. The rooms table binds and unbinds rooms and offers renamed names and moved rooms' current locations. A folder for another project, or one Codex's catalog refuses, is shown as such and nothing can be bound.
+
+**Not built (waiting for coordinated review):** reference overlays, verified-measurement comparison (decision 4), scan-to-design proposals and editable scan geometry, revision-based conflict protection (decision 5), any sync transport.
+
+**Finding for Codex (reported, not changed):** a visit return without attachments has no integrity check on its manifest. Edited text is accepted as a different package with a different fingerprint; only the fingerprint binds approval. Shown by the `edited.csx` fixture in `check:exchange`.
+
 ## Independent testing and visual verification
 
 - **`check:layout` (new):**

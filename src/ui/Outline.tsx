@@ -11,6 +11,7 @@ import { useNav } from '../three/navigation';
 import { frameSelection } from './frame';
 import { usePrefs } from './workspacePrefs';
 import { useContextMenu } from './ContextMenu';
+import { contextActions } from './actions';
 import type { ViewMode } from '../store';
 
 /** Rows open until shut: rooms, walls that have something on them, islands. The rest start shut. */
@@ -97,6 +98,8 @@ export function Outline({ issuesFor, ownIssues }: { issuesFor: (id: string) => s
     const r = n.ref;
     if (r?.kind === 'cabinet' && !pickedIds.has(r.id)) useStore.getState().select(r.id);
     if (r?.kind === 'cabinet') useContextMenu.getState().open(x, y);
+    // W9: a room row has its own short menu (room actions only), when there are any
+    if (r?.kind === 'room' && contextActions(r.id).length) useContextMenu.getState().open(x, y, r.id);
   };
 
   // Issues and hidden things, counted up the tree

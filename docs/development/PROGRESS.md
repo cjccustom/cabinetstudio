@@ -708,3 +708,12 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **Changed files:** scripts/check-render.ts (http, committed-write wait); docs VERIFICATION.md (gate), ISSUE-REGISTER.md (CS-654 status), ui-workspace/RELEASE-CANDIDATE.md (new), ui-workspace/W9-JOINT-PLAN.md (new, plan only), ui-workspace/IMPLEMENTATION-PLAN.md.
 - **Tests:** every suite listed in VERIFICATION.md "CS-654 consolidated regression gate" passed; `check:render` failed once (harness race on file://), was converted and passed 37/37.
 - **Next action:** independent review of W6–W8, the release candidate and the W9 joint plan. W9 is not to be implemented before that review. Merge and deployment need the owner's explicit approval.
+
+## 2026-12-11: W9 stages 1–3 (CS-659), owner accepted W1–W8 at 3dd352a as the desktop release candidate and provisionally accepted the W9 plan
+
+- **Baseline:** 3dd352a preserved as pushed branch `baseline/cs-654-desktop-rc1`; tag `cs-654-desktop-rc1` local only (tag push refused by the proxy, HTTP 403, not retried).
+- **Last safe commit:** the W9 stage 3 commit that records this entry (stage 1 `1524d73`, stage 2 `1c5d619` before it). Pushed to `sprint/ui-workspace`; not merged or deployed. No financial changes; the flag is off by default.
+- **Changed files (stage 3):** new src/ui/Consultation.tsx, src/ui/consult.ts, scripts/browser-exchange.ts; src/ui/Clients.tsx (section in the job), src/ui/actions.ts (room and ⌘K actions, flag-gated), src/ui/ContextMenu.tsx (room menus), src/ui/Outline.tsx (room right-click), src/styles.css, package.json (`check:browser-exchange`); docs ui-workspace/W9-JOINT-PLAN.md (owner decisions, runtime check), ui-workspace/IMPLEMENTATION-PLAN.md (W9 stages 1–3 as built), VERIFICATION.md, ISSUE-REGISTER.md (CS-659). Stages 1–2 files are listed in their commits.
+- **Tests:** `check:exchange` 36/0; `check:browser-exchange` 25/0; `check:workspace` 97/0; `npm test` passed; `check:costs` 43/0; `check:design` 72; `check:presentation` 62; `check:shell` 131/0; `check:usability` 0 findings; `check:layout` 73/0; tsc clean.
+- **Not verified:** Cabinet Studio Exchange on the Mac, real device returns, Safari folder picking.
+- **Next action:** coordinated review of stages 1–3 with Codex (including the reported manifest-integrity finding). Do not start reference overlays, verified-measurement comparison or editable scan geometry before that review.
