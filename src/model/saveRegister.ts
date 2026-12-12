@@ -114,3 +114,15 @@ export function interruptedSave(rec: Head | undefined, stored: string | null, ma
 }
 
 export const registerAvailable = () => typeof indexedDB !== 'undefined';
+
+/** Complete an interrupted save inside one register transaction: the head is read, and the mirror written, while no
+ *  other window can claim (RC2: a head read outside the transaction could be stale by the time it was mirrored).
+ *  `write` is called synchronously with the content to mirror, and may decline (returns false). */
+export const completeInterrupted = (write: (content: string) => boolean) => tx<string | null>((s, done) => {
+  const g = s.get(KEY);
+  g.onsuccess = () => {
+    const content = interruptedSave(g.result as Head | undefined, localStorage.getItem(LOCAL_KEY), localStorage.getItem(MARK_KEY));
+    done(content != null && write(content) ? content : null);
+  };
+});
+const LOCAL_KEY = 'cabinet-studio.project.v1';

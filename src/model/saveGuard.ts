@@ -51,3 +51,29 @@ export function writeSurvived(storedToken: string | null, lineage: string[] | nu
   if (storedToken === mine) return true;
   return !!lineage && lineage[0] === storedToken && lineage.includes(mine);
 }
+
+// Release readiness (RC2): saves fail closed. A window writes the shared working copy only while the save is
+// coordinated (the IndexedDB register, or the Web Locks API). Each change is first kept as this window's draft,
+// under its own key, recording the copies it builds on (`bases`: the copy this window knows, and a save of its
+// own still being decided). Without coordination the draft is all that is
+// written: the shared copy stays the last good one. When a window stops before its draft was saved (closed,
+// crashed, or never able to save), the next window to start decides what the draft becomes.
+export interface Draft { key: string; at: number; bases?: (string | null)[]; token: string }
+export type DraftFate = 'live' | 'drop' | 'adopt' | 'snapshot';
+/**
+ * live: its window is still open, so it is left alone. drop: the shared copy already holds it or descends from it.
+ * adopt: built on the stored copy, so continuing it loses nothing (the newest such draft only).
+ * snapshot: anything else, kept as a recovery copy. A draft from before RC2 (no bases) is never adopted.
+ */
+export function draftFates(drafts: Draft[], storedToken: string | null, lineage: string[] | null, live: (key: string) => boolean): Map<string, DraftFate> {
+  const out = new Map<string, DraftFate>();
+  let best: Draft | null = null;
+  for (const d of drafts) {
+    if (live(d.key)) { out.set(d.key, 'live'); continue; }
+    if (writeSurvived(storedToken, lineage, d.token)) { out.set(d.key, 'drop'); continue; }
+    out.set(d.key, 'snapshot');
+    if (Array.isArray(d.bases) && d.bases.includes(storedToken) && (!best || d.at > best.at)) best = d;
+  }
+  if (best) out.set(best.key, 'adopt');
+  return out;
+}

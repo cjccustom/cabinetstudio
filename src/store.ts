@@ -7,9 +7,9 @@ import { setCustomDrawings } from './model/moldings';
 import { crownFit } from './model/parts';
 import { fileVersion, SCHEMA_VERSION } from './model/schema';
 import { shrinkSnapshots, SNAP_EVERY, takeSnapshot } from './snapshots';
-import { decideSave, nextLineage, saveToken, writeSurvived, type SaveDecision } from './model/saveGuard';
-import { indexedDbRegister, interruptedSave, MARK_KEY, readHead, registerAvailable, releaseClaim } from './model/saveRegister';
-import { underSaveLock } from './model/saveLock';
+import { decideSave, draftFates, nextLineage, saveToken, writeSurvived, type SaveDecision } from './model/saveGuard';
+import { completeInterrupted, indexedDbRegister, MARK_KEY, registerAvailable, releaseClaim } from './model/saveRegister';
+import { holdWindowLock, openWindows, underSaveLock, webLocksAvailable } from './model/saveLock';
 import { placeAssembly } from './model/assembly';
 import { priceWentOut, stampCalc } from './model/quote';
 
@@ -342,32 +342,22 @@ let draining = false;
 let resolution = 0;
 function requestSave(project: Project) {
   queued = project;
+  keepDraft(project);
   useLocalSave.setState({ pending: true });
   if (draining) return;
   draining = true;
   saving = saving.then(async () => {
-    while (queued) { const p = queued; queued = null; inFlight = p; await saveOnce(p); inFlight = null; }
+    while (queued) { const p = queued; queued = null; inFlight = saveToken(JSON.stringify(p)); await saveOnce(p); inFlight = null; }
     draining = false;
     useLocalSave.setState({ pending: false });
   });
 }
-// Leaving the page while a save is still being decided (it takes milliseconds): write it now, so the last
-// change isn't lost. Nothing can be awaited during unload, so the lock can't be taken: the synchronous check
-// still refuses a copy another window is known to have saved, and the change is also kept as a recovery
-// snapshot, so even a write that loses a race at that instant is recoverable.
-let inFlight: Project | null = null;
-if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', () => {
-    const last = queued ?? inFlight;
-    if (!last || useLocalSave.getState().blocked) return;
-    try {
-      const next = JSON.stringify(last);
-      if (decideSave(localStorage.getItem(STORAGE_KEY), known, next) !== 'write') return;
-      takeSnapshot(last, 'The last change, written as the window closed');
-      writeCopy(next); known = next;
-    } catch { /* storage refused: nothing more can be done while the page goes */ }
-  });
-}
+// Leaving the page (RC2): nothing is written to the shared copy here, because nothing can be awaited during unload
+// and so the save can't be coordinated. Every change was already kept as this window's draft when it was made; the
+// next window to start continues it when it builds on the stored copy, or keeps it as a recovery copy.
+/** The token of the save being decided now, which a later draft also builds on. */
+let inFlight: string | null = null;
+if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { try { localStorage.removeItem(ALIVE + windowId); } catch { /* blocked */ } });
 
 /** Resolves once every save asked for so far has been decided (tests and the exchange apply wait on it). */
 export const savesSettled = () => saving;
@@ -401,6 +391,12 @@ async function saveOnce(project: Project) {
         viaRegister = true;
       } catch { /* IndexedDB refused (private window, storage blocked): the lock below */ }
     }
+    if (!viaRegister && !webLocksAvailable()) {
+      // Fail closed (RC2): with neither the register nor Web Locks, a write here could race another window's. The
+      // shared copy stays the last good one; the change is kept as this window's draft (written in requestSave).
+      useLocalSave.setState(draftToken === saveToken(next) ? { held: true } : { held: true, error: 'This browser isn’t letting Cabinet Studio keep the design on this device.' });
+      return;
+    }
     if (viaRegister && decision === 'write') {
       try { writeWithRoom(next); }
       catch (e) {
@@ -410,9 +406,7 @@ async function saveOnce(project: Project) {
       }
     }
     if (!viaRegister) {
-      // Until the check after writing confirms it, this window's copy is also kept under its own key, so a window
-      // closed in between leaves its change recoverable rather than relying on the shared copy (sweepUnconfirmed)
-      keepUnconfirmed(project);
+      // Until the check after writing confirms it, this window's draft stays (startup recovery decides it)
       // Decide and write while holding the save lock, so no other window can read or write in between
       decision = (await underSaveLock(() => {
         const d = decideSave(localStorage.getItem(STORAGE_KEY), known, next);
@@ -423,10 +417,12 @@ async function saveOnce(project: Project) {
     if (decision === 'conflict') {
       if (gen !== resolution) return; // the person resolved a conflict meanwhile: this refusal is out of date
       refuse(project);
+      dropDraft(saveToken(next)); // kept by refuse() instead
       return;
     }
     known = next;
-    if (useLocalSave.getState().error) useLocalSave.setState({ error: '' });
+    if (viaRegister || decision === 'same') dropDraft(saveToken(next)); // the register committed it and the mirror holds it
+    if (useLocalSave.getState().error || useLocalSave.getState().held) useLocalSave.setState({ error: '', held: false });
     useLocalSave.setState({ at: Date.now() });
     if (!viaRegister && decision === 'write') verifyLater(project, next, gen);
     // A recovery copy every ten minutes while it's being worked on
@@ -438,34 +434,34 @@ async function saveOnce(project: Project) {
   }
 }
 
-// Per-window copies of saves not yet confirmed (no-register modes only). The key names this window.
+// Drafts (RC2): each change is kept under this window's own key, with the copies it builds on, until a coordinated
+// save confirms it. Key prefix kept from the integration build, whose records (no `bases`) become recovery copies.
 const UNCONFIRMED = 'cabinet-studio.unconfirmed.';
-const windowKey = UNCONFIRMED + Math.random().toString(36).slice(2, 10);
-function keepUnconfirmed(project: Project) {
-  try { localStorage.setItem(windowKey, JSON.stringify({ at: Date.now(), project })); } catch { /* full: the in-memory copy and the check still stand */ }
-}
-function dropUnconfirmed() { try { localStorage.removeItem(windowKey); } catch { /* blocked */ } }
-
-/** At start: a copy left by a window that closed before its save was confirmed becomes a recovery snapshot,
- *  unless it is the stored copy or the stored copy descends from it. Pure decision in saveGuard.writeSurvived. */
-function sweepUnconfirmed() {
+/** Where Web Locks can't say which windows are open: a heartbeat per window, removed when it closes. */
+const ALIVE = 'cabinet-studio.alive.';
+const BEAT_MS = 15_000, STALE_MS = 120_000;
+const windowId = Math.random().toString(36).slice(2, 10);
+const windowKey = UNCONFIRMED + windowId;
+/** The token of the project this window's draft holds, if it has one. */
+let draftToken: string | null = null;
+function keepDraft(project: Project) {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    const lineage = readLineage();
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const k = localStorage.key(i);
-      if (!k || !k.startsWith(UNCONFIRMED) || k === windowKey) continue;
-      const raw = localStorage.getItem(k);
-      localStorage.removeItem(k);
-      try {
-        const { project } = JSON.parse(raw ?? 'null') as { project: Project };
-        if (!project || writeSurvived(saveToken(stored), lineage, saveToken(JSON.stringify(project))!)) continue;
-        takeSnapshot(project, 'A change from a window that closed before its save was confirmed');
-      } catch { /* unreadable: nothing to keep */ }
-    }
-  } catch { /* storage blocked */ }
+    const json = JSON.stringify(project);
+    const bases = [...new Set([inFlight, saveToken(known)])];
+    localStorage.setItem(windowKey, `{"at":${Date.now()},"bases":${JSON.stringify(bases)},"project":${json}}`);
+    draftToken = saveToken(json);
+  } catch { draftToken = null; /* full or blocked: the shared copy and the in-memory design still stand */ }
 }
-if (typeof window !== 'undefined') sweepUnconfirmed();
+/** Drop the draft once the copy it holds is saved (not when a later change has replaced it meanwhile). */
+function dropDraft(saved: string | null) {
+  if (!draftToken || draftToken !== saved) return;
+  try { localStorage.removeItem(windowKey); draftToken = null; } catch { /* blocked */ }
+}
+if (typeof window !== 'undefined' && !holdWindowLock(windowId)) {
+  const beat = () => { try { localStorage.setItem(ALIVE + windowId, String(Date.now())); } catch { /* blocked */ } };
+  beat();
+  setInterval(beat, BEAT_MS);
+}
 
 /** Without the register: check a moment later that the copy written survived, or was built on by a window that saw it. */
 function verifyLater(project: Project, next: string, gen: number) {
@@ -473,31 +469,66 @@ function verifyLater(project: Project, next: string, gen: number) {
     if (gen !== resolution || known !== next) return; // resolved since, or saved again (that save is checked instead)
     let stored: string | null = null;
     try { stored = localStorage.getItem(STORAGE_KEY); } catch { return; }
-    if (writeSurvived(saveToken(stored), readLineage(), saveToken(next)!)) { dropUnconfirmed(); return; }
+    if (writeSurvived(saveToken(stored), readLineage(), saveToken(next)!)) { dropDraft(saveToken(next)); return; }
     refuse(project);
-    dropUnconfirmed(); // kept by refuse() instead
+    dropDraft(saveToken(next)); // kept by refuse() instead
   }, VERIFY_MS);
 }
 
-// A save the register committed but the mirror never received (the window stopped in between): complete it as
-// the app starts, before anything is changed here. Once something has changed, the normal check takes over.
-if (typeof window !== 'undefined' && registerAvailable()) {
+// Startup recovery (RC2), before anything is changed here, in order: first a save the register committed but whose
+// mirror was never written (completed inside a register transaction); then drafts left by windows that closed or
+// stopped before their change was saved (saveGuard.draftFates). Once something changes here, the normal check rules.
+async function recoverAtStart() {
   const loaded = known;
-  void readHead().then((rec) => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    const content = interruptedSave(rec, stored, localStorage.getItem(MARK_KEY));
-    if (content == null || known !== loaded || useStore.getState().past.length) return;
-    const project = normalize(JSON.parse(content) as Project);
-    writeCopy(content);
-    known = content;
-    takeSnapshot(useStore.getState().project, 'Before completing a save interrupted in another window');
-    useStore.setState({ project, selectedId: null });
-  }).catch(() => undefined);
+  const untouched = () => known === loaded && !useStore.getState().past.length;
+  const showing = useStore.getState().project;
+  if (registerAvailable()) {
+    const content = await completeInterrupted((c) => { if (!untouched()) return false; writeCopy(c); return true; }).catch(() => null);
+    if (content != null) {
+      known = content;
+      takeSnapshot(showing, 'Before completing a save interrupted in another window');
+      useStore.setState({ project: normalize(JSON.parse(content) as Project), selectedId: null });
+    }
+  }
+  const open = await openWindows();
+  const now = Date.now();
+  const live = (key: string) => {
+    const id = key.slice(UNCONFIRMED.length);
+    if (id === windowId) return true;
+    if (open) return open.has(id);
+    try { return now - Number(localStorage.getItem(ALIVE + id) ?? 0) < STALE_MS; } catch { return true; }
+  };
+  const before = known;
+  const adopted = (await underSaveLock(() => {
+    let take: Project | null = null;
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      const records: { key: string; raw: string }[] = [];
+      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith(UNCONFIRMED)) records.push({ key: k, raw: localStorage.getItem(k) ?? '' }); }
+      const parsed = new Map<string, { at: number; bases?: (string | null)[]; project: Project }>();
+      for (const r of records) { try { const v = JSON.parse(r.raw); if (v?.project) parsed.set(r.key, v); else localStorage.removeItem(r.key); } catch { localStorage.removeItem(r.key); } }
+      const fates = draftFates([...parsed].map(([key, v]) => ({ key, at: Number(v.at) || 0, bases: v.bases, token: saveToken(JSON.stringify(v.project))! })), saveToken(stored), readLineage(), live);
+      for (const [key, fate] of fates) {
+        if (fate === 'live') continue;
+        const v = parsed.get(key)!;
+        if (fate === 'snapshot' || (fate === 'adopt' && !(untouched() && known === before))) takeSnapshot(v.project, 'A change from a window that closed before its save was confirmed');
+        else if (fate === 'adopt') take = v.project;
+        localStorage.removeItem(key);
+        localStorage.removeItem(ALIVE + key.slice(UNCONFIRMED.length));
+      }
+    } catch { /* storage blocked: nothing to recover */ }
+    return { value: take, wrote: false };
+  })).value as Project | null;
+  if (adopted && untouched()) {
+    takeSnapshot(useStore.getState().project, 'Before continuing a change from a window that closed');
+    useStore.setState({ project: normalize(adopted), selectedId: null }); // saved through the normal, coordinated path
+  } else if (adopted) takeSnapshot(adopted, 'A change from a window that closed before its save was confirmed');
 }
+if (typeof window !== 'undefined') void recoverAtStart().catch(() => undefined);
 
 /** Whether the copy kept on this device is up to date: an error when the last change couldn't be kept;
  *  `elsewhere` when another window or tab of this browser saved the design over this one's (W8). */
-export const useLocalSave = create<{ error: string; at: number; elsewhere: boolean; blocked: boolean; pending: boolean }>(() => ({ error: '', at: 0, elsewhere: false, blocked: false, pending: false }));
+export const useLocalSave = create<{ error: string; at: number; elsewhere: boolean; blocked: boolean; pending: boolean; held: boolean }>(() => ({ error: '', at: 0, elsewhere: false, blocked: false, pending: false, held: false }));
 
 /** Resolve a save refused because another window saved first: keep this window's version (an explicit overwrite). */
 export function keepThisWindow(): Promise<void> {
@@ -505,8 +536,12 @@ export function keepThisWindow(): Promise<void> {
   queued = null;
   saving = saving.then(async () => {
     const next = JSON.stringify(useStore.getState().project);
-    if (registerAvailable()) await indexedDbRegister.force(next).catch(() => undefined);
+    let forced = false;
+    if (registerAvailable()) forced = await indexedDbRegister.force(next).then(() => true, () => false);
+    // Fail closed (RC2): without coordination even an explicit overwrite isn't written; the draft keeps it
+    if (!forced && !webLocksAvailable()) { keepDraft(useStore.getState().project); useLocalSave.setState({ held: true }); return; }
     await underSaveLock(() => { writeCopy(next); return { value: undefined, wrote: true }; });
+    dropDraft(saveToken(next));
     known = next;
     try { localStorage.removeItem(CONFLICT_KEY); } catch { /* blocked */ }
     useLocalSave.setState({ elsewhere: false, blocked: false, at: Date.now() });

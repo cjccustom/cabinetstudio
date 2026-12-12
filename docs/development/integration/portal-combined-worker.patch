@@ -1,8 +1,7 @@
 diff --git a/portal/src/worker.ts b/portal/src/worker.ts
-index cf2402d..c5bf94a 100644
 --- a/portal/src/worker.ts
 +++ b/portal/src/worker.ts
-@@ -92,8 +92,9 @@ export default {
+@@ -96,8 +96,9 @@
      if (path === '/clock/manifest.webmanifest') return new Response(kioskManifest(), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'max-age=3600' } });
      if (path === '/clock/sw.js') return new Response(kioskSw, { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache', 'service-worker-allowed': '/clock' } });
      if (path === '/clock/icon-180.png' || path === '/clock/icon-512.png') return new Response(kioskIcon(path.includes('512') ? 512 : 180), { headers: { 'content-type': 'image/png', 'cache-control': 'max-age=86400' } });
@@ -12,8 +11,8 @@ index cf2402d..c5bf94a 100644
 +    if (ck) return clockApi(request, env, ck[1], wait);
      // The read-only financial reports connector, apart from this one (portal/src/fin.ts)
      if (path === '/fin/review') {
-       const pg = await recatReview(request, env, async (pasted) => !!pasted && keys.length > 0 && (await Promise.all(keys.map(shopCode))).includes(await shopCode(pasted)));
-@@ -120,10 +121,10 @@ export default {
+       const pg = await recatReview(request, env, ownerAuth);
+@@ -124,10 +125,10 @@
      let msg: unknown;
      try { msg = await request.json(); } catch { return json(rpcErr(null, -32700, 'Parse error')); }
      if (Array.isArray(msg)) {
@@ -26,7 +25,7 @@ index cf2402d..c5bf94a 100644
      return res ? json(res) : new Response(null, { status: 202 });
    },
  };
-@@ -668,7 +669,7 @@ type Rpc = { id?: unknown; method?: string; params?: { name?: string; arguments?
+@@ -672,7 +673,7 @@
  const rpcOk = (id: unknown, result: unknown) => ({ jsonrpc: '2.0', id, result });
  const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id, error: { code, message } });
  
@@ -35,7 +34,7 @@ index cf2402d..c5bf94a 100644
    const { id, method, params } = (raw || {}) as Rpc;
    if (id === undefined || id === null) return null;
    try {
-@@ -677,7 +678,7 @@ async function rpc(raw: unknown, env: Env, url: URL) {
+@@ -681,7 +682,7 @@
        case 'ping': return rpcOk(id, {});
        case 'tools/list': return rpcOk(id, { tools: TOOLS });
        case 'tools/call': {
@@ -44,7 +43,7 @@ index cf2402d..c5bf94a 100644
          return rpcOk(id, { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out });
        }
        default: return rpcErr(id, -32601, `Unknown method ${method}`);
-@@ -723,7 +724,8 @@ async function fetchDropbox(src: string): Promise<ArrayBuffer> {
+@@ -727,7 +728,8 @@
    return buf;
  }
  
@@ -54,7 +53,7 @@ index cf2402d..c5bf94a 100644
    const str = (k: string) => (typeof a[k] === 'string' ? (a[k] as string) : undefined);
    switch (name) {
      case 'get_shop': return { shop: await getShop(env) };
-@@ -900,18 +902,18 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
+@@ -904,18 +906,18 @@
        await putJob(env, job);
        return status(job, url);
      }

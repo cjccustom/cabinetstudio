@@ -18,6 +18,7 @@ import { getConn, qb } from './qb';
 import { flattenReport, plByMonth, type FlatReport } from './qbreports';
 import { writesEnabled } from './recat';
 import { currentCompany, KILL_KV, ledgerCall } from './recatDO';
+import { endOwnerSession, issueOwnerSession, ownerSession, sameToken, SESSION_TTL_S, type OwnerScope } from './ownerSession';
 
 type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -175,21 +176,47 @@ export const accessText = (acc: FinAccess) => ['Financial reports from the shop�
   !acc.propose && !acc.execute ? 'Nothing here changes QuickBooks.' : ''].filter(Boolean).join(' ');
 export const toolsFor = (acc: FinAccess) => [...FIN_TOOLS, ...(acc.propose ? PROPOSE_TOOLS : []), ...(acc.execute ? EXECUTE_TOOLS : [])];
 
+/** How the owner pages check the SHOP_KEY: the current keys (SHOP_KEY, and SHOP_KEY_NEXT while rotating) and a comparison. */
+export interface OwnerAuth { keys: string[]; keyMatches: (pasted: string) => Promise<boolean> }
+export interface OwnerPage { title: string; body: string; headers?: [string, string][] }
+
+/** RC2: the SHOP_KEY is entered once and starts a 15-minute session (ownerSession.ts); it is never put back into a
+ *  page. Every POST after that needs the session cookie and the form's CSRF token. */
+async function ownerGate(request: Request, auth: OwnerAuth, scope: OwnerScope, form: FormData | null): Promise<
+  { ok: true; csrf: string; action: string; cookie?: string } | { ok: false; why: 'none' | 'mismatch' | 'expired' | 'stale' | 'signout'; cookie?: string }> {
+  const sess = await ownerSession(request, auth.keys, scope);
+  if (!form) return sess ? { ok: true, csrf: sess.csrf, action: 'list' } : { ok: false, why: 'none' };
+  const action = String(form.get('action') || 'list');
+  if (form.has('key')) {
+    if (!(await auth.keyMatches(String(form.get('key') || '').trim()))) return { ok: false, why: 'mismatch' };
+    const s = await issueOwnerSession(auth.keys[0], scope);
+    return { ok: true, csrf: s.csrf, action: 'list', cookie: s.cookie }; // signing in only shows the page: no decision rides on it
+  }
+  if (action === 'signout') return { ok: false, why: 'signout', cookie: endOwnerSession(scope) };
+  if (!sess) return { ok: false, why: 'expired' };
+  if (!sameToken(String(form.get('csrf') || ''), sess.csrf)) return { ok: false, why: 'stale' };
+  return { ok: true, csrf: sess.csrf, action };
+}
+const gateNote = { none: '', mismatch: '<p><b>That key doesn’t match.</b> Paste the same SHOP_KEY you saved in Cloudflare.</p>', expired: `<p><b>Signed out</b> (a session lasts ${SESSION_TTL_S / 60} minutes). Nothing was changed. Enter the key again.</p>`, stale: '<p><b>That form was out of date</b>, so nothing was changed. Enter the key again.</p>', signout: '<p>Signed out.</p>' } as const;
+const tokenField = (csrf: string) => `<input type="hidden" name="csrf" value="${esc(csrf)}">`;
+const signOut = (action: string, csrf: string) => `<form method="post" action="${action}" class="note">${tokenField(csrf)}Signed in for ${SESSION_TTL_S / 60} minutes. <button name="action" value="signout" style="background:#47525e;padding:3px 10px">Sign out</button></form>`;
+
 /** /fin/review: the owner's before/after review, with the SHOP_KEY. Nothing ticked by default; a decision binds to the exact page shown. */
-export async function recatReview(request: Request, env: Env, keyMatches: (pasted: string) => Promise<boolean>): Promise<{ title: string; body: string }> {
+export async function recatReview(request: Request, env: Env, auth: OwnerAuth): Promise<OwnerPage> {
   const login = (msg = '') => `${msg}<form method="post" action="/fin/review"><input name="key" type="password" placeholder="SHOP_KEY" autocomplete="off" required><p><button name="action" value="list">Show proposals</button></p></form>`;
-  if (request.method !== 'POST') return { title: 'Recategorizations to review', body: login('<p>Proposals from the bookkeeping connector to move posted purchases to the right account. Nothing changes in QuickBooks until you approve, and then only if the purchase is unchanged since its preview.</p>') };
-  const f = await request.formData();
-  const key = String(f.get('key') || '').trim();
-  if (!(await keyMatches(key))) return { title: 'That key doesn’t match', body: login() };
-  const action = String(f.get('action') || 'list');
+  const intro = '<p>Proposals from the bookkeeping connector to move posted purchases to the right account. Nothing changes in QuickBooks until you approve, and then only if the purchase is unchanged since its preview.</p>';
+  const f = request.method === 'POST' ? await request.formData() : null;
+  const g = await ownerGate(request, auth, 'fin-review', f);
+  if (!g.ok) return { title: g.why === 'mismatch' ? 'That key doesn’t match' : 'Recategorizations to review', body: login(g.why === 'none' ? intro : gateNote[g.why]), headers: g.cookie ? [['set-cookie', g.cookie]] : [] };
+  const headers: [string, string][] = g.cookie ? [['set-cookie', g.cookie]] : [];
+  const action = g.action;
   let msg = '';
   try {
     if (action === 'approve' || action === 'reject') {
-      const ids = f.getAll('id').map(String);
+      const ids = f!.getAll('id').map(String);
       if (!ids.length) msg = '<p>Nothing was ticked, so nothing changed.</p>';
       else {
-        const r = (await ledgerCall(env, { op: 'decide', reviewId: String(f.get('review') || ''), ids, decision: action === 'approve' ? 'approved' : 'rejected', by: 'owner (review page)' })) as { done: unknown[]; skipped: { id: string; why: string }[] };
+        const r = (await ledgerCall(env, { op: 'decide', reviewId: String(f!.get('review') || ''), ids, decision: action === 'approve' ? 'approved' : 'rejected', by: 'owner (review page)' })) as { done: unknown[]; skipped: { id: string; why: string }[] };
         msg = `<p>${r.done.length} ${action === 'approve' ? 'approved' : 'rejected'}.${r.skipped.length ? ` Not changed: ${r.skipped.map((s) => `${esc(s.id)} (${esc(s.why)})`).join('; ')}.` : ''}</p>`;
       }
     }
@@ -203,11 +230,11 @@ export async function recatReview(request: Request, env: Env, keyMatches: (paste
     view = (await ledgerCall(env, { op: 'review' })) as typeof view;
     recent = ((await ledgerCall(env, { op: 'list' })) as Prev[]).filter((x) => x.status !== 'proposed').slice(-30).reverse();
     log = ((await ledgerCall(env, { op: 'audit' })) as Raw[]).slice(-15).reverse();
-  } catch (e) { return { title: 'Recategorizations', body: `${msg}<p>${esc((e as Error).message)}</p>` }; }
+  } catch (e) { return { title: 'Recategorizations', body: `${msg}<p>${esc((e as Error).message)}</p>${signOut('/fin/review', g.csrf)}`, headers }; }
   const m = (v: number) => `$${v.toFixed(2)}`;
   const row = (x: Prev, pick: boolean) => `<tr>${pick ? `<td><input type="checkbox" name="id" value="${esc(x.id)}"></td>` : `<td>${esc(x.status)}</td>`}<td>${esc(x.txn.date)}</td><td>${esc(x.txn.payee ?? '—')}</td><td>${m(x.txn.total)}</td><td>${x.lines.map((l) => `${m(l.amount)}: <s>${esc(l.from.name)}</s> → <b>${esc(l.to.name)}</b>`).join('<br>')}</td><td>${esc(x.reason)}<br><small>${esc(x.by)} · #${esc(x.purchaseId)} · revision ${x.rev}${x.error ? ` · ${esc(x.error)}` : ''}</small></td></tr>`;
   const open = view.proposals;
-  return { title: 'Recategorizations to review', body: `${msg}<p>QuickBooks company <b>${esc(company!.realmId)}</b>, <b>${esc(company!.env)}</b>. ${writesEnabled(company!, env.RECAT_WRITES) ? 'Approved proposals are carried out when the execute connector next runs.' : 'Writes are switched off for this company: approved proposals wait.'}</p><form method="post" action="/fin/review"><input type="hidden" name="key" value="${esc(key)}"><input type="hidden" name="review" value="${esc(view.review.id)}"><h3>Waiting (${open.length})</h3>${open.length ? `<p>Tick the ones to decide; nothing is ticked for you. Approving covers only what this page shows, at these revisions.</p><table><tr><th></th><th>Date</th><th>Payee</th><th>Total</th><th>Before → after</th><th>Why</th></tr>${open.map((x) => row(x, true)).join('')}</table><p><button name="action" value="approve">Approve ticked</button> <button name="action" value="reject">Reject ticked</button></p>` : '<p>Nothing waiting.</p>'}</form><h3>Recent</h3><table>${recent.map((x) => row(x, false)).join('')}</table><h3>Audit log</h3><ul>${log.map((e) => `<li>${esc(new Date(e.at).toISOString())} ${esc(String(e.event))} ${esc(String(e.id ?? ''))} by ${esc(String(e.by ?? ''))}${e.error ? `: ${esc(String(e.error))}` : ''}</li>`).join('')}</ul>` };
+  return { title: 'Recategorizations to review', body: `${msg}<p>QuickBooks company <b>${esc(company!.realmId)}</b>, <b>${esc(company!.env)}</b>. ${writesEnabled(company!, env.RECAT_WRITES) ? 'Approved proposals are carried out when the execute connector next runs.' : 'Writes are switched off for this company: approved proposals wait.'}</p><form method="post" action="/fin/review">${tokenField(g.csrf)}<input type="hidden" name="review" value="${esc(view.review.id)}"><h3>Waiting (${open.length})</h3>${open.length ? `<p>Tick the ones to decide; nothing is ticked for you. Approving covers only what this page shows, at these revisions.</p><table><tr><th></th><th>Date</th><th>Payee</th><th>Total</th><th>Before → after</th><th>Why</th></tr>${open.map((x) => row(x, true)).join('')}</table><p><button name="action" value="approve">Approve ticked</button> <button name="action" value="reject">Reject ticked</button></p>` : '<p>Nothing waiting.</p>'}</form><h3>Recent</h3><table>${recent.map((x) => row(x, false)).join('')}</table><h3>Audit log</h3><ul>${log.map((e) => `<li>${esc(new Date(e.at).toISOString())} ${esc(String(e.event))} ${esc(String(e.id ?? ''))} by ${esc(String(e.by ?? ''))}${e.error ? `: ${esc(String(e.error))}` : ''}</li>`).join('')}</ul>${signOut('/fin/review', g.csrf)}`, headers };
 }
 
 /* ---------- Access: addresses, revocation, counting ---------- */
@@ -293,28 +320,31 @@ export async function finConnector(request: Request, env: Env, token: string): P
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** /fin: make, list and revoke addresses, with the SHOP_KEY. Returns the page body. */
-export async function finAdmin(request: Request, env: Env, url: URL, keyMatches: (pasted: string) => Promise<boolean>): Promise<{ title: string; body: string }> {
-  const form = (msg = '') => `${msg}<form method="post" action="/fin"><input name="key" type="password" placeholder="SHOP_KEY" autocomplete="off" required><input name="label" placeholder="Which AI (Claude, ChatGPT)" maxlength="60"><label><input type="checkbox" name="propose" value="1"> Propose: may suggest moving posted purchases to another account. Suggestions wait on /fin/review; QuickBooks isn’t changed.</label><label><input type="checkbox" name="execute" value="1"> Execute: may carry out the suggestions you approved on /fin/review. This changes QuickBooks (only when writes are switched on for the company). It can never approve.</label><p><button name="action" value="create">Make an address</button> <button name="action" value="list" style="background:#47525e">Show addresses</button> <button name="action" value="revoke_all" style="background:#8a2a1e">Revoke all</button></p><p><button name="action" value="stop_writes" style="background:#8a2a1e">Emergency stop: no QuickBooks writes</button> <button name="action" value="allow_writes" style="background:#47525e">Allow approved writes again</button></p></form>`;
+export async function finAdmin(request: Request, env: Env, url: URL, auth: OwnerAuth): Promise<OwnerPage> {
+  const login = (msg = '') => `${msg}<form method="post" action="/fin"><input name="key" type="password" placeholder="SHOP_KEY" autocomplete="off" required><p><button name="action" value="list">Sign in</button></p></form>`;
+  const form = (msg = '', csrf = '') => `${msg}<form method="post" action="/fin">${tokenField(csrf)}<input name="label" placeholder="Which AI (Claude, ChatGPT)" maxlength="60"><label><input type="checkbox" name="propose" value="1"> Propose: may suggest moving posted purchases to another account. Suggestions wait on /fin/review; QuickBooks isn’t changed.</label><label><input type="checkbox" name="execute" value="1"> Execute: may carry out the suggestions you approved on /fin/review. This changes QuickBooks (only when writes are switched on for the company). It can never approve.</label><p><button name="action" value="create">Make an address</button> <button name="action" value="list" style="background:#47525e">Show addresses</button> <button name="action" value="revoke_all" style="background:#8a2a1e">Revoke all</button></p><p><button name="action" value="stop_writes" style="background:#8a2a1e">Emergency stop: no QuickBooks writes</button> <button name="action" value="allow_writes" style="background:#47525e">Allow approved writes again</button></p></form>`;
   const intro = '<p>A separate, <b>read-only</b> connector for asking Claude or ChatGPT about the books in QuickBooks: profit and loss, balance sheet, cash flow, expenses, bills, receivables, payables, accounts and sales by customer. It can’t make invoices or record payments. Make one address per AI and revoke it here any time.</p>';
-  if (request.method !== 'POST') return { title: 'Financial reports connector', body: intro + form() };
-  const f = await request.formData();
-  if (!(await keyMatches(String(f.get('key') || '').trim()))) return { title: 'That key doesn’t match', body: '<p>Paste the same SHOP_KEY you saved in Cloudflare.</p>' + form() };
-  const action = String(f.get('action') || '');
+  const f = request.method === 'POST' ? await request.formData() : null;
+  const g = await ownerGate(request, auth, 'fin-admin', f);
+  if (!g.ok) return { title: g.why === 'mismatch' ? 'That key doesn’t match' : 'Financial reports connector', body: (g.why === 'none' ? intro : gateNote[g.why]) + login(), headers: g.cookie ? [['set-cookie', g.cookie]] : [] };
+  const headers: [string, string][] = g.cookie ? [['set-cookie', g.cookie]] : [];
+  const action = g.action;
+  const page = (title: string, body: string): OwnerPage => ({ title, body: body + form('', g.csrf) + signOut('/fin', g.csrf), headers });
   if (action === 'create') {
-    const token = await createFinAccess(env, String(f.get('label') || '').trim(), f.get('propose') === '1', f.get('execute') === '1');
-    return { title: 'Address made', body: `<p>Copy it now; it isn’t shown again. Add it as a custom connector (no authentication) in ${esc(String(f.get('label') || 'the AI'))}:</p><input readonly value="${url.origin}/fin/${token}" onclick="this.select()"><p class="note">Anyone with this address can read the reports, so keep it private like a password. Revoke it here if it’s ever shared.</p>` };
+    const token = await createFinAccess(env, String(f!.get('label') || '').trim(), f!.get('propose') === '1', f!.get('execute') === '1');
+    return { title: 'Address made', body: `<p>Copy it now; it isn’t shown again. Add it as a custom connector (no authentication) in ${esc(String(f!.get('label') || 'the AI'))}:</p><input readonly value="${url.origin}/fin/${token}" onclick="this.select()"><p class="note">Anyone with this address can read the reports, so keep it private like a password. Revoke it here if it’s ever shared.</p>${signOut('/fin', g.csrf)}`, headers };
   }
   if (action === 'stop_writes' || action === 'allow_writes') {
     const on = action === 'stop_writes';
     if (on) await env.PORTAL.put(KILL_KV, JSON.stringify({ at: Date.now() })); else await env.PORTAL.delete(KILL_KV);
     let note = '';
     try { await ledgerCall(env, { op: 'killSwitch', on, by: 'owner' }); } catch (e) { note = on ? ` (The global stop is set; the company ledger wasn’t reached: ${esc(String((e as Error).message))})` : ` (The company ledger wasn’t reached, so its stop may still be on: ${esc(String((e as Error).message))})`; }
-    return { title: on ? 'Writes stopped' : 'Writes allowed', body: `<p>${on ? 'No AI or connector can change QuickBooks until you allow writes again here. Reads and proposals still work.' : 'Approved recategorizations can be carried out again (still only while writes are on for the company).'}${note}</p>` + form() };
+    return page(on ? 'Writes stopped' : 'Writes allowed', `<p>${on ? 'No AI or connector can change QuickBooks until you allow writes again here. Reads and proposals still work.' : 'Approved recategorizations can be carried out again (still only while writes are on for the company).'}${note}</p>`);
   }
-  if (action === 'revoke_all') return { title: 'Revoked', body: `<p>${await revokeFinAccess(env, 'all')} address(es) no longer work.</p>` + form() };
-  if (action.startsWith('revoke:')) return { title: 'Revoked', body: `<p>${await revokeFinAccess(env, action.slice(7).replace(/[^a-f0-9]/g, '').slice(0, 12) || 'none')} address(es) no longer work.</p>` + form() };
+  if (action === 'revoke_all') return page('Revoked', `<p>${await revokeFinAccess(env, 'all')} address(es) no longer work.</p>`);
+  if (action.startsWith('revoke:')) return page('Revoked', `<p>${await revokeFinAccess(env, action.slice(7).replace(/[^a-f0-9]/g, '').slice(0, 12) || 'none')} address(es) no longer work.</p>`);
   const list = await listFinAccess(env);
   const log = (await finLog(env)).slice(-20).reverse();
   const d = (t?: number) => (t ? new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York' }) : 'never');
-  return { title: 'Financial reports connector', body: `${list.length ? `<form method="post" action="/fin"><input type="hidden" name="key" value="${esc(String(f.get('key') || ''))}"><ul>${list.map((x) => `<li><b>${esc(x.acc.label)}</b>: made ${d(x.acc.createdAt)}, last used ${d(x.acc.lastUsed)}, ${x.acc.calls ?? 0} calls <button name="action" value="revoke:${x.id}" style="background:#8a2a1e;padding:3px 10px">Revoke</button></li>`).join('')}</ul></form>` : '<p>No addresses.</p>'}${log.length ? `<p class="note">Recent: ${log.map((l) => `${d(l.at)} ${esc(l.label)} ${esc(l.tool)}`).join('; ')}</p>` : ''}` + form() };
+  return page('Financial reports connector', `${intro}${list.length ? `<form method="post" action="/fin">${tokenField(g.csrf)}<ul>${list.map((x) => `<li><b>${esc(x.acc.label)}</b>: made ${d(x.acc.createdAt)}, last used ${d(x.acc.lastUsed)}, ${x.acc.calls ?? 0} calls <button name="action" value="revoke:${x.id}" style="background:#8a2a1e;padding:3px 10px">Revoke</button></li>`).join('')}</ul></form>` : '<p>No addresses.</p>'}${log.length ? `<p class="note">Recent: ${log.map((l) => `${d(l.at)} ${esc(l.label)} ${esc(l.tool)}`).join('; ')}</p>` : ''}`);
 }

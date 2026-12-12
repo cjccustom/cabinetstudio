@@ -19,7 +19,7 @@ const SUBJECT: Record<Subject, string> = { width: 'Width', depth: 'Depth', heigh
 export function ScanApply({ kind, location, rev, align, onClose }: { kind: ApplyKind; location: Location; rev: ScanRevision; align: AlignChoice; onClose: () => void }) {
   const { ws, api } = useConsult();
   const project = useStore((s) => s.project);
-  const blocked = useLocalSave((s) => s.blocked || s.elsewhere);
+  const blocked = useLocalSave((s) => s.blocked || s.elsewhere || s.held);
   // The preview is made once, from the job as it is now; applying checks the job still is exactly that
   const [made, setMade] = useState(0);
   // Keyed by the revision's identity, never the object (rebuilt on every render): a preview is only remade when asked
@@ -39,7 +39,7 @@ export function ScanApply({ kind, location, rev, align, onClose }: { kind: Apply
   const set = (subject: Subject, patch: Partial<MeasurementChoice>) => { setResult(null); setChoices((cs) => cs.map((c) => (c.subject === subject ? { ...c, ...patch } : c))); };
   const apply = () => {
     if (!pv.action) return;
-    const out = api.commitApplication(ws, useStore.getState().project, setup, pv.action, choices, { savesBlocked: useLocalSave.getState().blocked || useLocalSave.getState().elsewhere });
+    const out = api.commitApplication(ws, useStore.getState().project, setup, pv.action, choices, { savesBlocked: useLocalSave.getState().blocked || useLocalSave.getState().elsewhere || useLocalSave.getState().held });
     if ('errors' in out) { setResult({ ok: false, text: out.errors.join(' ') }); return; }
     useStore.getState().commit(() => out.project);
     setResult({ ok: true, text: kind === 'new-room' ? `Created ${setup.roomName} from the scan and bound it to its location. Undo (Ctrl+Z / ⌘Z) removes it again.` : 'Applied to the room. Undo (Ctrl+Z / ⌘Z) restores its previous size exactly.' });

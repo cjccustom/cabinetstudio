@@ -30,7 +30,7 @@ import { footprint as deskFootprint, wallAxes, wallTransform } from '../src/mode
 import { samples, mudroom102 } from './review/samples';
 import { copyFileSync, mkdirSync, writeFileSync } from 'fs';
 import { pathToFileURL } from 'url';
-import { decideSave, LINEAGE_MAX, nextLineage, saveToken, writeSurvived } from '../src/model/saveGuard';
+import { decideSave, draftFates, LINEAGE_MAX, nextLineage, saveToken, writeSurvived } from '../src/model/saveGuard';
 import { giveBack, headOf, interruptedSave } from '../src/model/saveRegister';
 import { patchOpening, provenanceNote } from '../src/model/openingProvenance';
 import { addAlt, switchAlt, activeAltId } from '../src/model/alternatives';
@@ -566,6 +566,27 @@ const file = (p: string): ExchangeFile => ({ path: p.split('/').pop()!, bytes: n
       writeSurvived(tc, null, tc) && writeSurvived('n3', ['n3', tc, to], tc));
     check('…and is lost when another window wrote over it without having seen it (the race), or the lineage doesn’t describe what is stored',
       !writeSurvived('b', ['b', to], tc) && !writeSurvived('b', [tc, to], tc) && !writeSurvived(null, null, tc));
+    // RC2: rolled back to a build that writes no register or marker, used, then forward again: the copy that build
+    // wrote is the truth, and the register's older record is never "completed" over it
+    const O2 = JSON.stringify({ name: 'saved by the older build after a rollback' });
+    check('roll back and forward: a copy written by an older build (marker not updated) is never replaced by the register’s older record',
+      interruptedSave({ token: tc, at: 1, content: C }, O2, to) === null && headOf({ token: tc, at: 1, content: C }, saveToken(O2), to) === saveToken(O2));
+    // RC2: drafts left by windows that stopped before their change was saved
+    const none = () => false;
+    const f1 = draftFates([{ key: 'a', at: 1, bases: [to], token: tc }], to, [to], none);
+    check('draft: built on the stored copy, from a closed window: continued (adopted)', f1.get('a') === 'adopt');
+    const f2 = draftFates([{ key: 'a', at: 1, bases: [tc, to], token: 'n3' }], tc, [tc, to], none);
+    check('draft: built on a save of its own that did complete before the window stopped: still continued', f2.get('a') === 'adopt');
+    const f3 = draftFates([{ key: 'a', at: 1, bases: [to], token: tc }, { key: 'b', at: 2, bases: [to], token: 'n4' }], to, [to], none);
+    check('draft: two windows’ drafts on the same copy: the newest is continued, the other kept as a recovery copy', f3.get('b') === 'adopt' && f3.get('a') === 'snapshot');
+    const f4 = draftFates([{ key: 'a', at: 1, bases: [to], token: tc }], 'other', ['other', to], none);
+    check('draft: another window saved since it was made: kept as a recovery copy, never written over the newer copy', f4.get('a') === 'snapshot');
+    const f5 = draftFates([{ key: 'a', at: 1, bases: [to], token: tc }, { key: 'b', at: 1, token: 'old' }, { key: 'c', at: 1, bases: [to], token: to }], tc, [tc, to], none);
+    check('draft: already saved (stored, or an ancestor of what is stored): dropped; one from the integration build (no bases): recovery copy only',
+      f5.get('a') === 'drop' && f5.get('c') === 'drop' && f5.get('b') === 'snapshot');
+    const f6 = draftFates([{ key: 'a', at: 1, bases: [to], token: tc }], to, [to], (k) => k === 'a');
+    check('draft: a window still open keeps its draft (left alone)', f6.get('a') === 'live');
+    check('draft: a brand-new design with nothing stored yet is continued', draftFates([{ key: 'a', at: 1, bases: [null], token: tc }], null, null, none).get('a') === 'adopt');
   }
 
   // 8b. Opening and room provenance: scan estimates, the scan's classification, assumptions, field-verified, entered

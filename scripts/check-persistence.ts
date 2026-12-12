@@ -104,9 +104,10 @@ ok((await stored()).name === 'This window wins' && await page.locator('.save-sta
 await other.close();
 
 // 4b. Truly simultaneous saves (CS-660): two windows change the design in the same millisecond, many times,
-// in each way a browser can offer: the IndexedDB register; the Web Locks API alone (no IndexedDB); and neither
-// (saves checked afterwards against the lineage). In every mode no window may believe it saved while its
-// change is gone: a change is either the stored copy, or its window says so and keeps the work.
+// in each way a browser can offer: the IndexedDB register; the Web Locks API alone (no IndexedDB); and neither.
+// With coordination no window may believe it saved while its change is gone: a change is either the stored copy,
+// or its window says so and keeps the work. With neither (RC2) saving fails closed: the stored copy is never
+// written, both windows say saving is paused, and each keeps its change as its own draft.
 const openName = async (pg: typeof page) => {
   await pg.click('.rail [data-ws=project]'); await pg.click('[role=tab][data-mode=design]');
   if (!(await pg.locator('#proj-name').count())) await pg.locator('.isec-head', { hasText: /^Project$/ }).click();
@@ -125,13 +126,23 @@ async function simultaneous(mode: Mode, rounds: number) {
   if (mode !== 'register') await c.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { value: undefined }); });
   if (mode === 'unlocked') await c.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'locks', { get: () => undefined }); });
   const a = await c.newPage(), b = await c.newPage();
-  let lost = 0, bothBlocked = 0, oneWinner = 0, notKept = 0;
+  let lost = 0, bothBlocked = 0, oneWinner = 0, notKept = 0, written = 0, paused = 0;
   for (let r = 0; r < rounds; r++) {
     for (const pg of [a, b]) { await (r ? pg.reload() : pg.goto(`${url}?graphics=2d`)); await pg.waitForSelector('.topbar'); await openName(pg); }
     await a.waitForTimeout(150);
     const at = Date.now() + 300;
     await Promise.all([fireAt(a, at, `Round ${r} A`), fireAt(b, at, `Round ${r} B`)]);
     await a.waitForTimeout(900);
+    if (mode === 'unlocked') {
+      const st = await a.evaluate((k) => localStorage.getItem(k), PROJECT);
+      if (st && /Round \d+ [AB]/.test(JSON.parse(st).name)) written++;
+      for (const [pg, n] of [[a, `Round ${r} A`], [b, `Round ${r} B`]] as const) {
+        const draft = await pg.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cabinet-studio.unconfirmed.')).map((k) => localStorage.getItem(k) ?? '').join());
+        if (await pg.locator('.save-status', { hasText: 'Saving paused' }).count()) paused++;
+        if (!draft.includes(n)) notKept++;
+      }
+      continue;
+    }
     const storedName = JSON.parse((await a.evaluate((k) => localStorage.getItem(k), PROJECT)) ?? '{}').name;
     const refused = async (pg: typeof page) => (await pg.locator('.save-status', { hasText: 'not saved here' }).count()) === 1;
     const ra = await refused(a), rb = await refused(b);
@@ -143,16 +154,17 @@ async function simultaneous(mode: Mode, rounds: number) {
     if ((storedName === `Round ${r} A`) !== (storedName === `Round ${r} B`) && ra !== rb) oneWinner++;
   }
   await c.close();
-  return { lost, bothBlocked, oneWinner, notKept };
+  return { lost, bothBlocked, oneWinner, notKept, written, paused };
 }
 {
   const R = 12;
-  for (const [mode, label] of [['register', 'with the IndexedDB register'], ['locks', 'without IndexedDB (Web Locks)'], ['unlocked', 'with neither (checked after writing)']] as const) {
+  for (const [mode, label] of [['register', 'with the IndexedDB register'], ['locks', 'without IndexedDB (Web Locks)']] as const) {
     const res = await simultaneous(mode, R);
     ok(res.lost === 0 && res.notKept === 0, `simultaneous saves ${label}: no change lost without its window being told, and every refused change kept (${R} rounds, lost ${res.lost}, not kept ${res.notKept})`);
-    if (mode !== 'unlocked') ok(res.oneWinner === R && res.bothBlocked === 0, `…${label}: exactly one window's save is kept each round and only the other is refused (${res.oneWinner}/${R})`);
-    else console.log(`With neither: ${res.oneWinner}/${R} rounds had one clean winner; ${res.bothBlocked} refused both windows (a cautious false alarm, both changes kept)`);
+    ok(res.oneWinner === R && res.bothBlocked === 0, `…${label}: exactly one window's save is kept each round and only the other is refused (${res.oneWinner}/${R})`);
   }
+  const res = await simultaneous('unlocked', R);
+  ok(res.written === 0 && res.paused === 2 * R && res.notKept === 0, `simultaneous saves with neither: fail closed, the stored copy is never written, both windows say saving is paused, and each keeps its change as its draft (${R} rounds, written ${res.written}, paused ${res.paused}/${2 * R}, not kept ${res.notKept})`);
 }
 
 // 4c. Interruption, failed writes and recovery (CS-660, integration)
@@ -167,6 +179,7 @@ async function simultaneous(mode: Mode, rounds: number) {
   await p1.locator('#proj-name').fill('Closed straight after');
   await p1.close({ runBeforeUnload: true });
   let p2 = await open();
+  await p2.waitForFunction(() => (document.querySelector('#proj-name') as HTMLInputElement)?.value === 'Closed straight after', undefined, { timeout: 4000 }).catch(() => undefined);
   ok(await shownName(p2) === 'Closed straight after', `a change made the instant before the window closed is there when the design is opened again (${await shownName(p2)})`);
   // A save the register committed but the window never wrote to the working copy (it stopped in between):
   // completed when the app next starts, with what was showing kept as a recovery snapshot
@@ -228,6 +241,76 @@ async function simultaneous(mode: Mode, rounds: number) {
   await pg.waitForTimeout(800);
   const mine = await pg.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cabinet-studio.unconfirmed.')).length);
   ok(mine === 0, `a confirmed save leaves no unconfirmed copy behind (${mine})`);
+  await c.close();
+}
+
+// 4e. RC2: fail closed, and every save boundary interrupted. A boundary is simulated by planting exactly what a
+// window that stopped there leaves behind (or by closing it without unload handlers), then starting a new window.
+{
+  const settled = (pg: typeof page) => pg.waitForFunction(() => !document.querySelector('.save-status[data-saving]'), undefined, { timeout: 10000 }).catch(() => undefined);
+  const storedOf = async (pg: typeof page) => JSON.parse((await pg.evaluate((k) => localStorage.getItem(k), PROJECT)) ?? '{}');
+  const snapNames = async (pg: typeof page) => (JSON.parse((await pg.evaluate(() => localStorage.getItem('cabinet-studio.snapshots.v1'))) ?? '[]') as { json: string }[]).map((x) => JSON.parse(x.json).name as string);
+  const drafts = async (pg: typeof page) => pg.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cabinet-studio.unconfirmed.')).map((k) => JSON.parse(localStorage.getItem(k)!).project.name as string));
+  const shown = (pg: typeof page, name: string) => pg.waitForFunction((n) => (document.querySelector('#proj-name') as HTMLInputElement)?.value === n, name, { timeout: 4000 }).then(() => true, () => false);
+
+  // Fail closed: neither IndexedDB nor Web Locks
+  {
+    const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+    await serveBuild(c);
+    await c.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { value: undefined }); Object.defineProperty(Navigator.prototype, 'locks', { get: () => undefined }); });
+    const a = await c.newPage(); await a.goto(`${url}?graphics=2d`); await a.waitForSelector('.topbar'); await openName(a);
+    const before = (await storedOf(a)).name;
+    await a.locator('#proj-name').fill('Held in this window'); await a.waitForTimeout(500);
+    ok((await storedOf(a)).name === before && await a.locator('.save-status', { hasText: 'Saving paused' }).count() === 1 && (await drafts(a)).includes('Held in this window'),
+      `without coordination the last good copy is left alone (${before}), the window says saving is paused, and the change is its draft`);
+    const other = await c.newPage(); await other.goto(`${url}?graphics=2d`); await other.waitForSelector('.topbar'); await openName(other); await other.waitForTimeout(600);
+    ok((await drafts(other)).includes('Held in this window') && (await storedOf(other)).name === before, 'a second window started meanwhile leaves the open window’s draft alone (its heartbeat says it is open)');
+    await other.close();
+    await a.close({ runBeforeUnload: true });
+    const b = await c.newPage(); await b.goto(`${url}?graphics=2d`); await b.waitForSelector('.topbar'); await openName(b);
+    ok(await shown(b, 'Held in this window') && (await storedOf(b)).name === before, 'opened again after closing, the draft is continued in the window, still without writing the shared copy');
+    await c.close();
+  }
+
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+  await serveBuild(c);
+  const open = async () => { const pg = await c.newPage(); await pg.goto(`${url}?graphics=2d`); await pg.waitForSelector('.topbar'); await openName(pg); return pg; };
+  let pg = await open(); await settled(pg);
+  // Boundary 1: the change was made and its draft written, but the window died before the save was decided
+  await pg.locator('#proj-name').fill('Died before the save'); await pg.close(); // no unload handlers: like a crash
+  pg = await open();
+  ok(await shown(pg, 'Died before the save'), 'boundary 1, stopped after the change but before its save: continued on the next start');
+  await settled(pg);
+  ok((await storedOf(pg)).name === 'Died before the save' && (await drafts(pg)).length === 0, '…and saved through the coordinated path, leaving no draft');
+  // Boundary 1': same, but another window saved in between: never written over the newer copy, kept as a recovery copy
+  await pg.evaluate(({ k }) => {
+    const cur = JSON.parse(localStorage.getItem('cabinet-studio.project.v1')!);
+    localStorage.setItem(k, JSON.stringify({ at: Date.now(), bases: ['an-older-copy'], project: { ...cur, name: 'Built on an older copy' } }));
+  }, { k: 'cabinet-studio.unconfirmed.zz000001' });
+  await pg.close(); pg = await open(); await pg.waitForTimeout(800);
+  ok((await storedOf(pg)).name === 'Died before the save' && (await snapNames(pg)).includes('Built on an older copy') && (await drafts(pg)).length === 0,
+    'a draft built on an older copy than the stored one is kept as a recovery copy and never written over the newer copy');
+  // Boundary 2: committed in the register, mirror never written: covered in 4c (completed at start)
+  // Boundary 3: mirror written, its marker not (stopped between the two writes)
+  await settled(pg);
+  await pg.evaluate(() => localStorage.setItem('cabinet-studio.project.token', 'stale-marker'));
+  await pg.close(); pg = await open(); await settled(pg);
+  await pg.locator('#proj-name').fill('After a stale marker'); await settled(pg);
+  ok((await storedOf(pg)).name === 'After a stale marker' && !(await pg.locator('.save-status', { hasText: 'not saved here' }).count()), 'boundary 3, mirror written but not its marker: the stored copy is read and saving carries on');
+  // Boundary 4: saved, draft not yet dropped
+  await pg.evaluate(() => { const cur = JSON.parse(localStorage.getItem('cabinet-studio.project.v1')!); localStorage.setItem('cabinet-studio.unconfirmed.zz000002', JSON.stringify({ at: Date.now(), bases: ['x'], project: cur })); });
+  const snapsBefore = (await snapNames(pg)).length;
+  await pg.close(); pg = await open(); await pg.waitForTimeout(800);
+  ok((await drafts(pg)).length === 0 && (await snapNames(pg)).length === snapsBefore, 'boundary 4, saved but its draft not yet dropped: the draft is cleared, no duplicate recovery copy');
+  // A window that is open (holds its window lock) keeps its draft even while another starts
+  await pg.evaluate(() => {
+    const cur = JSON.parse(localStorage.getItem('cabinet-studio.project.v1')!);
+    localStorage.setItem('cabinet-studio.unconfirmed.zzlive01', JSON.stringify({ at: Date.now(), bases: ['x'], project: { ...cur, name: 'Open window’s draft' } }));
+    void (navigator as unknown as { locks: { request: (n: string, o: object, f: () => Promise<void>) => Promise<void> } }).locks.request('cabinet-studio.window.zzlive01', { mode: 'exclusive' }, () => new Promise(() => undefined));
+  });
+  const second = await open(); await second.waitForTimeout(800);
+  ok((await drafts(second)).includes('Open window’s draft'), 'a draft whose window is still open (its window lock is held) is left alone by a window starting');
+  await second.close();
   await c.close();
 }
 

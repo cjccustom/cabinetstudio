@@ -98,7 +98,7 @@ export function SettingsPage() {
         <h2>Features on this device</h2>
         <label className="check-inline">
           <input type="checkbox" checked={exchange} onChange={(e) => useExchangeFlag.getState().set(e.target.checked)} />
-          Consultation exchange (preview): bind rooms to the mobile exchange and review visits in Clients › the job. Read-only; approvals stay in Cabinet Studio Exchange on the Mac.
+          Consultation exchange (preview): bind rooms to the mobile exchange and review visits in Clients › the job. Read-only; approvals stay in Cabinet Studio Exchange on the Mac. Leave off until the physical commissioning with the iPhone and iPad is accepted.
         </label>
       </div>
     </main>

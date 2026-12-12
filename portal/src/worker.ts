@@ -28,6 +28,8 @@ export { RecatLedger } from './recatDO';
 import { connectUrl, disconnect, finishConnect, getConn, getQbSettings, listItems, makeInvoice, putQbSettings, qbReady, recordPayment, refreshInvoice, type QbInvoice } from './qb';
 
 const html = (body: string, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer', 'content-security-policy': "frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' } });
+/** Add headers (a session cookie) to a page made by setupPage. */
+const withHeaders = (r: Response, h: [string, string][] = []) => { for (const [k, v] of h) r.headers.append(k, v); return r; };
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 
 export default {
@@ -58,6 +60,8 @@ export default {
     // Rotating the key: the new one (SHOP_KEY_NEXT) works alongside the current one until it replaces it
     const next = String(env.SHOP_KEY_NEXT || '').trim();
     const keys = [key, next].filter(Boolean);
+    // The finance pages' owner sign-in (RC2: a short session, ownerSession.ts, instead of the key in each page)
+    const ownerAuth = { keys, keyMatches: async (pasted: string) => !!pasted && keys.length > 0 && (await Promise.all(keys.map(shopCode))).includes(await shopCode(pasted)) };
     if (cal) {
       if (!keys.length || !(await Promise.all(keys.map(feedCode))).includes(cal[1])) return new Response('Not found', { status: 404 });
       const since = new Date(Date.now() - 90 * 864e5).toISOString();
@@ -96,14 +100,14 @@ export default {
     if (ck) return clockApi(request, env, ck[1], ctx ? (p) => ctx.waitUntil(p) : undefined);
     // The read-only financial reports connector, apart from this one (portal/src/fin.ts)
     if (path === '/fin/review') {
-      const pg = await recatReview(request, env, async (pasted) => !!pasted && keys.length > 0 && (await Promise.all(keys.map(shopCode))).includes(await shopCode(pasted)));
-      return setupPage(pg.title, pg.body);
+      const pg = await recatReview(request, env, ownerAuth);
+      return withHeaders(setupPage(pg.title, pg.body), pg.headers);
     }
     const fin = path.match(/^\/fin\/([A-Za-z0-9_-]+)$/);
     if (fin) return finConnector(request, env, fin[1]);
     if (path === '/fin') {
-      const pg = await finAdmin(request, env, url, async (pasted) => !!pasted && keys.length > 0 && (await Promise.all(keys.map(shopCode))).includes(await shopCode(pasted)));
-      return setupPage(pg.title, pg.body);
+      const pg = await finAdmin(request, env, url, ownerAuth);
+      return withHeaders(setupPage(pg.title, pg.body), pg.headers);
     }
     if (path === '/qb' || path === '/qb/connect' || path === '/qb/callback') return qbPage(request, env, url, key, path);
     if (path === '/dropbox' || path === '/dropbox/callback') return dbxPage(request, env, url, key, path);

@@ -12,20 +12,22 @@ export function SaveStatus() {
   const elsewhere = useLocalSave((s) => s.elsewhere);
   const blocked = useLocalSave((s) => s.blocked);
   const pending = useLocalSave((s) => s.pending);
+  const held = useLocalSave((s) => s.held);
   const { busy, error, savedSig } = useDbx();
   const linked = !!project.dropbox;
   const dirty = useMemo(() => linked && sig(project) !== savedSig, [linked, project, savedSig]);
   const failed = linked && !!error && dirty;
   useEffect(() => {
-    if (!dirty && !local && !blocked) return;
+    if (!dirty && !local && !blocked && !held) return;
     const stop = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
     window.addEventListener('beforeunload', stop);
     return () => window.removeEventListener('beforeunload', stop);
-  }, [dirty, local, blocked]);
+  }, [dirty, local, blocked, held]);
   return (
     <span className="save-status" role="status" data-saving={pending ? 'yes' : undefined}>
       {fromNewerApp(project) && <span className="warn-text" title="This copy won’t save over it: Save keeps your changes as a separate copy. Reload to get the newest Cabinet Studio and keep working on the original.">Newer design: read-only here</span>}
       {local && <span className="warn-text" title={local}>Not kept on this device</span>}
+      {held && !local && <span className="warn-text" role="alert" title="This browser can’t coordinate saving between windows, so Cabinet Studio isn’t writing over the saved design. Your changes are kept as this window’s draft and come back when the design is opened again. To keep a file, copy it from Project file.">Saving paused · kept in this window</span>}
       {(elsewhere || blocked) && (
         <span className="save-conflict" role={blocked ? 'alert' : 'status'}>
           <span className="warn-text" title={blocked ? 'Another window or tab saved this design after this one did, so this window’s changes weren’t saved over it. They’re kept as a recovery copy until you choose.' : 'Another window or tab saved this design after this one did. A change here won’t save over it: choose which version to keep.'}>{blocked ? 'Changed in another window · not saved here' : 'Changed in another window'}</span>
