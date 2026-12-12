@@ -584,3 +584,48 @@ Not claimed: device RoomPlan captures, the Mac exchange app, Safari, writes from
 ## CS-660 isolated W9 source integration
 
 The [integration handoff](W9-INTEGRATION-HANDOFF.md#verification-on-the-integration-branch) records tests run from desktop base `a849fb4` with shared source `31594d1`, benchmark equality and the browser launch blockers.
+
+### Persistence, release and gate on `integration/w9` (Claude, 2026-12-12)
+
+Base: desktop `a849fb4`, plus Codex `6a10db0` (shared modules from `31594d1`) and `b21457a`. Claude's commits on top: `6fc46af` (saves), `6eb6c9c` (manufacturing, revision and cache checks), `5925a46` (conditional give-back, unconfirmed copy per window), `7ad0654` (portal review), and this evidence commit. All data is synthetic.
+
+**Save safety (closes the review findings):**
+- The IndexedDB register record now holds the content it names. The compare-and-set and the content commit in one transaction. If a window closes between the register commit and the local copy, the next start completes the save from the record, after taking a snapshot.
+- A failed local write gives the claim back only while that claim is still the head. Otherwise the head is left alone.
+- Without IndexedDB, saves go through Web Locks. Without either, a save is written and then checked after 300 ms against the lineage. A lost race becomes a conflict prompt, and the work is kept in a per-window unconfirmed copy. There is no silent last-writer-wins fallback.
+- The flush when a window closes also takes a snapshot.
+
+**Manufacturing and provenance:**
+- Scanned walls and openings stay open until measured by hand. Provenance never counts as measured.
+- A legacy reading carries over only to the original room. Adding a room leaves the release unchanged.
+- An exact revision survives export and import. It goes stale after a 1/4" change and applies again after undo. A reopened job that was already applied is refused.
+- The overlay and design-check caches refresh across import, room change and undo/redo.
+
+**Targeted tests:**
+- `check:exchange` 179/0
+- `check:persistence` 34/34. This runs 12 competing-save rounds in each mode (register, Web Locks only, neither) with 0 lost and 0 not kept. It also covers close-straight-after, an interrupted commit, a failed (quota) write followed by another window, and recovery.
+
+**Full gate on the final code:**
+- **Non-browser checks:**
+  - tsc, `check:portal` and `test` passed.
+  - Shared Node tests: 15 passed, 0 failed.
+  - Every other non-browser suite passed: e2e 15, workspace 97, costs 43, design 72, drawings 45, failures 22, construction 56, engineering 35, furniture 40, release 41, job-costing 30, pricing-version 41, components 39, shop-drawing 33, phase4 93, phase5 76, phase6 54, business 97, audit 100, expense-review 40, bookkeeping 193, clock 92, presentation 62.
+  - Build OK.
+- **Browser suites:**
+  - Run one at a time against the preview build. Every suite listed here had 0 failures.
+  - Results: browser-exchange 72, persistence 34, shell 131, inspector 197, usability 0 findings across 45 views, browser-design 15, browser-present 25, browser-2d 15, render 37, rehearsal passed, browser 16, browser-expenses 9, browser-bankrules 9, browser-clock 13, kiosk 18, portal5 46, consultation-packet 6, performance 5.
+- **Not completed:** `check:layout`. In this container its Design inner-tab clicks time out with Chromium at full CPU. The same hang happens at `a849fb4`, which passed 73/0 earlier, so it is an environment problem and not a regression. Rerun it on another host before release.
+- **Benchmarks:**
+  - `review:benchmarks` exits 0, and the cabinetry, construction and furniture verifiers report 0 failures. Bottoms 38/0. Costs: 10 checked, 0 failures.
+  - The output was compared with rc1 `3dd352a` regenerated from source: all 153 files are identical once IDs and timestamps are masked.
+
+**Combined portal worker (trial only, not applied):**
+- Codex's portal files were merged with this branch's worker in a scratch worktree, with 0 conflicts.
+- Results: portal clean, clock 114, bookkeeping 193, expense-review 40, browser-clock 13, portal5 46.
+- Codex's commissioning script passed under Miniflare.
+- `check:kiosk` needed a one-line fix (`const m = store.m;`), which was reported to Codex. With it, kiosk passed 18/18.
+- The review is in [PORTAL-WORKER-REVIEW.md](integration/PORTAL-WORKER-REVIEW.md).
+
+**Not claimed:**
+- Physical devices, Safari, the Mac exchange lane, and `check:layout`.
+- Physical commissioning stays with Codex.

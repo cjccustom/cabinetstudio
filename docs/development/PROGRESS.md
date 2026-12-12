@@ -766,3 +766,30 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - Shared Node tests, desktop exchange, fictional end to end and benchmark totals passed. Browser availability, transactional persistence and a real-device workflow remain gates. See the [integration handoff](W9-INTEGRATION-HANDOFF.md) for baseline, tests and next steps.
 
 - Build 5 physical checkpoint: verified issue delivery to both devices. The owner reported saving and seeing individual scans. The workflow paused before a confirmed iPad intake or desktop return. Keep the saved captures and streamline the next session.
+
+## 2026-12-12 · CS-660 controlled consolidation on `integration/w9` (Claude)
+
+- **Base:** origin `integration/w9` at `b21457a`. This includes Codex's `6a10db0`, which made `mobile-exchange/` the single source with its types, provenance and tests. Claude's duplicate import was dropped in favour of Codex's.
+- **Commits:**
+  - `6fc46af`: saves without loss in every browser mode.
+  - `6eb6c9c`: manufacturing, revision and cache checks.
+  - `5925a46`: conditional give-back and unconfirmed copy per window.
+  - `7ad0654`: portal review, reply to Codex, plan and register.
+  - Plus this evidence commit.
+- **Changed files:**
+  - Code: `src/store.ts`, `src/model/saveRegister.ts`, `src/model/saveGuard.ts`, `src/model/saveLock.ts` (new), `src/model/release.ts`.
+  - Tests: `scripts/check-exchange.ts`, `scripts/check-persistence.ts`.
+  - Docs: `docs/development/integration/{PORTAL-WORKER-REVIEW.md, portal-combined-worker.patch, CODEX-HANDOFF-W9-INTEGRATION.md}`, CONSOLIDATION-PLAN, ISSUE-REGISTER, VERIFICATION, and this file.
+- **Tests:**
+  - `check:exchange` 179/0 and `check:persistence` 34/34.
+  - The full gate passed, apart from `check:layout`, which hangs in this container: it also hangs at `a849fb4`, so it is environmental.
+  - Benchmarks have 0 failures and are identical to rc1 across 153 files.
+  - Exact counts are in VERIFICATION.md under "Persistence, release and gate on `integration/w9`".
+- **Not done:**
+  - No merge to main, deployment, app publication, live synchronization or financial change.
+  - The combined portal patch was trial-run but has not been applied.
+- **Next:**
+  - Independent review of `integration/w9`.
+  - Codex confirms the kiosk test fix and runs physical commissioning (Safari, Mac exchange, devices).
+  - Rerun `check:layout` on another host.
+  - Applying the combined portal worker (S3) needs owner approval.
