@@ -1,5 +1,6 @@
 // The application shell (CS-654 W1): the workspace rail on the left, and in the one-row header the job,
 // room and alternative, the open workspace's stages, the save status, undo/redo, search and the File menu.
+import { BUILD, buildLine } from '../buildInfo';
 import type { ReactNode } from 'react';
 import { useExchangeFlag } from '../exchange/flag';
 import { useStore } from '../store';
@@ -65,7 +66,8 @@ export function FileMenu({ ctx }: { ctx: ActionContext }) {
     const a = action(id);
     return { id, label: a.label, keyLabel: a.keyLabel && keyText(a.keyLabel), title: tooltip(a), sep: i === 3 || i === 4, run: () => a.run(ctx) };
   });
-  return <MenuButton label="File" title="Project file, save to Dropbox, new job, present, keyboard shortcuts" items={items} align="right" className="file-menu" />;
+  return <MenuButton label="File" title="Project file, save to Dropbox, new job, present, keyboard shortcuts" items={items} align="right" className="file-menu"
+    footer={<span className="build-line" data-channel={BUILD.channel} data-commit={BUILD.commit} title={`Cabinet Studio, branch ${BUILD.branch}`}>{buildLine()}</span>} />;
 }
 
 export function SearchButton({ ctx }: { ctx: ActionContext }) {

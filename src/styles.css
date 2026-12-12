@@ -81,6 +81,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .menu-pop .menu-label { flex: 1; }
 .menu-pop .menu-check { width: 12px; color: var(--accent); }
 .menu-sep { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.menu-foot { border-top: 1px solid var(--line); margin-top: 4px; padding: 6px 10px 2px; font-size: 11px; color: var(--muted, #777); white-space: nowrap; }
 
 /* Top bar */
 .topbar {

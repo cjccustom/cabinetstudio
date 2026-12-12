@@ -15,7 +15,7 @@ export interface MenuItem {
   run: () => void;
 }
 
-export function MenuButton({ label, title, items, className = '', align = 'left', children }: { label: string; title?: string; items: MenuItem[]; className?: string; align?: 'left' | 'right'; children?: ReactNode }) {
+export function MenuButton({ label, title, items, className = '', align = 'left', children, footer }: { label: string; title?: string; items: MenuItem[]; className?: string; align?: 'left' | 'right'; children?: ReactNode; footer?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -61,6 +61,7 @@ export function MenuButton({ label, title, items, className = '', align = 'left'
               </button>
             </div>
           ))}
+          {footer && <div className="menu-foot" role="none">{footer}</div>}
         </div>
       )}
     </div>

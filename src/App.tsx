@@ -1,4 +1,5 @@
 import { FurnitureBuilder } from './ui/FurnitureBuilder';
+import { buildLine } from './buildInfo';
 import { RoomTabs } from './ui/RoomTabs';
 import { DrawingsMain, DrawingsPanel, DrawingsSide } from './ui/Drawings';
 import { ConfirmHost } from './ui/Confirm';
@@ -105,7 +106,7 @@ export default function App() {
       <Rail />
       <header className="topbar">
         <div className="crumbs">
-          <span className="job" title={`This job · Cabinet Studio build ${__BUILD__}`}>{project.name}</span>
+          <span className="job" title={`This job · Cabinet Studio ${buildLine()}`}>{project.name}</span>
           <RoomTabs />
           <AltTabs />
         </div>
