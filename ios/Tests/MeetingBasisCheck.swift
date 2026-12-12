@@ -26,6 +26,14 @@ struct MeetingBasisCheck {
         }
         let draft = VisitDraft(discussion: "Fictional notes from the first issue")
         try await drafts.recover(draft, replacing: VisitDraft(), for: first.workspace(for: active).id)
+        let handoffs = root.appending(path: "Handoff Sessions", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: handoffs, withIntermediateDirectories: false)
+        do {
+            _ = try await files.prepareScanHandoff(first, in: handoffs)
+            fatalError("Prepared a share without a saved RoomPlan capture")
+        } catch is ProjectPackage.ManifestError { }
+        let failedHandoffs = try FileManager.default.contentsOfDirectory(atPath: handoffs.path)
+        precondition(failedHandoffs.isEmpty)
         let rooms = first.entry.snapshot.rooms
         let annotations = first.entry.source.manifest.assets.filter { [.proposal, .drawings, .rendering].contains($0.role) }
         precondition(annotations.count == 3)
@@ -64,8 +72,21 @@ struct MeetingBasisCheck {
             fatalError("Allowed recording using the newer issued revision")
         } catch is ProjectPackage.ManifestError { }
         let transferFolder = root.appending(path: "Scan Transfer")
-        let transferURL = try await reopened.exportScans(pinned, to: transferFolder)
+        let prepared = try await reopened.prepareScanHandoff(pinned, in: handoffs)
+        let transferURL = prepared.file
+        defer { prepared.discard() }
         let transfer = try ProjectPackage.inspect(transferURL)
+        precondition(transfer.manifest.issuedFingerprint == first.entry.source.fingerprint)
+        let cancelledShare = try await reopened.prepareScanHandoff(pinned, in: handoffs)
+        let retryPackage = try ProjectPackage.inspect(cancelledShare.file)
+        precondition(retryPackage.manifest.assets == transfer.manifest.assets &&
+                     retryPackage.manifest.scans == transfer.manifest.scans)
+        cancelledShare.discard()
+        precondition(!FileManager.default.fileExists(atPath: cancelledShare.file.path))
+        precondition(FileManager.default.fileExists(atPath: transferURL.path))
+        let retained = try await library.history(in: first.nativeLocation(rooms[0].location))
+        precondition(retained.revisions.count == 1 && retained.recoveryRequiredAt == nil)
+        print("PASS one-action handoff packages the pinned issue, preserves saved captures, and cleans failed or cancelled shares")
         precondition(transfer.manifest.direction == .scanTransfer && transfer.manifest.visits.isEmpty &&
                      transfer.manifest.assets.allSatisfy { [.scanJSON, .scanUSDZ].contains($0.role) })
         guard case .bound(let afterExport, _) = try await reopened.openMeeting(in: second) else {

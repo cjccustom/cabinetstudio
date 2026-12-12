@@ -80,13 +80,19 @@ final class LabSyncCoordinator: ObservableObject {
     }
 
     func queue(_ file: URL, for project: ConsultationExchange.ProjectID) async {
-        guard let key = projectScope(project), let client = clients[key], !busy else { return }
+        guard supports(project), !busy else { return }
+        do { try await queueHandoff(file, for: project) }
+        catch { status = "Package kept locally. " + error.localizedDescription }
+    }
+
+    func queueHandoff(_ file: URL, for project: ConsultationExchange.ProjectID) async throws {
+        guard let key = projectScope(project), let client = clients[key], !busy else {
+            throw ProjectPackage.ManifestError("Lab sync is busy or unavailable. Try again or share the saved scans.")
+        }
         busy = true
         defer { busy = false }
-        do {
-            try await client.enqueue(file)
-            await synchronize()
-        } catch { status = "Package kept locally. " + error.localizedDescription }
+        try await client.enqueue(file)
+        await synchronize()
     }
 
     func run() async {

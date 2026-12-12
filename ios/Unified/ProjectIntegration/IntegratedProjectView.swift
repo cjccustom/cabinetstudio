@@ -19,6 +19,8 @@ struct IntegratedProjectView: View {
     @State private var busy = false
     @State private var status: String?
     @State private var returns: [ProjectPackage.Verified] = []
+    @State private var handoffTask: Task<Void, Never>?
+    @State private var handoff: IntegratedProjectFiles.ScanHandoff?
     private let files = IntegratedProjectFiles.local
 
     private struct DraftRoute: Identifiable {
@@ -59,6 +61,10 @@ struct IntegratedProjectView: View {
                     }
                 }
             }
+            Section("Room scans") {
+                if meeting != nil { NavigationLink("Room scans") { screen(.scans) } }
+                handoffButton
+            }
             Section("Issued documents and images") {
                 ForEach(project.entry.source.manifest.assets) { asset in
                     NavigationLink {
@@ -93,7 +99,6 @@ struct IntegratedProjectView: View {
                         }
                     }.disabled(busy)
                 }
-                if meeting != nil { NavigationLink("Room scans") { screen(.scans) } }
             }
             Section("Transferred scans") {
                 NavigationLink("Received room scans") { screen(.receivedScans) }
@@ -134,6 +139,18 @@ struct IntegratedProjectView: View {
         }
         .accessibilityIdentifier("integrated-project-content")
         .navigationTitle(project.entry.snapshot.name)
+        .background {
+            ScanHandoffPresenter(handoff: handoff) { id, result in
+                guard handoff?.id == id else { return }
+                handoff = nil
+                switch result {
+                case .shared: status = "Share completed."
+                case .cancelled: status = nil
+                case .failed(let message): status = message
+                }
+            }
+        }
+        .onDisappear { handoffTask?.cancel() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let status {
                 Text(status)
@@ -237,6 +254,52 @@ struct IntegratedProjectView: View {
                 }
             }
             .interactiveDismissDisabled(busy)
+        }
+    }
+
+    private var handoffButton: some View {
+        Button {
+            prepareHandoff(sendToSync: false)
+        } label: {
+            if handoffTask != nil {
+                ProgressView("Preparing saved scans")
+            } else {
+                Label("Hand off saved scans", systemImage: "square.and.arrow.up")
+            }
+        }
+        .accessibilityIdentifier("handoff-saved-scans")
+        .disabled(meeting == nil || handoffTask != nil || handoff != nil || busy)
+        .contextMenu {
+            if sync.supports(project.entry.id) {
+                Button("Queue in Lab sync", systemImage: "arrow.up.circle") {
+                    prepareHandoff(sendToSync: true)
+                }
+                .disabled(sync.busy)
+            }
+        }
+    }
+
+    private func prepareHandoff(sendToSync: Bool) {
+        guard meeting != nil, handoffTask == nil, handoff == nil, !busy else { return }
+        let selected = project
+        status = nil
+        handoffTask = Task {
+            defer { handoffTask = nil }
+            do {
+                let prepared = try await files.prepareScanHandoff(selected)
+                guard !Task.isCancelled else { prepared.discard(); return }
+                if sendToSync {
+                    defer { prepared.discard() }
+                    try await sync.queueHandoff(prepared.file, for: selected.entry.id)
+                    status = sync.status
+                } else {
+                    handoff = prepared
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                status = error.localizedDescription
+            }
         }
     }
 
@@ -389,11 +452,7 @@ private struct RecordedConsultationView: View {
 
 private struct IntegratedRoomScanView: View {
     let project: IntegratedProject
-    @EnvironmentObject private var sync: LabSyncCoordinator
     @State private var library: RoomScanLibrary?
-    @State private var scanExport: URL?
-    @State private var exporting = false
-    @State private var exportFeedback: String?
     @State private var propertyToScan: RoomScanCatalog.Property?
 
     private var previousLocations: Set<RoomScanLocation> {
@@ -418,17 +477,6 @@ private struct IntegratedRoomScanView: View {
                     }
                 }
             }
-            Button("Prepare scan transfer", systemImage: "square.and.arrow.up") {
-                exporting = true
-                scanExport = nil
-                exportFeedback = nil
-                Task {
-                    defer { exporting = false }
-                    do { scanExport = try await IntegratedProjectFiles.local.exportScans(project) }
-                    catch { exportFeedback = error.localizedDescription }
-                }
-            }
-            .disabled(library == nil || exporting)
         }
         .sheet(item: $propertyToScan) { property in
             if let library {
@@ -436,21 +484,6 @@ private struct IntegratedRoomScanView: View {
                     ContinuousRoomPlanView(property: property, library: library, unavailable: previousLocations)
                         .toolbar { Button("Done") { propertyToScan = nil } }
                 }
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            if exporting {
-                ProgressView("Preparing scan transfer").padding().background(.regularMaterial)
-            } else if let scanExport {
-                HStack {
-                    ShareLink(item: scanExport) { Label("Share scans to iPad", systemImage: "square.and.arrow.up") }
-                    if sync.supports(project.entry.id) {
-                        Button("Queue scans", systemImage: "arrow.up.circle") { Task { await sync.queue(scanExport, for: project.entry.id) } }
-                            .disabled(sync.busy)
-                    }
-                }.padding().background(.regularMaterial)
-            } else if let exportFeedback {
-                Text(exportFeedback).font(.footnote).padding().background(.regularMaterial)
             }
         }
     }

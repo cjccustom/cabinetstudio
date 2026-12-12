@@ -497,6 +497,31 @@ actor IntegratedProjectFiles {
         try package.write(folder.appending(path: package.packageID + ".csx"), inputs: inputs)
     }
 
+    struct ScanHandoff: Identifiable, Sendable {
+        let file: URL
+        var id: URL { file }
+        fileprivate let staging: URL
+
+        /// Release only the temporary transfer, never the underlying archived scans.
+        func discard() { try? FileManager.default.removeItem(at: staging) }
+    }
+
+    func prepareScanHandoff(_ project: IntegratedProject,
+                            in temporary: URL = FileManager.default.temporaryDirectory) async throws -> ScanHandoff {
+        let staging = temporary.appending(path: "Scan Handoff " + UUID().uuidString, directoryHint: .isDirectory)
+        try Task.checkCancellation()
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        do {
+            let file = try await exportScans(project, to: staging)
+            try Task.checkCancellation()
+            return ScanHandoff(file: file, staging: staging)
+        } catch {
+            try? FileManager.default.removeItem(at: staging)
+            throw error
+        }
+    }
+
     func exportScans(_ project: IntegratedProject, to folder: URL = IntegratedProjectCatalog.incomingFolder) async throws -> URL {
         let base = try Package.inspect(project.entry.source.file)
         guard base.fingerprint == project.entry.source.fingerprint else {

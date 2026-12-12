@@ -180,3 +180,9 @@ Newest last. Each entry gives the last safe commit, changed files, tests run and
 
 - Apple’s Mac Catalyst RoomPlan encoder exposed the missing-root-ID case. The standalone adapter now reads that native shape, preserves native curve and floor records, and groups only exact verified floor references.
 - Added structured mobile field observations and a desktop comparison, conflict resolution and deterministic apply/undo prototype against W3. Application blocks cabinet displacement and modeled collisions, and it uses only explicitly selected verified dimensions. See the [handoff](SCAN-TO-DESIGN-FIELD-REVIEW.md) for evidence and physical gates.
+
+
+## Saved-scan handoff · December 11, 2026 Eastern
+
+- Replaced the two-step export/share flow with one visible project action. The handoff preserves saved captures, keeps the recorded revision and uses the existing CSX receiver.
+- The host test accepted the original bytes through the iPad-side inbox and Mac review, with exact revision binding and cleanup checks. The [handoff notes](SAVED-SCAN-HANDOFF.md) record the streamlined hardware session and the pending on-device evidence.

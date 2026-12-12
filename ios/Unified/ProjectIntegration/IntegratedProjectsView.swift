@@ -12,6 +12,7 @@ struct IntegratedProjectsView: View {
     @State private var completedPreview: IntegratedProjectCatalog.Preview?
     @State private var scanRoute: ScanRoute?
     @State private var stagedScan: ReceivedScanReturns.Preview?
+    @State private var incomingError: String?
     private struct ScanRoute: Identifiable {
         let project: ConsultationExchange.ProjectID
         let preview: ReceivedScanReturns.Preview
@@ -74,7 +75,13 @@ struct IntegratedProjectsView: View {
             }
         }
         .onOpenURL { url in
-            if url.pathExtension.lowercased() == ProjectPackage.fileExtension { inspect(url) }
+            if url.pathExtension.lowercased() == ProjectPackage.fileExtension { inspect(url, openedExternally: true) }
+        }
+        .alert("Couldn’t open exchange package", isPresented: Binding(get: { incomingError != nil },
+                                                                      set: { if !$0 { incomingError = nil } })) {
+            Button("OK") { incomingError = nil }
+        } message: {
+            Text(incomingError ?? "")
         }
         .fileImporter(isPresented: $picker, allowedContentTypes: [exchangeType]) { result in
             switch result {
@@ -216,8 +223,12 @@ struct IntegratedProjectsView: View {
         }
     }
 
-    private func inspect(_ url: URL) {
-        operate {
+    private func inspect(_ url: URL, openedExternally: Bool = false) {
+        if openedExternally, busy || scanRoute != nil || preview != nil || folderOpen || syncOpen {
+            incomingError = "Close the current dialog and open the received file again."
+            return
+        }
+        operate(reportExternally: openedExternally) {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let header = try ProjectPackage.inspect(url, verifyAssets: false).manifest
@@ -243,14 +254,17 @@ struct IntegratedProjectsView: View {
         }
     }
 
-    private func operate(_ work: @escaping () async throws -> Void) {
+    private func operate(reportExternally: Bool = false, _ work: @escaping () async throws -> Void) {
         guard !busy else { return }
         busy = true
         feedback = nil
         Task {
             defer { busy = false }
             do { try await work() }
-            catch { feedback = error.localizedDescription }
+            catch {
+                if reportExternally { incomingError = error.localizedDescription }
+                else { feedback = error.localizedDescription }
+            }
         }
     }
 }
