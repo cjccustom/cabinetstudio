@@ -733,7 +733,7 @@ export function sideSection(p: Project, c: Cabinet, frame: Frame): { svg: string
   if (rail && top) {
     ys.push(rail.min[1]);
     const lap = top.min[1] - rail.min[1];
-    if (lap > 0.01) v.text(rail.min[2] - v.p(0.05), top.min[1] + top.size[1] + v.p(0.05), `${dimText(rail.size[1])} rail laps the top ${dimText(lap)}`, 0.06, 'end', 'dt');
+    if (lap > 0.01) v.text(rail.min[2] - v.p(0.05), top.min[1] + top.size[1] + v.p(0.05), `${dimText(rail.size[1])} rail: ${dimText(lap)} below the top’s underside`, 0.06, 'end', 'dt');
   }
   v.chainV(ys, zMax, 0.35);
   if (kick) v.dimH(kick.boxes[0].min[2] + kick.boxes[0].size[2], ffFront, kick.boxes[0].size[1], 0.25, `${dimText(ffFront - kick.boxes[0].min[2] - kick.boxes[0].size[2])} kick`);
