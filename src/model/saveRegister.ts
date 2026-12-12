@@ -81,6 +81,23 @@ export const indexedDbRegister: SaveRegister = {
   },
 };
 
+/** What giving back a claim whose write failed does: only while the head is still that claim (Codex's integration
+ *  review: an unconditional reset could erase another window's later claim). Pure, so tested in Node. */
+export function giveBack(rec: Head | undefined, claimedToken: string, known: string | null): { put: Head } | 'delete' | 'leave' {
+  if (!rec || rec.token !== claimedToken) return 'leave';
+  return known == null ? 'delete' : { put: { token: saveToken(known)!, at: Date.now(), content: known } };
+}
+
+/** Give back the claim for `claimed` after its write failed, in one transaction, without touching a later claim. */
+export const releaseClaim = (claimed: string, known: string | null) => tx<void>((s, done) => {
+  const g = s.get(KEY);
+  g.onsuccess = () => {
+    const a = giveBack(g.result as Head | undefined, saveToken(claimed)!, known);
+    if (a === 'delete') s.delete(KEY); else if (a !== 'leave') s.put(a.put, KEY);
+    done(undefined);
+  };
+});
+
 /** The register's record, read without changing it. */
 export const readHead = () => tx<Head | undefined>((s, done) => { const g = s.get(KEY); g.onsuccess = () => done(g.result as Head | undefined); });
 

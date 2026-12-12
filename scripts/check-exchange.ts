@@ -31,7 +31,7 @@ import { samples, mudroom102 } from './review/samples';
 import { copyFileSync, mkdirSync, writeFileSync } from 'fs';
 import { pathToFileURL } from 'url';
 import { decideSave, LINEAGE_MAX, nextLineage, saveToken, writeSurvived } from '../src/model/saveGuard';
-import { headOf, interruptedSave } from '../src/model/saveRegister';
+import { giveBack, headOf, interruptedSave } from '../src/model/saveRegister';
 import { patchOpening, provenanceNote } from '../src/model/openingProvenance';
 import { addAlt, switchAlt, activeAltId } from '../src/model/alternatives';
 import { listSnapshots, snapshotProject, takeSnapshot, type KV } from '../src/snapshots';
@@ -554,6 +554,10 @@ const file = (p: string): ExchangeFile => ({ path: p.split('/').pop()!, bytes: n
       interruptedSave({ token: tc, at: 1, content: C }, C, tc) === null && interruptedSave({ token: tc, at: 1, content: C }, O, 'other') === null
       && interruptedSave({ token: tc, at: 1, content: C }, null, null) === null && interruptedSave({ token: tc, at: 1 }, O, to) === null
       && interruptedSave({ token: to, at: 1, content: C }, O, to) === null && interruptedSave(undefined, O, to) === null);
+    const gb = giveBack({ token: tc, at: 1, content: C }, tc, O);
+    check('failed write: the claim is given back to the copy known before, while the head is still that claim',
+      typeof gb === 'object' && gb.put.token === to && gb.put.content === O && giveBack({ token: tc, at: 1 }, tc, null) === 'delete');
+    check('failed write: a later claim by another window is left alone (no unconditional reset)', giveBack({ token: 'other', at: 2, content: '{}' }, tc, O) === 'leave' && giveBack(undefined, tc, O) === 'leave');
     const l1 = nextLineage(null, to, tc);
     check('lineage: a write records its token then the copy it replaced; building on a copy keeps that copy’s chain', eq(l1, [tc, to]) && eq(nextLineage(l1, tc, 'n3'), ['n3', tc, to]));
     check('lineage: a chain that doesn’t describe the copy replaced (a race, or a copy written another way) is not inherited', eq(nextLineage(['x', 'y'], to, tc), [tc, to]) && eq(nextLineage(null, null, tc), [tc]));

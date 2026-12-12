@@ -8,7 +8,7 @@ import { crownFit } from './model/parts';
 import { fileVersion, SCHEMA_VERSION } from './model/schema';
 import { shrinkSnapshots, SNAP_EVERY, takeSnapshot } from './snapshots';
 import { decideSave, nextLineage, saveToken, writeSurvived, type SaveDecision } from './model/saveGuard';
-import { indexedDbRegister, interruptedSave, MARK_KEY, readHead, registerAvailable } from './model/saveRegister';
+import { indexedDbRegister, interruptedSave, MARK_KEY, readHead, registerAvailable, releaseClaim } from './model/saveRegister';
 import { underSaveLock } from './model/saveLock';
 import { placeAssembly } from './model/assembly';
 import { priceWentOut, stampCalc } from './model/quote';
@@ -405,11 +405,14 @@ async function saveOnce(project: Project) {
       try { writeWithRoom(next); }
       catch (e) {
         // Not written after all: give the claim back so other windows aren't refused over a copy that isn't there
-        await indexedDbRegister.force(known).catch(() => undefined);
+        await releaseClaim(next, known).catch(() => undefined);
         throw e;
       }
     }
     if (!viaRegister) {
+      // Until the check after writing confirms it, this window's copy is also kept under its own key, so a window
+      // closed in between leaves its change recoverable rather than relying on the shared copy (sweepUnconfirmed)
+      keepUnconfirmed(project);
       // Decide and write while holding the save lock, so no other window can read or write in between
       decision = (await underSaveLock(() => {
         const d = decideSave(localStorage.getItem(STORAGE_KEY), known, next);
@@ -435,14 +438,44 @@ async function saveOnce(project: Project) {
   }
 }
 
+// Per-window copies of saves not yet confirmed (no-register modes only). The key names this window.
+const UNCONFIRMED = 'cabinet-studio.unconfirmed.';
+const windowKey = UNCONFIRMED + Math.random().toString(36).slice(2, 10);
+function keepUnconfirmed(project: Project) {
+  try { localStorage.setItem(windowKey, JSON.stringify({ at: Date.now(), project })); } catch { /* full: the in-memory copy and the check still stand */ }
+}
+function dropUnconfirmed() { try { localStorage.removeItem(windowKey); } catch { /* blocked */ } }
+
+/** At start: a copy left by a window that closed before its save was confirmed becomes a recovery snapshot,
+ *  unless it is the stored copy or the stored copy descends from it. Pure decision in saveGuard.writeSurvived. */
+function sweepUnconfirmed() {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    const lineage = readLineage();
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith(UNCONFIRMED) || k === windowKey) continue;
+      const raw = localStorage.getItem(k);
+      localStorage.removeItem(k);
+      try {
+        const { project } = JSON.parse(raw ?? 'null') as { project: Project };
+        if (!project || writeSurvived(saveToken(stored), lineage, saveToken(JSON.stringify(project))!)) continue;
+        takeSnapshot(project, 'A change from a window that closed before its save was confirmed');
+      } catch { /* unreadable: nothing to keep */ }
+    }
+  } catch { /* storage blocked */ }
+}
+if (typeof window !== 'undefined') sweepUnconfirmed();
+
 /** Without the register: check a moment later that the copy written survived, or was built on by a window that saw it. */
 function verifyLater(project: Project, next: string, gen: number) {
   setTimeout(() => {
     if (gen !== resolution || known !== next) return; // resolved since, or saved again (that save is checked instead)
     let stored: string | null = null;
     try { stored = localStorage.getItem(STORAGE_KEY); } catch { return; }
-    if (writeSurvived(saveToken(stored), readLineage(), saveToken(next)!)) return;
+    if (writeSurvived(saveToken(stored), readLineage(), saveToken(next)!)) { dropUnconfirmed(); return; }
     refuse(project);
+    dropUnconfirmed(); // kept by refuse() instead
   }, VERIFY_MS);
 }
 

@@ -209,6 +209,28 @@ async function simultaneous(mode: Mode, rounds: number) {
   await c.close();
 }
 
+// 4c'. A window that closed before its save was confirmed (no-register modes): its kept copy becomes a recovery snapshot
+{
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+  await serveBuild(c);
+  await c.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { value: undefined }); });
+  const pg = await c.newPage(); await pg.goto(`${url}?graphics=2d`); await pg.waitForSelector('.topbar'); await openName(pg);
+  await pg.waitForFunction(() => !document.querySelector('.save-status[data-saving]'));
+  await pg.evaluate(() => {
+    const cur = JSON.parse(localStorage.getItem('cabinet-studio.project.v1')!);
+    localStorage.setItem('cabinet-studio.unconfirmed.gone1234', JSON.stringify({ at: Date.now(), project: { ...cur, name: 'Never confirmed' } }));
+    localStorage.setItem('cabinet-studio.unconfirmed.same5678', JSON.stringify({ at: Date.now(), project: cur }));
+  });
+  await pg.reload(); await pg.waitForSelector('.topbar');
+  const left = await pg.evaluate(() => [Object.keys(localStorage).filter((k) => /unconfirmed\.(gone1234|same5678)/.test(k)).length, ((JSON.parse(localStorage.getItem('cabinet-studio.snapshots.v1') ?? '[]') as { json: string; reason: string }[]).filter((x) => /closed before its save/.test(x.reason)).map((x) => JSON.parse(x.json).name))] as const);
+  ok(left[0] === 0 && left[1].join() === 'Never confirmed', `an unconfirmed change from a closed window is kept as a recovery snapshot; one already saved is just cleared (${JSON.stringify(left)})`);
+  await pg.locator('#proj-name').fill('Saved and confirmed');
+  await pg.waitForTimeout(800);
+  const mine = await pg.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cabinet-studio.unconfirmed.')).length);
+  ok(mine === 0, `a confirmed save leaves no unconfirmed copy behind (${mine})`);
+  await c.close();
+}
+
 // 4d. A register record left by the previous build (token only, no content) doesn't stop or alter saving
 {
   const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
