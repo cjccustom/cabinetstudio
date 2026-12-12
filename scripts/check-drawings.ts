@@ -126,11 +126,12 @@ for (const paper of ['tabloid', 'letter'] as const) {
 {
   const p0 = base();
   const wall = p0.cabinets.find((c) => c.kind === 'wall')!;
-  const lapOf = (svg: string) => /(\d+(?: \d+\/\d+)?|\d+\/\d+)" rail: ([\d /]+)" below the top’s underside/.exec(svg)?.slice(1).join('|');
-  for (const [rail, want] of [[6, '6|1/2'], [1.5, '1 1/2|13/16']] as const) {
+  for (const [rail, want] of [[6, '1/2'], [1.5, '13/16']] as const) {
     const c = { ...wall, overrides: { ...(wall.overrides ?? {}), topRailWidth: rail } };
     const p = { ...p0, cabinets: p0.cabinets.map((x) => (x.id === wall.id ? c : x)) } as Project;
-    eq(`CS-637 section: a ${rail}" top rail states its reveal below the case top’s underside`, lapOf(sideSection(p, c, { x: 0, y: 0, w: 6, h: 6 }).svg), want);
+    const section = sideSection(p, c, { x: 0, y: 0, w: 6, h: 6 }).svg;
+    eq(`CS-637 section: a ${rail}" top rail states its reveal below the case top’s underside once`,
+      (section.match(/inside reveal/g) ?? []).length === 1 && section.includes(`${want}" inside reveal`), true);
   }
 }
 
