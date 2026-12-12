@@ -755,6 +755,7 @@ The build under test is RC2 at `ef612d1`, unchanged (provisionally accepted). Th
   - `check:shop-drawing` 33/0;
   - `check:construction` 56/0;
   - `check:compat`: 6/6 (upgrade, rollback, round trip against `main` 1f2f6b1 and rc1 3dd352a);
+  - `check:layout` 73/0. At 1280×800 the design view went from 628×665 with 38% covered (W0 baseline) to 700×690 with 1% covered;
   - `tsc` clean.
 - **Real projects (private):** 19 designs, 16 identical to production, 3 differ only by CS-637B, 0 unexplained.
 - **CS-637 probe (read-only, fictional):** recorded in `integration/CODEX-HANDOFF-CONSOLIDATION.md`. No geometry was changed.

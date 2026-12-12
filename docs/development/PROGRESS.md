@@ -928,7 +928,7 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - `tsc --noEmit` clean;
   - `run.sh compare` on the 19 private designs: 16 identical, 3 CS-637B only, 0 unexplained;
   - browser screenshots of production and the candidate at 3 sizes;
-  - `check:layout`: rerun in progress; result in the next entry.
+  - `check:layout` 73/0. It takes about 15 minutes on this host; a first attempt hit a 15-minute limit with no failed assertion.
 - **Next:**
   1. Codex verifies CS-637 and reviews the section change.
   2. Build a clean `CS_CHANNEL=candidate` build and publish it to the Stage A trial (approval).
