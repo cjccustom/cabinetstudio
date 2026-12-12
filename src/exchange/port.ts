@@ -13,9 +13,9 @@
 // Everything here must be bundled with the node:* stand-ins (vite.config.ts; check:exchange passes the same
 // aliases to esbuild). Without them, Codex's modules would read the real disk and the in-memory folder
 // would be ignored.
-import { inspect, type Manifest, type ReviewResult, type Scan, type Visit } from '../../vendor/mobile-exchange/adapter.mjs';
-import type { Registry, RegistryRoom } from '../../vendor/mobile-exchange/desktop/workspace-identity.mjs';
-import { workspace } from '../../vendor/mobile-exchange/desktop/workspace.mjs';
+import { inspect, type Manifest, type ReviewResult, type Scan, type Visit } from '../../mobile-exchange/adapter.mjs';
+import type { Registry, RegistryRoom } from '../../mobile-exchange/desktop/workspace-identity.mjs';
+import { workspace } from '../../mobile-exchange/desktop/workspace.mjs';
 import { add, mount, readdirSync, existsSync } from './node/fs';
 import { AUTHORITY, validateRegistry } from '../model/exchange';
 

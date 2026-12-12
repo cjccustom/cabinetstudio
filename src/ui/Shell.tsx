@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { useExchangeFlag } from '../exchange/flag';
 import { useStore } from '../store';
 import { usePrefs } from './workspacePrefs';
-import { entryMode, workspaceOf, workspaces, type WorkspaceId } from './shell';
+import { entryMode, workspaceOf, workspaces, type WorkspaceId } from './workspaceRoutes';
 import { action, keyText, tooltip, type ActionContext } from './actions';
 import { MenuButton } from './Menu';
 import { ShopPanel } from './Sidebar';

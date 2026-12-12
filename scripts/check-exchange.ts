@@ -7,13 +7,13 @@
 // It is started without a script path (node -e import(...)): bundled into one file, Codex's modules would
 // otherwise take the bundle for themselves run as a command and run their command-line entry points.
 import { execFileSync } from 'child_process';
-import { readFileSync, readdirSync, statSync } from 'fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
 import { createHash as nodeHash, randomBytes } from 'crypto';
 import { join, relative, resolve } from 'path';
 import { createHash } from '../src/exchange/node/crypto';
 import { READ_ONLY } from '../src/exchange/node/fs';
 import { openWorkspace, previewReturn, type ExchangeFile } from '../src/exchange/port';
-import { workspace } from '../vendor/mobile-exchange/desktop/workspace.mjs';
+import { workspace } from '../mobile-exchange/desktop/workspace.mjs';
 import { AUTHORITY, bindRoom, checkBinding, currentLocation, refreshNames, suggestLocation, unbindRoom, validateRegistry, type Registry } from '../src/model/exchange';
 import { addRoom, roomTabs, switchRoom } from '../src/model/rooms';
 import { sampleProject } from '../src/model/defaults';
@@ -23,7 +23,7 @@ import { privateFields } from '../src/model/presentation';
 import { priceQuote } from '../src/model/quote';
 import type { Project } from '../src/model/types';
 import { alignmentFor, compareReadings, fieldReadings, loadScan, referenceOverlay, scanRevisions, stats } from '../src/exchange/reference';
-import { proposeRoom, readRoomPlanExchange, digestJSON } from '../vendor/mobile-exchange/scan-to-design/room-proposal.mjs';
+import { proposeRoom, readRoomPlanExchange, digestJSON } from '../mobile-exchange/scan-to-design/room-proposal.mjs';
 import { issuedPath, returnPath } from '../src/exchange/port';
 import { roomProjects } from '../src/model/rooms';
 import { footprint as deskFootprint, wallAxes, wallTransform } from '../src/model/layout';
@@ -40,9 +40,9 @@ import { blocking, designChecks } from '../src/model/validate';
 import { designFingerprint } from '../src/model/revisions';
 import { guardApplication, jobRoomsDigest, roomStateDigest } from '../src/exchange/roomState';
 import { commitApplication, defaultChoices, prepareApplication, previewApplication } from '../src/exchange/apply';
-import { undoRoomApplication } from '../vendor/mobile-exchange/scan-to-design/room-application.mjs';
+import { undoRoomApplication } from '../mobile-exchange/scan-to-design/room-application.mjs';
 import { ROOM_KEYS, activeRoomId } from '../src/model/rooms';
-import type { MeasurementChoice } from '../vendor/mobile-exchange/scan-to-design/room-application.mjs';
+import type { MeasurementChoice } from '../mobile-exchange/scan-to-design/room-application.mjs';
 
 let passed = 0, failed = 0;
 const check = (name: string, ok: boolean, detail = '') => { if (ok) passed++; else failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail && !ok ? ` (${detail})` : ''}`); };
@@ -50,26 +50,26 @@ const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const sameLoc = (a: { propertyID: string; floorID: string; roomID: string } | undefined, b: { propertyID: string; floorID: string; roomID: string }) => !!a && a.propertyID === b.propertyID && a.floorID === b.floorID && a.roomID === b.roomID;
 const attempt = <T>(f: () => T): { ok: true; value: T } | { ok: false; error: string } => { try { return { ok: true, value: f() }; } catch (e) { return { ok: false, error: (e as Error).message }; } };
 
-// 1. The vendored modules are Codex's, unchanged
+// 1. The app and test fixtures have one shared implementation.
 {
-  const prov = JSON.parse(readFileSync('vendor/mobile-exchange/PROVENANCE.json', 'utf8')) as { commit: string; files: Record<string, string> };
-  const drift = Object.entries(prov.files).filter(([f, h]) => nodeHash('sha256').update(readFileSync(join('vendor/mobile-exchange', f))).digest('hex') !== h);
-  check(`vendored exchange modules match Codex's ${prov.commit} (${Object.keys(prov.files).length} files, by SHA-256)`, !drift.length, drift.map(([f]) => f).join(', '));
-  let upstream = 'not checked (commit not fetched here)';
-  try {
-    const same = Object.keys(prov.files).every((f) => nodeHash('sha256').update(execFileSync('git', ['show', `${prov.commit}:mobile-exchange/${f}`], { maxBuffer: 1 << 26 })).digest('hex') === prov.files[f]);
-    upstream = same ? 'same' : 'different';
-  } catch { /* the commit isn't in this clone */ }
-  check(`…and match the commit itself in git: ${upstream}`, upstream !== 'different');
-  // CS-660: once Codex's mobile-exchange/ is in the same tree (an integration branch), there must be one
-  // implementation: the vendored copy may not differ from it by a byte (and is to be removed in favour of it)
   const root = 'mobile-exchange';
-  let shared = 'not in this tree (before integration)';
+  const prov = JSON.parse(readFileSync(join(root, 'PROVENANCE.json'), 'utf8')) as { commit: string; files: Record<string, string> };
+  const absent = Object.keys(prov.files).filter((file) => !existsSync(join(root, file)));
+  check('shared exchange keeps the complete imported module and fixture set', absent.length === 0, absent.join(', '));
+  let upstream = 'not fetched (verified at integration)';
   try {
-    const differ = Object.keys(prov.files).filter((f) => { try { return !readFileSync(join(root, f)).equals(readFileSync(join('vendor/mobile-exchange', f))); } catch { throw new Error('absent'); } });
-    shared = differ.length ? `DIFFERENT: ${differ.join(', ')}` : 'identical';
-  } catch { /* no mobile-exchange/ at the root */ }
-  check(`one source for shared exchange logic: Codex's mobile-exchange/ in this tree is ${shared}`, !shared.startsWith('DIFFERENT'));
+    execFileSync('git', ['cat-file', '-e', prov.commit + '^{commit}'], { stdio: 'ignore' });
+    upstream = 'same';
+  } catch { /* a shallow consumer may not hold the mobile checkpoint */ }
+  if (upstream === 'same') {
+    const matches = Object.entries(prov.files).every(([file, digest]) => {
+      const bytes = execFileSync('git', ['show', `${prov.commit}:mobile-exchange/${file}`], { maxBuffer: 1 << 26 });
+      return nodeHash('sha256').update(bytes).digest('hex') === digest;
+    });
+    if (!matches) upstream = 'different';
+  }
+  check(`historical import hashes match ${prov.commit}: ${upstream}`, upstream !== 'different');
+  check('one implementation: no vendored exchange directory', !existsSync(join('vendor', root)));
 }
 
 // 2. The browser's SHA-256 gives Node's digests (sizes around the block edges, and a large file in pieces)
@@ -327,11 +327,11 @@ const file = (p: string): ExchangeFile => ({ path: p.split('/').pop()!, bytes: n
   check('nothing from a scan or reading is in the project (customer packages can\'t carry it)', !/scan-kitchen|Field tech|m-width/.test(JSON.stringify(job)) && privateFields({ job: { room: job.room, cabinets: job.cabinets } }).length === 0);
 
   // Wall-coordinate parity: Codex's wall poses and footprints (room-application.mjs, internal) against the desktop
-  // layout engine, for the sample jobs. The module is copied with an export line added (never edited in vendor/).
+  // layout engine, for the sample jobs. The module is copied with an export line added (the source file itself is unchanged).
   const dir = resolve('node_modules/.cache/parity');
   mkdirSync(join(dir, 'scan-to-design'), { recursive: true });
-  for (const f of ['adapter.mjs', 'scan-to-design/roomplan.mjs', 'scan-to-design/room-proposal.mjs', 'scan-to-design/field-review.mjs']) copyFileSync(join('vendor/mobile-exchange', f), join(dir, f));
-  writeFileSync(join(dir, 'scan-to-design/room-application.mjs'), readFileSync('vendor/mobile-exchange/scan-to-design/room-application.mjs', 'utf8') + '\nexport { wallPose as __wallPose, footprint as __footprint, openingFootprint as __openingFootprint };\n');
+  for (const f of ['adapter.mjs', 'scan-to-design/roomplan.mjs', 'scan-to-design/room-proposal.mjs', 'scan-to-design/field-review.mjs']) copyFileSync(join('mobile-exchange', f), join(dir, f));
+  writeFileSync(join(dir, 'scan-to-design/room-application.mjs'), readFileSync('mobile-exchange/scan-to-design/room-application.mjs', 'utf8') + '\nexport { wallPose as __wallPose, footprint as __footprint, openingFootprint as __openingFootprint };\n');
   const codex = await import(pathToFileURL(join(dir, 'scan-to-design/room-application.mjs')).href) as { __wallPose: (r: unknown, w: string, o: number, i?: number) => number[][]; __footprint: (r: unknown, c: unknown) => { x: number[]; z: number[]; y: number[] }; __openingFootprint: (r: unknown, o: unknown) => { axis: string; plane: number; along: number[] } };
   const withOpenings = normalize(sampleProject());
   withOpenings.openings = (['back', 'left', 'right', 'front'] as const).map((wall, i) => ({ id: `op-${wall}`, name: `${wall} opening`, kind: (['door', 'window', 'cased', 'open'] as const)[i], wall, offset: 8 + i * 7.25, width: 30 + i, height: i === 1 ? 40 : 80, sill: i === 1 ? 36 : 0 }) as NonNullable<Project['openings']>[number]);

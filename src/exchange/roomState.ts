@@ -8,7 +8,7 @@
 // that digest, the job is the same one, its binding to the exchange location is sound (not retired,
 // malformed, duplicated or under the temporary room id), the authority and project agree, the exchange folder
 // open is the one the preview came from, and this window isn't holding changes another window saved over.
-import { digestJSON } from '../../vendor/mobile-exchange/scan-to-design/room-proposal.mjs';
+import { digestJSON } from '../../mobile-exchange/scan-to-design/room-proposal.mjs';
 import { activeRoomId, ROOM_KEYS, roomTabs } from '../model/rooms';
 import { AUTHORITY, checkBinding, PLACEHOLDER_ROOM, sameLocation, validateRegistry, validLocation, type Location, type Registry } from '../model/exchange';
 import type { Project } from '../model/types';

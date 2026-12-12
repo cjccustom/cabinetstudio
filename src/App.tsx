@@ -25,7 +25,7 @@ import { CommandSearch } from './ui/Commands';
 import { action, actionForKey, tooltip, type ActionContext } from './ui/actions';
 import { ShortcutSheet } from './ui/Shortcuts';
 import { FileMenu, Rail, SearchButton, SettingsPage, StageTabs } from './ui/Shell';
-import { workspaceOf } from './ui/shell';
+import { workspaceOf } from './ui/workspaceRoutes';
 import { fitPanels, panelLayout, usePrefs } from './ui/workspacePrefs';
 import { Divider } from './ui/Panel';
 import { DashMain, DashSide } from './ui/Dashboard';

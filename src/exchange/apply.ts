@@ -18,10 +18,10 @@
 // by roomState.ts (revision, project, binding, authority, folder, other windows). Nothing is written to
 // manufacturing release: estimates never count as field checks.
 import { scannedOpening } from '../model/openingProvenance';
-import { digestJSON, proposeRoom, type Alignment, type DesignTarget, type RoomProposal } from '../../vendor/mobile-exchange/scan-to-design/room-proposal.mjs';
-import { compareFieldMeasurements, type FieldComparison, type FieldObservation } from '../../vendor/mobile-exchange/scan-to-design/field-review.mjs';
-import { applyRoomApplication, planRoomApplication, undoRoomApplication, type Choices, type Conflict, type MeasurementChoice, type Receipt, type RoomAction, type Subject } from '../../vendor/mobile-exchange/scan-to-design/room-application.mjs';
-import type { NormalizedScan } from '../../vendor/mobile-exchange/scan-to-design/roomplan.mjs';
+import { digestJSON, proposeRoom, type Alignment, type DesignTarget, type RoomProposal } from '../../mobile-exchange/scan-to-design/room-proposal.mjs';
+import { compareFieldMeasurements, type FieldComparison, type FieldObservation } from '../../mobile-exchange/scan-to-design/field-review.mjs';
+import { applyRoomApplication, planRoomApplication, undoRoomApplication, type Choices, type Conflict, type MeasurementChoice, type Receipt, type RoomAction, type Subject } from '../../mobile-exchange/scan-to-design/room-application.mjs';
+import type { NormalizedScan } from '../../mobile-exchange/scan-to-design/roomplan.mjs';
 import { alignmentFor, fieldReadings, ISSUE_TEXT, loadScan, type AlignChoice, type ScanRevision } from './reference';
 import { guardApplication, jobRoomsDigest, registryOf, roomStateDigest } from './roomState';
 import type { ExchangeWorkspace } from './port';

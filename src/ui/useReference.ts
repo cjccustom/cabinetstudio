@@ -5,7 +5,7 @@ import { useExchangeFlag } from '../exchange/flag';
 import { activeRoomId } from '../model/rooms';
 import { useConsult } from './consult';
 import type { ReferenceOverlay, ScanRevision } from '../exchange/reference';
-import type { FieldComparison, FieldObservation } from '../../vendor/mobile-exchange/scan-to-design/field-review.mjs';
+import type { FieldComparison, FieldObservation } from '../../mobile-exchange/scan-to-design/field-review.mjs';
 import type { BoundPlace } from '../model/exchange';
 
 export type ReferenceState =

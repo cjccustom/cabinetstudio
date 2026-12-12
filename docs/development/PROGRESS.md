@@ -758,3 +758,9 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **Tests:** targeted: `check:exchange` 155/0, `check:persistence` 21/21, `check:browser-exchange` 72/0, `check:e2e` 15/0. Benchmarks 0 failures, identical to rc1 once IDs are masked. Trial merge with `31594d1` was clean. The consolidated gate passed except one check-timing failure in `check:browser`; after the fix it was rerun 16/16 twice. See VERIFICATION.md "CS-660 consolidation readiness".
 - **Not verified:** devices, the Mac exchange app, Safari, cross-device writes, real merges, `check-clock-commissioning.mjs`.
 - **Next action:** owner and Codex review of CONSOLIDATION-PLAN.md (the questions in its Codex handoff). Then integration step S1 only on the owner's approval. No merge, deployment or live synchronisation without approval.
+
+
+## CS-660 · Isolated W9 source consolidation · December 11, 2026
+
+- Compared the reviewed desktop and mobile checkpoints, moved W9 imports and declarations to the authoritative shared directory, and fixed the Mac-only case-insensitive shell import collision. The native apps and portal files stayed outside the change.
+- Shared Node tests, desktop exchange, fictional end to end and benchmark totals passed. Browser availability, transactional persistence and a real-device workflow remain gates. See the [integration handoff](W9-INTEGRATION-HANDOFF.md) for baseline, tests and next steps.

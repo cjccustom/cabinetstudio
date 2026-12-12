@@ -1,8 +1,8 @@
 {
   "source": "Codex mobile exchange, branch origin/mobile/m3d11-device-commissioning",
-  "commit": "31594d1",
+  "commit": "31594d151e069f7eea6b513b8a188d759e9a72ff",
   "path": "mobile-exchange/",
-  "policy": "Copied unchanged. Do not edit here: change it on Codex's branch and copy again; check:exchange compares every file with these hashes.",
+  "policy": "Historical import hashes for the pinned upstream files. The live implementation and its declarations are maintained together in this directory.",
   "files": {
     "adapter.mjs": "4d446f77b2b3a80581acb11aecbc900848944ba54f34d46937a7581de1830d77",
     "desktop/workspace-identity.mjs": "9a1f4c3d15da5fac5a763c3d647f9caf7f95e0d62ed8ba1ec41a762946fd58cb",
@@ -19,5 +19,6 @@
     "scan-to-design/measurement-application.test.mjs": "3f913a67669f0f4bbb04df53970b5d91ca9b5ac55939e48d343b277e53d99adc",
     "scan-to-design/fixtures/catalyst-room.json": "c27f5afbfaa55e3bcbb4d2e63cc1ea478e526a526f5edb5091ac705540b70feb",
     "scan-to-design/fixtures/catalyst-curved-room.json": "52aa928bffd7f5bec12bded19f4a97f65c6898aa9197631f189b5160499aea49"
-  }
+  },
+  "declarationsCommit": "a849fb441d216850683878547ea619c5bf7760a3"
 }

@@ -30,7 +30,7 @@ import { customerSet, drawingsOf, installSet, setDocument, sheetCss, shopSet } f
 import { jobFieldChecks, recordClientApproval, releaseStatus } from '../src/model/release';
 import { designFingerprint } from '../src/model/revisions';
 import { provenanceNote } from '../src/model/openingProvenance';
-import type { MeasurementChoice } from '../vendor/mobile-exchange/scan-to-design/room-application.mjs';
+import type { MeasurementChoice } from '../mobile-exchange/scan-to-design/room-application.mjs';
 import type { Cabinet, Project, WallId } from '../src/model/types';
 
 let passed = 0, failed = 0;

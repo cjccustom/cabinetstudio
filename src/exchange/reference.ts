@@ -11,9 +11,9 @@
 // drawn geometry (once, here), and a cache that is dropped whenever the folder, the scan revision, the
 // alignment or the room's design changes. Nothing is written to the design, the project file or the archive.
 // Codex's room-application.mjs (apply and undo) is not used: applying waits for revision-based conflict protection.
-import { transformPoint, type Matrix, type NormalizedScan, type Point, type ScanFeature } from '../../vendor/mobile-exchange/scan-to-design/roomplan.mjs';
-import { digestJSON, proposeRoom, readRoomPlanExchange, type Alignment, type RoomProposal } from '../../vendor/mobile-exchange/scan-to-design/room-proposal.mjs';
-import { compareFieldMeasurements, readFieldObservations, type FieldComparison, type FieldObservation } from '../../vendor/mobile-exchange/scan-to-design/field-review.mjs';
+import { transformPoint, type Matrix, type NormalizedScan, type Point, type ScanFeature } from '../../mobile-exchange/scan-to-design/roomplan.mjs';
+import { digestJSON, proposeRoom, readRoomPlanExchange, type Alignment, type RoomProposal } from '../../mobile-exchange/scan-to-design/room-proposal.mjs';
+import { compareFieldMeasurements, readFieldObservations, type FieldComparison, type FieldObservation } from '../../mobile-exchange/scan-to-design/field-review.mjs';
 import { currentGeneration, issuedPath, openedProject, returnPath, type ExchangeWorkspace } from './port';
 import { AUTHORITY, sameLocation, type Location } from '../model/exchange';
 import type { Project } from '../model/types';

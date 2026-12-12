@@ -8,13 +8,13 @@
 import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync, copyFileSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hash, inspect } from '../../vendor/mobile-exchange/adapter.mjs';
-import { workspace } from '../../vendor/mobile-exchange/desktop/workspace.mjs';
-import { proposeRoom, readRoomPlanExchange } from '../../vendor/mobile-exchange/scan-to-design/room-proposal.mjs';
-import { compareFieldMeasurements, readFieldObservations } from '../../vendor/mobile-exchange/scan-to-design/field-review.mjs';
+import { hash, inspect } from '../../mobile-exchange/adapter.mjs';
+import { workspace } from '../../mobile-exchange/desktop/workspace.mjs';
+import { proposeRoom, readRoomPlanExchange } from '../../mobile-exchange/scan-to-design/room-proposal.mjs';
+import { compareFieldMeasurements, readFieldObservations } from '../../mobile-exchange/scan-to-design/field-review.mjs';
 
 const out = resolve(process.argv[2] ?? 'node_modules/.cache/exchange-fixture');
-const fixtures = fileURLToPath(new URL('../../vendor/mobile-exchange/fixtures/', import.meta.url));
+const fixtures = fileURLToPath(new URL('../../mobile-exchange/fixtures/', import.meta.url));
 const time = '2026-12-08T15:00:00Z';
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });

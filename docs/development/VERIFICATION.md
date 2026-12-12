@@ -580,3 +580,7 @@ The W9 checkpoint is kept as branch `baseline/cs-659-w9-stage6` at `15c9a06`. CS
 In the gate run, `check:browser` failed 1 of 16: "storage full" read the status bar 500 ms after the change, before the now-asynchronous save had settled. With a longer wait the status was correct. The test now waits for the save to settle like the other browser suites (`.save-status[data-saving]`); rerun twice, 16/16 both times. No product code changed after the gate. After each browser run, `docs/development/evidence` was restored and root CSVs were removed.
 
 Not claimed: device RoomPlan captures, the Mac exchange app, Safari, writes from two different devices (the register serializes windows of one browser profile), and real merges. No branch was merged, nothing was deployed, and no financial or live customer data was touched.
+
+## CS-660 isolated W9 source integration
+
+The [integration handoff](W9-INTEGRATION-HANDOFF.md#verification-on-the-integration-branch) records tests run from desktop base `a849fb4` with shared source `31594d1`, benchmark equality and the browser launch blockers.

@@ -102,3 +102,7 @@ Pricing (the owner's pricing policy, unchanged; benchmarks rerun for this checkp
 - No defects were found in Codex's modules. One desktop defect was found and fixed by the fictional end-to-end job: creating a room from a scan dropped the job's earlier application history (`bindRoom`).
 - Questions for Codex: (1) Is `31594d1` the pin for integration, or will you cut a shared-only branch? (2) Should the desktop's `*.d.mts` live in `mobile-exchange/types/`? (3) Are there newer shared-module changes in progress the desktop should wait for?
 - The desktop will not touch `ios/`, Swift or the sync lab.
+
+## Integration checkpoint
+
+The [W9 integration handoff](W9-INTEGRATION-HANDOFF.md) records the accepted source pin, declaration placement, single-source import and independent verification. It also records the remaining persistence, browser and physical gates. The [combined worker review](PORTAL-COMBINED-REVIEW.md) tracks the separate portal work.

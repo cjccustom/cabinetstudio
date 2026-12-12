@@ -13,7 +13,7 @@ import { ISection } from './InspectorSection';
 import { ScanApply } from './ScanApply';
 import type { ScanRevision } from '../exchange/reference';
 import type { Location } from '../model/exchange';
-import type { ComparedReading } from '../../vendor/mobile-exchange/scan-to-design/field-review.mjs';
+import type { ComparedReading } from '../../mobile-exchange/scan-to-design/field-review.mjs';
 
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
 const inch = (n: number) => `${n.toFixed(2)}″`;

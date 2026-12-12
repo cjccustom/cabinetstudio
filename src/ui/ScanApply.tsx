@@ -11,7 +11,7 @@ import { useConsult } from './consult';
 import type { ApplyKind, ApplySetup } from '../exchange/apply';
 import type { AlignChoice, ScanRevision } from '../exchange/reference';
 import type { Location } from '../model/exchange';
-import type { MeasurementChoice, Subject } from '../../vendor/mobile-exchange/scan-to-design/room-application.mjs';
+import type { MeasurementChoice, Subject } from '../../mobile-exchange/scan-to-design/room-application.mjs';
 
 const inch = (n: number | null | undefined) => (n == null || Number.isNaN(n) ? '—' : `${n.toFixed(2)}″`);
 const SUBJECT: Record<Subject, string> = { width: 'Width', depth: 'Depth', height: 'Height' };
