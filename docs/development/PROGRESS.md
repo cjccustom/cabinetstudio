@@ -824,3 +824,33 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - Independent review.
   - Codex runs the Safari and MacBook checks and confirms the kiosk fix.
   - Owner decides on Stage A, a separate private trial artifact.
+
+## 2026-12-12 — Stage A preparation (`release/desktop-stage-a`)
+
+- **Base:** RC2 `ef612d1`, provisionally accepted by the owner. It is preserved as `checkpoint/desktop-rc2-accepted`, and `release/desktop-rc2` is unchanged. The `desktop-rc2` tag is local only, because the git proxy refuses tag pushes. The last safe commit is this branch's head as pushed.
+- **Done:**
+  - Stage A automation in `scripts/stage-a/`:
+    - `run.sh compare`: compares real projects between production and this build, and labels the approved CS-637(B) differences;
+    - `run.sh backup`: archive, manifest and hash re-check;
+    - `run.sh verify`: runs only the suites affected since the accepted checkpoint, then builds and smoke-tests;
+    - `run.sh smoke` / `smoke.ts`: opens the exact built file empty and with each project.
+  - Real data must stay outside the checkout; the script refuses a directory inside it.
+  - Ran privately on the 19 job designs in Dropbox (read only):
+    - 16 identical between production and RC2;
+    - 3 differ only by CS-637(B);
+    - backup archive verified;
+    - smoke check passed on all 19.
+  - Stage A approval package: `docs/development/release/STAGE-A.md`.
+  - Codex handoff for Safari, MacBook and the artifact frame: `docs/development/integration/CODEX-HANDOFF-STAGE-A.md`.
+  - Kept candidate file: SHA-256 `072f048a…aa26f`. The build embeds its minute, so a rebuild differs; publish the kept file.
+- **Private work, not in the repository:** a client's Chief Architect plan was recovered by read-only analysis into an editable design. It is saved as that job's design in Dropbox, with the previous empty design kept beside it. The report, provenance and comparison outputs stay in the session's private scratch space.
+- **Changed files:** `scripts/stage-a/{run.sh,smoke.ts}`, `docs/development/release/STAGE-A.md`, `docs/development/integration/CODEX-HANDOFF-STAGE-A.md`, `docs/development/VERIFICATION.md`, this file.
+- **Tests:**
+  - `run.sh verify`: no application change since `ef612d1`, so the accepted suites were not repeated, by instruction.
+  - `run.sh compare`: 19 projects, 0 unexplained.
+  - `run.sh backup`: hashes match.
+  - `run.sh smoke`: 20/20.
+- **Not done:** no publication, no artifact replacement, no merge, no deployment, no financial change.
+- **Next:**
+  - Owner approval to publish the kept file as a new private artifact (Stage A).
+  - Codex runs the Safari, MacBook and artifact-frame checks on it.

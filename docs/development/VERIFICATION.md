@@ -710,3 +710,17 @@ Accepted suites that these changes don't touch were not rerun.
 3. Owner approval of Stage A (a separate private trial artifact), then Stage B (cutover). See `release/DESKTOP-RC2.md`.
 4. Codex confirms the kiosk test fix.
 5. Owner approval to apply the combined portal worker (S3). This is not needed for the desktop release.
+
+## Stage A preparation (`release/desktop-stage-a`, 2026-12-12)
+
+The build under test is RC2 at `ef612d1`, unchanged (provisionally accepted). This branch adds `scripts/stage-a/` and docs only.
+
+- **Regression, change-scoped** (`scripts/stage-a/run.sh verify`): no application path differs from `ef612d1`, so layout, persistence, compatibility and engineering were not rerun, by instruction.
+- **Real projects, production vs RC2** (`run.sh compare`): the 19 job designs from the shop's Dropbox, read only and kept outside the repository. Compared on estimate, every part, hardware, checks and release status:
+  - 16 identical;
+  - 3 differ only in case side and back lengths (+7/16"), under top rails over 2". This is the owner-approved CS-637(B) rule (d15b6c5), which production `main` (1f2f6b1) predates;
+  - 0 unexplained.
+- **Backup** (`run.sh backup`): archive and manifest written; the archive was re-read and all 19 hashes match.
+- **Smoke check of the exact candidate file** (`run.sh smoke`): an empty start and all 19 designs. No page errors, and the layout check finished each time.
+- **Build reproducibility:** two builds in the same minute are byte-identical. Builds in different minutes differ only in the embedded build time (`vite.config.ts`). Kept candidate: 4,837,999 bytes, SHA-256 `072f048a2ed1e0b1b8d1e11cec9c9de0d7f8363da1518fff09fc694c041aa26f`.
+- **Not claimed:** Safari, MacBook and the Safari artifact frame (with Codex, `integration/CODEX-HANDOFF-STAGE-A.md`). Stage A is not published.
