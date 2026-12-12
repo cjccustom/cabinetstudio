@@ -36,3 +36,10 @@ Build 5 predates the structured `fieldObservation` UI and wire fields added at `
 | Other desktop regressions | 22 of 28 attempted suites passed. The six browser-dependent suites stopped at launch because the Playwright Chromium runtime is absent. The W9 browser exchange attempt using installed Chrome exited with SIGABRT before tests. Browser interaction and the full integrated browser gate remain open. |
 | Benchmark comparison | All ten pricing, cost and labor totals matched a separately generated `a849fb4` baseline. The cabinetry, construction, furniture, benchmark and cost verifiers reported zero failures. |
 | Physical | Prepared and checksummed the manual issue. Neither phone nor tablet was operated or updated during this checkpoint. The retained LAN fixture was left stopped. |
+
+
+## Physical workflow checkpoint
+
+Finder confirmed delivery of the exact fictional issued CSX to both existing Build 5 installations. The owner located RoomPlan capture after the guidance identified the compact Room Scans toolbar control, reported a saved scan, and reported viewing scans individually. The compact toolbar did not make the multi-room action discoverable by name. No combined view or shared capture origin was confirmed. The device used to view the individual scans was not confirmed, and no scan-only or visit-return CSX reached the Mac. Independent floor handling, iPad intake, exact return approval and W9 application therefore remain open. The saved device scans and both isolated fixtures are available for resumption.
+
+The walkthrough required the owner to navigate several app and Files screens. Stop short of repeating that walkthrough. Reuse existing saved captures. Before requesting another hardware session, verify what can be staged and collected without the owner. Favor one explicit in-app handoff for the selected project, with system sharing and a visible result. Keep explicit archive approval and verified measurement semantics. Count mobile-to-desktop acceptance only after the actual returned bytes have been checked.

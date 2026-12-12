@@ -764,3 +764,5 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 
 - Compared the reviewed desktop and mobile checkpoints, moved W9 imports and declarations to the authoritative shared directory, and fixed the Mac-only case-insensitive shell import collision. The native apps and portal files stayed outside the change.
 - Shared Node tests, desktop exchange, fictional end to end and benchmark totals passed. Browser availability, transactional persistence and a real-device workflow remain gates. See the [integration handoff](W9-INTEGRATION-HANDOFF.md) for baseline, tests and next steps.
+
+- Build 5 physical checkpoint: verified issue delivery to both devices. The owner reported saving and seeing individual scans. The workflow paused before a confirmed iPad intake or desktop return. Keep the saved captures and streamline the next session.
