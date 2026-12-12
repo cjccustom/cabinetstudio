@@ -1,0 +1,87 @@
+diff --git a/portal/src/worker.ts b/portal/src/worker.ts
+index cf2402d..c5bf94a 100644
+--- a/portal/src/worker.ts
++++ b/portal/src/worker.ts
+@@ -92,8 +92,9 @@ export default {
+     if (path === '/clock/manifest.webmanifest') return new Response(kioskManifest(), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'max-age=3600' } });
+     if (path === '/clock/sw.js') return new Response(kioskSw, { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache', 'service-worker-allowed': '/clock' } });
+     if (path === '/clock/icon-180.png' || path === '/clock/icon-512.png') return new Response(kioskIcon(path.includes('512') ? 512 : 180), { headers: { 'content-type': 'image/png', 'cache-control': 'max-age=86400' } });
++    const wait = ctx ? (p: Promise<unknown>) => ctx.waitUntil(p) : undefined;
+     const ck = path.match(/^\/clock\/api\/([a-zA-Z]+)$/);
+-    if (ck) return clockApi(request, env, ck[1], ctx ? (p) => ctx.waitUntil(p) : undefined);
++    if (ck) return clockApi(request, env, ck[1], wait);
+     // The read-only financial reports connector, apart from this one (portal/src/fin.ts)
+     if (path === '/fin/review') {
+       const pg = await recatReview(request, env, async (pasted) => !!pasted && keys.length > 0 && (await Promise.all(keys.map(shopCode))).includes(await shopCode(pasted)));
+@@ -120,10 +121,10 @@ export default {
+     let msg: unknown;
+     try { msg = await request.json(); } catch { return json(rpcErr(null, -32700, 'Parse error')); }
+     if (Array.isArray(msg)) {
+-      const out = (await Promise.all(msg.map((x) => rpc(x, env, url)))).filter(Boolean);
++      const out = (await Promise.all(msg.map((x) => rpc(x, env, url, wait)))).filter(Boolean);
+       return out.length ? json(out) : new Response(null, { status: 202 });
+     }
+-    const res = await rpc(msg, env, url);
++    const res = await rpc(msg, env, url, wait);
+     return res ? json(res) : new Response(null, { status: 202 });
+   },
+ };
+@@ -668,7 +669,7 @@ type Rpc = { id?: unknown; method?: string; params?: { name?: string; arguments?
+ const rpcOk = (id: unknown, result: unknown) => ({ jsonrpc: '2.0', id, result });
+ const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id, error: { code, message } });
+ 
+-async function rpc(raw: unknown, env: Env, url: URL) {
++async function rpc(raw: unknown, env: Env, url: URL, wait?: (p: Promise<unknown>) => void) {
+   const { id, method, params } = (raw || {}) as Rpc;
+   if (id === undefined || id === null) return null;
+   try {
+@@ -677,7 +678,7 @@ async function rpc(raw: unknown, env: Env, url: URL) {
+       case 'ping': return rpcOk(id, {});
+       case 'tools/list': return rpcOk(id, { tools: TOOLS });
+       case 'tools/call': {
+-        const out = await tool(String(params?.name), params?.arguments || {}, env, url);
++        const out = await tool(String(params?.name), params?.arguments || {}, env, url, wait);
+         return rpcOk(id, { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out });
+       }
+       default: return rpcErr(id, -32601, `Unknown method ${method}`);
+@@ -723,7 +724,8 @@ async function fetchDropbox(src: string): Promise<ArrayBuffer> {
+   return buf;
+ }
+ 
+-async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL): Promise<Record<string, unknown>> {
++async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL, wait?: (p: Promise<unknown>) => void): Promise<Record<string, unknown>> {
++  const clock = (method: string, args?: Record<string, unknown>, who?: { device?: string; source?: string }) => clockCall(env, method, args, who, wait);
+   const str = (k: string) => (typeof a[k] === 'string' ? (a[k] as string) : undefined);
+   switch (name) {
+     case 'get_shop': return { shop: await getShop(env) };
+@@ -900,18 +902,18 @@ async function tool(name: string, a: Record<string, unknown>, env: Env, url: URL
+       await putJob(env, job);
+       return status(job, url);
+     }
+-    case 'clock_state': return clockCall(env, 'state', {}, { source: 'desktop' });
+-    case 'clock_op': return clockCall(env, 'op', { opId: a.op_id, op: a.op, jobId: a.job_id, activity: a.activity, at: a.at, device: a.device ?? 'Cabinet Studio' }, { source: 'desktop', device: 'Cabinet Studio' });
+-    case 'clock_entries': return clockCall(env, 'entries', { from: a.from, to: a.to });
+-    case 'clock_save_entry': { const e = (a.entry ?? {}) as Record<string, unknown>; return clockCall(env, 'saveEntry', { opId: a.op_id, mode: a.mode, entry: { ...e, jobId: e.job_id ?? e.jobId, phase: e.activity ?? e.phase } }, { source: 'desktop', device: 'Cabinet Studio' }); }
+-    case 'clock_delete_entry': return clockCall(env, 'deleteEntry', { opId: a.op_id, id: a.id });
+-    case 'clock_assign': return clockCall(env, 'assign', { opId: a.op_id, ids: a.ids, patch: { ...(a.job_id ? { jobId: a.job_id } : {}), ...(a.activity ? { phase: a.activity } : {}), ...(a.status ? { status: a.status } : {}) } });
+-    case 'clock_provisional': return clockCall(env, 'provisional', { opId: a.op_id, list: ((a.list ?? []) as Record<string, unknown>[]).map((x) => ({ jobId: x.job_id ?? x.jobId, phase: x.activity ?? x.phase, start: x.start, end: x.end, note: x.note })) }, { device: String(a.device ?? 'Cabinet Studio'), source: 'auto' });
+-    case 'clock_machine': return clockCall(env, 'machine', { opId: a.op_id, op: a.op, jobId: a.job_id, attended: a.attended, at: a.at, start: a.start, end: a.end, id: a.id }, { source: 'desktop' });
+-    case 'clock_sync_jobs': return clockCall(env, 'syncJobs', { jobs: a.jobs });
+-    case 'clock_settings': return { settings: await clockCall(env, 'settings', a.patch ? { patch: a.patch } : {}) };
+-    case 'clock_import': return clockCall(env, 'import', { entries: a.entries, runs: a.runs });
+-    case 'clock_export': return clockCall(env, 'export');
++    case 'clock_state': return clock('state', {}, { source: 'desktop' });
++    case 'clock_op': return clock('op', { opId: a.op_id, op: a.op, jobId: a.job_id, activity: a.activity, at: a.at, device: a.device ?? 'Cabinet Studio' }, { source: 'desktop', device: 'Cabinet Studio' });
++    case 'clock_entries': return clock('entries', { from: a.from, to: a.to });
++    case 'clock_save_entry': { const e = (a.entry ?? {}) as Record<string, unknown>; return clock('saveEntry', { opId: a.op_id, mode: a.mode, entry: { ...e, jobId: e.job_id ?? e.jobId, phase: e.activity ?? e.phase } }, { source: 'desktop', device: 'Cabinet Studio' }); }
++    case 'clock_delete_entry': return clock('deleteEntry', { opId: a.op_id, id: a.id });
++    case 'clock_assign': return clock('assign', { opId: a.op_id, ids: a.ids, patch: { ...(a.job_id ? { jobId: a.job_id } : {}), ...(a.activity ? { phase: a.activity } : {}), ...(a.status ? { status: a.status } : {}) } });
++    case 'clock_provisional': return clock('provisional', { opId: a.op_id, list: ((a.list ?? []) as Record<string, unknown>[]).map((x) => ({ jobId: x.job_id ?? x.jobId, phase: x.activity ?? x.phase, start: x.start, end: x.end, note: x.note })) }, { device: String(a.device ?? 'Cabinet Studio'), source: 'auto' });
++    case 'clock_machine': return clock('machine', { opId: a.op_id, op: a.op, jobId: a.job_id, attended: a.attended, at: a.at, start: a.start, end: a.end, id: a.id }, { source: 'desktop' });
++    case 'clock_sync_jobs': return clock('syncJobs', { jobs: a.jobs });
++    case 'clock_settings': return { settings: await clock('settings', a.patch ? { patch: a.patch } : {}) };
++    case 'clock_import': return clock('import', { entries: a.entries, runs: a.runs });
++    case 'clock_export': return clock('export');
+     case 'clock_devices': {
+       if (a.revoke) return { revoked: await revokeDevice(env, String(a.revoke) === 'all' ? 'all' : String(a.revoke)) };
+       const out: Record<string, unknown> = { devices: await listDevices(env), kiosk: `${url.origin}/clock`, live_activity_push: apnsReady(env) };

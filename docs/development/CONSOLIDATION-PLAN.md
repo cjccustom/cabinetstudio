@@ -59,7 +59,7 @@ No desktop module reimplements exchange or scan-to-design logic: the desktop's o
 |---|---|---|
 | Node | 22 (checks run on v22.23.5). Codex's modules use `node:*` built-ins only | both |
 | Desktop app | React 18.3.1, three 0.169.0, zustand 4.5.5, TypeScript 5.6.3, Vite 5.4.10. Codex's branch leaves `package.json` as on `main` (the desktop only added scripts) | desktop |
-| Browser | IndexedDB for the atomic save register (CS-660), with a marker key (`cabinet-studio.project.token`) beside the working copy so a copy written another way is recognised; without it the synchronous check of W9 stage 6 applies, and the race it can't close is measured in `check:persistence` | desktop |
+| Browser | IndexedDB for the atomic save register, which commits the token and the exact project bytes together (CS-660 integration), with a marker key (`cabinet-studio.project.token`) and a lineage key (`cabinet-studio.project.lineage`) beside the working copy. Without IndexedDB: the Web Locks API. Without either: lineage-checked writes and per-window unconfirmed copies. `check:persistence` shows no silent loss in all three | desktop |
 | Exchange format | CSX package and `identity.json` as written by `workspace.mjs` at `31594d1`; authority `cabinet-studio.desktop` | Codex |
 | iOS | Deployment target 17.0, Swift 5, XcodeGen (`ios/unified.yml`), RoomPlan | Codex |
 | Portal | Cloudflare Workers; Durable Objects `ShopClock` (both sides) and `RecatLedger` (desktop). Miniflare for Codex's commissioning check | both |
@@ -78,16 +78,16 @@ Risks, not blockers:
 
 - The exchange feature stays off by default; turning it on for the shop is a separate owner decision.
 - Applying scanned openings to an existing room, and non-rectangular rooms, are not built (owner decisions; unchanged from stage 6).
-- In a browser without IndexedDB (some private windows) two windows saving in the same millisecond can still lose one change silently; the stale-window check catches every slower case. The test shows it: 12 of 12 simultaneous rounds lost a change without the register, 0 of 12 with it.
+- ~~In a browser without IndexedDB two windows saving in the same millisecond can lose one change silently.~~ Closed on `integration/w9` (`1d940bb`, `5925a46`): 0 silent losses in 12 simultaneous rounds in each browser mode.
 
 ## 8. Proposed sequence
 
 | Step | What | Who | Gate |
 |---|---|---|---|
 | S0 | Checkpoints recorded (§1) | Claude | done |
-| S1 | Shared modules ready to integrate: confirm `31594d1` as the pin, or cut `mobile/shared-exchange` from `main` with only `mobile-exchange/` | Codex | **(approval)** to start |
-| S2 | `integration/w9` from `sprint/ui-workspace`: import the shared directory, remove the vendored copy, switch imports, run the full desktop gate and Codex's Node tests | Claude | **(approval)** to start |
-| S3 | Portal: review `worker.ts` from both sides together; write the deploy and rollback plan | Claude and Codex | **(approval)** before any deploy |
+| S1 | Shared modules ready to integrate: `31594d1` confirmed as the pin by Codex (W9-INTEGRATION-HANDOFF) | Codex | approved 2026-12-12; **done** |
+| S2 | `integration/w9` from `a849fb4`: import the shared directory, remove the vendored copy, switch imports (Codex, `6a10db0`); desktop persistence, release and check follow-ups and the full browser gate (Claude) | Codex and Claude | approved 2026-12-12; **done**, awaiting independent review |
+| S3 | Portal: review `worker.ts` from both sides together; write the deploy and rollback plan | Claude and Codex | brief (Codex) and review (`integration/PORTAL-WORKER-REVIEW.md`) prepared; **(approval)** before applying it or any deploy |
 | S4 | Native iOS stays on `mobile/*`; the app release doesn't include `ios/` | Codex | — |
 | S5 | `main` fast-forwards to the integration branch (it is an ancestor, so no merge commit) | owner | **(approval)** |
 | S6 | Publish the app and deploy the portal | owner | **(approval)** |
