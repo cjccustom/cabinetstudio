@@ -740,3 +740,21 @@ The build under test is RC2 at `ef612d1`, unchanged (provisionally accepted). Th
   - a 1-1/2" rail over a flush top reads 13/16", matching the CS-639 review.
 - **Result:** 47/47. `check:shop-drawing` 33/33 and `check:construction` 56/56 are unchanged.
 - **Visual check:** the in-fabrication job's tall-cabinet sheet was rendered privately, outside the repository.
+
+## Consolidation and browser parity (2026-12-12)
+
+- **Build manifest:** a `CS_CHANNEL=candidate` build writes `build-manifest.json`. The page carries `#cabinet-studio-build`, which parsed in Chromium as the candidate channel. The File menu shows "Release candidate · <commit> · built <time> UTC" (screenshot, private).
+- **Production against the candidate** (Playwright, fictional sample kitchen):
+  - no page errors and no horizontal overflow at 1280×800, 1440×900 and 1920×1080 in either build;
+  - the design view takes 41/47/60% of the window in production and 47/50/61% in the candidate, and 85% in Focus;
+  - production shows the pre-CS-654 interface.
+- **Suites:**
+  - `npm test`: passed;
+  - `check:workspace` 97/0;
+  - `check:drawings` 47/0;
+  - `check:shop-drawing` 33/0;
+  - `check:construction` 56/0;
+  - `check:compat`: 6/6 (upgrade, rollback, round trip against `main` 1f2f6b1 and rc1 3dd352a);
+  - `tsc` clean.
+- **Real projects (private):** 19 designs, 16 identical to production, 3 differ only by CS-637B, 0 unexplained.
+- **CS-637 probe (read-only, fictional):** recorded in `integration/CODEX-HANDOFF-CONSOLIDATION.md`. No geometry was changed.

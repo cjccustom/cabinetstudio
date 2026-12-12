@@ -902,3 +902,36 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - the real-frame Safari and iPad Home Screen check;
   - Stage B, S5 and the portal (all need approval).
 - **Next:** the owner reviews the corrected section; build a new trial candidate if wanted; the real-frame storage check; then Stage B approval.
+
+## 2026-12-12 — consolidation, browser parity, release architecture (owner's full assignment)
+
+- **Branch:** `release/desktop-stage-a`. Nothing merged, deployed or published; no real project or financial record changed.
+- **Commits:**
+  - build manifest and release process;
+  - the section's lap wording now references the top's underside;
+  - the `run.sh verify` fix;
+  - documentation.
+- **Findings:**
+  - **Live browser app:** it runs the 2026-11-28 build (4037a47). The new workspace interface was never published to it. Browser and desktop share one build and one core: no flags, no service worker, no gating (CS-661).
+  - **CS-637:** the owner's clarified rule is assigned to Codex. Claude's read-only probe: extended rails comply; normal rails under 1-1/4" give less than 1/2"; the lap setting accepts values under 1/2". Questions are in `integration/CODEX-HANDOFF-CONSOLIDATION.md`.
+- **Changed files:**
+  - `vite.config.ts`, `src/buildInfo.ts` (new), `src/App.tsx`, `src/ui/{Shell,Menu}.tsx`, `src/styles.css`, `src/drawings/views.ts`;
+  - `scripts/check-drawings.ts`, `scripts/stage-a/run.sh`;
+  - docs: CONSOLIDATION-PLAN §11, ISSUE-REGISTER (CS-637 updates 3–4, CS-661), `release/RELEASE-PROCESS.md`, `integration/CODEX-HANDOFF-CONSOLIDATION.md`, VERIFICATION.
+- **Tests:**
+  - `npm test`: all model checks passed;
+  - `check:workspace` 97/0;
+  - `check:drawings` 47/0;
+  - `check:shop-drawing` 33/0;
+  - `check:construction` 56/0;
+  - `check:compat`: 6/6 OK both ways against `main` and rc1;
+  - `tsc --noEmit` clean;
+  - `run.sh compare` on the 19 private designs: 16 identical, 3 CS-637B only, 0 unexplained;
+  - browser screenshots of production and the candidate at 3 sizes;
+  - `check:layout`: rerun in progress; result in the next entry.
+- **Next:**
+  1. Codex verifies CS-637 and reviews the section change.
+  2. Build a clean `CS_CHANNEL=candidate` build and publish it to the Stage A trial (approval).
+  3. Real-frame Safari and iPad storage check.
+  4. Stage B (approval).
+  5. Fast-forward `main` (approval).

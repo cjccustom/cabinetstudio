@@ -141,17 +141,72 @@ This section brings §1–§8 up to date. It doesn't replace them. Facts come fr
 - **Open:** in a cross-site sandboxed frame used as a stand-in, project storage did not survive a full Safari quit. Codex states the stand-in isn't the real artifact frame. The Stage A trial is the place to check it, and the result decides Stage B for that access path.
 - **Not run:** Playwright WebKit crashed on that Mac, so Safari evidence is from native runs.
 
+### Measured comparison of production and the candidate
+
+- **Setup:** Playwright Chromium, fictional sample kitchen, design workspace.
+- **Screenshots:** kept outside the repository; described in the Codex handoff.
+- **Both builds:** start with no page errors and no horizontal overflow.
+
+| Window | Production (4037a47) | Candidate (release line) |
+|---|---|---|
+| 1280×800 | design view 41% of the window | 47% |
+| 1440×900 | 47% | 50% (85% in Focus, F) |
+| 1920×1080 | 60% | 61% |
+
+- **Production:** a two-row header with 14 page tabs and 6 view tabs, then a row of file buttons. A toolbar sits over the view, and the layout-issue panel and Add palette sit on the canvas.
+- **Candidate:**
+  - five workspaces on a left rail, and a one-row header with the workspace's stage tabs;
+  - one design toolbar: Add, 3D/Plan/Elevation, a camera or orbit menu, Show, Capture, Focus and panel toggles;
+  - Outline and Library on the left, and a docked inspector with collapsible sections on the right;
+  - a status bar for issues, selection, view hints and estimate, and a small zoom cluster in the corner.
+
+### Design workspace review (owner's clutter concern)
+
+- **Implemented and preserved (CS-654 W1–W8, accepted):**
+  - **Header and navigation:** the primary layout, view selection in one segmented control, and a toolbar grouped by task. Options tabs above the view are gone; there is one navigation hierarchy (rail › stage › panel tab).
+  - **Context:** tools that appear only for their view, for example Camera in Plan instead of Orbit.
+  - **Panels:** the inspector replaced the Editor, with field parity tested. The left and right panels resize and collapse, and Focus mode works.
+  - **Consistency:** one toolbar across 3D, Plan and Elevation.
+  - **Tests:** the workspace and layout suites cover these.
+- **Not a new redesign.** The discrepancy the owner sees is deployment, not missing work.
+- **Remaining observations for after the browser update** (no change made now):
+  - with both panels open, the design view is about half the window at 1440×900, so a narrower default right panel below 1600 px is worth considering;
+  - the Room inspector lists many collapsed sections;
+  - "+ Room" and "+ Alternative" stay in the header outside Design.
+
+  Owner feedback from real use of the updated build should decide these.
+
+### CS-637 clarification (owner, 2026-12-12) and ownership
+
+- **The rule:** the top rail's bottom edge is at least 1/2" below the cabinet top's **underside**. That is at least 1-1/4" below its outside face with 3/4" stock.
+- **Ownership:** **Codex has primary responsibility** for verifying the rule, the manufacturing geometry and the drawings. Claude doesn't change the CS-637 geometry or drawings meanwhile.
+- **Claude's read-only probe** (fictional) found:
+  - extended rails (over 2") already meet the rule, measured from the underside with actual thickness;
+  - frameless has no lap;
+  - normal rails under 1-1/4" (3/4 stock) give less than 1/2", with no check;
+  - the Top rail lap setting accepts values under 1/2". Stage B documents 1/16" for preserving one job's issued output.
+- **Where the details are:** the findings and questions are in `integration/CODEX-HANDOFF-CONSOLIDATION.md`.
+
+### Release architecture
+
+`release/RELEASE-PROCESS.md` covers:
+
+- channels (development, integration, release candidate, production);
+- the build manifest, shown in the File menu, embedded in the page and written to `build-manifest.json`;
+- branch rules: short-lived working branches, one release line, `main` fast-forwarded after each production release, `mobile/*` pinned rather than merged;
+- the release steps and rollback.
+
 ### Top rail lap drawing (owner concern, 2026-12-12)
 
 - **What was wrong:** the cabinet section didn't show where the top rail ends. Its height chain ran from the top of the cabinet to the case top's underside ("5 1/2" under a 6" rail). The 1/2" the rail laps below the case top wasn't dimensioned or named, so the drawing read as if the case top sat at the rail's bottom edge.
 - **What was not wrong:** the parts, cut list and side layout were correct per the approved CS-637(B) rule.
-- **Fix:** the section now adds the rail's bottom edge to the chain and names the lap. For example, "6" rail laps the top 1/2"", or 13/16" under a 1-1/2" rail with a flush top.
+- **Fix:** the section now adds the rail's bottom edge to the chain and names the reveal below the top's underside. For example, "6" rail: 1/2" below the top's underside", or 13/16" under a 1-1/2" rail with a flush top. It goes to Codex for review under the CS-637 ownership above.
 - **Check:** `check:drawings`.
 - **Effect on outputs:** drawings only. Cut sizes and prices are unchanged.
 
 ### Remaining sequence
 
-1. Owner looks at the corrected section. A new trial candidate is built from this line when the owner wants it in the trial.
+1. Codex verifies CS-637 (handoff) and reviews the section change. Then build a clean `CS_CHANNEL=candidate` build from this line, compare it against the real projects privately, and publish it to the Stage A trial.
 2. Real-frame Safari and iPad Home Screen check in the Stage A trial (Codex or the owner, fictional project).
 3. Stage B: back up and replace the production artifact **(approval)**, per `release/STAGE-B.md`.
 4. S5: fast-forward `main` **(approval)**.
