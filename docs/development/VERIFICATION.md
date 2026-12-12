@@ -724,3 +724,10 @@ The build under test is RC2 at `ef612d1`, unchanged (provisionally accepted). Th
 - **Smoke check of the exact candidate file** (`run.sh smoke`): an empty start and all 19 designs. No page errors, and the layout check finished each time.
 - **Build reproducibility:** two builds in the same minute are byte-identical. Builds in different minutes differ only in the embedded build time (`vite.config.ts`). Kept candidate: 4,837,999 bytes, SHA-256 `072f048a2ed1e0b1b8d1e11cec9c9de0d7f8363da1518fff09fc694c041aa26f`.
 - **Not claimed:** Safari, MacBook and the Safari artifact frame (with Codex, `integration/CODEX-HANDOFF-STAGE-A.md`). Stage A is not published.
+
+## Stage A publication and Stage B preparation (2026-12-12)
+
+- **Published file:** a private trial artifact, version `1797111037-d947`, from the retained candidate. The SHA-256 was checked before publishing: `072f048a…aa26f`. The existing artifact was not changed.
+- **CS-637(B) preservation:** with Top rail lap = 1/16" (the old bottom-reveal value), RC2 reproduces production exactly on all three affected design files (`run.sh compare`: 3/3 identical, every part).
+- **Production page file captured for rollback** (read-only): version `1795830276-4571`, 4,436,151 bytes, SHA-256 `c02a90d94d7c56afa58f3e99013d65ae6a9d099db36482c973eba9db4ee9e3a0`. Its embedded build time matches 4037a47, and `src/` is identical between 4037a47 and `main` 1f2f6b1, so the production-vs-RC2 comparison used the right baseline.
+- **Not claimed:** Safari, MacBook, iPad, the artifact frame (Codex). Stage B not done.

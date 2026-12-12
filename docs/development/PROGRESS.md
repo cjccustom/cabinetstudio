@@ -854,3 +854,28 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 - **Next:**
   - Owner approval to publish the kept file as a new private artifact (Stage A).
   - Codex runs the Safari, MacBook and artifact-frame checks on it.
+
+## 2026-12-12 — Stage A published; Stage B requirements; CS-637(B) affected jobs preserved
+
+- **Base:** `release/desktop-stage-a` (`dea7a83`, accepted). The application is unchanged at `ef612d1`. The last safe commit is this branch's head as pushed.
+- **Done:**
+  - **Stage A:** the retained candidate (SHA-256 `072f048a…aa26f`) is published as a new private artifact, version `1797111037-d947`.
+    - Grants: its own database, downloads, Dropbox read-only, Gemini; no CJC Portal.
+    - The production artifact was untouched; it was only read, to capture its page file for rollback.
+  - **CS-637(B):** the affected designs were identified privately: two jobs, three files, one an older copy.
+    - Setting the project's Top rail lap to 1/16" makes RC2 identical to production for every part (verified).
+    - The production cut list of the job in fabrication is preserved in its Dropbox folder, as a new file; nothing was overwritten.
+  - **Stage B requirements:** `docs/development/release/STAGE-B.md` (backups, CS-637(B) handling, update, checks, rollback). Captured production file: version `1795830276-4571`, SHA-256 `c02a90d9…e3a0`, built at 4037a47 (source identical to `main` 1f2f6b1).
+  - **Chief recovery reuse check:** the generic scan finds every placed cabinet in the recovered plan with no tuning, and reads a second X15 plan's framing identically. That plan holds no placed cabinets. Private report only.
+  - The Codex handoff was updated for the published trial.
+- **Changed files:** `docs/development/release/{STAGE-A,STAGE-B}.md`, `docs/development/integration/CODEX-HANDOFF-STAGE-A.md`, VERIFICATION, this file.
+- **Tests (revised policy):**
+  - no suites rerun, because the application is unchanged;
+  - `run.sh compare` on the three affected files with Top rail lap 1/16": 3/3 identical to production.
+- **Not done:**
+  - Stage B (needs Codex's results and owner approval);
+  - no merge, deployment, portal change or financial change.
+- **Next:**
+  - Codex runs the Safari, MacBook, iPad and artifact-frame checks.
+  - Owner trial use.
+  - Owner approval of Stage B.

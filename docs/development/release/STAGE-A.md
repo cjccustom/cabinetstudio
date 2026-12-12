@@ -1,6 +1,15 @@
-# Stage A: private desktop trial, prepared for owner approval
+# Stage A: private desktop trial (published 2026-12-12)
 
-**Status:** prepared, **not published**. Publishing waits for the owner's approval. The current app, its artifact and every project in it stay as they are.
+**Status:** the owner accepted this preparation at `dea7a83`. **Published 2026-12-12** as a new private artifact, version `1797111037-d947`, from the retained file: its SHA-256 is unchanged (`072f048a…aa26f`). The link is shared privately, not recorded here. The existing artifact, its storage, its shop database and its projects were not touched.
+
+The trial's grants are deliberately narrower than production's:
+- its own empty shop database;
+- downloads;
+- Dropbox **read-only** (list, open, download), so the trial can open live jobs but can't write over them;
+- Gemini rendering;
+- **no CJC Portal**, so no portal or financial actions can come from the trial.
+
+The Gemini integration is the same code as production, but no call was made from this session.
 
 ## What would be published
 
@@ -39,5 +48,7 @@
 - **Safari, MacBook and the artifact frame in Safari:** with Codex ([handoff](../integration/CODEX-HANDOFF-STAGE-A.md)). The Stage A artifact is where the artifact-frame check is done, safely apart from the live app.
 - **Shop database export,** with the owner's approval (DESKTOP-RC2.md, Backups).
 - **Owner approval of Stage B,** updating the existing artifact.
+
+Stage B requirements: [STAGE-B.md](STAGE-B.md).
 
 Not part of this release: the combined portal deployment, mobile commissioning, and the consultation exchange (off by default).

@@ -13,6 +13,21 @@ This replaces nothing in [CODEX-HANDOFF-RC2.md](CODEX-HANDOFF-RC2.md). Items 1â€
 - check the build at `ef612d1` and note your own SHA-256;
 - or, once the owner approves Stage A, test the published private trial artifact, built from the kept file (SHA-256 recorded in [STAGE-A.md](../release/STAGE-A.md)).
 
+## Update 2026-12-12: the trial is published
+
+- **The artifact:** the kept file is published as a private trial artifact, version `1797111037-d947`. Its SHA-256 is unchanged (`072f048aâ€¦aa26f`).
+- **Access:** the artifact is private to the owner's claude.ai account. The artifact-frame check (item 3) therefore runs in a Safari signed in as the owner. The link is with the owner, not in this repository.
+- **Grants:**
+  - its own empty shop database;
+  - downloads;
+  - Dropbox read-only;
+  - Gemini;
+  - no CJC Portal.
+- **What to expect:**
+  - a save to Dropbox from the trial is refused by design;
+  - *On this device* is the expected save status.
+- **Please don't touch the shop's live Cabinet Studio artifact.**
+
 ## Asked of you (Mac lane)
 
 1. **Safari 15.4+ on macOS, the build served over http:**
