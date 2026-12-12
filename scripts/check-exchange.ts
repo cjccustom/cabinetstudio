@@ -30,8 +30,8 @@ import { footprint as deskFootprint, wallAxes, wallTransform } from '../src/mode
 import { samples, mudroom102 } from './review/samples';
 import { copyFileSync, mkdirSync, writeFileSync } from 'fs';
 import { pathToFileURL } from 'url';
-import { decideSave, saveToken } from '../src/model/saveGuard';
-import { headOf } from '../src/model/saveRegister';
+import { decideSave, LINEAGE_MAX, nextLineage, saveToken, writeSurvived } from '../src/model/saveGuard';
+import { headOf, interruptedSave } from '../src/model/saveRegister';
 import { patchOpening, provenanceNote } from '../src/model/openingProvenance';
 import { addAlt, switchAlt, activeAltId } from '../src/model/alternatives';
 import { listSnapshots, snapshotProject, takeSnapshot, type KV } from '../src/snapshots';
@@ -544,6 +544,25 @@ const file = (p: string): ExchangeFile => ({ path: p.split('/').pop()!, bytes: n
     headOf({ token: 'A', at: 1 }, 'S', 'K') === 'S' && headOf({ token: 'A', at: 1 }, null, 'K') === null && headOf({ token: 'A', at: 1 }, 'A', 'K') === 'A' && headOf(undefined, 'S', 'S') === 'S' && headOf(undefined, null, null) === null);
   check('save tokens: equal for equal copies, different for a one-character change, null for none',
     saveToken('{"a":1}') === saveToken('{"a":1}') && saveToken('{"a":1}') !== saveToken('{"a":2}') && saveToken(JSON.stringify(kjob)) !== saveToken(JSON.stringify({ ...kjob, name: kjob.name + ' ' })) && saveToken(null) === null);
+
+  // 8a (integration). The register holds the content it names; an interrupted save is completed, never invented
+  {
+    const C = '{"v":2}', O = '{"v":1}', tc = saveToken(C)!, to = saveToken(O)!;
+    check('interrupted save: the register committed a copy the mirror never received (mirror written by the app) → that copy is completed',
+      interruptedSave({ token: tc, at: 1, content: C }, O, to) === C);
+    check('…not when the mirror is current, was written another way, was removed, or the record has no or mismatched content (older build)',
+      interruptedSave({ token: tc, at: 1, content: C }, C, tc) === null && interruptedSave({ token: tc, at: 1, content: C }, O, 'other') === null
+      && interruptedSave({ token: tc, at: 1, content: C }, null, null) === null && interruptedSave({ token: tc, at: 1 }, O, to) === null
+      && interruptedSave({ token: to, at: 1, content: C }, O, to) === null && interruptedSave(undefined, O, to) === null);
+    const l1 = nextLineage(null, to, tc);
+    check('lineage: a write records its token then the copy it replaced; building on a copy keeps that copy’s chain', eq(l1, [tc, to]) && eq(nextLineage(l1, tc, 'n3'), ['n3', tc, to]));
+    check('lineage: a chain that doesn’t describe the copy replaced (a race, or a copy written another way) is not inherited', eq(nextLineage(['x', 'y'], to, tc), [tc, to]) && eq(nextLineage(null, null, tc), [tc]));
+    check('lineage is bounded', nextLineage(Array.from({ length: 40 }, (_, i) => `t${i}`), 't0', 'n').length === LINEAGE_MAX);
+    check('a write survived when it is stored, or what is stored descends from it',
+      writeSurvived(tc, null, tc) && writeSurvived('n3', ['n3', tc, to], tc));
+    check('…and is lost when another window wrote over it without having seen it (the race), or the lineage doesn’t describe what is stored',
+      !writeSurvived('b', ['b', to], tc) && !writeSurvived('b', [tc, to], tc) && !writeSurvived(null, null, tc));
+  }
 
   // 8b. Opening and room provenance: scan estimates, the scan's classification, assumptions, field-verified, entered
   if ('project' in made && 'project' in out1) {

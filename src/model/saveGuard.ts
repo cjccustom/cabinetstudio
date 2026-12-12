@@ -29,6 +29,25 @@ export function saveToken(text: string | null): string | null {
 export interface SaveRegister {
   /** Compare-and-set in one serialized step: decides with decideSave on tokens and, on 'write', records next as the head. */
   claim(known: string | null, next: string, read: () => { stored: string | null; marker: string | null }): Promise<SaveDecision>;
-  /** Make next the head unconditionally (an explicit "keep this window's"). */
-  force(next: string): Promise<void>;
+  /** Make next the head unconditionally (an explicit "keep this window's", or giving a claim back; null clears it). */
+  force(next: string | null): Promise<void>;
+}
+
+// Consolidation (CS-660, integration): where no atomic register is available, every app write also records its
+// lineage: the tokens of the copies it descends from, newest first, as this window saw them. A short while after
+// writing, the window checks that its copy is still there or is an ancestor of what is there now. If neither, a
+// window that never saw this one's copy wrote over it (the simultaneous-save race), and the work is kept aside
+// and the choice offered, as for any other conflict. Nothing is lost silently.
+export const LINEAGE_MAX = 24;
+
+/** The lineage to record with next: next's token, then the chain of the copy it replaced, when that chain describes it. */
+export function nextLineage(seen: string[] | null, knownToken: string | null, nextToken: string): string[] {
+  const base = seen && seen.length && seen[0] === knownToken ? seen : knownToken ? [knownToken] : [];
+  return [nextToken, ...base.filter((t) => t !== nextToken)].slice(0, LINEAGE_MAX);
+}
+
+/** Whether a copy written as `mine` survived: it is what's stored, or what's stored descends from it. */
+export function writeSurvived(storedToken: string | null, lineage: string[] | null, mine: string): boolean {
+  if (storedToken === mine) return true;
+  return !!lineage && lineage[0] === storedToken && lineage.includes(mine);
 }

@@ -3,8 +3,15 @@
 // copy they know, both decide to write, and the second silently replaces the first. IndexedDB readwrite
 // transactions on the same store are serialized across every window and tab of the origin, so the
 // compare-and-set of the saved copy's token happens there, and only the window that wins it writes the
-// working copy (and its marker, MARK_KEY). Where IndexedDB isn't available (some private windows), the synchronous localStorage check
-// of W9 stage 6 still applies.
+// working copy (and its marker, MARK_KEY).
+//
+// Integration review (CS-660): the register also holds the content of the copy it names, written in the same
+// transaction as the decision. The transaction is the commit point; the localStorage copy is a mirror of it.
+// Before, a window that stopped between winning the claim and writing localStorage (a crash, a killed tab) left
+// the head naming a copy that was never written, and every window was then refused. Now the next window to
+// start finds the mirror behind its register and completes the interrupted save (`interruptedSave`).
+// Where IndexedDB isn't available, saves are serialized with the Web Locks API and checked afterwards
+// (src/model/saveLock.ts).
 
 import { decideSave, saveToken, type SaveDecision, type SaveRegister } from './saveGuard';
 
@@ -22,8 +29,8 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-/** The token of the copy last written through the register, and when. */
-export interface Head { token: string; at: number }
+/** The token of the copy last written through the register, when, and (from the integration build) its content. */
+export interface Head { token: string; at: number; content?: string }
 /** The token of the copy the app last wrote, kept beside it in localStorage. Every write by the app sets
  *  both; a copy written some other way (put in place before the app started, an older Cabinet Studio, the
  *  browser's tools, storage cleared) leaves the marker disagreeing with the copy. */
@@ -60,15 +67,33 @@ export const indexedDbRegister: SaveRegister = {
       get.onsuccess = () => {
         const { stored, marker } = read();
         const d = decideSave(headOf(get.result as Head | undefined, saveToken(stored), marker), k, n);
-        if (d === 'write') s.put({ token: n, at: Date.now() } satisfies Head, KEY);
+        if (d === 'write') s.put({ token: n, at: Date.now(), content: next } satisfies Head, KEY);
         done(d);
       };
     });
   },
   force(next) {
-    const n = saveToken(next)!;
-    return tx<void>((s, done) => { s.put({ token: n, at: Date.now() } satisfies Head, KEY); done(undefined); });
+    return tx<void>((s, done) => {
+      if (next == null) s.delete(KEY);
+      else s.put({ token: saveToken(next)!, at: Date.now(), content: next } satisfies Head, KEY);
+      done(undefined);
+    });
   },
 };
+
+/** The register's record, read without changing it. */
+export const readHead = () => tx<Head | undefined>((s, done) => { const g = s.get(KEY); g.onsuccess = () => done(g.result as Head | undefined); });
+
+/**
+ * The content of a save the register committed but the localStorage mirror never received, or null. Only when
+ * the mirror was last written by the app (its marker agrees with it): a copy written some other way is the truth
+ * itself, as in headOf. Pure, so tested in Node.
+ */
+export function interruptedSave(rec: Head | undefined, stored: string | null, marker: string | null): string | null {
+  if (!rec || typeof rec.content !== 'string' || saveToken(rec.content) !== rec.token) return null;
+  if (stored == null) return null; // the copy was removed, not left behind: storage cleared, not an interrupted save
+  const st = saveToken(stored);
+  return rec.token !== st && marker === st ? rec.content : null;
+}
 
 export const registerAvailable = () => typeof indexedDB !== 'undefined';

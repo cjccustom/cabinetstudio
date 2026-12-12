@@ -103,10 +103,10 @@ await page.locator('.save-status button', { hasText: 'Keep this window’s' }).c
 ok((await stored()).name === 'This window wins' && await page.locator('.save-status', { hasText: 'not saved here' }).count() === 0, '“Keep this window’s” saves over it only when asked (confirmed)');
 await other.close();
 
-// 4b. Truly simultaneous saves (CS-660): two windows change the design in the same millisecond, many times.
-// The compare-and-set runs in an IndexedDB transaction, so exactly one wins each round and the other is told
-// and keeps its work; no window may believe it saved while its change is gone. Then the same rounds with
-// IndexedDB taken away (the synchronous fallback) to show the race the register closes (reported, not required).
+// 4b. Truly simultaneous saves (CS-660): two windows change the design in the same millisecond, many times,
+// in each way a browser can offer: the IndexedDB register; the Web Locks API alone (no IndexedDB); and neither
+// (saves checked afterwards against the lineage). In every mode no window may believe it saved while its
+// change is gone: a change is either the stored copy, or its window says so and keeps the work.
 const openName = async (pg: typeof page) => {
   await pg.click('.rail [data-ws=project]'); await pg.click('[role=tab][data-mode=design]');
   if (!(await pg.locator('#proj-name').count())) await pg.locator('.isec-head', { hasText: /^Project$/ }).click();
@@ -118,35 +118,114 @@ const fireAt = (pg: typeof page, at: number, name: string) => pg.evaluate(({ at,
   const spin = () => { if (Date.now() >= at) go(); else if (at - Date.now() > 4) setTimeout(spin, at - Date.now() - 3); else queueMicrotask(spin); };
   spin();
 }), { at, name });
-async function simultaneous(withoutRegister: boolean, rounds: number) {
+type Mode = 'register' | 'locks' | 'unlocked';
+async function simultaneous(mode: Mode, rounds: number) {
   const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
   await serveBuild(c);
-  if (withoutRegister) await c.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { value: undefined }); });
+  if (mode !== 'register') await c.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { value: undefined }); });
+  if (mode === 'unlocked') await c.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'locks', { get: () => undefined }); });
   const a = await c.newPage(), b = await c.newPage();
-  let lost = 0, bothBlocked = 0, oneWinner = 0;
+  let lost = 0, bothBlocked = 0, oneWinner = 0, notKept = 0;
   for (let r = 0; r < rounds; r++) {
     for (const pg of [a, b]) { await (r ? pg.reload() : pg.goto(`${url}?graphics=2d`)); await pg.waitForSelector('.topbar'); await openName(pg); }
     await a.waitForTimeout(150);
     const at = Date.now() + 300;
     await Promise.all([fireAt(a, at, `Round ${r} A`), fireAt(b, at, `Round ${r} B`)]);
-    await a.waitForTimeout(500);
+    await a.waitForTimeout(900);
     const storedName = JSON.parse((await a.evaluate((k) => localStorage.getItem(k), PROJECT)) ?? '{}').name;
     const refused = async (pg: typeof page) => (await pg.locator('.save-status', { hasText: 'not saved here' }).count()) === 1;
     const ra = await refused(a), rb = await refused(b);
     if ((storedName !== `Round ${r} A` && !ra) || (storedName !== `Round ${r} B` && !rb)) lost++;
+    // A refused window's work is kept aside (the unsaved-window copy or a recovery snapshot)
+    const aside = await a.evaluate(() => (localStorage.getItem('cabinet-studio.unsaved-window.v1') ?? '') + (localStorage.getItem('cabinet-studio.snapshots.v1') ?? ''));
+    for (const [rf, n] of [[ra, `Round ${r} A`], [rb, `Round ${r} B`]] as const) if (rf && !aside.includes(n)) notKept++;
     if (ra && rb) bothBlocked++;
     if ((storedName === `Round ${r} A`) !== (storedName === `Round ${r} B`) && ra !== rb) oneWinner++;
   }
   await c.close();
-  return { lost, bothBlocked, oneWinner };
+  return { lost, bothBlocked, oneWinner, notKept };
 }
 {
   const R = 12;
-  const guarded = await simultaneous(false, R);
-  ok(guarded.lost === 0, `simultaneous saves from two windows: no change lost without its window being told (${R} rounds, lost ${guarded.lost})`);
-  ok(guarded.oneWinner === R && guarded.bothBlocked === 0, `…exactly one window's save is kept each round and only the other is refused (${guarded.oneWinner}/${R})`);
-  const fallback = await simultaneous(true, R);
-  console.log(`Without IndexedDB (synchronous check only): ${fallback.lost} of ${R} simultaneous rounds lost a change silently, ${fallback.oneWinner} had one clean winner`);
+  for (const [mode, label] of [['register', 'with the IndexedDB register'], ['locks', 'without IndexedDB (Web Locks)'], ['unlocked', 'with neither (checked after writing)']] as const) {
+    const res = await simultaneous(mode, R);
+    ok(res.lost === 0 && res.notKept === 0, `simultaneous saves ${label}: no change lost without its window being told, and every refused change kept (${R} rounds, lost ${res.lost}, not kept ${res.notKept})`);
+    if (mode !== 'unlocked') ok(res.oneWinner === R && res.bothBlocked === 0, `…${label}: exactly one window's save is kept each round and only the other is refused (${res.oneWinner}/${R})`);
+    else console.log(`With neither: ${res.oneWinner}/${R} rounds had one clean winner; ${res.bothBlocked} refused both windows (a cautious false alarm, both changes kept)`);
+  }
+}
+
+// 4c. Interruption, failed writes and recovery (CS-660, integration)
+{
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+  await serveBuild(c);
+  const settled = (pg: typeof page) => pg.waitForFunction(() => !document.querySelector('.save-status[data-saving]'), undefined, { timeout: 10000 }).catch(() => undefined);
+  const open = async () => { const pg = await c.newPage(); await pg.goto(`${url}?graphics=2d`); await pg.waitForSelector('.topbar'); await openName(pg); return pg; };
+  const shownName = async (pg: typeof page) => pg.locator('#proj-name').inputValue();
+  // The window closes the instant after a change: the unload write keeps it
+  let p1 = await open();
+  await p1.locator('#proj-name').fill('Closed straight after');
+  await p1.close({ runBeforeUnload: true });
+  let p2 = await open();
+  ok(await shownName(p2) === 'Closed straight after', `a change made the instant before the window closed is there when the design is opened again (${await shownName(p2)})`);
+  // A save the register committed but the window never wrote to the working copy (it stopped in between):
+  // completed when the app next starts, with what was showing kept as a recovery snapshot
+  await settled(p2);
+  const planted = await p2.evaluate(async () => {
+    const cur = JSON.parse(localStorage.getItem('cabinet-studio.project.v1')!);
+    const content = JSON.stringify({ ...cur, name: 'Committed, never mirrored' });
+    const tok = (text: string) => { let h1 = 0x811c9dc5, h2 = 0x01000193; for (let i = 0; i < text.length; i++) { const ch = text.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 16777619); h2 = Math.imul(h2 ^ ch, 2246822507) + (h1 >>> 7); } return `${text.length.toString(36)}-${(h1 >>> 0).toString(36)}-${(h2 >>> 0).toString(36)}`; };
+    const db: IDBDatabase = await new Promise((res, rej) => { const q = indexedDB.open('cabinet-studio.save-register', 1); q.onupgradeneeded = () => q.result.createObjectStore('head'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    await new Promise<void>((res, rej) => { const t = db.transaction('head', 'readwrite'); t.objectStore('head').put({ token: tok(content), at: Date.now(), content }, 'project'); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
+    db.close();
+    return localStorage.getItem('cabinet-studio.project.token') === tok(localStorage.getItem('cabinet-studio.project.v1')!);
+  });
+  await p2.close();
+  p2 = await open();
+  await settled(p2);
+  const after = await p2.evaluate(() => [JSON.parse(localStorage.getItem('cabinet-studio.project.v1')!).name, localStorage.getItem('cabinet-studio.snapshots.v1') ?? ''] as const);
+  ok(planted && after[0] === 'Committed, never mirrored' && await shownName(p2) === 'Committed, never mirrored', `an interrupted save is completed on the next start: stored and shown (${after[0]})`);
+  ok(((JSON.parse(after[1] || '[]') as { json: string }[]).some((x) => JSON.parse(x.json).name === 'Closed straight after')), 'what was showing before is kept as a recovery snapshot');
+  await p2.locator('#proj-name').fill('Saving normally again'); await settled(p2);
+  ok(JSON.parse((await p2.evaluate(() => localStorage.getItem('cabinet-studio.project.v1')))!).name === 'Saving normally again', 'after completing it, saving carries on normally (no lasting conflict)');
+  // A failed write (storage full): said on screen, the claim given back, then saving recovers in this window and another
+  await p2.evaluate(() => {
+    const real = Storage.prototype.setItem;
+    (window as unknown as { __real: typeof real }).__real = real;
+    Storage.prototype.setItem = function (k: string, v: string) { if (k === 'cabinet-studio.project.v1' && (window as unknown as { __full?: boolean }).__full) { const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; throw e; } return real.call(this, k, v); };
+    (window as unknown as { __full?: boolean }).__full = true;
+  });
+  await p2.locator('#proj-name').fill('Written while full'); await settled(p2);
+  const fullStatus = await p2.locator('.save-status').innerText();
+  ok(/Not kept on this device/.test(fullStatus) && JSON.parse((await p2.evaluate(() => localStorage.getItem('cabinet-studio.project.v1')))!).name === 'Saving normally again', `a failed write is said on screen and leaves the last good copy intact (${fullStatus.replace(/\s+/g, ' ')})`);
+  const p3 = await open();
+  await p3.locator('#proj-name').fill('Other window after the failure'); await settled(p3);
+  ok(JSON.parse((await p3.evaluate(() => localStorage.getItem('cabinet-studio.project.v1')))!).name === 'Other window after the failure' && !(await p3.locator('.save-status', { hasText: 'not saved here' }).count()), 'another window can still save after the failed write (the claim was given back)');
+  await p2.evaluate(() => { (window as unknown as { __full?: boolean }).__full = false; });
+  await p2.locator('#proj-name').fill('Written after space was freed'); await settled(p2);
+  const refusedNow = await p2.locator('.save-status', { hasText: 'not saved here' }).count();
+  const aside = await p2.evaluate(() => (localStorage.getItem('cabinet-studio.unsaved-window.v1') ?? '') + (localStorage.getItem('cabinet-studio.snapshots.v1') ?? ''));
+  ok(refusedNow === 1 && aside.includes('Written after space was freed'), 'the first window, now behind the other, is refused rather than saving over it, and its change is kept');
+  await c.close();
+}
+
+// 4d. A register record left by the previous build (token only, no content) doesn't stop or alter saving
+{
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+  await serveBuild(c);
+  const pg = await c.newPage(); await pg.goto(`${url}?graphics=2d`); await pg.waitForSelector('.topbar'); await openName(pg);
+  await pg.waitForFunction(() => !document.querySelector('.save-status[data-saving]'));
+  await pg.evaluate(async () => {
+    const tok = localStorage.getItem('cabinet-studio.project.token');
+    const db: IDBDatabase = await new Promise((res, rej) => { const q = indexedDB.open('cabinet-studio.save-register', 1); q.onupgradeneeded = () => q.result.createObjectStore('head'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    await new Promise<void>((res) => { const t = db.transaction('head', 'readwrite'); t.objectStore('head').put({ token: tok, at: 1 }, 'project'); t.oncomplete = () => res(); });
+    db.close();
+  });
+  await pg.reload(); await pg.waitForSelector('.topbar'); await openName(pg);
+  await pg.locator('#proj-name').fill('After the old record');
+  await pg.waitForFunction(() => !document.querySelector('.save-status[data-saving]'));
+  ok(JSON.parse((await pg.evaluate(() => localStorage.getItem('cabinet-studio.project.v1')))!).name === 'After the old record', 'a register record from the previous build is read and saving carries on');
+  await c.close();
 }
 
 // 5. Storage that refuses writes: said on screen, never silently
