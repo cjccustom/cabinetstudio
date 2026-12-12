@@ -184,6 +184,8 @@ async function simultaneous(mode: Mode, rounds: number) {
   // A save the register committed but the window never wrote to the working copy (it stopped in between):
   // completed when the app next starts, with what was showing kept as a recovery snapshot
   await settled(p2);
+  // The continued change is saved through the coordinated path a moment after start (pagehide writes nothing)
+  await p2.waitForFunction(() => JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? 'null')?.name === 'Closed straight after', undefined, { timeout: 5000 }).catch(() => undefined);
   const planted = await p2.evaluate(async () => {
     const cur = JSON.parse(localStorage.getItem('cabinet-studio.project.v1')!);
     const content = JSON.stringify({ ...cur, name: 'Committed, never mirrored' });
@@ -281,15 +283,19 @@ async function simultaneous(mode: Mode, rounds: number) {
   pg = await open();
   ok(await shown(pg, 'Died before the save'), 'boundary 1, stopped after the change but before its save: continued on the next start');
   await settled(pg);
-  ok((await storedOf(pg)).name === 'Died before the save' && (await drafts(pg)).length === 0, '…and saved through the coordinated path, leaving no draft');
+  await pg.waitForFunction(() => JSON.parse(localStorage.getItem('cabinet-studio.project.v1') ?? 'null')?.name === 'Died before the save'
+    && !Object.keys(localStorage).some((k) => k.startsWith('cabinet-studio.unconfirmed.')), undefined, { timeout: 5000 }).catch(() => undefined);
+  { const n = (await storedOf(pg)).name, d = await drafts(pg);
+    ok(n === 'Died before the save' && d.length === 0, `…and saved through the coordinated path, leaving no draft (${n}; ${JSON.stringify(d)})`); }
   // Boundary 1': same, but another window saved in between: never written over the newer copy, kept as a recovery copy
   await pg.evaluate(({ k }) => {
     const cur = JSON.parse(localStorage.getItem('cabinet-studio.project.v1')!);
     localStorage.setItem(k, JSON.stringify({ at: Date.now(), bases: ['an-older-copy'], project: { ...cur, name: 'Built on an older copy' } }));
   }, { k: 'cabinet-studio.unconfirmed.zz000001' });
   await pg.close(); pg = await open(); await pg.waitForTimeout(800);
-  ok((await storedOf(pg)).name === 'Died before the save' && (await snapNames(pg)).includes('Built on an older copy') && (await drafts(pg)).length === 0,
-    'a draft built on an older copy than the stored one is kept as a recovery copy and never written over the newer copy');
+  { const n = (await storedOf(pg)).name, sn = await snapNames(pg), d = await drafts(pg);
+    ok(n === 'Died before the save' && sn.includes('Built on an older copy') && d.length === 0,
+      `a draft built on an older copy than the stored one is kept as a recovery copy and never written over the newer copy (${n}; ${JSON.stringify(sn)}; ${JSON.stringify(d)})`); }
   // Boundary 2: committed in the register, mirror never written: covered in 4c (completed at start)
   // Boundary 3: mirror written, its marker not (stopped between the two writes)
   await settled(pg);

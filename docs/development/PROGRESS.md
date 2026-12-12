@@ -793,3 +793,34 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - Codex confirms the kiosk test fix and runs physical commissioning (Safari, Mac exchange, devices).
   - Rerun `check:layout` on another host.
   - Applying the combined portal worker (S3) needs owner approval.
+
+## 2026-12-12 — CS-660 desktop release candidate 2 (`release/desktop-rc2`)
+
+- **Base:** `e48a857` (`integration/w9`, provisionally accepted). Checkpoint `9253ed6`, then the evidence commit that adds this entry. The last safe commit is the branch head as pushed.
+- **Done:**
+  - Saves fail closed when neither IndexedDB nor Web Locks is available. Each change is kept as a per-window draft and recovered at startup.
+  - Every save boundary was tested with an interruption.
+  - Fixed: the first save interrupted after its register claim left no local copy.
+  - Layout verification completed (a test locator fix).
+  - Compatibility checks both ways against `main` and rc1.
+  - The exchange stays off by default, with a commissioning note on its label.
+  - Owner session for the finance pages, replacing the embedded key.
+  - Portal migration and rollback rehearsal on fictional data.
+  - Release, installation and rollback procedure in `docs/development/release/DESKTOP-RC2.md`.
+  - Codex handoff for Safari and MacBook.
+- **Changed files:**
+  - App: `src/store.ts`, `src/model/{saveGuard,saveLock,saveRegister}.ts`, `src/ui/{SaveStatus,ScanApply,Shell}.tsx`.
+  - Portal: `portal/src/{fin,worker,ownerSession}.ts`.
+  - Tests and scripts: `scripts/{check-exchange,check-persistence,check-layout,check-owner-session}.ts`, `scripts/compat/*`, `scripts/rehearse-portal-migration.mjs`, `package.json`.
+  - Docs: `docs/development/release/DESKTOP-RC2.md`, `docs/development/integration/{CODEX-HANDOFF-RC2.md, PORTAL-WORKER-REVIEW.md, portal-combined-worker.patch, portal-combined-deploy-meta.json}`, VERIFICATION, ISSUE-REGISTER, and this file.
+- **Tests:**
+  - Browser: `check:layout` 73/0, `check:persistence` 43/43, `check:browser-exchange` 72/0.
+  - Node and unit: `check:exchange` 188/0, `check:compat` 6/6, `check:owner-session` 31/31, rehearsal 12/12, `check:e2e` 15/0, `npm test` exit 0, `tsc` clean.
+  - Portal: `check:portal` clean, bookkeeping 193, expense-review 40, clock 92, release 41.
+  - Benchmarks: 0 failures, identical to rc1 across 153 files.
+  - Details are in VERIFICATION.md under "Desktop release candidate 2".
+- **Not done:** no merge to main, deployment, app publication, live synchronization or financial change. Nothing was tested on Safari or Mac hardware.
+- **Next:**
+  - Independent review.
+  - Codex runs the Safari and MacBook checks and confirms the kiosk fix.
+  - Owner decides on Stage A, a separate private trial artifact.

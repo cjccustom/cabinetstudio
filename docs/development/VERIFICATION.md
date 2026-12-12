@@ -629,3 +629,84 @@ Base: desktop `a849fb4`, plus Codex `6a10db0` (shared modules from `31594d1`), `
 **Not claimed:**
 - Physical devices, Safari, the Mac exchange lane, and `check:layout`.
 - Physical commissioning stays with Codex.
+
+## Desktop release candidate 2 (`release/desktop-rc2`)
+
+Branch `release/desktop-rc2`, built from the accepted baseline `integration/w9` at `e48a857`. Checkpoint commits: `9253ed6` (the work), then the commit that adds this section (register fix plus evidence). Fictional data only.
+
+**Testing policy applied:** there is no separate written revision of the testing policy in the repository, so this checkpoint was run as follows:
+- targeted tests for each change;
+- only the suites affected by the changes in this checkpoint;
+- benchmarks, because they guard engineering, pricing, estimating and manufacturing behavior.
+
+Accepted suites that these changes don't touch were not rerun.
+
+**Layout verification (closed):** `check:layout` passed 73/0 on this host.
+- Root cause of the earlier "hang": the inner-tab locator matched the 13 hidden category tabs of the Add palette, which are 0×0. Each one waited out a 30-second click timeout.
+- Fix: the locator is limited to visible tabs outside the top bar (`scripts/check-layout.ts`). No app change was needed.
+- The output includes the unobstructed design area at MacBook 1280×800, 1440×900 and 14" 1512×982, and at iPad landscape and portrait.
+
+**Saves fail closed (RC2):**
+- If neither IndexedDB nor Web Locks is available, the shared copy is never written.
+- The status bar says "Saving paused · kept in this window", and every change is kept as this window's draft.
+- The next window adopts the draft only when the draft builds on the stored copy. Otherwise it is kept as a recovery copy.
+- `check:persistence` passed 43/43 (previously 34). New and changed checks:
+  - Simultaneous saves with neither: 12 rounds; written 0, paused 24/24, nothing lost.
+  - The register and Web Locks modes are unchanged: 12/12 rounds each, lost 0.
+  - Fail closed in a single window. A second window leaves the open window's draft alone (heartbeat). Reopening continues the draft without writing the shared copy.
+  - Interruption boundaries:
+    - Stopped after the change, before its save (a crash, with no unload): the change is continued and saved, and no draft is left.
+    - A draft built on an older copy: kept as a recovery copy, never written over the newer copy.
+    - Register committed, local copy never written: completed at start (4c).
+    - Local copy written, marker not: saving carries on.
+    - Saved, but the draft not yet dropped: cleared, with no duplicate recovery copy.
+    - A draft whose window is still open (window lock held): left alone.
+  - A failed write (storage full) and a register record from the previous build: unchanged and passing.
+- `check:exchange` passed 188/0 (previously 179), including the draft-fate rules, roll back and forward, and the claim decision below.
+
+**Defect found and fixed in this checkpoint:**
+- The case: the very first save in a browser is interrupted after the register committed it but before the local copy existed.
+- What went wrong: the next save of that same content was taken as "already saved", so the local copy was never written. Nothing was lost, because the register and the draft held it, but a reload before the next change would show the older design.
+- Fix: `claimDecision` (in `src/model/saveRegister.ts`) writes when the head is already at the content but the local copy is behind.
+- Tests: a Node test in `check:exchange` and the browser check "…saved through the coordinated path, leaving no draft". The first run showed this intermittently, depending on whether the closing window's claim committed.
+
+**Compatibility, backups, upgrade and rollback:** `check:compat` passed 6/6 against production `main` (`1f2f6b1`) and rc1 (`3dd352a`), with 5 fictional projects each: the sample, schema-1/2/3 forms, and an RC2 project with the new optional fields.
+- Upgrade: the same estimate, parts, hardware, checks and release status.
+- Rollback: projects saved by RC2 open in the older build with the same results.
+- Roll back and forward: every field is kept, the new ones included.
+- The schema stays at version 4.
+
+**Engineering, pricing, estimating and manufacturing behavior unchanged:**
+- `review:benchmarks` exits 0.
+- The cabinetry, construction and furniture verifiers report 0 failures. Bottoms 38/0. Costs: 10 checked, 0 failures.
+- Compared with rc1 `3dd352a` regenerated from source: all 153 files are identical once IDs and timestamps are masked.
+- `check:e2e` 15/0.
+
+**Other affected suites:**
+
+| Suite | Result |
+|---|---|
+| `tsc` | clean |
+| `npm test` | exit 0 |
+| `check:browser-exchange` | 72/0; the exchange is off by default and the label says to leave it off until physical commissioning is accepted |
+| `check:portal` | clean |
+| `check:bookkeeping` | 193 |
+| `check:expense-review` | 40 |
+| `check:clock` | 92 |
+| `check:release` | 41 |
+
+**Portal (not deployed):**
+- Owner session (`check:owner-session` 31/31): the owner key embedded in the finance forms is replaced by a 15-minute signed, HttpOnly, SameSite=Strict cookie with a CSRF value.
+- Migration and rollback rehearsal on fictional data under Miniflare (`scripts/rehearse-portal-migration.mjs`): 12/12, covering production → combined → rollback → combined on one persisted store.
+- The combined patch was regenerated and applies cleanly. Its deploy metadata is a proposal and has not been applied.
+
+**Not claimed:**
+- Safari, MacBook hardware and the artifact frame's storage behavior. These checks are with Codex (`integration/CODEX-HANDOFF-RC2.md`).
+- Physical commissioning. Any deployment or publication.
+
+**Remaining blockers:**
+1. Independent review of this checkpoint.
+2. Safari and MacBook verification by Codex.
+3. Owner approval of Stage A (a separate private trial artifact), then Stage B (cutover). See `release/DESKTOP-RC2.md`.
+4. Codex confirms the kiosk test fix.
+5. Owner approval to apply the combined portal worker (S3). This is not needed for the desktop release.

@@ -45,6 +45,14 @@ export function headOf(rec: Head | undefined, storedToken: string | null, marker
   return rec.token;
 }
 
+/** The claim's decision. 'same' only when the mirror holds it too: a head already at `next` with the mirror behind
+ *  (the very first save, interrupted after the register committed it, leaves no mirror for completeInterrupted to
+ *  judge) is written, which only brings the mirror up to the head (RC2). Pure, so tested in Node. */
+export function claimDecision(rec: Head | undefined, storedToken: string | null, marker: string | null, known: string | null, next: string): SaveDecision {
+  const d = decideSave(headOf(rec, storedToken, marker), known, next);
+  return d === 'same' && storedToken !== next ? 'write' : d;
+}
+
 let dbp: Promise<IDBDatabase> | null = null;
 const db = () => (dbp ??= openDb().catch((e) => { dbp = null; throw e; }));
 
@@ -66,7 +74,7 @@ export const indexedDbRegister: SaveRegister = {
       const get = s.get(KEY);
       get.onsuccess = () => {
         const { stored, marker } = read();
-        const d = decideSave(headOf(get.result as Head | undefined, saveToken(stored), marker), k, n);
+        const d = claimDecision(get.result as Head | undefined, saveToken(stored), marker, k, n);
         if (d === 'write') s.put({ token: n, at: Date.now(), content: next } satisfies Head, KEY);
         done(d);
       };

@@ -64,3 +64,14 @@ P5-01 furniture-specific proposal, P5-02 bench label, P5-03 contradictory sign/w
 CS-660 integration status on `integration/w9`. The single-source import is ready for independent review. The cross-window save fallback and split register/project commit, the integrated browser gate and physical commissioning remain open. See the [handoff](W9-INTEGRATION-HANDOFF.md).
 
 CS-660 update (Claude, 2026-12-12): the split register/project commit and the cross-window fallback are closed (`b7a3816`, `e7f2c49`): one transaction commits token and bytes, interrupted saves complete at start, Web Locks without IndexedDB, lineage checks and per-window unconfirmed copies without either, and a failed write gives back only its own claim. Release defect fixed (`48224e5`): a one-room-era measurement could stand in for a scanned room's wall. The integrated browser gate ran on Chromium (VERIFICATION). Physical commissioning remains with Codex; the combined portal review is in `integration/PORTAL-WORKER-REVIEW.md`.
+
+CS-660 release readiness (Claude, 2026-12-12, `release/desktop-rc2`):
+- Saves fail closed when neither IndexedDB nor Web Locks is available: the shared copy is left alone, and the change is kept as the window's draft and recovered at the next start.
+- Every save boundary was tested with an interruption.
+- Defect fixed: the first save, interrupted after its register claim, never wrote the local copy (`claimDecision`).
+- Layout verification completed; the earlier hang came from a test locator.
+- Compatibility with `main` and rc1 verified both ways.
+- The owner key embedded in the finance pages is replaced by a short-lived signed session.
+- The portal migration and rollback were rehearsed on fictional data.
+- The release procedure is in `release/DESKTOP-RC2.md`.
+- Open: independent review, Safari and MacBook (Codex), and owner approval of Stage A and B. See VERIFICATION.

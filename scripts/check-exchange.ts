@@ -31,7 +31,7 @@ import { samples, mudroom102 } from './review/samples';
 import { copyFileSync, mkdirSync, writeFileSync } from 'fs';
 import { pathToFileURL } from 'url';
 import { decideSave, draftFates, LINEAGE_MAX, nextLineage, saveToken, writeSurvived } from '../src/model/saveGuard';
-import { giveBack, headOf, interruptedSave } from '../src/model/saveRegister';
+import { claimDecision, giveBack, headOf, interruptedSave } from '../src/model/saveRegister';
 import { patchOpening, provenanceNote } from '../src/model/openingProvenance';
 import { addAlt, switchAlt, activeAltId } from '../src/model/alternatives';
 import { listSnapshots, snapshotProject, takeSnapshot, type KV } from '../src/snapshots';
@@ -542,6 +542,9 @@ const file = (p: string): ExchangeFile => ({ path: p.split('/').pop()!, bytes: n
     headOf({ token: 'A', at: 1 }, 'K', 'K') === 'A' && headOf({ token: 'A', at: 1 }, 'A', 'A') === 'A');
   check('save register: a copy written another way (marker disagrees: put in place, older app, cleared) is itself the head; no head → the stored copy',
     headOf({ token: 'A', at: 1 }, 'S', 'K') === 'S' && headOf({ token: 'A', at: 1 }, null, 'K') === null && headOf({ token: 'A', at: 1 }, 'A', 'K') === 'A' && headOf(undefined, 'S', 'S') === 'S' && headOf(undefined, null, null) === null);
+  check('save register: the first save interrupted after its claim (head at N, no mirror yet) is written when claimed again, not taken as already saved',
+    claimDecision({ token: 'N', at: 1 }, null, null, null, 'N') === 'write' && claimDecision({ token: 'N', at: 1 }, 'N', 'N', 'K', 'N') === 'same'
+    && claimDecision({ token: 'A', at: 1 }, 'K', 'K', 'K', 'N') === 'conflict' && claimDecision({ token: 'K', at: 1 }, 'K', 'K', 'K', 'N') === 'write' && claimDecision(undefined, null, null, null, 'N') === 'write');
   check('save tokens: equal for equal copies, different for a one-character change, null for none',
     saveToken('{"a":1}') === saveToken('{"a":1}') && saveToken('{"a":1}') !== saveToken('{"a":2}') && saveToken(JSON.stringify(kjob)) !== saveToken(JSON.stringify({ ...kjob, name: kjob.name + ' ' })) && saveToken(null) === null);
 
