@@ -112,9 +112,13 @@ export function jobFieldChecks(p: Project): FieldCheck[] {
 function withLegacy(r: ReleaseState, checks: FieldCheck[]): ReleaseState {
   const counts = new Map<string, number>();
   for (const c of checks) if (c.plainId) counts.set(c.plainId, (counts.get(c.plainId) ?? 0) + 1);
+  // A plain id was saved while the job had one room: the job's first room ('room-1', the id a one-room job has).
+  // It never carries to a room added later, such as one created from a site scan (CS-660): another room's tape
+  // reading must not stand in for a scanned room's estimate just because the wall has the same name.
+  const original = checks.some((c) => c.room === 'room-1') ? 'room-1' : checks.find((c) => c.room)?.room;
   const measured = { ...r.measured }, accepted = { ...r.accepted };
   for (const c of checks) {
-    if (!c.plainId || counts.get(c.plainId) !== 1) continue;
+    if (!c.plainId || counts.get(c.plainId) !== 1 || c.room !== original) continue;
     if (measured[c.id] == null && r.measured[c.plainId] != null) measured[c.id] = r.measured[c.plainId];
     if (accepted[c.id] == null && r.accepted[c.plainId] != null) accepted[c.id] = r.accepted[c.plainId];
   }

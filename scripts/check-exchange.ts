@@ -35,7 +35,7 @@ import { headOf, interruptedSave } from '../src/model/saveRegister';
 import { patchOpening, provenanceNote } from '../src/model/openingProvenance';
 import { addAlt, switchAlt, activeAltId } from '../src/model/alternatives';
 import { listSnapshots, snapshotProject, takeSnapshot, type KV } from '../src/snapshots';
-import { releaseStatus, releasedChanged } from '../src/model/release';
+import { recordClientApproval, releaseStatus, releasedChanged } from '../src/model/release';
 import { blocking, designChecks } from '../src/model/validate';
 import { designFingerprint } from '../src/model/revisions';
 import { guardApplication, jobRoomsDigest, roomStateDigest } from '../src/exchange/roomState';
@@ -632,6 +632,89 @@ const file = (p: string): ExchangeFile => ({ path: p.split('/').pop()!, bytes: n
       const was = name === 'new room' ? ns : setup;
       const again = commitApplication(ws3, file, { ...was, generation: ws3.generation }, name === 'new room' ? npv.action! : pv.action!, name === 'new room' ? defaultChoices() : choices);
       check(`round trip, ${name}: after opening the file again the same application is still refused as already applied`, 'errors' in again && again.errors.some((e) => /already/.test(e)), 'errors' in again ? again.errors.slice(0, 3).join(' / ') : 'applied twice');
+    }
+
+    // 8e (integration). Scan estimates and provenance never satisfy a manufacturing measurement requirement
+    {
+      const cab = { ...structuredClone(kjob.cabinets[0]), id: 'c-beside', wall: door.wall, offset: door.offset + door.width + 6 };
+      const withCabs = { ...mp, cabinets: [cab] } as Project;
+      const paid = recordClientApproval({ ...withCabs, release: { depositDate: '2026-12-01', depositAmount: 5000, measured: {}, accepted: {} } } as Project, { at: 1, by: 'Avery Example', how: 'in person' });
+      const st = releaseStatus(paid, blocking(designChecks(paid), 'orders').length);
+      const mine = st.checks.filter((c) => c.room === activeRoomId(paid));
+      const dw = mine.find((c) => c.plainId === `door:${door.id}:w`);
+      check('manufacturing: the scanned room’s walls and its estimated door are measurement requirements, each still open, with the estimate only as the design value',
+        !!dw && dw.design === door.width && mine.some((c) => c.kind === 'wall') && mine.every((c) => c.status === 'open') && !st.ready && st.depositInfo.ok, mine.map((c) => `${c.plainId}:${c.status}`).join(' '));
+      const vouched = { ...paid, openings: (paid.openings ?? []).map((o) => o.provenance ? { ...o, provenance: { ...o.provenance, fields: Object.fromEntries(Object.keys(o.provenance.fields).map((k) => [k, 'entered'])) } } : o),
+        exchange: { ...paid.exchange, applications: (paid.exchange?.applications ?? []).map((x) => ({ ...x, standing: { width: 'field-verified', depth: 'field-verified', height: 'field-verified' } })) } } as Project;
+      check('manufacturing: no provenance value counts as a measurement (openings marked entered and the room field-verified still leave every check open)',
+        releaseStatus(vouched).checks.filter((c) => c.room === activeRoomId(paid)).every((c) => c.status === 'open'));
+      // A tape reading saved under a plain id (from when the job had one room) doesn't stand in for the scanned room's wall
+      const lone = { ...withCabs, rooms: (withCabs.rooms ?? []).map((r) => ({ ...r, cabinets: (r.cabinets ?? []).filter((c) => c.wall !== door.wall), panels: (r.panels ?? []).filter((x) => x.wall !== door.wall) })) } as Project;
+      const wallCheck = releaseStatus(lone).checks.find((c) => c.room === activeRoomId(lone) && c.plainId === `wall:${door.wall}`)!;
+      const borrowed = releaseStatus({ ...lone, release: { depositDate: '', depositAmount: 0, measured: { [`wall:${door.wall}`]: wallCheck.design }, accepted: {} } } as Project).checks.find((c) => c.id === wallCheck.id);
+      check('manufacturing: an earlier one-room tape reading under the same wall name doesn’t satisfy the scanned room’s estimated wall (it stays open)', borrowed?.status === 'open', borrowed?.status);
+      const W = door.wall === 'left' ? 'right' : 'left';
+      const sideOnly = { ...mp, cabinets: [{ ...cab, wall: W, offset: 6 }] } as Project;
+      const kBack = releaseStatus(sideOnly).checks.find((c) => c.room === rid && c.plainId === 'wall:back');
+      check('…while the original room’s own earlier reading still carries over to it as before',
+        !!kBack && releaseStatus({ ...sideOnly, release: { depositDate: '', depositAmount: 0, measured: { 'wall:back': kBack.design }, accepted: {} } } as Project).checks.find((c) => c.id === kBack.id)?.status === 'ok', `${rid} ${kBack?.id}`);
+      const measuredBefore = { ...kjob, release: { depositDate: '', depositAmount: 0, measured: { [`${rid}|wall:back`]: 150 }, accepted: { x: true } } } as Project;
+      const s2 = prepareApplication(ws3, measuredBefore, { kind: 'new-room', location: A.mudroom, rev: scanRevisions(ws3, A.mudroom)[0], align: { mode: 'fit', quarter: 0 } });
+      const nr = commitApplication(ws3, measuredBefore, s2, previewApplication(s2, measuredBefore, defaultChoices()).action!, defaultChoices());
+      check('manufacturing: creating a room from a scan leaves the job’s measurements and acceptances byte for byte', 'project' in nr && JSON.stringify(nr.project.release) === JSON.stringify(measuredBefore.release));
+    }
+
+    // 8f (integration). Exact revision: an export/import round trip keeps the revision; any change makes the preview stale
+    {
+      const s0 = prepareApplication(ws3, kjob, { kind: 'update-room', location: A.kitchen, rev: krev, align: { mode: 'fit', quarter: 0 } });
+      const p0 = previewApplication(s0, kjob, choices);
+      const direct = commitApplication(ws3, kjob, s0, p0.action!, choices, { at: '2026-12-11T12:00:00Z' });
+      const imported = normalize(JSON.parse(JSON.stringify(kjob)));
+      const viaFile = commitApplication(ws3, imported, s0, p0.action!, choices, { at: '2026-12-11T12:00:00Z' });
+      check('exact revision: a preview made before the job was exported and opened again applies to the same revision, with the same result',
+        'project' in direct && 'project' in viaFile && roomStateDigest(direct.project, rid) === roomStateDigest(viaFile.project, rid) && eq(direct.record.after, viaFile.record.after));
+      const touched = { ...imported, room: { ...imported.room, height: imported.room.height + 0.25 } } as Project;
+      const stale = commitApplication(ws3, touched, s0, p0.action!, choices);
+      check('exact revision: the same preview is refused once the opened file differs by a quarter inch', 'errors' in stale, 'project' in stale ? 'applied' : '');
+      if ('project' in direct) {
+        const onUndo = commitApplication(ws3, kjob, s0, p0.action!, choices);
+        check('exact revision: after undo (the job object before) the preview applies again at that exact revision', 'project' in onUndo && roomStateDigest(onUndo.project, rid) === roomStateDigest(direct.project, rid));
+        const re = commitApplication(ws3, normalize(JSON.parse(JSON.stringify(direct.project))), s0, p0.action!, choices);
+        check('exact revision: once applied, the exported and reopened job refuses it as already applied', 'errors' in re && re.errors.some((e) => /already/.test(e)));
+      }
+    }
+
+    // 8g (integration). Caches follow imported geometry, room changes and undo/redo; nothing is changed in place
+    {
+      const fresh = <T>(f: (q: Project) => T, q: Project) => f(JSON.parse(JSON.stringify(q)) as Project);
+      const ov = (q: Project) => JSON.stringify(referenceOverlay(ws3, krev, { mode: 'fit', quarter: 0 }, q));
+      const before = ov(kjob);
+      const s1 = prepareApplication(ws3, kjob, { kind: 'update-room', location: A.kitchen, rev: krev, align: { mode: 'fit', quarter: 0 } });
+      const applied = commitApplication(ws3, kjob, s1, previewApplication(s1, kjob, choices).action!, choices);
+      if ('project' in applied) {
+        const after = ov(applied.project);
+        check('cache: the overlay after imported geometry is recomputed (differs, and equals a fresh computation)', after !== before && after === fresh(ov, applied.project));
+        check('cache: undo (the earlier job object) gives the earlier overlay again, equal to a fresh computation; redo gives the applied one', ov(kjob) === before && before === fresh(ov, kjob) && ov(applied.project) === after);
+        const moved = { ...applied.project, room: { ...applied.project.room, width: applied.project.room.width + 6 } } as Project;
+        check('cache: a room change after the import recomputes again', ov(moved) !== after && ov(moved) === fresh(ov, moved));
+        check('cache: an opened copy of the job (import) gives the same overlay', ov(normalize(JSON.parse(JSON.stringify(applied.project)))) === after);
+        const dc = (q: Project) => JSON.stringify(designChecks(q).map((c) => c.message));
+        check('cache: the design checks follow the imported room and undo/redo (each equal to a fresh computation)', dc(applied.project) === fresh(dc, applied.project) && dc(kjob) === fresh(dc, kjob) && dc(across) === fresh(dc, across) && dc(mp) === fresh(dc, mp));
+      } else check('cache: the update applies', false, applied.errors.join(' / '));
+      const freeze = <T>(o: T): T => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o as object)) freeze(v); } return o; };
+      const ice = freeze(structuredClone(kjob));
+      const inPlace = attempt(() => {
+        const sx = prepareApplication(ws3, ice, { kind: 'update-room', location: A.kitchen, rev: krev, align: { mode: 'fit', quarter: 0 } });
+        const ux = commitApplication(ws3, ice, sx, previewApplication(sx, ice, choices).action!, choices);
+        const sn = prepareApplication(ws3, ice, { kind: 'new-room', location: A.mudroom, rev: scanRevisions(ws3, A.mudroom)[0], align: { mode: 'fit', quarter: 0 } });
+        const nx = commitApplication(ws3, ice, sn, previewApplication(sn, ice, defaultChoices()).action!, defaultChoices());
+        if (!('project' in ux) || !('project' in nx)) throw new Error('not applied');
+        const fz = freeze(nx.project);
+        designChecks(fz); releaseStatus(fz); referenceOverlay(ws3, krev, { mode: 'fit', quarter: 0 }, ice);
+        patchOpening(fz.openings![0], { width: 30 });
+        return true;
+      });
+      check('immutability: applying, creating a room, checking, releasing, overlays and opening edits never change a job object in place (deep-frozen inputs)', inPlace.ok, inPlace.ok ? '' : inPlace.error);
     }
   }
   void jobRoomsDigest;
