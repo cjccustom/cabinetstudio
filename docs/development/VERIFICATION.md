@@ -710,3 +710,7 @@ Accepted suites that these changes don't touch were not rerun.
 3. Owner approval of Stage A (a separate private trial artifact), then Stage B (cutover). See `release/DESKTOP-RC2.md`.
 4. Codex confirms the kiosk test fix.
 5. Owner approval to apply the combined portal worker (S3). This is not needed for the desktop release.
+
+### Independent RC2 Safari and Mac verification
+
+See [Codex's RC2 Mac evidence](integration/CODEX-RC2-MAC-VERIFICATION.md) for the local Safari save, recovery, restart and workspace checks on `ef612d1`. Exact Claude artifact and iPad Home Screen persistence remain open. The local cross-site frame proxy lost both storage markers across Safari restart.

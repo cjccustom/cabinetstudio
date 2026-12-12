@@ -75,3 +75,5 @@ CS-660 release readiness (Claude, 2026-12-12, `release/desktop-rc2`):
 - The portal migration and rollback were rehearsed on fictional data.
 - The release procedure is in `release/DESKTOP-RC2.md`.
 - Open: independent review, Safari and MacBook (Codex), and owner approval of Stage A and B. See VERIFICATION.
+
+CS-660 Mac follow-up (Codex, 2026-12-12): local Safari coordinated saves, startup recovery and MacBook workspace checks passed at `ef612d1`. The cross-site proxy retained writes across reload and lost both markers on Safari restart. Keep actual private-artifact restart verification and iPad Home Screen persistence open for Stage A. The kiosk map correction was exercised at the worker boundary. Mobile and combined portal worker gates are separate. See [independent evidence](integration/CODEX-RC2-MAC-VERIFICATION.md).

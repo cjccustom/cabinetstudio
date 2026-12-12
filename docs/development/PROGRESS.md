@@ -824,3 +824,7 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - Independent review.
   - Codex runs the Safari and MacBook checks and confirms the kiosk fix.
   - Owner decides on Stage A, a separate private trial artifact.
+
+## 2026-12-12 · Independent RC2 Mac review
+
+Built and exercised `ef612d1` on the M1 MacBook Air in native Safari 27.0. Coordinated saves, interrupted-save recovery, the three MacBook viewport checks and the focused kiosk correction passed. Actual artifact-frame and iPad Home Screen acceptance remain open. Device inventory and signed package preflight advanced the separate mobile lane without app replacement. See [verification evidence](integration/CODEX-RC2-MAC-VERIFICATION.md).
