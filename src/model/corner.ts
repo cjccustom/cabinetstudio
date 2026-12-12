@@ -2,11 +2,11 @@
 // Built for the left-hand corner, with the back leg along this wall (x) and the side leg
 // along the other wall (z), then mirrored for the right-hand corner.
 import type { Cabinet, Part, ShopSettings, VisualBox } from './types';
-import { caseTopUnder, frontBoxes, kickOf, topFrontFace, vb } from './parts';
+import { caseTopUnder, frontBoxes, kickOf, tallTopRail, topFrontFace, vb, type EndInfo } from './parts';
 import { styleById, panelByCode } from './eagle';
 import { fmt } from '../units';
 
-export function buildCornerParts(c: Cabinet, s: ShopSettings): Part[] {
+export function buildCornerParts(c: Cabinet, s: ShopSettings, ends: EndInfo): Part[] {
   const corner = c.corner!;
   const parts: Part[] = [];
   const W = c.width;
@@ -29,25 +29,32 @@ export function buildCornerParts(c: Cabinet, s: ShopSettings): Part[] {
   const notch = Math.max(0, kickBack - ft);
   const botTop = kick + s.bottomRailWidth - s.bottomReveal;
   const topY = c.kind === 'base' ? H - ta : caseTopUnder(c, s);
+  const dropped = tallTopRail(c, s);
+  const caseTop = topY + ta;
   const dados = fmt(dd);
 
   // Sides at the two open ends
-  const side = (box: (y0: number, h: number, depthCut: number) => VisualBox) =>
-    kick > 0 ? [box(kick, H - kick, 0), box(0, kick, notch)] : [box(0, H, 0)];
-  parts.push({
-    name: 'Side', role: 'side', material: 'box', length: H, width: boxD, thickness: tn, cut: true,
-    note: kick > 0 ? `Toe notch ${fmt(kick)} × ${fmt(notch)}` : undefined,
-    boxes: side((y0, h, cutD) => vb(endA - ta, y0, 0, ta, h, boxD - cutD)),
-  });
-  parts.push({
-    name: 'Side', role: 'side', material: 'box', length: H, width: boxD, thickness: tn, cut: true,
-    note: kick > 0 ? `Toe notch ${fmt(kick)} × ${fmt(notch)}` : undefined,
-    boxes: side((y0, h, cutD) => vb(0, y0, endB - ta, boxD - cutD, h, ta)),
-  });
+  const aExposed = corner.side === 'left' ? ends.right : ends.left;
+  const bExposed = corner.side === 'left' ? ends.left : ends.right;
+  const side = (exposed: boolean, box: (y0: number, h: number, depthCut: number) => VisualBox): Part => {
+    const height = dropped && !exposed ? caseTop : H;
+    const notes = [];
+    if (kick > 0) notes.push(`Toe notch ${fmt(kick)} × ${fmt(notch)}`);
+    if (dropped) notes.push(exposed
+      ? `Full-height exposed side; ${dados} dado for the case top`
+      : `Hidden side stops at the case top; ${dados} rabbet at its top edge`);
+    return {
+      name: 'Side', role: 'side', material: 'box', length: height, width: boxD, thickness: tn, cut: true,
+      note: notes.length ? notes.join(' · ') : undefined,
+      boxes: kick > 0 ? [box(kick, height - kick, 0), box(0, kick, notch)] : [box(0, height, 0)],
+    };
+  };
+  parts.push(side(aExposed, (y0, h, cutD) => vb(endA - ta, y0, 0, ta, h, boxD - cutD)));
+  parts.push(side(bExposed, (y0, h, cutD) => vb(0, y0, endB - ta, boxD - cutD, h, ta)));
 
   // Backs: one on each wall, the side-wall back butting the back-wall back in the corner
   const backBottom = botTop - ta;
-  const backH = H - backBottom;
+  const backH = (dropped ? caseTop : H) - backBottom;
   parts.push({
     name: 'Back', role: 'back', material: 'back', length: backH, width: endA - ta + dd - (rw - bt), thickness: bt, cut: true,
     note: `Back wall leg; in ${fmt(rw)} × ${dados} rabbet`,

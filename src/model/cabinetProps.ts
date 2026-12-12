@@ -73,7 +73,7 @@ export const cabinetProps: CabProp[] = [
   ov('ffOverhang', 'Extra face frame overhang per side', 'construction', 'length'),
   ov('backThickness', 'Back', 'construction', 'length'),
   ov('bottomReveal', 'Bottom below rail', 'construction', 'length'),
-  ov('topRailLap', 'Top rail lap below a dropped case top', 'construction', 'length'),
+  ov('topRailLap', 'Top rail reveal below case-top underside (extended rail, 1/2″ min)', 'construction', 'length'),
   ov('stretcherWidth', 'Stretcher width', 'construction', 'length'),
   ov('shelfSetback', 'Shelf setback', 'construction', 'length'),
   ov('toeKickHeight', 'Toe kick height', 'construction', 'length'),

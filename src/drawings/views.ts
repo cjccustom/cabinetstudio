@@ -3,7 +3,7 @@
 import { tvSize, tvsOf } from '../model/tv';
 import { tablesOf } from '../model/tableParts';
 import type { Cabinet, Part, Project, WallId } from '../model/types';
-import { buildParts, eff, layoutRows, topThick } from '../model/parts';
+import { buildParts, eff, layoutRows, MIN_TOP_RAIL_REVEAL, topRailSection, topThick } from '../model/parts';
 import { baseOf } from '../model/cabinetBase';
 import { footprint, nextWall, resolveEnds, wallAxes, wallLength, wallNames, wallTransform } from '../model/layout';
 import { cabinetMoldings, mountShape, profileByNum, profileLabel, type Profile } from '../model/moldings';
@@ -729,6 +729,15 @@ export function sideSection(p: Project, c: Cabinet, frame: Frame): { svg: string
   if (bottom) ys.push(bottom.min[1] + bottom.size[1]);
   if (top) ys.push(top.min[1]);
   v.chainV(ys, zMax, 0.35);
+  const rail = topRailSection(cut.map(({ part, b }) => ({ name: part.name, role: part.role, boxes: [b] })));
+  if (rail) {
+    const distance = Math.abs(rail.reveal);
+    const size = Math.abs(distance * 32 - Math.round(distance * 32)) < 1e-6 ? dimText(distance) : `${Number(distance.toFixed(4))}"`;
+    const label = rail.reveal > 0 ? `${size} inside reveal` : `${size} above underside`;
+    if (Math.abs(rail.reveal) >= 0.01) v.dimV(rail.railBottom, rail.inside, zMax, 0.82, label);
+    else v.text(v.p(0.85) + zMax, rail.inside, 'No inside reveal', 0.072, 'middle', 'dt', -90);
+    if (rail.reveal < MIN_TOP_RAIL_REVEAL - 1e-6) v.text(zMax / 2, rail.railBottom - v.p(0.23), 'TOP RAIL: BELOW 1/2" MINIMUM — DO NOT CUT', 0.09, 'middle', 'dt');
+  }
   if (kick) v.dimH(kick.boxes[0].min[2] + kick.boxes[0].size[2], ffFront, kick.boxes[0].size[1], 0.25, `${dimText(ffFront - kick.boxes[0].min[2] - kick.boxes[0].size[2])} kick`);
   return { svg: v.svg(), scale: perFoot };
 }

@@ -87,6 +87,7 @@ function sideOps(c: Cabinet, parts: Part[], side: Part, st: ReturnType<typeof ef
   const left = xs[0][0] < cx;
   const inner = left ? Math.min(...xs.map((x) => x[1])) : Math.max(...xs.map((x) => x[0]));
   const Y0 = Math.min(...side.boxes.map((b) => b.min[1]));
+  const H = Math.max(...side.boxes.map((b) => b.min[1] + b.size[1]));
   const D = Math.max(...side.boxes.map((b) => b.min[2] + b.size[2]));
   const Z0 = Math.min(...side.boxes.map((b) => b.min[2]));
   // Inside face up: the left side reads back→front, the right side front→back
@@ -103,7 +104,12 @@ function sideOps(c: Cabinet, parts: Part[], side: Part, st: ReturnType<typeof ef
     if (!b) continue;
     const note = x.note ?? '';
     const r = box2(b);
-    if (/dado/i.test(note) || x.role === 'bottom' || (x.role === 'top' && !/rabbet/i.test(note))) {
+    if (x.role === 'top') {
+      // A single top can have different joints on the two sides. Use this side's own edge.
+      const kind = Math.abs(b.min[1] + b.size[1] - H) < 0.01 ? 'rabbet' : 'dado';
+      ops.push({ kind: 'pocket', pts: rect(r.u0, r.v0, r.u1, r.v1), depth: dd, what: `${kind} for the top` });
+      joints.push({ y0: b.min[1], y1: b.min[1] + b.size[1] });
+    } else if (/dado/i.test(note) || x.role === 'bottom') {
       ops.push({ kind: 'pocket', pts: rect(r.u0, r.v0, r.u1, r.v1), depth: dd, what: `dado for the ${x.name.toLowerCase()}` });
       joints.push({ y0: b.min[1], y1: b.min[1] + b.size[1] });
     } else if (/rabbet/i.test(note) && x.role !== 'back') {
@@ -113,7 +119,6 @@ function sideOps(c: Cabinet, parts: Part[], side: Part, st: ReturnType<typeof ef
   }
   // The back's rabbet, along the back edge
   const back = parts.find((x) => x.role === 'back');
-  const H = Math.max(...side.boxes.map((b) => b.min[1] + b.size[1]));
   let rw = 0;
   if (back?.boxes[0]) {
     const bb = back.boxes[0];
