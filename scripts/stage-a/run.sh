@@ -133,7 +133,7 @@ verify)
   else
     echo "Changed since the accepted checkpoint:"; echo "$changed" | sed 's/^/  /'
     echo "Affected suites: ${suites[*]}"
-    for s in "${suites[@]}"; do case "$s" in portal*) echo "skip: $s";; typecheck) npx tsc --noEmit;; *) npm run -s "$s";; esac; done
+    for s in "${suites[@]}"; do case "$s" in portal*) echo "skip: $s";; typecheck) npx tsc --noEmit;; check:model) npm test;; *) npm run -s "$s";; esac; done
   fi
   npm run -s build:preview >/dev/null
   echo "Build: dist-preview/index.html $(wc -c < dist-preview/index.html) bytes, SHA-256 $(sha256sum dist-preview/index.html | cut -d' ' -f1)"
