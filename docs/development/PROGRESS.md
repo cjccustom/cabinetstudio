@@ -879,3 +879,26 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - Codex runs the Safari, MacBook, iPad and artifact-frame checks.
   - Owner trial use.
   - Owner approval of Stage B.
+
+## 2026-12-12 — integration, consolidation and browser parity review; top rail lap drawing
+
+- **Branch:** `release/desktop-stage-a`. Base `9453bd1`. Nothing merged, deployed or published.
+- **Done:**
+  - **Top rail lap section (owner concern):** the cabinet section now dimensions the top rail's bottom edge and names the lap, for example "6" rail laps the top 1/2"". Before, the chain stopped at the case top's underside. The fix is in `sideSection`, `src/drawings/views.ts`. Drawings only; parts, cut list and prices are unchanged.
+  - **Consolidation plan:** `CONSOLIDATION-PLAN.md` §11 records:
+    - branch containment and the authoritative line;
+    - why the live browser app lacks the new interface: it runs 4037a47, from 2026-11-28; the release is the same single build, with no desktop-only gating;
+    - Codex's `180eb41` Mac results;
+    - the remaining sequence.
+  - CS-637 register entry updated.
+- **Changed files:** `src/drawings/views.ts`, `scripts/check-drawings.ts`, `docs/development/{CONSOLIDATION-PLAN,ISSUE-REGISTER,PROGRESS,VERIFICATION}.md`.
+- **Tests (targeted, per the revised policy):**
+  - `check:drawings` 47/47 (2 new);
+  - `check:shop-drawing` 33/33;
+  - `check:construction` 56/56;
+  - `tsc --noEmit` clean.
+- **Not done:**
+  - a new trial candidate with this fix;
+  - the real-frame Safari and iPad Home Screen check;
+  - Stage B, S5 and the portal (all need approval).
+- **Next:** the owner reviews the corrected section; build a new trial candidate if wanted; the real-frame storage check; then Stage B approval.

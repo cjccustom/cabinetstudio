@@ -1,6 +1,6 @@
 # Integration and branch consolidation plan (CS-660)
 
-Status: proposed, for owner review. Nothing here has been merged, deployed or published. Every step marked **(approval)** waits for the owner.
+Status: proposed, for owner review; updated 2026-12-12 (§11). Nothing here has been merged, deployed or published. Every step marked **(approval)** waits for the owner.
 
 Prepared on `sprint/ui-workspace` after W9 stage 6 was accepted at `15c9a06`. Facts below were taken from the remote refs fetched on 2026-12-11.
 
@@ -102,6 +102,61 @@ Pricing (the owner's pricing policy, unchanged; benchmarks rerun for this checkp
 - No defects were found in Codex's modules. One desktop defect was found and fixed by the fictional end-to-end job: creating a room from a scan dropped the job's earlier application history (`bindRoom`).
 - Questions for Codex: (1) Is `31594d1` the pin for integration, or will you cut a shared-only branch? (2) Should the desktop's `*.d.mts` live in `mobile-exchange/types/`? (3) Are there newer shared-module changes in progress the desktop should wait for?
 - The desktop will not touch `ios/`, Swift or the sync lab.
+
+## 11. State on 2026-12-12: release line, browser parity and what is left
+
+This section brings §1–§8 up to date. It doesn't replace them. Facts come from the remote refs fetched on 2026-12-12.
+
+### Authoritative integration target
+
+`release/desktop-stage-a` is the authoritative application line. Its history runs `main` → `sprint/ui-workspace` → `integration/w9` (`e48a857`) → RC2 (`ef612d1`, accepted, kept on `checkpoint/desktop-rc2-accepted`) → Stage A (`dea7a83`, `9453bd1`) → this change. Every Claude branch is an ancestor of RC2: `main`, all `sprint/*`, `wip/cs-637-top-rail`, `library/pope-pilasters`, `sprint/ui-workspace`, `integration/w9` and both baselines. No branch holds application work that this line lacks, so no further merge is needed to collect it. S5 is still a fast-forward of `main` onto this line, with approval.
+
+| Line | Tip | Relation to the release line | Action |
+|---|---|---|---|
+| `main` | `1f2f6b1` (2026-11-28) | Ancestor | Fast-forward at S5 **(approval)** |
+| `integration/w9`, `sprint/ui-workspace`, all `sprint/*`, `wip/cs-637-top-rail` | — | Ancestors: completed and contained | Nothing to merge. Keep the branches as history. |
+| `release/desktop-rc2` = `checkpoint/desktop-rc2-accepted` | `ef612d1` | Ancestor; the accepted candidate | Rollback point for the release line |
+| `review/desktop-rc2-mac` (Codex) | `180eb41` | One documentation commit on RC2 | Results recorded below. Bring the file across with Codex's agreement; don't rewrite it. |
+| `mobile/m3d11-device-commissioning` (Codex) and the 27 `mobile/*` branches | `e4512d6` | Not contained, on purpose (S4). The shared `mobile-exchange/` modules are identical to the `31594d1` pin. Codex's 3 later commits change only `ios/` and `docs/mobile`. | Kept separate. The release doesn't carry `ios/`, Swift or the sync lab. |
+| `coordination` | `b6d14ff` (2026-11-30) | Documentation only, stale | No action |
+| Portal (`portal/src`) | Release line | The combined worker review (S3) isn't applied or deployed | **(approval)**, separate from the app |
+| QuickBooks and bookkeeping | Release line (review pages, owner-gated writes) | Read-only in this work. No live financial change. | — |
+
+### Browser parity: why the improvements aren't in the live app
+
+- **One app, one build.** The "desktop" release and the browser app are the same single-file build (`npm run build:preview`, entry `index.html`) and the same `src/` core. No entry point, feature flag or service worker separates them. Width changes only how the panels fit (`App.tsx`). Nothing is gated to desktop.
+- **The live app is old.** The production artifact runs the build from 2026-11-28: merge `4037a47`, Phase 5. Its `src/` is identical to `main` `1f2f6b1`. It was captured and hashed for Stage B (`release/STAGE-B.md`). The job name tooltip shows the build (`__BUILD__`, commit · build time), so the owner can check which build is open.
+- **Undeployed:** the whole CS-654 workspace interface (W1–W8), W9 scan review and scan-to-design (off by default), CS-637(B), the RC2 save safety work, and this change.
+- **Where they can be seen now:** the private Stage A trial artifact, which runs RC2 `ef612d1`.
+- **What blocks the update:** Stage B (replacing the production artifact) waits for owner approval and one remaining check. That check: a fictional project's save, reload and full Safari restart in the real artifact frame, plus close and reopen from the iPad Home Screen (Codex's finding below). No code dependency blocks it.
+
+### Codex's independent Mac verification (`180eb41`, recorded, not rerun)
+
+- **Setup:** Safari on an M1 MacBook Air, built from RC2.
+- **Passed:**
+  - coordinated saves, recovery, missing-API "Saving paused" and a private window;
+  - 15 routes at 3 window sizes (45 visits), with no overflow or clipped controls;
+  - `check:exchange` 188/188 and `check:clock` 92/92;
+  - the kiosk fix, confirmed at its failure point.
+- **Open:** in a cross-site sandboxed frame used as a stand-in, project storage did not survive a full Safari quit. Codex states the stand-in isn't the real artifact frame. The Stage A trial is the place to check it, and the result decides Stage B for that access path.
+- **Not run:** Playwright WebKit crashed on that Mac, so Safari evidence is from native runs.
+
+### Top rail lap drawing (owner concern, 2026-12-12)
+
+- **What was wrong:** the cabinet section didn't show where the top rail ends. Its height chain ran from the top of the cabinet to the case top's underside ("5 1/2" under a 6" rail). The 1/2" the rail laps below the case top wasn't dimensioned or named, so the drawing read as if the case top sat at the rail's bottom edge.
+- **What was not wrong:** the parts, cut list and side layout were correct per the approved CS-637(B) rule.
+- **Fix:** the section now adds the rail's bottom edge to the chain and names the lap. For example, "6" rail laps the top 1/2"", or 13/16" under a 1-1/2" rail with a flush top.
+- **Check:** `check:drawings`.
+- **Effect on outputs:** drawings only. Cut sizes and prices are unchanged.
+
+### Remaining sequence
+
+1. Owner looks at the corrected section. A new trial candidate is built from this line when the owner wants it in the trial.
+2. Real-frame Safari and iPad Home Screen check in the Stage A trial (Codex or the owner, fictional project).
+3. Stage B: back up and replace the production artifact **(approval)**, per `release/STAGE-B.md`.
+4. S5: fast-forward `main` **(approval)**.
+5. S3 and S6: portal **(approval)**, separately.
+6. Mobile commissioning continues on `mobile/*`.
 
 ## Integration checkpoint
 

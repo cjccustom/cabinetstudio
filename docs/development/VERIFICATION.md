@@ -731,3 +731,12 @@ The build under test is RC2 at `ef612d1`, unchanged (provisionally accepted). Th
 - **CS-637(B) preservation:** with Top rail lap = 1/16" (the old bottom-reveal value), RC2 reproduces production exactly on all three affected design files (`run.sh compare`: 3/3 identical, every part).
 - **Production page file captured for rollback** (read-only): version `1795830276-4571`, 4,436,151 bytes, SHA-256 `c02a90d94d7c56afa58f3e99013d65ae6a9d099db36482c973eba9db4ee9e3a0`. Its embedded build time matches 4037a47, and `src/` is identical between 4037a47 and `main` 1f2f6b1, so the production-vs-RC2 comparison used the right baseline.
 - **Not claimed:** Safari, MacBook, iPad, the artifact frame (Codex). Stage B not done.
+
+## Top rail lap in the cabinet section (2026-12-12)
+
+- **Change:** the section's height chain includes the top rail's bottom edge, and the drawing names the lap.
+- **New checks in `check:drawings`:**
+  - a 6" rail over a dropped case top reads "6" rail laps the top 1/2"";
+  - a 1-1/2" rail over a flush top reads 13/16", matching the CS-639 review.
+- **Result:** 47/47. `check:shop-drawing` 33/33 and `check:construction` 56/56 are unchanged.
+- **Visual check:** the in-fabrication job's tall-cabinet sheet was rendered privately, outside the repository.
