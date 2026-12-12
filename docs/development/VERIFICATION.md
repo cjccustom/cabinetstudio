@@ -587,7 +587,7 @@ The [integration handoff](W9-INTEGRATION-HANDOFF.md#verification-on-the-integrat
 
 ### Persistence, release and gate on `integration/w9` (Claude, 2026-12-12)
 
-Base: desktop `a849fb4`, plus Codex `6a10db0` (shared modules from `31594d1`) and `b21457a`. Claude's commits on top: `6fc46af` (saves), `6eb6c9c` (manufacturing, revision and cache checks), `5925a46` (conditional give-back, unconfirmed copy per window), `7ad0654` (portal review), and this evidence commit. All data is synthetic.
+Base: desktop `a849fb4`, plus Codex `6a10db0` (shared modules from `31594d1`), `b21457a` and `9727ce2`. Claude's commits on top: `b7a3816` (saves), `48224e5` (manufacturing, revision and cache checks), `e7f2c49` (conditional give-back, unconfirmed copy per window), `47126e3` (portal review), and this evidence commit. All data is synthetic.
 
 **Save safety (closes the review findings):**
 - The IndexedDB register record now holds the content it names. The compare-and-set and the content commit in one transaction. If a window closes between the register commit and the local copy, the next start completes the save from the record, after taking a snapshot.

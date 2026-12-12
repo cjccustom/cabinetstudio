@@ -78,7 +78,7 @@ Risks, not blockers:
 
 - The exchange feature stays off by default; turning it on for the shop is a separate owner decision.
 - Applying scanned openings to an existing room, and non-rectangular rooms, are not built (owner decisions; unchanged from stage 6).
-- ~~In a browser without IndexedDB two windows saving in the same millisecond can lose one change silently.~~ Closed on `integration/w9` (`1d940bb`, `5925a46`): 0 silent losses in 12 simultaneous rounds in each browser mode.
+- ~~In a browser without IndexedDB two windows saving in the same millisecond can lose one change silently.~~ Closed on `integration/w9` (`b7a3816`, `e7f2c49`): 0 silent losses in 12 simultaneous rounds in each browser mode.
 
 ## 8. Proposed sequence
 

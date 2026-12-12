@@ -769,12 +769,12 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 
 ## 2026-12-12 · CS-660 controlled consolidation on `integration/w9` (Claude)
 
-- **Base:** origin `integration/w9` at `b21457a`. This includes Codex's `6a10db0`, which made `mobile-exchange/` the single source with its types, provenance and tests. Claude's duplicate import was dropped in favour of Codex's.
+- **Base:** origin `integration/w9` at `9727ce2` (Codex; docs only on top of `b21457a`). This includes Codex's `6a10db0`, which made `mobile-exchange/` the single source with its types, provenance and tests. Claude's duplicate import was dropped in favour of Codex's.
 - **Commits:**
-  - `6fc46af`: saves without loss in every browser mode.
-  - `6eb6c9c`: manufacturing, revision and cache checks.
-  - `5925a46`: conditional give-back and unconfirmed copy per window.
-  - `7ad0654`: portal review, reply to Codex, plan and register.
+  - `b7a3816`: saves without loss in every browser mode.
+  - `48224e5`: manufacturing, revision and cache checks.
+  - `e7f2c49`: conditional give-back and unconfirmed copy per window.
+  - `47126e3`: portal review, reply to Codex, plan and register.
   - Plus this evidence commit.
 - **Changed files:**
   - Code: `src/store.ts`, `src/model/saveRegister.ts`, `src/model/saveGuard.ts`, `src/model/saveLock.ts` (new), `src/model/release.ts`.
