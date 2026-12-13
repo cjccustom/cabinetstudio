@@ -26,7 +26,7 @@ Because the URL is kept, the shop database and each device's storage carry forwa
 - **The rule:** RC2 laps a top rail over 2" by 1/2" over wall and tall case tops. Production stops the case 1/16" below the rail. The hidden sides and the back are 7/16" longer.
 - **Scale:** two jobs are affected — three design files, one of them an older copy. The list is identified privately (never in this repository).
 - **A job already in fabrication keeps the sizes it was cut to:**
-  - Before or at cutover, set that job's **Top rail lap to 1/16"** (Settings, construction). With that one setting RC2's output is identical to production for every part (verified on all three files).
+  - The original RC2 trial reproduced these historical dimensions at a **1/16"** lap. A release containing the CS-637 minimum-reveal correction blocks this value for new manufacturing. Preserve the issued list and drawings for parts already cut. Do not use the old setting to generate new fabrication output. See the [independent CS-637 review](../integration/CS-637-INDEPENDENT-REVIEW.md).
   - The production cut list as issued is preserved as a file in that job's Dropbox folder.
 - **A job not yet cut** takes the approved rule as it is.
 

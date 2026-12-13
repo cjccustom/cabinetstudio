@@ -731,3 +731,7 @@ The build under test is RC2 at `ef612d1`, unchanged (provisionally accepted). Th
 - **CS-637(B) preservation:** with Top rail lap = 1/16" (the old bottom-reveal value), RC2 reproduces production exactly on all three affected design files (`run.sh compare`: 3/3 identical, every part).
 - **Production page file captured for rollback** (read-only): version `1795830276-4571`, 4,436,151 bytes, SHA-256 `c02a90d94d7c56afa58f3e99013d65ae6a9d099db36482c973eba9db4ee9e3a0`. Its embedded build time matches 4037a47, and `src/` is identical between 4037a47 and `main` 1f2f6b1, so the production-vs-RC2 comparison used the right baseline.
 - **Not claimed:** Safari, MacBook, iPad, the artifact frame (Codex). Stage B not done.
+
+### Independent CS-637 construction and browser review
+
+The [independent review](integration/CS-637-INDEPENDENT-REVIEW.md) records 9/9 focused geometry checks, 10 matching standard benchmarks and the observed difference between live production and the Stage A RC2 artifact. The signed-in production frame still serves version `1795830276-4571`. The private trial serves `1797111037-d947`. Actual artifact restart persistence and physical fit remain open.

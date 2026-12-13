@@ -879,3 +879,7 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   - Codex runs the Safari, MacBook, iPad and artifact-frame checks.
   - Owner trial use.
   - Owner approval of Stage B.
+
+## 2026-12-13 · CS-637 construction and browser review
+
+Verified the exact physical reveal, corrected extended corner hidden lengths and per-side top machining classification, and added release checks and model-derived sections. Confirmed the old production artifact is separate from the redesigned RC2 trial. The previously documented low-lap historical reproduction setting is not a valid new fabrication release. See [review and handoff](integration/CS-637-INDEPENDENT-REVIEW.md).
