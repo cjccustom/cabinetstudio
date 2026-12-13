@@ -48,6 +48,12 @@ const edits: [string, string | null, string, string][] = [
 const write = process.argv.includes('--write');
 const only = process.env.ONLY;
 const chrome = new Set(['button:Done', 'button:‹', 'button:›']);
+// Deliberate relabels since the frozen record, each tied to its reason. The recorded field must
+// appear under its new label, and the old label must be gone (no duplicate field).
+const RENAMED: Record<string, string> = {
+  // CS-637 (Codex 1580dc5, accepted): the reveal is measured from the case top's underside
+  'input:text:Top rail lap below a dropped case top': 'input:text:Top rail reveal below case-top underside (extended rail, #″ ',
+};
 const skipCats = new Set(['Recent', 'My cabinets', 'Furniture & parts']);
 
 let failed = 0, passed = 0;
@@ -146,7 +152,9 @@ async function main() {
       }
       const have = new Set([...await names(p, 'aside.panel'), ...await aliases(p, 'aside.panel')]);
       const heads = new Set((await p.locator('aside.panel .isec-head').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').trim()));
-      const missing = want.fields.filter((f) => !have.has(f));
+      const missing = want.fields.filter((f) => !have.has(RENAMED[f] ?? f));
+      const stale = want.fields.filter((f) => f in RENAMED && have.has(f));
+      if (want.fields.some((f) => f in RENAMED)) check(`${key}: renamed fields appear only under their new label`, stale.length === 0, stale.join(' | '));
       const noSec = want.sections.filter((s) => !heads.has(s));
       check(`${key}: all ${want.fields.length} Editor fields in the inspector`, missing.length === 0, missing.join(' | '));
       if (want.sections.length) check(`${key}: each Editor tab is a section (${want.sections.join(', ')})`, noSec.length === 0, `missing ${noSec.join(', ')}; have ${[...heads].join(', ')}`);
