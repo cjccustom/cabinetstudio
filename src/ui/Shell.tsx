@@ -3,12 +3,25 @@
 import { BUILD, buildLine } from '../buildInfo';
 import { storageReport } from '../artifactSave';
 
-async function showStorageReport() {
-  const r = await storageReport();
-  const say = (v: unknown) => (v === true ? 'yes' : v === false ? 'no' : v == null ? 'unknown' : String(v));
-  alert(`Storage check · ${buildLine()}\n\n${Object.entries(r).map(([k, v]) => `${k}: ${say(v)}`).join('\n')}`);
+/** File › Storage check, shown in the page: a native alert from a cross-site frame isn't reliably shown by Safari. */
+function StorageCheck({ onClose }: { onClose: () => void }) {
+  const [rows, setRows] = useState<[string, string][] | null>(null);
+  useEffect(() => {
+    const say = (v: unknown) => (v === true ? 'yes' : v === false ? 'no' : v == null ? 'unknown' : String(v));
+    void storageReport().then((r) => setRows(Object.entries(r).map(([k, v]) => [k, say(v)])), () => setRows([['Storage check', 'couldn’t be read']]));
+  }, []);
+  return (
+    <div className="modal-back" onClick={onClose}>
+      <div className="modal storage-report" role="dialog" aria-modal="true" aria-labelledby="sc-title" onClick={(e) => e.stopPropagation()}>
+        <h2 id="sc-title">Storage check</h2>
+        <p className="muted">{buildLine()} · yes/no facts only, no design content</p>
+        {rows ? <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd data-fact={k}>{v}</dd></div>)}</dl> : <p className="muted">Checking…</p>}
+        <div className="row"><span className="spacer" /><button className="primary" onClick={onClose}>Close</button></div>
+      </div>
+    </div>
+  );
 }
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useExchangeFlag } from '../exchange/flag';
 import { useStore } from '../store';
 import { usePrefs } from './workspacePrefs';
@@ -69,15 +82,16 @@ export function StageTabs() {
 }
 
 export function FileMenu({ ctx }: { ctx: ActionContext }) {
+  const [checking, setChecking] = useState(false);
   const items = ['act:file', 'act:save', 'act:new', 'act:present', 'act:keys'].map((id, i) => {
     const a = action(id);
     return { id, label: a.label, keyLabel: a.keyLabel && keyText(a.keyLabel), title: tooltip(a), sep: i === 3 || i === 4, run: () => a.run(ctx) };
   });
-  return <MenuButton label="File" title="Project file, save to Dropbox, new job, present, keyboard shortcuts" items={items} align="right" className="file-menu"
+  return <><MenuButton label="File" title="Project file, save to Dropbox, new job, present, keyboard shortcuts" items={items} align="right" className="file-menu"
     footer={<>
       <span className="build-line" data-channel={BUILD.channel} data-commit={BUILD.commit} title={`Cabinet Studio, branch ${BUILD.branch}`}>{buildLine()}</span>
-      <button className="mini storage-check" title="Where this design is kept, as yes/no facts (no design content). Useful before and after quitting the browser." onClick={() => void showStorageReport()}>Storage check</button>
-    </>} />;
+      <button className="mini storage-check" title="Where this design is kept, as yes/no facts (no design content). Useful before and after quitting the browser." onClick={() => setChecking(true)}>Storage check</button>
+    </>} />{checking && <StorageCheck onClose={() => setChecking(false)} />}</>;
 }
 
 export function SearchButton({ ctx }: { ctx: ActionContext }) {

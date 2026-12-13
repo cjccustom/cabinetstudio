@@ -99,7 +99,7 @@ if (!(await other.locator('#proj-name').count())) await other.locator('.isec-hea
 await other.locator('#proj-name').fill('Other window, second edit'); await page.waitForTimeout(400);
 await (await nameField()).fill('This window wins'); await page.waitForTimeout(400);
 ok((await stored()).name === 'Other window, second edit', 'a second conflict is refused the same way');
-await page.locator('.save-status button', { hasText: 'Keep this window’s' }).click(); await page.waitForTimeout(300);
+await page.locator('.save-status button', { hasText: 'Keep this window’s' }).click(); await page.locator('.save-status button', { hasText: 'Save over it' }).click(); await page.waitForTimeout(300);
 ok((await stored()).name === 'This window wins' && await page.locator('.save-status', { hasText: 'not saved here' }).count() === 0, '“Keep this window’s” saves over it only when asked (confirmed)');
 await other.close();
 

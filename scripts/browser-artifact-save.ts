@@ -130,15 +130,19 @@ async function main() {
     check('the reopened design has the rename', p?.cabinets?.[0]?.name === NAME, String(p?.cabinets?.[0]?.name));
     check('and it is shown', (await b.shown()).includes(NAME));
     check('no page errors after restart', b.errors.length === 0, b.errors.join(' | '));
-    // File › Storage check: yes/no facts only
-    let report = '';
-    b.page.once('dialog', (d) => { report = d.message(); void d.accept(); });
+    // File › Storage check: shown in the page (Safari doesn't reliably show alert() from a cross-site frame), yes/no facts only
+    let native = false;
+    b.page.on('dialog', (d) => { native = true; void d.dismiss(); });
     await b.page.getByRole('button', { name: 'File' }).click();
     await b.page.getByRole('button', { name: 'Storage check' }).click();
-    for (let i = 0; i < 30 && !report; i++) await b.page.waitForTimeout(100);
-    check('the storage check says the design was opened from the artifact', /Design opened from: artifact/.test(report), report.replace(/\n/g, ' | '));
-    check('…that the saved copy matches this device', /Saved copy matches this device: yes/.test(report));
+    const dialog = b.page.getByRole('dialog', { name: 'Storage check' });
+    await dialog.locator('dd').first().waitFor({ timeout: 5000 }).catch(() => undefined);
+    const report = await dialog.innerText().catch(() => '');
+    check('the storage check opens in the page, with no native dialog', !native && /Design opened from/.test(report), report.replace(/\n/g, ' | '));
+    check('the storage check says the design was opened from the artifact', /Design opened from\s*artifact/.test(report));
+    check('…that the saved copy matches this device', /Saved copy matches this device\s*yes/.test(report));
     check('…and carries no design content', !report.includes(NAME));
+    await dialog.getByRole('button', { name: 'Close' }).click();
     await b.ctx.close();
   }
 
@@ -212,6 +216,10 @@ async function main() {
     check('a damaged saved copy is refused', (await d.settle('damaged')) === 'damaged', String(await d.state()));
     check('…and says so', /Saved copy unreadable/.test(await d.status()), await d.status());
     check('…with a way to save this device’s version', await d.page.getByRole('button', { name: 'Keep this device’s' }).isVisible());
+    await d.page.getByRole('button', { name: 'Keep this device’s' }).click();
+    check('…which asks in the page before replacing the saved copy', await d.page.getByRole('button', { name: 'Replace it' }).isVisible());
+    await d.page.getByRole('button', { name: 'Replace it' }).click();
+    check('…and then saves this device’s version over it', (await d.settle()) === 'saved' && [...store.docs.entries()].some(([k, v]) => k.startsWith(`${HEAD}/parts/`) && !v.includes('X1')));
     await d.ctx.close();
   }
 

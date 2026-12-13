@@ -249,7 +249,7 @@ const expected = JSON.parse(readFileSync(join(fx, 'expected.json'), 'utf8'));
     await p.waitForTimeout(500);
     ok(/Another window saved/.test(await panel.locator('[data-testid=apply-stale]').innerText()) && await apply.isDisabled(), 'another window’s save: applying is refused here until a version is chosen');
     await other.close();
-    await p.locator('.save-status button', { hasText: 'Keep this window’s' }).click(); await p.waitForTimeout(300);
+    await p.locator('.save-status button', { hasText: 'Keep this window’s' }).click(); await p.locator('.save-status button', { hasText: 'Save over it' }).click(); await p.waitForTimeout(300);
     await panel.locator('button:has-text("Cancel")').click();
     // A new room from the mudroom's scan
     const nr = sec.locator('[data-testid=new-rooms]');
