@@ -2,6 +2,8 @@
 
 **Cutover hold, December 13, 2026.** A fictional edit disappeared after a full Safari quit and relaunch in the actual RC3 trial. Keep the current production artifact in place pending the storage decision, verification and owner approval. See the [independent RC3 verification](../integration/CODEX-RC3-RELEASE-VERIFICATION.md).
 
+**Fix candidate, December 13 (Claude):** `4fdb2b7` keeps the open design in the artifact's database, which survives the browser quitting ([diagnosis and fix](../integration/CLAUDE-RC3-SAFARI-SAVE-FIX.md)). It is on the private trial, version `1797174513-bf6e`. **The cutover file is now the production file of the `4fdb2b7` pair** (`a6f86c51…731`, STAGE-A.md), not `4a0bf91`. That holds only after Codex's Safari quit and relaunch and iPad Home Screen acceptance pass on that exact trial.
+
 
 Stage B updates the **existing** Cabinet Studio artifact, at the same URL, to the retained **RC3** candidate. RC3 is RC2 plus Codex's CS-637 corrections plus the shared build manifest. Its commit, file hash and build identifier are recorded in [STAGE-A.md](STAGE-A.md) (RC3 trial) when it is built. The earlier RC2 candidate (`ef612d1`, SHA-256 `072f048a…aa26f`) is superseded for cutover. It remains a rollback checkpoint (`checkpoint/desktop-rc2-accepted`) with its file kept privately.
 
@@ -74,10 +76,10 @@ No affected job is partly fabricated, so no review hold is needed at cutover.
 
 | Check | How | Who |
 |---|---|---|
-| The published file is the production file | Read the artifact's `index.html` back. The host serves it inside its page wrapper, so find the production file verbatim inside it: its SHA-256 must equal the recorded production-file hash (`8c1df8d4…6519`). Its `#cabinet-studio-build` shows channel `production` and the RC3 commit. | Claude |
+| The published file is the production file | Read the artifact's `index.html` back. The host serves it inside its page wrapper, so find the production file verbatim inside it: its SHA-256 must equal the recorded production-file hash of the accepted pair (`a6f86c51…731` for `4fdb2b7`; the `4a0bf91` file `8c1df8d4…6519` is withdrawn). Its `#cabinet-studio-build` shows channel `production` and the RC3 commit. | Claude |
 | It starts, and every job opens | `run.sh smoke <designs>` on the production file, then open one job in the live artifact. The File menu reads "Production release · <commit>". | Claude |
 | Manufacturing holds | No affected job's outputs are reissued until its fabrication state is confirmed (above). | Owner — **confirmed 2026-12-13** |
-| Real devices | On the office computer and the iPad, open one job and confirm its estimate. The status bar shows **On this device** or **Saved to Dropbox**, not *Saving paused*. | Owner (two short checks) |
+| Real devices | On the office computer and the iPad, open one job and confirm its estimate. The status bar shows **Saved** (the artifact's copy) and, for a client job, **Saved to Dropbox**. It never shows *Not saved* or *Saving paused*. | Owner (two short checks) |
 
 ## Rollback (if needed)
 
@@ -87,4 +89,5 @@ Two rollback points are kept:
    - Projects saved by RC2 and RC3 open in production with the same estimate, parts, hardware, checks and release status (`check:compat`).
    - The one caveat, `costAck` on rewritten jobs, is in DESKTOP-RC2.md.
    - Production has neither the CS-637 rule nor its blocks. Don't issue manufacturing output from it for jobs with extended rails while rolled back.
+   - Neither rollback build has the artifact's saved copy, so in Safari a design is again kept only until the browser quits. Save client designs to Dropbox while rolled back. Copies already in the database (`workcopy/…`) are left in place and are opened again if the fix is reinstated.
 2. **The accepted RC2 checkpoint** (`ef612d1`, file `072f048a…aa26f`, kept privately). It has the new workspace without Codex's corrections. Use it only if RC3 itself is at fault and the old interface is unwanted. The same manufacturing caution applies, because RC2 doesn't block the 1/16" lap.

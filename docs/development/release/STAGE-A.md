@@ -67,6 +67,20 @@ The private Stage A trial artifact was updated in place, so the owner's private 
 | Read-back | The served `index.html` is the host's page wrapper (546 bytes) around the candidate. The candidate sits inside it unchanged, and its SHA-256 matches. The embedded `#cabinet-studio-build` reads channel `candidate`, commit `4a0bf91`. |
 | Smoke | Both files of the pair start empty without errors. The candidate opens all 19 private designs with the layout check finished. |
 
+## RC3 Safari save fix trial (2026-12-13)
+
+Codex found that a change survived a reload but not a full Safari quit (see `integration/CODEX-RC3-RELEASE-VERIFICATION.md`). The private trial was updated in place with the fix (`integration/CLAUDE-RC3-SAFARI-SAVE-FIX.md`). Production was not touched. **The `4a0bf91` trial above is superseded and is not a release candidate:** it loses designs in Safari.
+
+| | |
+|---|---|
+| Candidate commit | `4fdb2b7885100ef2c82c2ac01a0e3e5461752a9b` on `release/desktop-stage-a`: RC3 `4a0bf91` + the artifact saved copy (`dd7bf46`) + the merge of Codex's `review/rc3-independence` (docs, portable backup tooling) |
+| Build identifier | "Release candidate · 4fdb2b7 · built 2026-12-13 15:01 UTC", with `dirty: false` |
+| Candidate file | 4,850,936 bytes, SHA-256 `bec0dbe263557ca7e5c25232acabb150afb12d7cfdd4f9e94d4d8b0d08b4b0ed` (manifest `c911fda3…4eb0`) |
+| Production file (same commit) | 4,850,938 bytes, SHA-256 `a6f86c5199014b0ebb739f37b9189ab778347c5f314d66e1b9b9aaecb860d731` (manifest `eb225b82…409e`). `run.sh pair`: identical apart from the channel and build time. |
+| Trial artifact version | `1797174513-bf6e`. The capability declaration was carried forward unchanged: database, downloads, Dropbox read-only (5 tools), Gemini Images. |
+| Read-back | The candidate sits verbatim inside the host's 546-byte wrapper, and its SHA-256 matches. The manifest reads channel `candidate`, commit `4fdb2b7`, `dirty: false`. |
+| New in the trial's database | `workcopy/head`, `workcopy/head/parts/*` and `workcopy/lock`: the open design's saved copy. These are new paths, separate from the shop data collections. |
+
 Both earlier files are kept privately for rollback:
 
 - the RC2 file (`072f048a…aa26f`, branch `checkpoint/desktop-rc2-accepted`);
