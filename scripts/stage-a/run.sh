@@ -142,7 +142,7 @@ verify)
   fi
   npm run -s build:preview >/dev/null
   echo "Build: dist-preview/index.html $(wc -c < dist-preview/index.html) bytes, SHA-256 $(sha256sum dist-preview/index.html | cut -d' ' -f1)"
-  "$0" smoke
+  bash "$0" smoke
   ;;
 pair)
   out=$(outside "${1:?out dir}"); mkdir -p "$out"
@@ -151,7 +151,7 @@ pair)
   for ch in candidate production; do
     CS_CHANNEL=$ch npm run -s build:preview >/dev/null
     cp dist-preview/index.html "$out/cabinet-studio-$short-$ch.html"; cp dist-preview/build-manifest.json "$out/build-manifest-$short-$ch.json"
-    "$0" smoke
+    bash "$0" smoke
   done
   python3 -I - "$out" "$short" <<'PY'
 import json, sys, re
