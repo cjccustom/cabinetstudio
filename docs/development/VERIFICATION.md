@@ -759,3 +759,6 @@ The build under test is RC2 at `ef612d1`, unchanged (provisionally accepted). Th
   - `tsc` clean.
 - **Real projects (private):** 19 designs, 16 identical to production, 3 differ only by CS-637B, 0 unexplained.
 - **CS-637 probe (read-only, fictional):** recorded in `integration/CODEX-HANDOFF-CONSOLIDATION.md`. No geometry was changed.
+### Independent CS-637 construction and browser review
+
+The [independent review](integration/CS-637-INDEPENDENT-REVIEW.md) records 9/9 focused geometry checks, 10 matching standard benchmarks and the observed difference between live production and the Stage A RC2 artifact. The signed-in production frame still serves version `1795830276-4571`. The private trial serves `1797111037-d947`. Actual artifact restart persistence and physical fit remain open.

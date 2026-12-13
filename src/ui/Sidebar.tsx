@@ -214,7 +214,7 @@ type NumKey = { [K in keyof ShopSettings]-?: ShopSettings[K] extends number ? K 
 const shopFields: { title: string; fields: [NumKey, string][] }[] = [
   { title: 'Case', fields: [
     ['boxThickness', 'Case stock, nominal'], ['boxActualThickness', 'Case stock, actual'],
-    ['dadoDepth', 'Dado & rabbet depth'], ['bottomReveal', 'Bottom below rail'], ['topRailLap', 'Top rail lap (tall top rail)'],
+    ['dadoDepth', 'Dado & rabbet depth'], ['bottomReveal', 'Bottom below rail'], ['topRailLap', 'Extended top rail lap below underside (1/2″ min)'],
     ['backThickness', 'Back'], ['backRabbetWidth', 'Back rabbet width'],
     ['stretcherWidth', 'Stretcher width'], ['ffOverhang', 'Extra overhang per side'],
   ] },

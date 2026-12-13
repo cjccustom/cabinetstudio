@@ -6,7 +6,7 @@
 // The layout checks that already existed (findIssues and friends) are folded in as warnings, unchanged.
 import { hardwareOrder } from './hardware';
 import type { Cabinet, Project } from './types';
-import { buildParts, eff, layoutRows, rowOpenings } from './parts';
+import { buildParts, eff, layoutRows, MIN_TOP_RAIL_REVEAL, rowOpenings, tallTopRail, topRailSection } from './parts';
 import { findIssues, resolveEnds } from './layout';
 import { jobRooms } from './rooms';
 import { openingIssues } from './room';
@@ -19,7 +19,7 @@ import { fmt } from '../units';
 export type CheckLevel = 'block' | 'warn' | 'info';
 /** What a check holds back when it blocks. */
 export type CheckArea = 'design' | 'hardware' | 'cnc';
-export interface Check { level: CheckLevel; area: CheckArea; message: string; cabinetId?: string; room?: string }
+export interface Check { level: CheckLevel; area: CheckArea; message: string; cabinetId?: string; room?: string; code?: 'top-rail-reveal' }
 
 const EPS = 1 / 64;
 /** How far a door or drawer front may run past its cabinet (overlay at the ends and bottom). */
@@ -37,6 +37,20 @@ export function cabinetChecks(p: Project, c: Cabinet): Check[] {
   const s = eff(c, p.settings);
   let parts;
   try { parts = buildParts(c, p.settings, resolveEnds(p.room, p.cabinets, c)); } catch (e) { at('block', `its parts couldn’t be worked out (${(e as Error).message}).`); return out; }
+
+  const rail = s.construction === 'frameless' ? undefined : topRailSection(parts);
+  if (rail) {
+    const blockRail = (message: string) => out.push({ level: 'block', area: 'design', code: 'top-rail-reveal', message: `${c.name}: ${message}`, cabinetId: c.id });
+    if (!(rail.reveal >= MIN_TOP_RAIL_REVEAL - 1e-6)) {
+      const fix = tallTopRail(c, s)
+        ? 'Increase Top rail lap to at least 1/2″.'
+        : 'Use a wider top rail or thinner actual case stock to keep the case top flush.';
+      blockRail(`the top rail must reach at least 1/2″ below the underside of the case top. ${fix}`);
+    }
+    if (tallTopRail(c, s) && rail.outside >= rail.railTop - 1e-6) {
+      blockRail('the extended rail needs to stand above the case top. Reduce the lap or use a taller rail.');
+    }
+  }
 
   if (!NO_ROWS.has(c.kind) && c.rows.length) {
     const L = layoutRows(c, p.settings);

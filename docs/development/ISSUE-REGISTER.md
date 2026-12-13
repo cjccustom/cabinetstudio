@@ -76,3 +76,5 @@ CS-660 release readiness (Claude, 2026-12-12, `release/desktop-rc2`):
 - The portal migration and rollback were rehearsed on fictional data.
 - The release procedure is in `release/DESKTOP-RC2.md`.
 - Open: independent review, Safari and MacBook (Codex), and owner approval of Stage A and B. See VERIFICATION.
+
+CS-637 independent follow-up (2026-12-13): horizontal normal and extended face-frame sections now show the actual underside-to-rail-bottom distance. The new design checks block under-minimum reveals and impossible dropped tops. Extended corner hidden sides and backs now meet the dropped top, and straight-case CNC pockets are identified per side. CS-637(A) remains open pending as-cut measurements. See [construction and browser evidence](integration/CS-637-INDEPENDENT-REVIEW.md).

@@ -322,13 +322,27 @@ export function panelExtents(c: Cabinet, s: ShopSettings, ends: EndInfo) {
  * which is where the slim face frame overhang comes from.
  */
 /** A wall or tall case under a top rail over 2" tall: the case stops below the rail, which is the nailer for the detail above. */
-export const tallTopRail = (c: Cabinet, s: ShopSettings) => c.kind !== 'base' && !c.island && s.topRailWidth > 2 + 1e-6;
+export const tallTopRail = (c: Cabinet, s: ShopSettings) => s.construction !== 'frameless' && c.kind !== 'base' && !c.island && s.topRailWidth > 2 + 1e-6;
+export const MIN_TOP_RAIL_REVEAL = 0.5;
 /**
  * The underside of a wall or tall case's top (CS-637): under a normal top rail the top is flush with the
  * top of the face frame, so the crown nailer fastens to it and the rail laps into the opening; under a
  * tall top rail the case stops below and the rail laps the top's underside by the top rail lap.
  */
-export const caseTopUnder = (c: Cabinet, s: ShopSettings) => (tallTopRail(c, s) ? c.height - s.topRailWidth + (s.topRailLap ?? 0.5) : c.height - s.boxActualThickness);
+export const caseTopUnder = (c: Cabinet, s: ShopSettings) => (tallTopRail(c, s) ? c.height - s.topRailWidth + (s.topRailLap ?? MIN_TOP_RAIL_REVEAL) : c.height - s.boxActualThickness);
+
+/** Physical section heights for a horizontal solid top and its face-frame rail. */
+export function topRailSection(parts: Pick<Part, 'role' | 'name' | 'boxes'>[]) {
+  const tops = parts.filter((part) => part.role === 'top').flatMap((part) => part.boxes);
+  const rails = parts.filter((part) => part.role === 'rail' && part.name === 'Top rail')
+    .flatMap((part) => part.boxes).filter((box) => box.size[0] > 0 && box.size[2] > 0);
+  if (!tops.length || !rails.length) return;
+  const inside = Math.min(...tops.map((box) => box.min[1]));
+  const outside = Math.max(...tops.map((box) => box.min[1] + box.size[1]));
+  const railBottom = Math.max(...rails.map((box) => box.min[1]));
+  const railTop = Math.min(...rails.map((box) => box.min[1] + box.size[1]));
+  return { inside, outside, railBottom, railTop, reveal: inside - railBottom };
+}
 
 export function buildParts(c: Cabinet, s: ShopSettings, ends: EndInfo = { left: false, right: false }): Part[] {
   let parts = caseParts(c, s, ends);
@@ -404,7 +418,7 @@ function paintOpenInterior(c: Cabinet, s: ShopSettings, parts: Part[]): Part[] {
 function caseParts(c: Cabinet, s: ShopSettings, ends: EndInfo): Part[] {
   if (c.island && c.islandSides === 2) return twoSidedIsland(c, s, ends);
   s = eff(c, s);
-  if (c.corner) return buildCornerParts(c, s);
+  if (c.corner) return buildCornerParts(c, s, ends);
   const HF: HafeleSpec = { ...defaultHafele, ...s.hafele };
   const hfSpans = c.lighting?.includes('shelves') ? openSpans(c, s) : [];
   const hafeleSideNote = (spans: { y0: number; y1: number }[], both: boolean) => `Häfele bus bar channel ${fmtShort(HF.railW)} wide × ${fmtShort(HF.railD)} deep${both ? ' each face (bars back to back)' : ' on the inside face'}, ${fmtShort(HF.railBack)} from the front edge, lined up with the shelf bar grooves, ${spans.map((o) => `${fmtShort(o.y0)} to ${fmtShort(o.y1)}`).join(' and ')} up from the bottom of the cabinet (Häfele bit 001.25.921); room for the power supply kit's contact at the top or bottom`;
@@ -519,7 +533,7 @@ function caseParts(c: Cabinet, s: ShopSettings, ends: EndInfo): Part[] {
     topUnder = caseTopUnder(c, s);
     parts.push({
       name: 'Top', role: 'top', material: 'box', length: cutW, width: boxD - rw, thickness: tn, cut: true, banded: fl || undefined,
-      note: `${shortBox ? `In ${dados} rabbets at the top of the hidden sides (dados in an exposed one); the top rail laps ${fmtShort(s.topRailLap)} below it` : `In ${dados} rabbets at the top of the sides, flush with the top of the face frame (for the crown nailer)`}${fl ? ', front edge banded' : ''}`,
+      note: `${shortBox ? `In ${dados} rabbets at the top of the hidden sides (dados in an exposed one); the rail's bottom edge is ${fmtShort(topUnder - (H - s.topRailWidth))} below the underside of the case top` : `In ${dados} rabbets at the top of the sides, flush with the top of the face frame (for the crown nailer)`}${fl ? ', front edge banded' : ''}`,
       boxes: [vb(xi0, topUnder, rw, innerW, ta, boxD - rw)],
     });
   }

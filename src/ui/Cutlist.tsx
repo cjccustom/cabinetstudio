@@ -13,7 +13,7 @@ import { useShop, saveOffcut, deleteOffcut, type StockOffcut } from '../shop/sho
 import { askConfirm } from './Confirm';
 import { cncLayouts, cncOf, defaultCnc, layerGuide, partOps, sheetDxf, sheetOps, type CncOp, type CncSettings } from '../model/cnc';
 import { zipStored } from '../export/xlsx';
-import { HeldBack, useBlocks } from './Checks';
+import { HeldBack, useBlocks, useChecks } from './Checks';
 import { camOf, defaultTools, posts, sheetGcode, sheetProgram, type CamSettings, type PostId, type Tool, type ToolJob } from '../model/toolpath';
 import { saveMachine } from '../shop/shop';
 
@@ -400,6 +400,7 @@ function SheetCard({ sh, index, showCuts, cnc, dxfName, ncName }: { sh: SheetLay
 export function CutlistSummary() {
   const { project, data, set } = useCutlist();
   const results = useOptimized();
+  const railBlocks = useChecks().filter((check) => check.code === 'top-rail-reveal');
   const parts = useMemo(() => designParts(project, data), [project, data]);
   const [filter, setFilter] = useState('');
   const banded = optimizerParts(project, data).reduce((s, p) => s + p.band * p.length, 0);
@@ -476,7 +477,8 @@ export function CutlistSummary() {
             </table>
           </div>
           <p className="hint">Sizes update from the design automatically. Untick Cut for parts you already have.</p>
-          <button className="mini" onClick={() => void downloadCsv()}>Download parts list (CSV)</button>
+          <HeldBack blocks={railBlocks} what="Parts list export" />
+          <button className="mini" disabled={railBlocks.length > 0} onClick={() => void downloadCsv()}>Download parts list (CSV)</button>
           <p className="hint">One line per part number with its count, sizes in decimal inches and fractions, material, grain and banding. Opens in Excel, and cutting services and panel saw software read it.</p>
           {csvMsg && <p className="warn-text">{csvMsg}</p>}
         </Section>

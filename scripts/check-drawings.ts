@@ -6,7 +6,6 @@ import { normalize } from '../src/store';
 import { customerSet, drawingsOf, installSet, jobCustomerSet, shopSet, type Sheet } from '../src/drawings/sheets';
 import { drawingQA, orphanEdits, walkSheet } from '../src/drawings/qa';
 import { drawnDimIds } from '../src/drawings/draw';
-import { sideSection } from '../src/drawings/views';
 import { issueJobRevision, jobRevisionPlan, designFingerprint } from '../src/model/revisions';
 import { addRoom, jobRooms, switchRoom } from '../src/model/rooms';
 import type { Project } from '../src/model/types';
@@ -120,18 +119,6 @@ for (const paper of ['tabloid', 'letter'] as const) {
   const sheets = shopSet(p, drawingsOf(p));
   eq('letter: a pilaster and a coffered ceiling print with nothing past the border', blocks(sheets, 'letter').map((f) => `${f.sheet} ${f.message}`).join(' | '), '');
   eq('letter: the pilaster’s order of work goes under its parts, not beside the drawing', sheets.some((x) => /P1 (shop drawing|parts)/.test(x.title) && /Order of work/.test(x.svg)) && !sheets.find((x) => x.title === 'P1 shop drawing')!.svg.includes('Order of work</h3><ol><li>Mill'), true);
-}
-
-/* ---------- CS-637: the section dimensions how far the top rail laps below the case top ---------- */
-{
-  const p0 = base();
-  const wall = p0.cabinets.find((c) => c.kind === 'wall')!;
-  const lapOf = (svg: string) => /(\d+(?: \d+\/\d+)?|\d+\/\d+)" rail: ([\d /]+)" below the top’s underside/.exec(svg)?.slice(1).join('|');
-  for (const [rail, want] of [[6, '6|1/2'], [1.5, '1 1/2|13/16']] as const) {
-    const c = { ...wall, overrides: { ...(wall.overrides ?? {}), topRailWidth: rail } };
-    const p = { ...p0, cabinets: p0.cabinets.map((x) => (x.id === wall.id ? c : x)) } as Project;
-    eq(`CS-637 section: a ${rail}" top rail states its reveal below the case top’s underside`, lapOf(sideSection(p, c, { x: 0, y: 0, w: 6, h: 6 }).svg), want);
-  }
 }
 
 console.log(failed ? `${failed} of ${failed + passed} drawing checks FAILED` : `All ${passed} drawing checks passed`);
