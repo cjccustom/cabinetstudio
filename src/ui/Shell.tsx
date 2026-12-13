@@ -1,6 +1,13 @@
 // The application shell (CS-654 W1): the workspace rail on the left, and in the one-row header the job,
 // room and alternative, the open workspace's stages, the save status, undo/redo, search and the File menu.
 import { BUILD, buildLine } from '../buildInfo';
+import { storageReport } from '../artifactSave';
+
+async function showStorageReport() {
+  const r = await storageReport();
+  const say = (v: unknown) => (v === true ? 'yes' : v === false ? 'no' : v == null ? 'unknown' : String(v));
+  alert(`Storage check · ${buildLine()}\n\n${Object.entries(r).map(([k, v]) => `${k}: ${say(v)}`).join('\n')}`);
+}
 import type { ReactNode } from 'react';
 import { useExchangeFlag } from '../exchange/flag';
 import { useStore } from '../store';
@@ -67,7 +74,10 @@ export function FileMenu({ ctx }: { ctx: ActionContext }) {
     return { id, label: a.label, keyLabel: a.keyLabel && keyText(a.keyLabel), title: tooltip(a), sep: i === 3 || i === 4, run: () => a.run(ctx) };
   });
   return <MenuButton label="File" title="Project file, save to Dropbox, new job, present, keyboard shortcuts" items={items} align="right" className="file-menu"
-    footer={<span className="build-line" data-channel={BUILD.channel} data-commit={BUILD.commit} title={`Cabinet Studio, branch ${BUILD.branch}`}>{buildLine()}</span>} />;
+    footer={<>
+      <span className="build-line" data-channel={BUILD.channel} data-commit={BUILD.commit} title={`Cabinet Studio, branch ${BUILD.branch}`}>{buildLine()}</span>
+      <button className="mini storage-check" title="Where this design is kept, as yes/no facts (no design content). Useful before and after quitting the browser." onClick={() => void showStorageReport()}>Storage check</button>
+    </>} />;
 }
 
 export function SearchButton({ ctx }: { ctx: ActionContext }) {

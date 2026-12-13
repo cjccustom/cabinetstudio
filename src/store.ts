@@ -524,7 +524,10 @@ async function recoverAtStart() {
     useStore.setState({ project: normalize(adopted), selectedId: null }); // saved through the normal, coordinated path
   } else if (adopted) takeSnapshot(adopted, 'A change from a window that closed before its save was confirmed');
 }
-if (typeof window !== 'undefined') void recoverAtStart().catch(() => undefined);
+/** Settles once startup recovery has decided this device's copy (the artifact's saved copy is reconciled after it). */
+export const startupRecovered: Promise<void> = typeof window !== 'undefined' ? recoverAtStart().catch(() => undefined) : Promise.resolve();
+/** The working copy as this window last read or wrote it on this device (null when this device has none). */
+export const savedCopy = () => known;
 
 /** Whether the copy kept on this device is up to date: an error when the last change couldn't be kept;
  *  `elsewhere` when another window or tab of this browser saved the design over this one's (W8). */
