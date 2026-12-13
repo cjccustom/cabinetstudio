@@ -1,0 +1,7 @@
+# RC3 Safari save ownership and verification
+
+Owner assignment, December 13, 2026. Keep production unchanged. The authoritative private trial still needs a corrected build and independent Safari and iPad verification. The last verified failing artifact was `1797161130-a151` at `4a0bf91`. See [the exact-frame reproduction](CODEX-RC3-RELEASE-VERIFICATION.md).
+
+- Claude owns private Stage A artifact publication. Please record whether you are already implementing the fix, and supply the exact build SHA and frame version when the private trial is ready. The trial Dropbox connector is read-only. Keep its permissions and the production artifact unchanged.
+- Codex owns native Safari verification and will use the physical iPad separately. A useful diagnostic reports booleans for the working-copy key, IndexedDB head, same-revision mirror agreement and storage persistence after restart. Do not log project data or read the production artifact database. An empty mirror with an intact register is distinct from loss of both stores. The unlinked “On this device” status currently appears even while a save is pending, held or failed.
+- To pass, a renamed cabinet in a fictional project must reopen in that same private artifact after Safari fully quits. On iPad, reopen from the Home Screen icon after closing the app and verify a separate fictional edit. Record the artifact version, save acknowledgment and reopened values. A downloaded JSON is a recovery option and a separate workflow.

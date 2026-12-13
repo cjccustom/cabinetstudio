@@ -24,14 +24,18 @@
 #       Opens the built file in Chromium: an empty start, then each project in [projects dir] (outside the repo),
 #       checking for page errors and that the layout check finishes. Writes nothing.
 set -euo pipefail
-ROOT=$(git rev-parse --show-toplevel); cd "$ROOT"
+ROOT=$(git rev-parse --show-toplevel); cd "$ROOT"; ROOT=$(pwd -P)
 ACCEPTED_SHA=ef612d10dcce4ca37cef81319038d831fabe1147
 mode=${1:-}; shift || true
 
 outside() { # refuse paths inside the checkout (private data must stay out of git)
-  local p; p=$(realpath -m "$1")
+  local p
+  p=$(python3 -I -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1") || return
   case "$p/" in "$ROOT"/*) echo "Refusing $1: it is inside the repository. Keep real projects outside the checkout." >&2; exit 2;; esac
   echo "$p"
+}
+checksum() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi
 }
 bundle() { # bundle scripts/compat/projects.ts against a worktree (or this checkout) into $2
   (cd "$1" && npx esbuild scripts/compat/projects.ts --bundle --platform=node --format=esm --log-level=error --outfile="$2")
@@ -89,10 +93,18 @@ PY
 backup)
   src=$(outside "${1:?projects dir}"); dst=$(outside "${2:?backup dir}")
   mkdir -p "$dst"; chmod 700 "$dst"
-  stamp=$(date -u +%Y%m%dT%H%M%SZ); W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+  stamp=$(date -u +%Y%m%dT%H%M%SZ); W=$(mktemp -d)
+  stage=$(mktemp -d "$dst/.stage-a.XXXXXX"); trap 'rm -rf "$W" "$stage"' EXIT
   bundle "$ROOT" "$W/head.mjs"; node "$W/head.mjs" open "$src" "$W/opened.json"
-  tar -C "$src" -czf "$dst/stage-a-backup-$stamp.tar.gz" $(cd "$src" && ls *.json)
-  python3 -I - "$src" "$dst" "$stamp" "$W/opened.json" "$(git rev-parse --short HEAD)" <<'PY'
+  (
+    cd "$src"
+    files=(*.json)
+    for file in "${files[@]}"; do
+      [[ -f "$file" && ! -L "$file" ]] || { echo "Expected regular project JSON files in $src" >&2; exit 1; }
+    done
+    COPYFILE_DISABLE=1 tar -czf "$stage/stage-a-backup-$stamp.tar.gz" -- "${files[@]}"
+  )
+  python3 -I - "$src" "$stage" "$stamp" "$W/opened.json" "$(git rev-parse --short HEAD)" <<'PY'
 import hashlib, io, json, os, sys, tarfile
 src, dst, stamp, opened, head = sys.argv[1:6]
 O = json.load(open(opened)); rows = []
@@ -106,13 +118,19 @@ arc = os.path.join(dst, f'stage-a-backup-{stamp}.tar.gz')
 with tarfile.open(arc) as t:
     inside = {m.name: hashlib.sha256(t.extractfile(m).read()).hexdigest() for m in t.getmembers() if m.isfile()}
 bad = [r['file'] for r in rows if inside.get(r['file']) != r['sha256']]
+extra = sorted(set(inside) - {r['file'] for r in rows})
 man = {'createdUTC': stamp, 'build': head, 'archive': os.path.basename(arc), 'archiveSha256': hashlib.sha256(open(arc, 'rb').read()).hexdigest(), 'projects': rows, 'archiveVerified': not bad}
 json.dump(man, open(os.path.join(dst, f'stage-a-backup-{stamp}.manifest.json'), 'w'), indent=1)
 errs = [r['file'] for r in rows if r['error']]
-print(f"{len(rows)} projects archived to {arc}; archive re-read and every hash {'matches' if not bad else 'DOES NOT match: ' + ', '.join(bad)}"
+print(f"{len(rows)} project files checked; archive re-read and every hash {'matches' if not bad else 'DOES NOT match: ' + ', '.join(bad)}"
+      + (f"; unexpected entries: {', '.join(extra)}" if extra else '')
       + (f"; {len(errs)} could not be opened: {', '.join(errs)}" if errs else ''))
-sys.exit(1 if bad or errs else 0)
+sys.exit(1 if bad or extra or errs else 0)
 PY
+  archive="stage-a-backup-$stamp.tar.gz"; manifest="stage-a-backup-$stamp.manifest.json"
+  ln "$stage/$archive" "$dst/$archive"
+  if ! ln "$stage/$manifest" "$dst/$manifest"; then rm -f "$dst/$archive"; exit 1; fi
+  echo "Verified archive and manifest saved to $dst"
   ;;
 verify)
   base=${1:-$ACCEPTED_SHA}
@@ -141,7 +159,7 @@ verify)
     for s in "${suites[@]}"; do case "$s" in portal*) echo "skip: $s";; typecheck) npx tsc --noEmit;; check:model) npm test;; *) npm run -s "$s";; esac; done
   fi
   npm run -s build:preview >/dev/null
-  echo "Build: dist-preview/index.html $(wc -c < dist-preview/index.html) bytes, SHA-256 $(sha256sum dist-preview/index.html | cut -d' ' -f1)"
+  echo "Build: dist-preview/index.html $(wc -c < dist-preview/index.html) bytes, SHA-256 $(checksum dist-preview/index.html | cut -d' ' -f1)"
   bash "$0" smoke
   ;;
 pair)
@@ -172,7 +190,7 @@ if c != p:
     sys.exit(f'DIFF beyond the manifest at byte {i}: {c[i-60:i+60]!r} / {p[i-60:i+60]!r}')
 print(f'OK   candidate and production files of {mc["short"]} differ only in channel and build time')
 PY
-  (cd "$out" && sha256sum cabinet-studio-"$short"-*.html build-manifest-"$short"-*.json | tee SHA256SUMS)
+  (cd "$out" && checksum cabinet-studio-"$short"-*.html build-manifest-"$short"-*.json | tee SHA256SUMS)
   ;;
 smoke)
   d=""; [ -n "${1:-}" ] && d=$(outside "$1")

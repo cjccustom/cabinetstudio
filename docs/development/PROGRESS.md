@@ -956,3 +956,8 @@ Verified the exact physical reveal, corrected extended corner hidden lengths and
   3. The owner confirms the fabrication state of the three affected designs.
   4. Stage B approval.
 - **2026-12-13, owner:** the in-fabrication affected job is fully fabricated and partly installed, so its issued outputs stand. The other affected job was not sold. That Stage B blocker is cleared (`release/STAGE-B.md`).
+
+## 2026-12-13 — Independent RC3 verification and standalone assessment
+
+- [RC3 verification](integration/CODEX-RC3-RELEASE-VERIFICATION.md) recorded a blocking loss of a fictional save after restarting Safari in the real trial. Cutover waits for a verified durable save path, an iPad Home Screen check and owner approval. Mac backup tooling now restores five fictional projects byte-for-byte.
+- [Independent application assessment](architecture/INDEPENDENT-APPLICATION-ASSESSMENT.md) covers the host dependencies, proposed shared architecture, data ownership, owner-controlled updates and staged implementation. The architecture work is separate from the browser cutover.

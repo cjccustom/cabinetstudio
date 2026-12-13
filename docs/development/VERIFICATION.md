@@ -784,3 +784,7 @@ Candidate `4a0bf91` (Codex's CS-637 corrections merged unchanged; build manifest
   - Against RC2: 19/19 identical.
   - No real design has a corner cabinet or a reveal under 1/2", so the corner correction and the new block change no real project.
 - **Not verified here:** a real artifact frame across a full Safari quit and relaunch (Codex), the iPad Home Screen (owner device), physical fit.
+
+## Independent RC3 actual-frame verification (2026-12-13)
+
+Safari 27.0 loaded private trial frame `1797161130-a151` at `4a0bf91`. A fictional cabinet rename survived reload and was lost after a full quit and relaunch despite the “On this device” status. Stage B is blocked. The iPad Home Screen gate remains open. Targeted manufacturing, fictional design compatibility and synthetic backup restoration passed. See the [independent verification record](integration/CODEX-RC3-RELEASE-VERIFICATION.md) for exact evidence and test scope.

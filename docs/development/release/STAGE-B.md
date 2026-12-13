@@ -1,5 +1,8 @@
 # Stage B: cutover of the existing artifact to release candidate 3 (requirements; **not done, waits for owner approval**)
 
+**Cutover hold, December 13, 2026.** A fictional edit disappeared after a full Safari quit and relaunch in the actual RC3 trial. Keep the current production artifact in place pending the storage decision, verification and owner approval. See the [independent RC3 verification](../integration/CODEX-RC3-RELEASE-VERIFICATION.md).
+
+
 Stage B updates the **existing** Cabinet Studio artifact, at the same URL, to the retained **RC3** candidate. RC3 is RC2 plus Codex's CS-637 corrections plus the shared build manifest. Its commit, file hash and build identifier are recorded in [STAGE-A.md](STAGE-A.md) (RC3 trial) when it is built. The earlier RC2 candidate (`ef612d1`, SHA-256 `072f048a…aa26f`) is superseded for cutover. It remains a rollback checkpoint (`checkpoint/desktop-rc2-accepted`) with its file kept privately.
 
 Because the URL is kept, the shop database and each device's storage carry forward ([DESKTOP-RC2.md](DESKTOP-RC2.md)). Nothing below has been done to the existing artifact. Desktop and browser only: separate from mobile commissioning and the combined portal deployment. The standing process is in [RELEASE-PROCESS.md](RELEASE-PROCESS.md).
