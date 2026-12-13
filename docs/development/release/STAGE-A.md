@@ -52,3 +52,24 @@ The Gemini integration is the same code as production, but no call was made from
 Stage B requirements: [STAGE-B.md](STAGE-B.md).
 
 Not part of this release: the combined portal deployment, mobile commissioning, and the consultation exchange (off by default).
+
+## RC3 trial (2026-12-13)
+
+The private Stage A trial artifact was updated in place, so the owner's private link is unchanged, from RC2 to the **RC3 candidate**. The production artifact was not touched.
+
+| | |
+|---|---|
+| Candidate commit | `4a0bf91c7edbd61575cb793217c8cf50a1282356` on `release/desktop-stage-a`: RC2 + Codex's CS-637 corrections (`1580dc5`, `f997faf`, merged at `ee27301`) + the shared build manifest |
+| Build identifier | "Release candidate · 4a0bf91 · built 2026-12-13 11:24 UTC", with `dirty: false` |
+| Candidate file | 4,841,298 bytes, SHA-256 `653a668b48c9acb737f0138bcb303322446b5f9f8f904a2691da11afd573f061` (manifest `af55f65e…d378`) |
+| Production file (same commit, for Stage B) | 4,841,300 bytes, SHA-256 `8c1df8d4d26afd4deb599d91948d9eea9e91f88fcb1c779a2a1d1b479b536519` (manifest `1239ed0b…d492`). `run.sh pair`: identical to the candidate apart from the channel and build time. |
+| Trial artifact version | `1797161130-a151`. The capability declaration was carried forward unchanged: database, downloads, Dropbox read-only (5 tools), Gemini Images. No CJC Portal. |
+| Read-back | The served `index.html` is the host's page wrapper (546 bytes) around the candidate. The candidate sits inside it unchanged, and its SHA-256 matches. The embedded `#cabinet-studio-build` reads channel `candidate`, commit `4a0bf91`. |
+| Smoke | Both files of the pair start empty without errors. The candidate opens all 19 private designs with the layout check finished. |
+
+Both earlier files are kept privately for rollback:
+
+- the RC2 file (`072f048a…aa26f`, branch `checkpoint/desktop-rc2-accepted`);
+- the captured production file (`c02a90d9…e3a0`).
+
+**Hash check on the trial and at cutover:** the served copy carries the host wrapper, so the check hashes the file found verbatim inside it.

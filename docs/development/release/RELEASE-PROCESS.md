@@ -41,11 +41,16 @@ The builder sets the channel with `CS_CHANNEL`.
 ## Steps for a release
 
 1. **Gate.** Run the change-scoped suites since the last accepted candidate: `bash scripts/stage-a/run.sh verify`. Run full suites only at integration gates.
-2. **Candidate.** `CS_CHANNEL=candidate npm run build:preview` from a clean commit. Keep `dist-preview/index.html` with its SHA-256 and `build-manifest.json`. Then run `run.sh smoke`.
+2. **Candidate and production pair.** `bash scripts/stage-a/run.sh pair <private dir>` from a clean commit:
+   - builds the candidate (`CS_CHANNEL=candidate`) and the production file (`CS_CHANNEL=production`) together;
+   - proves they differ only in the build manifest;
+   - smoke-checks both and writes `SHA256SUMS`.
+
+   Keep both files privately.
 3. **Real projects (private).** Run `run.sh compare` against production, from a directory outside the repository. Every difference must be explained (labelled) or fixed.
 4. **Trial.** Publish the candidate as a separate private artifact. Independent review follows (Codex), plus any checks that need devices.
 5. **Backups (STAGE-B.md).** Back up the project designs, the shop database, and the production page file with its hash.
-6. **Production (approval).** Publish the accepted candidate's exact file over the existing artifact. Before publishing, rebuild it with `CS_CHANNEL=production` from the same commit. Diff it against the candidate: only the manifest line and build time may differ. Record the version, commit, build time and hash in PROGRESS.md.
+6. **Production (approval).** Publish the production file of the reviewed pair over the existing artifact. Don't rebuild at cutover. Read it back: the host serves it inside a page wrapper, so check the hash of the file found verbatim inside. Record the version, commit, build time and hash in PROGRESS.md.
 7. **After the update.** Run the checks in STAGE-B.md. Then fast-forward `main` (approval).
 
 ## Rollback

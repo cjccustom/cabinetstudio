@@ -67,7 +67,7 @@ The list of jobs is kept privately, never in this repository. The 2026-12-13 com
 
 | Check | How | Who |
 |---|---|---|
-| The published file is the production file | Read the artifact's `index.html` back. Its SHA-256 must equal the recorded production-file hash. Its `#cabinet-studio-build` shows channel `production` and the RC3 commit. | Claude |
+| The published file is the production file | Read the artifact's `index.html` back. The host serves it inside its page wrapper, so find the production file verbatim inside it: its SHA-256 must equal the recorded production-file hash (`8c1df8d4…6519`). Its `#cabinet-studio-build` shows channel `production` and the RC3 commit. | Claude |
 | It starts, and every job opens | `run.sh smoke <designs>` on the production file, then open one job in the live artifact. The File menu reads "Production release · <commit>". | Claude |
 | Manufacturing holds | No affected job's outputs are reissued until its fabrication state is confirmed (above). | Owner |
 | Real devices | On the office computer and the iPad, open one job and confirm its estimate. The status bar shows **On this device** or **Saved to Dropbox**, not *Saving paused*. | Owner (two short checks) |

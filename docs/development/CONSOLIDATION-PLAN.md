@@ -204,14 +204,41 @@ This section brings §1–§8 up to date. It doesn't replace them. Facts come fr
 - **Check:** `check:drawings`.
 - **Effect on outputs:** drawings only. Cut sizes and prices are unchanged.
 
+### 2026-12-13: CS-637 integrated, RC3 candidate
+
+- **Codex's corrections are integrated unchanged.** `review/cs-637-construction` (`1580dc5`, `f997faf`) was merged at `ee27301`.
+- **One section implementation:** Codex's model-derived reveal dimension (`topRailSection`, "DO NOT CUT" below 1/2"). Claude's earlier chain point, note and two checks were removed at the merge.
+- **RC3 = `4a0bf91`**, which contains:
+  - the redesigned workspace;
+  - the CS-637 rule with its manufacturing blocks;
+  - the corner fix;
+  - the build manifest;
+  - all of RC2.
+- **The trial:** RC3 is published to the private Stage A trial (version `1797161130-a151`). The production file for Stage B was built from the same commit and proven identical apart from the manifest. Hashes are in `release/STAGE-A.md`.
+- **Private comparison:**
+  - against RC2: 19/19 identical;
+  - against production: 16 identical, 3 extended-rail only, 0 unexplained;
+  - no real design has a corner cabinet.
+- **Rollback points:** the captured production file, and RC2 (`checkpoint/desktop-rc2-accepted`).
+- **Branch status:** `review/cs-637-construction` is now contained in the release line. Leave it as history.
+
 ### Remaining sequence
 
-1. Codex verifies CS-637 (handoff) and reviews the section change. Then build a clean `CS_CHANNEL=candidate` build from this line, compare it against the real projects privately, and publish it to the Stage A trial.
-2. Real-frame Safari and iPad Home Screen check in the Stage A trial (Codex or the owner, fictional project).
-3. Stage B: back up and replace the production artifact **(approval)**, per `release/STAGE-B.md`.
-4. S5: fast-forward `main` **(approval)**.
-5. S3 and S6: portal **(approval)**, separately.
-6. Mobile commissioning continues on `mobile/*`.
+1. **Codex** reviews the exact RC3 trial:
+   - provenance;
+   - a fictional edit surviving a **full Safari quit and relaunch** in the real artifact frame;
+   - the CS-637 blocks in the browser.
+
+   See `integration/CODEX-HANDOFF-CONSOLIDATION.md`.
+2. **iPad Home Screen** close-and-reopen persistence. This needs the shop's iPad.
+3. **Owner** confirms the fabrication state of the affected jobs: fully fabricated, partly fabricated or not cut (`release/STAGE-B.md`).
+4. **Stage B (approval):**
+   - back up the designs and the shop database;
+   - publish the RC3 production file to the existing artifact;
+   - run the checks after the update.
+5. **S5 (approval):** fast-forward `main` to the RC3 commit's line.
+6. **S3 and S6 (approval):** the portal, separately.
+7. Mobile commissioning continues on `mobile/*`.
 
 ## Integration checkpoint
 
