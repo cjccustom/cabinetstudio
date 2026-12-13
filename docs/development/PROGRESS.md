@@ -955,3 +955,4 @@ Verified the exact physical reveal, corrected extended corner hidden lengths and
   2. iPad Home Screen check on the shop's iPad.
   3. The owner confirms the fabrication state of the three affected designs.
   4. Stage B approval.
+- **2026-12-13, owner:** the in-fabrication affected job is fully fabricated and partly installed, so its issued outputs stand. The other affected job was not sold. That Stage B blocker is cleared (`release/STAGE-B.md`).

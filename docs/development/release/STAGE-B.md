@@ -51,7 +51,11 @@ The list of jobs is kept privately, never in this repository. The 2026-12-13 com
 | **Partly fabricated** (some parts cut, more to cut) | **Flag the job for review before any revised drawing or cut list is issued.** The owner decides, part by part, whether remaining parts follow the issued sizes or the RC3 rule. Remaining parts must not be generated at a 1/16" lap. Recut or adjust them by hand from the issued list if they must match parts already cut. |
 | **Not yet cut** | Takes the RC3 rule as generated. |
 
-**Before cutover:** the owner confirms the fabrication state of each affected job (one line per job, privately). Today the known in-fabrication job is treated as partly fabricated until confirmed.
+**Confirmed by the owner, 2026-12-13:**
+- The in-fabrication job is **fully fabricated** and partly installed. Its issued drawings and cut list stand as issued; nothing is regenerated from RC3. Any site fix is made from the issued list.
+- The other affected job was **not sold**, so no manufacturing documents exist for it. If it is revived, its design takes the RC3 rule as generated.
+
+No affected job is partly fabricated, so no review hold is needed at cutover.
 
 ## The update (approval)
 
@@ -69,7 +73,7 @@ The list of jobs is kept privately, never in this repository. The 2026-12-13 com
 |---|---|---|
 | The published file is the production file | Read the artifact's `index.html` back. The host serves it inside its page wrapper, so find the production file verbatim inside it: its SHA-256 must equal the recorded production-file hash (`8c1df8d4…6519`). Its `#cabinet-studio-build` shows channel `production` and the RC3 commit. | Claude |
 | It starts, and every job opens | `run.sh smoke <designs>` on the production file, then open one job in the live artifact. The File menu reads "Production release · <commit>". | Claude |
-| Manufacturing holds | No affected job's outputs are reissued until its fabrication state is confirmed (above). | Owner |
+| Manufacturing holds | No affected job's outputs are reissued until its fabrication state is confirmed (above). | Owner — **confirmed 2026-12-13** |
 | Real devices | On the office computer and the iPad, open one job and confirm its estimate. The status bar shows **On this device** or **Saved to Dropbox**, not *Saving paused*. | Owner (two short checks) |
 
 ## Rollback (if needed)
