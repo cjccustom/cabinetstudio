@@ -762,3 +762,20 @@ The build under test is RC2 at `ef612d1`, unchanged (provisionally accepted). Th
 ### Independent CS-637 construction and browser review
 
 The [independent review](integration/CS-637-INDEPENDENT-REVIEW.md) records 9/9 focused geometry checks, 10 matching standard benchmarks and the observed difference between live production and the Stage A RC2 artifact. The signed-in production frame still serves version `1795830276-4571`. The private trial serves `1797111037-d947`. Actual artifact restart persistence and physical fit remain open.
+
+## RC3 integrated verification (2026-12-13)
+
+Candidate `4a0bf91` (Codex's CS-637 corrections merged unchanged; build manifest; one section-dimension implementation).
+
+- **Construction (on the merged tree):** `check:top-rail` 9/9, `check:drawings` 45/45 (Claude's two superseded section checks removed with its annotation), `check:shop-drawing` 33/33, `check:construction` 56/56, `check:costs` 43/43, `check:release` 41/41, `npm test` passed, `tsc` clean.
+- **Built file:** `run.sh pair` builds candidate and production from the clean commit. The two differ only in channel and build time, and both pass smoke. Smoke on the exact candidate with the 19 private designs found no start errors.
+- **Trial read-back:** the served page contains the candidate file verbatim (SHA-256 match), and its manifest reads channel `candidate`, commit `4a0bf91`.
+- **Compatibility:** `check:compat` OK. Projects upgrade, roll back and round-trip against `main` (production source) and rc1. 
+- **Gate on the exact candidate file:** `check:workspace` 97/0, `check:exchange` 188/0, `check:persistence` 43/43, `check:e2e` 15/0, `check:clock` 92. Results for inspector, shell, usability and layout are below.
+- **Portal suites:** `check:business` 97/97 after the test fix (the test predated the RC2 owner-session sign-in; it failed identically at RC2 `ef612d1`; portal code unchanged). `check:bookkeeping` 193, `check:audit` 100, `check:expense-review` 40, `check:owner-session` 31/0, `check:presentation` 62, `check:job-costing` 30, `check:pricing-version` 41/0, `check:portal` passed.
+- **Benchmarks RC2 → RC3** (`review:benchmarks`, 10 designs): estimates, cut lists, materials and labor CSVs are identical. The 6 changed drawing files are explained by Codex's section dimension. `validation.json` and `project.json` differ only by generated ids.
+- **Real projects (private, 19 designs):**
+  - Against production `1f2f6b1`: 16 identical. 3 differ only by the intended CS-637B correction (the hidden sides and backs under extended rails are 7/16" longer). 0 unexplained.
+  - Against RC2: 19/19 identical.
+  - No real design has a corner cabinet or a reveal under 1/2", so the corner correction and the new block change no real project.
+- **Not verified here:** a real artifact frame across a full Safari quit and relaunch (Codex), the iPad Home Screen (owner device), physical fit.

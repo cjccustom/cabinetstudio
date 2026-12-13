@@ -938,3 +938,20 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 ## 2026-12-13 · CS-637 construction and browser review
 
 Verified the exact physical reveal, corrected extended corner hidden lengths and per-side top machining classification, and added release checks and model-derived sections. Confirmed the old production artifact is separate from the redesigned RC2 trial. The previously documented low-lap historical reproduction setting is not a valid new fabrication release. See [review and handoff](integration/CS-637-INDEPENDENT-REVIEW.md).
+
+## 2026-12-13 — RC3 candidate (CS-637 integrated)
+
+- **Branch:** `release/desktop-stage-a`. Codex's `review/cs-637-construction` (1580dc5, f997faf) merged as ee27301. Codex's construction files were taken unchanged. Claude's earlier section annotation was removed at the merge, so `views.ts` and `check-drawings.ts` equal Codex's branch: one implementation, no duplicate dimension.
+- **Candidate commit:** `4a0bf91c7edbd61575cb793217c8cf50a1282356`. Later commits change only docs and test scripts. Build line: "Release candidate · 4a0bf91 · built 2026-12-13 11:24 UTC", `dirty: false`.
+- **Pair** (`scripts/stage-a/run.sh pair`, private): candidate file `653a668b…f061`, production file `8c1df8d4…6519`. They differ only in channel and build time, and both pass smoke.
+- **Stage A trial:** the private trial artifact now serves the candidate file (version `1797161130-a151`). Read-back: the file sits verbatim inside the host wrapper, its hash matches and the manifest reads `candidate`/`4a0bf91`. Production is untouched (`1795830276-4571`).
+- **Changed files:**
+  - `scripts/stage-a/run.sh`: `pair` and `bash "$0" smoke`;
+  - `scripts/check-business.ts`: the `/fin` tests sign in through the RC2 owner session. The test was out of date since RC2; portal code is unchanged;
+  - docs: STAGE-B (rewritten), STAGE-A (RC3 table), RELEASE-PROCESS, CONSOLIDATION-PLAN §11, ISSUE-REGISTER, CODEX-HANDOFF-CONSOLIDATION, VERIFICATION.
+- **Tests:** see VERIFICATION "RC3 integrated verification".
+- **Next:**
+  1. Codex verifies the exact RC3 in the real artifact frame, including a full Safari quit and relaunch.
+  2. iPad Home Screen check on the shop's iPad.
+  3. The owner confirms the fabrication state of the three affected designs.
+  4. Stage B approval.
