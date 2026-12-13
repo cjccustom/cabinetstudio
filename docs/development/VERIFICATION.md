@@ -771,7 +771,12 @@ Candidate `4a0bf91` (Codex's CS-637 corrections merged unchanged; build manifest
 - **Built file:** `run.sh pair` builds candidate and production from the clean commit. The two differ only in channel and build time, and both pass smoke. Smoke on the exact candidate with the 19 private designs found no start errors.
 - **Trial read-back:** the served page contains the candidate file verbatim (SHA-256 match), and its manifest reads channel `candidate`, commit `4a0bf91`.
 - **Compatibility:** `check:compat` OK. Projects upgrade, roll back and round-trip against `main` (production source) and rc1. 
-- **Gate on the exact candidate file:** `check:workspace` 97/0, `check:exchange` 188/0, `check:persistence` 43/43, `check:e2e` 15/0, `check:clock` 92. Results for inspector, shell, usability and layout are below.
+- **Gate on the exact candidate file:**
+  - `check:workspace` 97/0, `check:exchange` 188/0, `check:persistence` 43/43, `check:e2e` 15/0, `check:clock` 92, `check:shell` 131/0, `check:usability` no findings across 45 tab views.
+  - `check:inspector` first failed 159/38. `check:layout` first failed 72/1. Both had one cause: Codex's CS-637 relabel of the top rail lap setting and cabinet field. The fields and the setting are unchanged; only the frozen interface records had the old wording. Fixed in the records, not the app:
+    - `check:inspector` has an explicit rename map, still under the frozen record's hash. The field must appear under the new label, and the old label must be gone. Now 235/0.
+    - `ui-workspace/inventory-map.json` records both renames.
+    - `check:layout` 73/0 after the map entries.
 - **Portal suites:** `check:business` 97/97 after the test fix (the test predated the RC2 owner-session sign-in; it failed identically at RC2 `ef612d1`; portal code unchanged). `check:bookkeeping` 193, `check:audit` 100, `check:expense-review` 40, `check:owner-session` 31/0, `check:presentation` 62, `check:job-costing` 30, `check:pricing-version` 41/0, `check:portal` passed.
 - **Benchmarks RC2 → RC3** (`review:benchmarks`, 10 designs): estimates, cut lists, materials and labor CSVs are identical. The 6 changed drawing files are explained by Codex's section dimension. `validation.json` and `project.json` differ only by generated ids.
 - **Real projects (private, 19 designs):**

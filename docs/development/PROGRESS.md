@@ -949,7 +949,7 @@ Verified the exact physical reveal, corrected extended corner hidden lengths and
   - `scripts/stage-a/run.sh`: `pair` and `bash "$0" smoke`;
   - `scripts/check-business.ts`: the `/fin` tests sign in through the RC2 owner session. The test was out of date since RC2; portal code is unchanged;
   - docs: STAGE-B (rewritten), STAGE-A (RC3 table), RELEASE-PROCESS, CONSOLIDATION-PLAN §11, ISSUE-REGISTER, CODEX-HANDOFF-CONSOLIDATION, VERIFICATION.
-- **Tests:** see VERIFICATION "RC3 integrated verification".
+- **Tests:** see VERIFICATION "RC3 integrated verification". All automated suites pass on the exact candidate file. Two interface records (inspector rename map, layout inventory map) were updated for the CS-637 relabel; no app change.
 - **Next:**
   1. Codex verifies the exact RC3 in the real artifact frame, including a full Safari quit and relaunch.
   2. iPad Home Screen check on the shop's iPad.
