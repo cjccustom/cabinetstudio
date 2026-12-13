@@ -984,4 +984,4 @@ Claude received the exact-frame restart evidence in the active release session. 
   1. Codex re-runs the Storage check on `1797178692-c5fa`.
   2. The owner checks the iPad from the Home Screen on the same frame.
   3. Stage B, with the cutover file = the `367e578` production file, only on owner approval.
-- **Open with the owner:** whether to close the not-sold job's live portal proposal. Nothing has been done to it.
+- **Owner, 2026-12-13:** the not-sold job's unsigned portal proposal was closed: its portal page and link were removed. The print copies and design remain in its Dropbox folder. Codex's re-check had not been posted yet (latest on `review/rc3-independence`: `2cc570c`).
