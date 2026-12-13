@@ -15,6 +15,11 @@
 #       Accepted suites are not repeated when nothing they cover changed; otherwise it names and runs only the
 #       affected ones. Then builds the single-file preview, prints its SHA-256 (the file Stage A would publish) and
 #       runs the smoke check on it.
+#   bash scripts/stage-a/run.sh pair <out dir>
+#       From a clean commit, builds the release candidate (CS_CHANNEL=candidate) and the production file
+#       (CS_CHANNEL=production) together. Proves they are byte-identical apart from the build manifest (channel and
+#       build time), smoke-checks both and writes SHA256SUMS. Stage B publishes the production file of the pair
+#       whose candidate was reviewed.
 #   bash scripts/stage-a/run.sh smoke [projects dir]
 #       Opens the built file in Chromium: an empty start, then each project in [projects dir] (outside the repo),
 #       checking for page errors and that the layout check finishes. Writes nothing.
@@ -138,6 +143,36 @@ verify)
   npm run -s build:preview >/dev/null
   echo "Build: dist-preview/index.html $(wc -c < dist-preview/index.html) bytes, SHA-256 $(sha256sum dist-preview/index.html | cut -d' ' -f1)"
   "$0" smoke
+  ;;
+pair)
+  out=$(outside "${1:?out dir}"); mkdir -p "$out"
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "Refusing: tracked files have uncommitted changes; a release file must come from a commit." >&2; exit 2; }
+  short=$(git rev-parse --short HEAD)
+  for ch in candidate production; do
+    CS_CHANNEL=$ch npm run -s build:preview >/dev/null
+    cp dist-preview/index.html "$out/cabinet-studio-$short-$ch.html"; cp dist-preview/build-manifest.json "$out/build-manifest-$short-$ch.json"
+    "$0" smoke
+  done
+  python3 -I - "$out" "$short" <<'PY'
+import json, sys, re
+out, short = sys.argv[1], sys.argv[2]
+def norm(ch):
+    b = open(f'{out}/cabinet-studio-{short}-{ch}.html', encoding='utf8').read()
+    m = json.load(open(f'{out}/build-manifest-{short}-{ch}.json'))
+    assert m['channel'] == ch and not m['dirty'], f'{ch}: manifest {m}'
+    b = b.replace(m['built'], '<BUILT>').replace(m['built'].replace(' UTC', ''), '<BUILT>')
+    for q in ('"', '\\"'):
+        b = b.replace(f'{q}channel{q}:{q}{ch}{q}', '<CHANNEL>')
+    b = b.replace(f'channel:"{ch}"', '<CHANNEL>')
+    return b, m
+c, mc = norm('candidate'); p, mp = norm('production')
+assert mc['commit'] == mp['commit'], 'different commits'
+if c != p:
+    i = next(k for k in range(min(len(c), len(p))) if c[k] != p[k])
+    sys.exit(f'DIFF beyond the manifest at byte {i}: {c[i-60:i+60]!r} / {p[i-60:i+60]!r}')
+print(f'OK   candidate and production files of {mc["short"]} differ only in channel and build time')
+PY
+  (cd "$out" && sha256sum cabinet-studio-"$short"-*.html build-manifest-"$short"-*.json | tee SHA256SUMS)
   ;;
 smoke)
   d=""; [ -n "${1:-}" ] && d=$(outside "$1")

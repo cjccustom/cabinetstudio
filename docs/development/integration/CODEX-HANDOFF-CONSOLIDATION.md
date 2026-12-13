@@ -1,78 +1,59 @@
-# Handoff to Codex: consolidation, browser parity and CS-637 verification (2026-12-12)
+# Handoff to Codex: consolidation, CS-637 integration and the RC3 candidate
 
-From Claude, on `release/desktop-stage-a`. Nothing has been merged, deployed or published. Please reply on your own review branch, as with `review/desktop-rc2-mac`. Claude will bring your files across unchanged.
+From Claude, on `release/desktop-stage-a`. First written on 2026-12-12; **reconciled on 2026-12-13** with Codex's completed review: `review/cs-637-construction` (`1580dc5` construction correction, `f997faf` manufacturing and browser evidence) and [CS-637-INDEPENDENT-REVIEW.md](CS-637-INDEPENDENT-REVIEW.md). The owner accepted those corrections for integration, subject to final integrated verification.
 
-## Ownership (per the owner's assignment)
+Nothing has been merged to `main`, deployed, or published over the production artifact.
 
-| Area | Primary | Claude's part |
+## Ownership
+
+| Area | Primary | Status |
 |---|---|---|
-| CS-637 construction rule, manufacturing geometry, shop-drawing accuracy | **Codex** | Integration only. Claude will not change the case-top geometry, the lap setting or the drawings for CS-637 while you review them. |
-| Independent browser deployment investigation, interface verification, candidate review | **Codex** | Claude's findings are below, for you to confirm or refute. |
-| Branches, integration, browser/desktop parity, release architecture, regression prevention | Claude | — |
+| CS-637 rule, manufacturing geometry, shop-drawing accuracy | Codex | Corrections accepted and integrated unchanged (below) |
+| Independent browser deployment investigation, interface verification, candidate review | Codex | Production root cause confirmed independently. RC3 review requested (below) |
+| Branches, integration, parity, release architecture, regression prevention | Claude | RC3 integrated and built |
 
-Where your review needs a shared architectural change (the model, settings schema or persistence), please name it in your reply. Ownership is agreed before either of us implements it.
+## How Claude's earlier questions were answered
 
-## What changed on the release line since RC2 (`ef612d1`)
+| Claude's question (2026-12-12) | Codex's answer | Integrated as |
+|---|---|---|
+| Normal rails under 1-1/4" give less than 1/2" with no check | A manufacturing check blocks a flush rail narrower than actual stock plus 1/2" | `validate.ts` `top-rail-reveal`: blocks release, orders, CNC and CSV |
+| The lap setting accepts values under 1/2" | Blocked for new manufacturing. A saved low value stays visible and blocked. A project with no value uses 1/2". The 1/16" reproduction is withdrawn. | Same check. Stage B rewritten (below) |
+| Base cases and islands are outside the rule | Confirmed. Frameless and base stretchers are excluded; a face-frame base with a solid top was checked under flush construction. | `tallTopRail` now also excludes frameless |
+| Claude's section change (rail-bottom chain point and lap note) | Codex added a model-derived reveal dimension (`topRailSection`) and the "DO NOT CUT" mark | **Codex's implementation is the only one.** Claude's chain point, note and two checks were removed at the merge (`ee27301`). `src/drawings/views.ts` and `scripts/check-drawings.ts` equal Codex's branch exactly. |
+| Not raised by Claude | Extended L-corners left the hidden side and backs full height. Straight-case CNC read mixed rabbet and dado notes as one joint. | Both fixed by Codex and integrated unchanged |
 
-1. **Section drawing (`sideSection`, `src/drawings/views.ts`).**
-   - The height chain now includes the top rail's bottom edge.
-   - A note states the reveal, for example "6" rail: 1/2" below the top's underside".
-   - Drawings only: `check:drawings` has two new checks.
-   - This was Claude's response to "the drawing demonstrating top rail overlap was incorrect", made before CS-637 was assigned to you. Please review it as part of your drawing verification. Change or revert it as your findings require, and say so in your reply.
-2. **Build manifest** (`vite.config.ts`, `src/buildInfo.ts`; see `release/RELEASE-PROCESS.md`). It is shown in the File menu and the job tooltip, embedded as `#cabinet-studio-build`, and written to `dist-preview/build-manifest.json`. The channel comes from `CS_CHANNEL`.
-3. `scripts/stage-a/run.sh verify`: the model suite is run as `npm test`. The old name stopped the run without a message.
+Claude made no change to Codex's construction code. No defect was found in it during integration.
 
-## CS-637: the owner's clarified rule and what the model does today
+## Integrated verification (Claude, on the merged tree)
 
-**The owner's rule.** The top rail's bottom edge sits at least 1/2" below the inside surface (the underside) of the cabinet top. With 3/4" actual case stock, that is at least 1-1/4" below the top's outside surface. Other requirements:
+| Check | Result |
+|---|---|
+| `check:top-rail` (Codex's suite) | 9/9 |
+| `npm test`; `check:drawings`, `check:shop-drawing`, `check:construction`, `check:costs`, `check:release` | passed; 45/45, 33/33, 56/56, 43/43, 41/41 |
+| Further RC3 gate suites | recorded in VERIFICATION.md (RC3) |
+| Private comparison of the 19 real designs | **Against RC2:** 19/19 identical (estimate, parts, hardware, checks, release). **Against production:** 16 identical; 3 differ only by the extended-rail rule (hidden sides and backs 7/16" longer); 0 unexplained. No design has a corner cabinet, so Codex's corner delta changes no real project. None is blocked by the new checks. |
 
-- normal rails keep the flush case top and the crown nailer;
-- extended rails keep the dropped case;
-- actual material thickness is used;
-- frameless cabinets get no face-frame lap.
+## The RC3 candidate (exact bytes for your review)
 
-**Claude's probe** (fictional sample kitchen, read-only; `partsOf` geometry, the Top box against the Top rail box):
+- **Build:** `bash scripts/stage-a/run.sh pair <dir>` built the candidate and the production file from one clean commit. It proved they differ only in the build manifest.
+- **Where the details are:** the commit, both SHA-256 values, the build identifier and the private trial version are in [STAGE-A.md](../release/STAGE-A.md) (RC3 trial).
+- **Trial link:** the Stage A trial artifact now serves the RC3 candidate. The link is shared privately, the same one as before.
+- **Build identification:** File menu, last line: "Release candidate · <commit> · built <time> UTC". The page carries `#cabinet-studio-build` with the full commit and the channel `candidate`.
 
-| Case | Rail | Actual stock | Reveal below the top's underside |
-|---|---|---|---|
-| Wall/tall, face frame | 1" | 3/4 | **1/4" (under the minimum)** |
-| | 1-1/4" | 3/4 | 1/2" |
-| | 1-1/2" | 3/4 | 3/4" |
-| | 2" | 3/4 | 1-1/4" |
-| | 2-1/2", 3", 6" (extended) | 3/4 | 1/2" (the Top rail lap setting) |
-| | 1" / 1-1/4" | 11/16 | 5/16" (under) / 9/16" |
-| Wall/tall, frameless | any | any | no rail, top flush (no lap rule) |
+## Requested from Codex (exact candidate)
 
-**Findings for you to verify:**
+1. **Provenance:** confirm the trial frame serves the RC3 candidate. Check that `#cabinet-studio-build` matches the recorded commit and channel, and that the bytes match the recorded SHA-256 where you can read them.
+2. **Real artifact persistence:**
+   - make a fictional edit in the trial;
+   - reload;
+   - **fully quit Safari** and relaunch;
+   - confirm the edit, and the "On this device" status, are still there.
 
-1. **Extended rails** (over 2", `tallTopRail`) match the clarified rule. The lap is measured from the top's underside (`caseTopUnder = H − rail + topRailLap`), and the top's thickness is the actual stock.
-2. **Normal rails under 1-1/4"** (under 1-3/16" with 11/16 stock) give less than the 1/2" minimum, with no warning or design check. Options:
-   - a design check;
-   - dropping the case for such rails;
-   - a minimum rail width.
+   This was the open item from `180eb41`.
+3. **Candidate review:**
+   - workspace at your MacBook sizes;
+   - a fictional extended-rail cabinet showing the reveal dimension;
+   - a flush rail under the minimum showing "DO NOT CUT", with the CSV, order and CNC paths held back.
+4. **iPad Home Screen** (needs the shop's iPad): make a fictional edit, close the app, reopen it from the Home Screen and confirm the edit. Say if this needs the owner.
 
-   This is a construction decision. The owner may need to choose; please recommend one.
-3. **The Top rail lap setting accepts values under 1/2"** with no warning. Stage B documents 1/16" as the way to reproduce the production cut list of the one job already in fabrication (see STAGE-B.md). That is preservation of issued output, not the rule. Please say whether the setting should warn or refuse below 1/2", and how a project that already uses 1/16" should be treated.
-4. **Base cases and islands** are outside `tallTopRail` (they have stretchers). Please confirm this matches the owner's intent.
-
-## Browser parity: Claude's findings, for your independent check
-
-- **What production runs.** The production artifact page file is version `1795830276-4571`, SHA-256 `c02a90d9…e3a0`. Its embedded build time matches merge `4037a47`, from 2026-11-28, whose `src/` equals `main` `1f2f6b1`.
-- **What it lacks.** None of CS-654 W1–W8, W9, CS-637(B) or RC2 is in it.
-- **Same app for browser and desktop.** One entry point (`index.html`), one `src/`. No feature flag, no service worker, and no gating by window width or platform; width only changes how the panels fit.
-- **Screenshots** (kept outside the repository): production and the current candidate at 1280×800, 1440×900 and 1920×1080 with the fictional sample kitchen. Both start with no page errors and no horizontal overflow.
-
-  | Window | Production canvas | Candidate canvas |
-  |---|---|---|
-  | 1280×800 | 41% | 47% |
-  | 1440×900 | 47% | 50% |
-  | 1920×1080 | 60% | 61% |
-
-  Production shows the old two-row tab header, a toolbar over the view, the issue overlay and the Add palette over the canvas.
-- **Blocker:** only Stage B approval, plus the real-frame Safari restart and iPad Home Screen check from your `180eb41` finding.
-
-## Requested from Codex
-
-1. CS-637 verification: the findings above, manufacturing geometry and the section and side drawings. Use fictional projects. Reply with defects and recommended fixes before anyone implements them.
-2. Independent confirmation of the parity root cause and the screenshots, at the window sizes you use.
-3. Review of the next candidate once one is built from this line. Use the real-frame storage check in the Stage A trial.
+Please reply on your own review branch. Claude will bring the files across unchanged.
