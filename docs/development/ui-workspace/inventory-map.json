@@ -92,5 +92,7 @@
   "tab:Cabinet": "W6: Design's right panel is the inspector only; a picked cabinet's fields show there with no tab to choose",
   "tab:Cut list": "W6: Shop stage tab Cut lists (Design's Cut list tab duplicated its Parts from the design); inspector Whole job › Cut list for this job…",
   "input:text:—": "W6: Shop › Orders › release site measurements; each input is now named \"<measure>, measured on site\" instead of by its — placeholder",
-  "button:Rendering tab": "W7: renamed \"Go to Present\" (the screen is called Present in the shell); same action, opens Project › Present"
+  "button:Rendering tab": "W7: renamed \"Go to Present\" (the screen is called Present in the shell); same action, opens Project › Present",
+  "input:text:Top rail lap (tall top rail)": "CS-637 (Codex 1580dc5): Settings › Case renamed \"Extended top rail lap below underside (1/2″ min)\"; same setting (topRailLap)",
+  "input:text:Top rail lap below a dropped case top": "CS-637 (Codex 1580dc5): cabinet construction field renamed \"Top rail reveal below case-top underside (extended rail, 1/2″ min)\"; same override (topRailLap)"
 }
