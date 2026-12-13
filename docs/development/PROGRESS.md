@@ -938,3 +938,8 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
 ## 2026-12-13 · CS-637 construction and browser review
 
 Verified the exact physical reveal, corrected extended corner hidden lengths and per-side top machining classification, and added release checks and model-derived sections. Confirmed the old production artifact is separate from the redesigned RC2 trial. The previously documented low-lap historical reproduction setting is not a valid new fabrication release. See [review and handoff](integration/CS-637-INDEPENDENT-REVIEW.md).
+
+## 2026-12-13 — Independent RC3 verification and standalone assessment
+
+- [RC3 verification](integration/CODEX-RC3-RELEASE-VERIFICATION.md) recorded a blocking loss of a fictional save after restarting Safari in the real trial. Cutover waits for a verified durable save path, an iPad Home Screen check and owner approval. Mac backup tooling now restores five fictional projects byte-for-byte.
+- [Independent application assessment](architecture/INDEPENDENT-APPLICATION-ASSESSMENT.md) covers the host dependencies, proposed shared architecture, data ownership, owner-controlled updates and staged implementation. The architecture work is separate from the browser cutover.

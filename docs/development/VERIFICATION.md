@@ -762,3 +762,7 @@ The build under test is RC2 at `ef612d1`, unchanged (provisionally accepted). Th
 ### Independent CS-637 construction and browser review
 
 The [independent review](integration/CS-637-INDEPENDENT-REVIEW.md) records 9/9 focused geometry checks, 10 matching standard benchmarks and the observed difference between live production and the Stage A RC2 artifact. The signed-in production frame still serves version `1795830276-4571`. The private trial serves `1797111037-d947`. Actual artifact restart persistence and physical fit remain open.
+
+## Independent RC3 actual-frame verification (2026-12-13)
+
+Safari 27.0 loaded private trial frame `1797161130-a151` at `4a0bf91`. A fictional cabinet rename survived reload and was lost after a full quit and relaunch despite the “On this device” status. Stage B is blocked. The iPad Home Screen gate remains open. Targeted manufacturing, fictional design compatibility and synthetic backup restoration passed. See the [independent verification record](integration/CODEX-RC3-RELEASE-VERIFICATION.md) for exact evidence and test scope.
