@@ -961,3 +961,7 @@ Verified the exact physical reveal, corrected extended corner hidden lengths and
 
 - [RC3 verification](integration/CODEX-RC3-RELEASE-VERIFICATION.md) recorded a blocking loss of a fictional save after restarting Safari in the real trial. Cutover waits for a verified durable save path, an iPad Home Screen check and owner approval. Mac backup tooling now restores five fictional projects byte-for-byte.
 - [Independent application assessment](architecture/INDEPENDENT-APPLICATION-ASSESSMENT.md) covers the host dependencies, proposed shared architecture, data ownership, owner-controlled updates and staged implementation. The architecture work is separate from the browser cutover.
+
+## 2026-12-13 — RC3 save-loss follow-up
+
+Claude received the exact-frame restart evidence in the active release session. The review branch corrects the misleading draft status and provides an exportable project copy. Private trial persistence and the iPad Home Screen test remain Stage B gates. See the [coordination and verification record](integration/CODEX-RC3-SAFARI-SAVE-HANDOFF.md).

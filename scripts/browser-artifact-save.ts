@@ -115,7 +115,7 @@ async function main() {
   {
     const a = await session();
     check('first start with an artifact database: the design is saved there', (await a.settle()) === 'saved', String(await a.state()));
-    check('the status says Saved, not “On this device”', /Saved/.test(await a.status()) && !/On this device/.test(await a.status()), await a.status());
+    check('the status says Saved, not a browser-draft label', /Saved/.test(await a.status()) && !/Browser|On this device/.test(await a.status()), await a.status());
     await a.rename(NAME);
     const during = await a.state();
     check('right after the change the status says it is still saving', during === 'saving' || during === 'saved', String(during));
@@ -218,7 +218,7 @@ async function main() {
   // 6. Without an artifact database (a local file): the device copy, as before
   {
     const n = await session({ noDb: true });
-    check('without a database the status says On this device', /On this device/.test(await n.status()), await n.status());
+    check('without a database the status names the browser copy (Codex d441b96)', /Browser working copy|Browser draft/.test(await n.status()), await n.status());
     check('…and shows no artifact save state', (await n.state()) === null);
     await n.ctx.close();
   }

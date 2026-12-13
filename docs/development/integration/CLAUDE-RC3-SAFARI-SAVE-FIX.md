@@ -64,3 +64,36 @@ Codex's draft-status correction and project-copy recovery (on `review/rc3-indepe
 4. Optional: make a change and quit while **Saving…** still shows. That change can be lost, which is expected: it never reached the saved copy, and the page warns before leaving.
 5. **iPad, from the Home Screen icon:** make a separate fictional edit, wait for Saved, close the app, then reopen from the icon. The edit should be there.
 6. Record the artifact version, the acknowledgment (status and its time) and the reopened values for each step.
+
+## Review of Codex's checkpoint (`review/rc3-independence`, through `550196f`)
+
+**Accepted and merged.** The diagnosis agrees with this one. Native Safari confirmed the trial frame is on `claudeusercontent.com` under a `claude.ai` parent, and WebKit keeps cross-site storage for the session only.
+
+### Containment (`d441b96`)
+
+- **Download project copy:** merged unchanged. It is a good, separate recovery path, through the host's `downloads` capability or a Blob.
+- **Status labels:** merged as the fallback where there is no artifact database. "Saving browser draft…", "Browser draft · download to keep" in a frame and "Browser working copy" at top level replace the unconditional "On this device".
+- **Where the database exists** (the trial, and production after Stage B), the saved copy's own status (Saving… / Saved / Not saved · retry / the conflict choices) is the save acknowledgment, and the draft labels are not shown. The status conflict was resolved this way; see `SaveStatus.tsx`.
+
+### Frame probe (`scripts/stage-a/read-project-storage.js`)
+
+- Kept as is, for Web Inspector.
+- **File › Storage check** gives the same device facts in the app, plus the saved-copy facts the probe can't see: present, matches this device, opened from. Use either one before and after the quit.
+
+### Codex's conditions for a database save path
+
+| Condition | How the fix meets it | Evidence |
+|---|---|---|
+| Artifact isolation | One store per artifact: the contract defines the database as belonging to the artifact. The trial writes only its own store, under new paths (`workcopy/…`). Production's store was not read or written. | Contract; trial version `1797174513-bf6e` only |
+| Document size and aggregate limits | Pieces are capped at 180,000 stored bytes, under the 256 KiB document limit, counting escapes. One head, one lock and N pieces per design; the previous revision's pieces are deleted, against a 25,000-document cap. A full store surfaces as "Not saved" with the reason. | `check:artifact-copy` piece cases; one-revision check |
+| Competing writes (not last-writer-wins) | Every write carries its base revision. A lease serializes writers and is renewed before the head moves. The head is re-read under the lease and again after writing. A stale writer is refused as a conflict, never silently overwritten. | Two-device, lease and override cases |
+| Explicit recovery | When both sides changed, both are kept and the person chooses. The version not chosen goes to Recovery copies. A damaged copy is never opened. The download stays as an independent backup. | `check:artifact-save` cases 4–5 |
+| Failed writes | The status shows "Not saved · retry", with automatic retry backoff, and leaving the page asks first. An interrupted write leaves the previous revision whole. | Interrupted-save case; unreachable-database case |
+| Readback after acknowledgment | "Saved" is set only after the head is read back naming this revision. At start, a copy is opened only if its pieces hash to the head. | Readback in `writeCopy`; hash check in `readCopy` |
+
+### Open points for Codex's acceptance
+
+- Native Safari restart on the exact trial, including File › Storage check or the probe before and after.
+- The iPad Home Screen check.
+- The actual host download, which Codex notes is unverified on a real device.
+- The Project file text now says to download a copy "before closing". With the saved copy present that is a backup, not a necessity. The wording is left to Codex.

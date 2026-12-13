@@ -4,6 +4,7 @@ import { BACKUP_KEY, useStore } from '../store';
 import { FileButton } from './FileButton';
 import type { Project } from '../model/types';
 import { listSnapshots, snapshotProject } from '../snapshots';
+import { capability, type Downloads } from '../runtime';
 
 /** Save and open jobs as plain text files. The Mac app will swap this for native Save/Open. */
 export function ProjectDialog({ onClose }: { onClose: () => void }) {
@@ -12,6 +13,7 @@ export function ProjectDialog({ onClose }: { onClose: () => void }) {
   const json = JSON.stringify(project, null, 2);
   const [text, setText] = useState(json);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [downloading, setDownloading] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const sent = useShop((s) => s.sent);
   useEffect(() => { void startShop(); }, []);
@@ -48,11 +50,40 @@ export function ProjectDialog({ onClose }: { onClose: () => void }) {
     );
   };
 
+  const download = async () => {
+    setDownloading(true);
+    setMsg(null);
+    try {
+      const stem = project.name.replace(/[\\/:*?"<>|]/g, '').trim() || 'Cabinet Studio project';
+      const filename = `${stem}.json`;
+      const data = new Blob([json], { type: 'application/json' });
+      const downloads = await capability<Downloads>('downloads');
+      if (downloads) {
+        await downloads.save({ filename, data });
+      } else {
+        const url = URL.createObjectURL(data);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      }
+      setMsg({ kind: 'ok', text: 'Check Downloads or Files for the project copy before closing.' });
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (code !== 'declined' && code !== 'cancelled') {
+        setMsg({ kind: 'err', text: 'The download failed. Try again or use Copy project.' });
+      }
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   return (
     <div className="modal-back" onClick={onClose}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="pf-title" onClick={(e) => e.stopPropagation()}>
         <h2 id="pf-title">Project file</h2>
-        <p>Your work saves automatically in this browser. To move a job to another computer or keep a backup, copy the project text below, or paste one in to open it.</p>
+        <p>Download a project copy before closing to keep an independent backup. You can reopen it here from Files.</p>
         {sent?.kind === 'profiles' && (
           <p className="ok">
             Moulding profiles sent by Claude for <b>{sent.name}</b>: {profileNames(sent.text)}.{' '}
@@ -85,6 +116,7 @@ export function ProjectDialog({ onClose }: { onClose: () => void }) {
           {/* No accept filter: iPad and the Claude app grey out .json files when one is set, and load() rejects anything that isn’t a project */}
           <FileButton onFiles={(f) => { const file = f?.[0]; if (file) file.text().then(load); }}>Open file…</FileButton>
           <span className="spacer" />
+          <button disabled={downloading} onClick={() => void download()}>Download project copy</button>
           <button onClick={copy}>Copy project</button>
           <button className="primary" disabled={text === json} onClick={() => load(text)}>Open pasted project</button>
           <button onClick={onClose}>Close</button>
