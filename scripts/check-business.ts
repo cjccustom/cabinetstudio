@@ -237,6 +237,18 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
 
 const req = (path: string, init?: RequestInit) => worker.fetch(new Request(`https://portal.test${path}`, init), env);
 const form = (o: Record<string, string>) => ({ method: 'POST', body: new URLSearchParams(o) });
+// The /fin page signs the owner in first (RC2 owner session): the key once, then the session cookie and the
+// page's form token on every later post. The key is never posted with an action.
+let ownerSession: { cookie: string; csrf: string } | undefined;
+const ownerPost = async (path: string, o: Record<string, string>) => {
+  if (!ownerSession) {
+    const r = await req(path, form({ key: 'business-key', action: 'list' }));
+    const cookie = (r.headers.get('set-cookie') ?? '').split(';')[0];
+    const csrf = /name="csrf" value="([^"]+)"/.exec(await r.text())?.[1] ?? '';
+    ownerSession = { cookie, csrf };
+  }
+  return req(path, { method: 'POST', headers: { cookie: ownerSession.cookie }, body: new URLSearchParams({ ...o, csrf: ownerSession.csrf }) });
+};
 const rpcCall = async (token: string, method: string, params?: unknown) => (await (await req(`/fin/${token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()) as { result?: { tools?: { name: string; annotations?: { readOnlyHint?: boolean } }[]; isError?: boolean; content?: { text: string }[]; structuredContent?: Record<string, unknown> }; error?: unknown };
 
 (async () => {
@@ -253,11 +265,11 @@ const rpcCall = async (token: string, method: string, params?: unknown) => (awai
   // Access: made with the SHOP_KEY, shown once, kept only as a hash
   eq('6.1 the /fin page asks for the SHOP_KEY', /SHOP_KEY/.test(await (await req('/fin')).text()), true);
   eq('6.1 the wrong key makes nothing', /doesn’t match/.test(await (await req('/fin', form({ key: 'wrong', label: 'Claude', action: 'create' }))).text()) && ![...m.keys()].some((k) => k.startsWith('finacc:')), true);
-  const made = await (await req('/fin', form({ key: 'business-key', label: 'Claude', action: 'create' }))).text();
+  const made = await (await ownerPost('/fin', { label: 'Claude', action: 'create' })).text();
   const token = made.match(/\/fin\/([A-Za-z0-9_-]{24,64})/)?.[1] ?? '';
   eq('6.1 an address made with the key', token.length >= 24, true);
   eq('6.1 the token itself isn’t stored, only its hash', [...m.entries()].some(([k, v]) => k.includes(token) || v.includes(token)), false);
-  const made2 = await (await req('/fin', form({ key: 'business-key', label: 'ChatGPT', action: 'create' }))).text();
+  const made2 = await (await ownerPost('/fin', { label: 'ChatGPT', action: 'create' })).text();
   const token2 = made2.match(/\/fin\/([A-Za-z0-9_-]{24,64})/)?.[1] ?? '';
   eq('6.1 an unknown address is a 404, as is the shop key’s own', `${(await req('/fin/notarealtokennotarealtoken00')).status}|${(await req('/fin/business-key')).status}`, '404|404');
   eq('6.1 GET on the connector: 405 (posts only, no event stream)', (await req(`/fin/${token}`)).status, 405);
@@ -280,11 +292,11 @@ const rpcCall = async (token: string, method: string, params?: unknown) => (awai
   eq('6.1 a date that isn’t a date never reaches the query (refused or replaced by the default)', calls.some((c) => /or 1=1/.test(c.query)) || !badDate.result, false);
   eq('6.1 every QuickBooks call the connector made was a GET', calls.every((c) => c.method === 'GET'), true);
   // Revoking, and the hourly limit
-  const shown = await (await req('/fin', form({ key: 'business-key', action: 'list' }))).text();
+  const shown = await (await ownerPost('/fin', { action: 'list' })).text();
   eq('6.1 the list shows each address and its use, never a token or figures', /Claude/.test(shown) && /ChatGPT/.test(shown) && !shown.includes(token) && !/123\.45/.test(shown), true);
   const id = shown.match(/value="revoke:([a-f0-9]{12})"/)?.[1] ?? '';
   const hashOfClaude = [...m.keys()].find((k) => k.startsWith('finacc:') && JSON.parse(m.get(k)!).label === 'Claude')!.slice(7, 19);
-  await req('/fin', form({ key: 'business-key', action: `revoke:${hashOfClaude}` }));
+  await ownerPost('/fin', { action: `revoke:${hashOfClaude}` });
   eq('6.1 revoking one address: it stops, the other still works', `${id.length}|${(await req(`/fin/${token}`, { method: 'POST', body: '{}' })).status}|${(await rpcCall(token2, 'ping')).result ? 'ok' : 'no'}`, '12|404|ok');
   const h2 = [...m.keys()].find((k) => k.startsWith('finacc:'))!.slice(7);
   m.set(`finrate:${h2.slice(0, 16)}:${new Date().toISOString().slice(0, 13)}`, '240');
@@ -292,7 +304,7 @@ const rpcCall = async (token: string, method: string, params?: unknown) => (awai
   eq('6.1 past 240 calls an hour: refused', /Too many/.test(limited.result?.content?.[0].text ?? ''), true);
   const log = JSON.parse(m.get('finlog') ?? '[]') as { tool: string; label: string }[];
   eq('6.1 calls logged by address and tool, without figures', log.length > 0 && log.every((l) => l.label && l.tool) && !(m.get('finlog') ?? '').includes('123.45'), true);
-  await req('/fin', form({ key: 'business-key', action: 'revoke_all' }));
+  await ownerPost('/fin', { action: 'revoke_all' });
   eq('6.1 revoke all: every address stops', (await req(`/fin/${token2}`, { method: 'POST', body: '{}' })).status, 404);
   globalThis.fetch = realFetch;
   console.log(failed ? `${failed} of ${failed + passed} business checks FAILED` : `All ${passed} business checks passed`);
