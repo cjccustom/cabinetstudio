@@ -792,3 +792,26 @@ Safari 27.0 loaded private trial frame `1797161130-a151` at `4a0bf91`. A fiction
 ### RC3 draft acknowledgment and project copy
 
 Native Safari 27.0 local fixtures verified embedded draft status, the held status with both coordination APIs unavailable, and a fictional JSON export/reopen round trip. A separate fixture on a fresh origin verified the mocked artifact download payload. The actual private Safari restart remains a release failure until retested with a corrected candidate. See the [Safari save-loss handoff](integration/CODEX-RC3-SAFARI-SAVE-HANDOFF.md).
+
+## RC3 Safari save fix gate (`367e578`, 2026-12-13)
+
+All browser suites ran one at a time on the exact candidate file (`3f58cbaa…b77a`), served from `dist-preview`.
+
+| Suite | Result |
+|---|---|
+| `check:artifact-save` | 32/0, including restart restore, adopt, conflict, damaged copy, no database, the in-page Storage check with no native dialog, and the inline "Replace it" |
+| `check:persistence` | 43/43 |
+| `check:exchange` | 188/0 |
+| `check:e2e` | 15/0 |
+| `check:workspace` | 97/0 |
+| `check:compat` | OK |
+| `check:shell` | 131/0 |
+| `check:usability` | no findings across 45 tab views |
+| `check:inspector` | 235/0 |
+| `check:layout` | 73/0 |
+| `npm test` | passed |
+| `check:artifact-copy` | 44/0 |
+
+**Private trial `1797178692-c5fa`:** the candidate is verbatim at offset 531 inside the 546-byte wrapper; the manifest reads `367e578`, candidate, `dirty: false`.
+
+**Native Safari 27.0 (Codex) on the previous frame `1797174513-bf6e`:** the change survived a quit and relaunch. **Not verified here:** the Codex re-check on the new frame, and the iPad Home Screen.

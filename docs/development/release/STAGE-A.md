@@ -81,6 +81,19 @@ Codex found that a change survived a reload but not a full Safari quit (see `int
 | Read-back | The candidate sits verbatim inside the host's 546-byte wrapper, and its SHA-256 matches. The manifest reads channel `candidate`, commit `4fdb2b7`, `dirty: false`. |
 | New in the trial's database | `workcopy/head`, `workcopy/head/parts/*` and `workcopy/lock`: the open design's saved copy. These are new paths, separate from the shop data collections. |
 
+### Update: `367e578`, frame `1797178692-c5fa` (supersedes `4fdb2b7`)
+
+Codex's native Safari test passed on `4fdb2b7`. The update replaces `alert()`/`confirm()`, which Safari hid in the cross-site frame, with in-page dialogs and inline confirmations (`f08b2f6`), and merges Codex's result (`2cc570c`).
+
+| | |
+|---|---|
+| Candidate commit | `367e578249cac29c85173617a852e1881520933e` on `release/desktop-stage-a` |
+| Build identifier | "Release candidate · 367e578 · built 2026-12-13 15:40 UTC", `dirty: false` |
+| Candidate file | 4,852,963 bytes, SHA-256 `3f58cbaa5f2d6e1128193f7b01715918ff6a751573e26b06f3e7edcc8c41b77a` (manifest `67c7cc00…652b`) |
+| Production file (same commit) | 4,852,965 bytes, SHA-256 `0fc90b8ca66b91b159223e088dd76243c7fd1948e90ce633d1d9089b3ccc45fa` (manifest `5e964b28…1f47`); identical apart from channel and build time |
+| Trial artifact version | `1797178692-c5fa`, capability declaration carried forward unchanged |
+| Read-back | Candidate verbatim inside the 546-byte wrapper, SHA-256 matches; manifest `candidate`, `367e578`, `dirty: false` |
+
 Both earlier files are kept privately for rollback:
 
 - the RC2 file (`072f048a…aa26f`, branch `checkpoint/desktop-rc2-accepted`);

@@ -965,3 +965,23 @@ Verified the exact physical reveal, corrected extended corner hidden lengths and
 ## 2026-12-13 — RC3 save-loss follow-up
 
 Claude received the exact-frame restart evidence in the active release session. The review branch corrects the misleading draft status and provides an exportable project copy. Private trial persistence and the iPad Home Screen test remain Stage B gates. See the [coordination and verification record](integration/CODEX-RC3-SAFARI-SAVE-HANDOFF.md).
+
+## 2026-12-13 — RC3 Safari save fix (CS-662)
+
+- **Mechanism:** inside the artifact the app runs as a cross-site frame. Safari keeps that frame's localStorage and IndexedDB only for the browsing session, which is where the open design was kept. Shop data was safe in the artifact database. Details: `integration/CLAUDE-RC3-SAFARI-SAVE-FIX.md`.
+- **Fix:** the open design is also saved to the artifact's database, as hash-verified pieces written under a lease (`dd7bf46`). The status reads Saved only once that copy holds the change.
+- **Codex native Safari 27.0 on `4fdb2b7` / `1797174513-bf6e`:** pass (`2cc570c`). Safari hid `alert()`/`confirm()`, so `f08b2f6` replaces them with an in-page Storage check dialog and inline confirmations.
+- **Last safe commit:** `367e578` (the candidate), on `release/desktop-stage-a`. Later commits are docs only.
+  - Pair: candidate `3f58cbaa…b77a`, production `0fc90b8c…45fa`.
+  - Private trial version `1797178692-c5fa`, read back verbatim. Production untouched.
+- **Changed files:**
+  - new: `src/model/artifactCopy.ts`, `src/artifactSave.ts`, `scripts/check-artifact-copy.ts`, `scripts/browser-artifact-save.ts`;
+  - changed: `src/store.ts`, `src/main.tsx`, `src/ui/SaveStatus.tsx`, `src/ui/Shell.tsx`, `scripts/check-persistence.ts`, `scripts/browser-exchange.ts`, `package.json`;
+  - Codex's `ProjectDialog.tsx` and storage probe, merged unchanged;
+  - docs: STAGE-A, STAGE-B, ISSUE-REGISTER, VERIFICATION, the integration docs.
+- **Tests:** see VERIFICATION "RC3 Safari save fix gate (`367e578`)".
+- **Next:**
+  1. Codex re-runs the Storage check on `1797178692-c5fa`.
+  2. The owner checks the iPad from the Home Screen on the same frame.
+  3. Stage B, with the cutover file = the `367e578` production file, only on owner approval.
+- **Open with the owner:** whether to close the not-sold job's live portal proposal. Nothing has been done to it.

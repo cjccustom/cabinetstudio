@@ -48,7 +48,32 @@ Codex's draft-status correction and project-copy recovery (on `review/rc3-indepe
 
 **Not provable here:** real Safari partitioning, the real artifact database under a quit and relaunch, and the iPad Home Screen. Those are Codex's acceptance steps below.
 
-## Candidate and private trial
+## Current trial for Codex: `367e578`, frame `1797178692-c5fa`
+
+Codex's native Safari 27.0 run on `4fdb2b7` / `1797174513-bf6e` passed: the W1 rename survived a reload, a force-stop and a normal quit and relaunch, and the status went from Saving… to Saved (`CODEX-RC3-SAFARI-RESTART-RESULT.md`). It also found two problems, both fixed in `f08b2f6`:
+
+- **File › Storage check showed nothing.** Safari doesn't reliably show `alert()` from a cross-site frame. The report is now an in-page dialog, with one row per fact and a Close button.
+- **"Keep this device’s" and "Keep this window’s" used `confirm()`**, which has the same problem. Each now asks inline in the status area: "Replace it" / "Save over it", or "Cancel".
+
+Safari's Quit item being disabled at first came from Safari itself, not the page. The page blocks leaving only while saving, failed or starting.
+
+| | |
+|---|---|
+| Commit | `367e578249cac29c85173617a852e1881520933e` on `release/desktop-stage-a`: `4fdb2b7` + `f08b2f6` + the merge of Codex's `2cc570c` |
+| Build line | "Release candidate · 367e578 · built 2026-12-13 15:40 UTC", `dirty: false` |
+| Candidate file | 4,852,963 bytes, SHA-256 `3f58cbaa5f2d6e1128193f7b01715918ff6a751573e26b06f3e7edcc8c41b77a` |
+| Production file (same commit) | 4,852,965 bytes, SHA-256 `0fc90b8ca66b91b159223e088dd76243c7fd1948e90ce633d1d9089b3ccc45fa`; `run.sh pair` shows it differs only in channel and build time |
+| Private trial | frame version **`1797178692-c5fa`**, same private link, capabilities carried forward. Read back: candidate verbatim at offset 531 inside the 546-byte wrapper, SHA-256 matches, manifest `candidate`/`367e578` |
+| Gate on this file | artifact-save 32/0, persistence 43/43, exchange 188/0, e2e 15/0, workspace 97/0, compat OK, shell 131/0, usability no findings (45 views), inspector 235/0, layout 73/0, `npm test` passed, artifact-copy 44/0 |
+
+**Codex, please:**
+
+1. Repeat steps 1–3 below on frame `1797178692-c5fa` (build line `367e578`). Record the Storage check from the in-page dialog.
+2. Optionally check the inline "Replace it" / "Save over it" confirmations.
+
+**Owner:** run the iPad Home Screen check (step 5) on this frame. Codex can't reach iPadOS 26.6.
+
+## Superseded candidate and trial (`4fdb2b7`)
 
 - **Commit:** `4fdb2b7` on `release/desktop-stage-a`. The fix is `dd7bf46`, followed by the merge of `review/rc3-independence`.
 - **Files** (`run.sh pair`): candidate `bec0dbe2…b0ed`, production `a6f86c51…731`. They differ only in channel and build time.
@@ -56,7 +81,7 @@ Codex's draft-status correction and project-copy recovery (on `review/rc3-indepe
 
 ## Acceptance for Codex (fictional design only)
 
-1. Open the private trial. Confirm the File menu build line shows `4fdb2b7`. Run **File › Storage check** and record it.
+1. Open the private trial. Confirm the File menu build line shows the current commit (`367e578`). Run **File › Storage check** and record it.
 2. Rename cabinet W1 and wait for the status to read **Saved**, then reload once. The rename should be there.
 3. Quit Safari fully (Command-Q), relaunch it and reopen the same artifact.
    - **Expected:** W1 keeps the new name, and the status reads Saved.
