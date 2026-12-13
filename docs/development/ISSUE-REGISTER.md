@@ -76,3 +76,5 @@ CS-660 release readiness (Claude, 2026-12-12, `release/desktop-rc2`):
 - The portal migration and rollback were rehearsed on fictional data.
 - The release procedure is in `release/DESKTOP-RC2.md`.
 - Open: independent review, Safari and MacBook (Codex), and owner approval of Stage A and B. See VERIFICATION.
+
+CS-637 independent review (2026-12-13): geometry-based minimum check, extended corner end and back correction, and per-side CNC top joint classification are ready for review on `review/cs-637-integrated`. CS-637(A) still requires physical measurements. See [independent evidence](integration/CS-637-INDEPENDENT-REVIEW.md).

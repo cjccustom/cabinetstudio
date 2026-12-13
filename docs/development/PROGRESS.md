@@ -935,3 +935,7 @@ Next: owner decides whether to commission CURRENT-SPRINT.md and chooses coding a
   3. Real-frame Safari and iPad storage check.
   4. Stage B (approval).
   5. Fast-forward `main` (approval).
+
+## 2026-12-13 · Independent CS-637 verification
+
+Verified and corrected the face-frame inside reveal against generated parts and preserved the working build-identification implementation. Confirmed older live production and redesigned private Stage A are different artifact versions. See the [independent handoff](integration/CS-637-INDEPENDENT-REVIEW.md).

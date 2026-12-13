@@ -759,3 +759,7 @@ The build under test is RC2 at `ef612d1`, unchanged (provisionally accepted). Th
   - `tsc` clean.
 - **Real projects (private):** 19 designs, 16 identical to production, 3 differ only by CS-637B, 0 unexplained.
 - **CS-637 probe (read-only, fictional):** recorded in `integration/CODEX-HANDOFF-CONSOLIDATION.md`. No geometry was changed.
+
+### CS-637 integrated review candidate
+
+[Independent construction and browser evidence](integration/CS-637-INDEPENDENT-REVIEW.md) covers the live/Stage A difference, 9/9 geometry checks, 47/47 drawings and the consolidated candidate build manifest. Actual trial restart persistence and iPad Home Screen acceptance remain open.
