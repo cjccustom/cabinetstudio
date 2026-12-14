@@ -985,3 +985,10 @@ Claude received the exact-frame restart evidence in the active release session. 
   2. The owner checks the iPad from the Home Screen on the same frame.
   3. Stage B, with the cutover file = the `367e578` production file, only on owner approval.
 - **Owner, 2026-12-13:** the not-sold job's unsigned portal proposal was closed: its portal page and link were removed. The print copies and design remain in its Dropbox folder. Codex's re-check had not been posted yet (latest on `review/rc3-independence`: `2cc570c`).
+
+## 2026-12-14 — Host requirement found on the owner's phone
+
+- In the Claude iOS app, the production Cabinet Studio artifact shows the host's own screen: "This browser isn't supported. Update to iOS 26.2 or later to open this artifact." It first showed as a black screen.
+- This is claude.ai's artifact viewer, not Cabinet Studio, so it applies to every build, RC3 included, and nothing in the app can work around it.
+- Devices that are fine: the shop iPad (iPadOS 26.6) and computers.
+- Next: the owner chooses whether to update the phone. A Cabinet Studio copy hosted outside claude.ai is possible, but it is a hosting and deployment decision that needs approval, and it would lack the artifact database.
