@@ -320,6 +320,11 @@ export function resolveEnds(room: Room, cabinets: Cabinet[], c: Cabinet): EndInf
     const last = kr[kr.length - 1];
     ends.kickRun = { lead: kr[0].id === c.id, span: last.offset + last.width - kr[0].offset, names: kr.map((o) => o.name), seams: kr.slice(1).map((o) => o.offset - kr[0].offset) };
   }
+  const kk = skinRun(cabinets, c);
+  if (kk) {
+    const last = kk[kk.length - 1];
+    ends.skinRun = { lead: kk[0].id === c.id, span: last.offset + last.width - kk[0].offset, names: kk.map((o) => o.name), seams: kk.slice(1).map((o) => o.offset - kk[0].offset) };
+  }
   const br = baseRun(cabinets, c);
   if (br) {
     const last = br[br.length - 1];
@@ -408,6 +413,28 @@ const onSeparateKick = (c: Cabinet, s?: ShopSettings) => floorStanding(c) && bas
 export function kickRun(cabinets: Cabinet[], c: Cabinet, s?: ShopSettings): Cabinet[] | null {
   if (!onSeparateKick(c, s) || c.island) return null;
   const row = cabinets.filter((o) => o.wall === c.wall && !o.island && onSeparateKick(o, s) && Math.abs(o.depth - c.depth) < 1 / 16 && (o.wallInset ?? 0) === (c.wallInset ?? 0)).sort((a, b) => a.offset - b.offset);
+  const runs: Cabinet[][] = [];
+  for (const o of row) {
+    const cur = runs[runs.length - 1];
+    const prev = cur?.[cur.length - 1];
+    if (prev && Math.abs(prev.offset + prev.width - o.offset) < 1 / 16) cur.push(o); else runs.push([o]);
+  }
+  const mine = runs.find((r) => r.some((o) => o.id === c.id));
+  return mine && mine.length > 1 ? mine : null;
+}
+
+/** On an ordinary toe kick (built into the case, not a separate base), with its kick showing. */
+const onCaseKick = (c: Cabinet) => floorStanding(c) && baseOf(c).style === 'kick' && !baseOf(c).separate && !fridgeBelow(c) && !c.island;
+
+/**
+ * The floor cabinets whose toe kick skin is one long piece with this one's: touching neighbours along the
+ * wall on an ordinary toe kick, the same depth, set out from the wall the same and with the same kick, so
+ * the skin's face runs straight across them, left to right. Null when it stands alone.
+ */
+export function skinRun(cabinets: Cabinet[], c: Cabinet): Cabinet[] | null {
+  if (!onCaseKick(c)) return null;
+  const kickKey = (o: Cabinet) => `${baseOf(o).height}|${o.overrides?.toeKickHeight ?? ''}|${o.overrides?.toeKickDepth ?? ''}|${o.overrides?.toeKickSkin ?? ''}`;
+  const row = cabinets.filter((o) => o.wall === c.wall && onCaseKick(o) && Math.abs(o.depth - c.depth) < 1 / 16 && (o.wallInset ?? 0) === (c.wallInset ?? 0) && kickKey(o) === kickKey(c)).sort((a, b) => a.offset - b.offset);
   const runs: Cabinet[][] = [];
   for (const o of row) {
     const cur = runs[runs.length - 1];

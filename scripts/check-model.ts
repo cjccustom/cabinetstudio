@@ -3149,6 +3149,27 @@ eq('sample has no layout issues', findIssues(p.room, p.cabinets, s).map((i) => i
   eq('continuous kick: the cases still have no toe notch', parts(cabs[2]).some((x) => x.name === 'Toe kick nailer'), false);
 }
 
+// Touching cases on an ordinary toe kick share a long skin in the cutlist (Weisberg's lowers), without a separate base
+{
+  const sp = sampleProject();
+  const lower = sp.cabinets.find((c) => c.kind === 'base' && !c.corner && !c.island) ?? sp.cabinets[0];
+  const mk = (id: string, offset: number, width: number, more: Record<string, unknown> = {}) => ({ ...lower, id, name: id, kind: 'base' as const, wall: 'front' as const, offset, width, depth: 24, elevation: 0, height: 34.5, base: { ...(lower.base ?? {}), style: 'kick' as const, separate: undefined }, baseMold: undefined, corner: undefined, island: undefined, ...more }) as typeof lower;
+  const cabs = [mk('L1', 0, 32), mk('L2', 32, 32), mk('L3', 64, 32), mk('L4', 96, 31.9375), mk('L5', 127.9375, 31.9375), mk('S', 170, 30)];
+  const parts = (c: typeof cabs[0], all = cabs) => buildParts(c, sp.settings, resolveEnds(sp.room, all, c));
+  const cutSkins = (c: typeof cabs[0], all = cabs) => parts(c, all).filter((x) => x.material === 'toeSkin' && x.cut && /^Toe kick skin/.test(x.name));
+  const run = cutSkins(cabs[0]);
+  eq('skin run: the first case carries the run, in pieces under 96"', `${run.length} ${run.reduce((t, x) => t + x.length, 0)} ${run.every((x) => x.length <= 96)}`, '2 159.875 true');
+  eq('skin run: the joint stays off the case joints', run[0].length !== 32 && run[0].length !== 64 && run[0].length !== 96 && run[0].length !== 128, true);
+  eq('skin run: the other cases cut no skin of their own', cabs.slice(1, 5).map((c) => cutSkins(c).length).join(' '), '0 0 0 0');
+  eq('skin run: each case still shows its own skin (drawings, 3D)', cabs.slice(0, 5).every((c) => { const v = parts(c).find((x) => x.name === 'Toe kick skin'); return !!v && v.boxes.length === 1 && v.boxes[0].size[0] === c.width && !v.cut; }), true);
+  eq('skin run: each case keeps its toe kick nailer', cabs.slice(0, 5).every((c) => parts(c).some((x) => x.name === 'Toe kick nailer')), true);
+  eq('skin run: a case standing alone cuts its own skin, as before', cutSkins(cabs[5]).map((x) => `${x.name} ${x.length}`).join(), 'Toe kick skin 30');
+  const deeper = cabs.map((c) => (c.id === 'L3' ? { ...c, depth: 21 } : c));
+  eq('skin run: a case of another depth breaks the run (its skin face is elsewhere)', `${cutSkins(deeper[0], deeper).reduce((t, x) => t + x.length, 0)} ${cutSkins(deeper[2], deeper).map((x) => x.length).join()} ${cutSkins(deeper[3], deeper).reduce((t, x) => t + x.length, 0)}`, '64 32 63.875');
+  const sep = cabs.map((c) => (c.id === 'S' ? c : { ...c, base: { ...c.base!, separate: true } }));
+  eq('skin run: on a separate base the base carries the skin instead', `${cutSkins(sep[0], sep).map((x) => x.name).join(' | ')} ${parts(sep[0], sep).some((x) => /^Toe kick skin, run/.test(x.name))}`, 'Toe kick skin (1 of 2) | Toe kick skin (2 of 2) false');
+}
+
 // A separate base under a run of baseboard cabinets with pilaster faces between (Pope's bookcase wall)
 {
   const sp = sampleProject();

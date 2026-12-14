@@ -275,6 +275,8 @@ export interface EndInfo {
   subRun?: { lead: boolean; span: number; last: Cabinet; lastRight: boolean };
   /** A separate toe kick base under touching floor cabinets is one ladder: the first cabinet carries it across the run. */
   kickRun?: { lead: boolean; span: number; names: string[]; /** Where one case meets the next, from the run's start. */ seams: number[] };
+  /** Touching floor cabinets on an ordinary toe kick share a long skin: the first cabinet carries the pieces cut for the run. */
+  skinRun?: { lead: boolean; span: number; names: string[]; seams: number[] };
   /** A separate base under a run of baseboard cabinets (pilaster faces between them): the first cabinet carries it. */
   baseRun?: { lead: boolean; span: number; names: string[] };
 }
@@ -342,6 +344,16 @@ export function topRailSection(parts: Pick<Part, 'role' | 'name' | 'boxes'>[]) {
   const railBottom = Math.max(...rails.map((box) => box.min[1]));
   const railTop = Math.min(...rails.map((box) => box.min[1] + box.size[1]));
   return { inside, outside, railBottom, railTop, reveal: inside - railBottom };
+}
+
+/**
+ * Where a run's long piece (a toe kick skin, a base ladder's rails) is joined: as few pieces as fit a
+ * sheet's 96", the joints evenly spaced and moved 6" off any case joint they'd land on.
+ */
+export function runJoints(L: number, seams: number[]): { k: number; joints: number[]; cuts: number[] } {
+  const k = Math.ceil(L / 96 - 1e-6);
+  const joints = Array.from({ length: k - 1 }, (_, j) => { const x = (L / k) * (j + 1); return seams.some((m) => Math.abs(m - x) < 2) ? Math.min(x + 6, 96 * (j + 1)) : x; });
+  return { k, joints, cuts: [0, ...joints, L] };
 }
 
 export function buildParts(c: Cabinet, s: ShopSettings, ends: EndInfo = { left: false, right: false }): Part[] {
@@ -566,10 +578,7 @@ function caseParts(c: Cabinet, s: ShopSettings, ends: EndInfo): Part[] {
     const run = ends.kickRun;
     const L = run ? run.span : W;
     const front = D - kickBack - ta, back = s.backThickness > 0 ? 1 : 0, depthIn = front - back - ta;
-    const k = Math.ceil(L / 96 - 1e-6);
-    // Joints evenly along the run, moved 6" off any case joint they'd land on (a skin joint shouldn't line up with one)
-    const joints = Array.from({ length: k - 1 }, (_, j) => { const x = (L / k) * (j + 1); return (run?.seams ?? []).some((m) => Math.abs(m - x) < 2) ? Math.min(x + 6, 96 * (j + 1)) : x; });
-    const cuts = [0, ...joints, L];
+    const { k, joints, cuts } = runJoints(L, run?.seams ?? []);
     const piece = L / k;
     const nX = Math.max(2, Math.ceil(L / 24) + 1);
     const spots = [...new Set([...Array.from({ length: nX }, (_, i) => (i * (L - ta)) / (nX - 1)), ...joints.map((x) => x - ta / 2)].map((x) => Math.round(x * 16) / 16))].sort((a, b) => a - b);
@@ -598,11 +607,24 @@ function caseParts(c: Cabinet, s: ShopSettings, ends: EndInfo): Part[] {
       note: 'Scrap 3/4" ply',
       boxes: [vb(xi0, 0, D - kickBack - ta, innerW, kick, ta)],
     });
+    const sr = c.island ? undefined : ends.skinRun;
+    // In a run of touching cases the skin is cut long, for the whole run, and carried on the first case;
+    // each case still shows its own stretch of it in the drawings and the 3D view
     parts.push({
-      name: 'Toe kick skin', role: 'toekick', material: 'toeSkin', length: W, width: kick, thickness: s.toeKickSkin, cut: true,
-      note: 'Applied at install; run it continuous where cabinets butt',
+      name: 'Toe kick skin', role: 'toekick', material: 'toeSkin', length: W, width: kick, thickness: s.toeKickSkin, cut: !sr,
+      note: sr ? `Cut long with the run's skin under ${sr.names.join(', ')}` : 'Applied at install',
       boxes: [vb(0, 0, D - s.toeKickDepth - s.toeKickSkin, W, kick, s.toeKickSkin)],
     });
+    if (sr?.lead) {
+      const { k, cuts } = runJoints(sr.span, sr.seams);
+      for (let j = 0; j < k; j++) {
+        parts.push({
+          name: `Toe kick skin, run${k > 1 ? ` (${j + 1} of ${k})` : ''}`, role: 'toekick', material: 'toeSkin', length: cuts[j + 1] - cuts[j], width: kick, thickness: s.toeKickSkin, cut: true,
+          note: `Applied at install, continuous under ${sr.names.join(', ')}, ${fmtShort(sr.span)} long${k > 1 ? '; join the pieces on the kick nailer, away from a case joint' : ''}`,
+          boxes: [],
+        });
+      }
+    }
     if (c.island) {
       // An island's kick runs around the back too
       parts.push({ name: 'Toe kick nailer, back', role: 'nailer', material: 'box', length: innerW, width: kick, thickness: tn, cut: true, note: 'Scrap 3/4" ply',
