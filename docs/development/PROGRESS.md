@@ -992,3 +992,14 @@ Claude received the exact-frame restart evidence in the active release session. 
 - This is claude.ai's artifact viewer, not Cabinet Studio, so it applies to every build, RC3 included, and nothing in the app can work around it.
 - Devices that are fine: the shop iPad (iPadOS 26.6) and computers.
 - Next: the owner chooses whether to update the phone. A Cabinet Studio copy hosted outside claude.ai is possible, but it is a hosting and deployment decision that needs approval, and it would lack the artifact database.
+
+## 2026-12-14 — Toe kick skin as one piece across a run (owner request)
+
+- **Branch `feature/toe-kick-skin-run` (`887f6de`), off the release branch.** Not in the RC3 candidate, so Codex's pending re-check and the trial stay valid.
+  - Touching floor cabinets on an ordinary toe kick (same wall, depth, wall inset and kick) now cut their skin as long pieces for the whole run. Each piece is under 96", with the joints kept off the case joints, and the first case carries them, the way the separate base already did.
+  - Each case keeps its own uncut skin for drawings and 3D, plus its own nailer.
+  - The joint rule is now shared with the separate base (`runJoints`).
+- **Tests:** `npm test` (new "skin run" checks) passed; `check:drawings` 45, `check:shop-drawing` 33, `check:construction` 56/0, `check:costs` 43/0, `check:release` 41/0, `check:compat` OK, tsc clean.
+- **Weisberg:** separate toe kick base for B1–B5 prepared in a private copy and verified against the cutlist. Not saved: the Dropbox connector here can't replace an existing file. The owner can switch it on in the inspector instead.
+- **Noticed, not changed:** cases on a separate toe kick base get no toe kick return on an exposed end. Weisberg's run is wall to wall, so it isn't affected.
+- **Next:** merge the branch after RC3 cutover (or into RC3 with a re-gate, if the owner prefers).
