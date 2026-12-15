@@ -9,3 +9,9 @@ December 15, 2026. Claude owns implementation and integration. Codex owns indepe
 - Provide the exact candidate SHA, complete part manifest, stock rows and allocation output to independent verification. Use the same fixed stock first, then confirmed yard stock. Exercise excessive width, long-board tail reuse, actual-thickness rejection, grain restrictions, lamination/stave identity, leftover reservation and conservation. Verify that duplicate labels with different IDs both survive and an unresolved part prevents publishing a buy list.
 
 The actual-job candidate and purchasing review ends at a release hold. No customer or historical data is attached here. No manufacturing release, order, estimate change, merge or deployment was performed by this review.
+
+## Independent candidate recheck
+
+Reviewed `8d6870cf5bc983947010cd995c09af7c37bf9b37`. The stock tests passed 50/50. The bench J4 drawing has the same receiving-part error, and the bench leg mortise decision is open. Private actual-job runs verified primary part coverage and reproduced missing wood buttons, a 1/16-inch glue-up trim-allowance shortfall, and unplaced panel staves when widths and thicknesses were restricted to the audit catalog. Rounded glue-up strip dimensions must still meet the declared rough width after jointing. Keep real-project dimensions and outputs private.
+
+Synthetic verification reproduced allocation of one physical shop remnant in two thickness groups and use by a piece marked ineligible for offcuts. The built-in verifier passed that plan. Reserve inventory identities once across all groups, and make the allocation and verifier enforce eligibility. Incomplete plans still render a yard purchase table. Block its use while any required part is unplaced. Carry nominal billable and usable rough-stock thickness separately. Distinguish the preserved issued output from a legacy replay, and report sheet reclassifications separately from packing savings.
