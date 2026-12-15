@@ -1003,3 +1003,26 @@ Claude received the exact-frame restart evidence in the active release session. 
 - **Weisberg:** separate toe kick base for B1–B5 prepared in a private copy and verified against the cutlist. Not saved: the Dropbox connector here can't replace an existing file. The owner can switch it on in the inspector instead.
 - **Noticed, not changed:** cases on a separate toe kick base get no toe kick return on an exposed end. Weisberg's run is wall to wall, so it isn't affected.
 - **Next:** merge the branch after RC3 cutover (or into RC3 with a re-gate, if the owner prefers).
+
+## 2026-12-15 — Solid stock requirements, optimizer and cutting plan (CS-663)
+
+- **Branch `feature/solid-stock`, off `release/desktop-stage-a`.** The RC3 candidate is unchanged. No pricing, calculation version, shop output or customer project is changed. Nothing is merged or deployed.
+- **New files:**
+  - `src/model/solidStock.ts`: requirements, glue-ups and laminations, optimizer, outputs A–E, `verifyPlan`;
+  - `src/model/solidStockReport.ts`: printable plan with SVG boards, CSV, comparison with the old calculation;
+  - `scripts/check-solid-stock.ts`;
+  - `docs/development/integration/CLAUDE-SOLID-STOCK.md`.
+- **Changed files:** `package.json` (`check:solid-stock`), `docs/development/ISSUE-REGISTER.md` (CS-663).
+- **Tests:** `npm run check:solid-stock` 50 passed, 0 failed; `npm test` all model checks passed; `npx tsc --noEmit -p .` clean.
+- **Root cause on the pilot job (issued list, unchanged since `1f2f6b1`):** 834 LF recommended, against 334 LF in the new plan for the same parts. Measured per cause in the integration doc. 49 pieces wider than a 1x6 were silently planned on 1x6s.
+- **Private, not committed:** the next job's review package (shop drawings, table and bench engineering, solid-stock plan with cutting diagrams, CSV) and the pilot job's comparison. They are in the session scratchpad, marked not released for manufacturing.
+- **Owner decisions:**
+  - the defect spare %;
+  - the next job's table top: 1-1/8" as priced, or 1-1/4" as drawn;
+  - laminated legs, or 12/4 and 8/4 rough;
+  - whether coffer stock is bought prepped;
+  - the pilot job's actual purchased and remaining lumber.
+- **Next:**
+  1. Codex independently verifies the plan per the integration doc.
+  2. Then, with approval and a regression gate, procurement and the shop packet use the new plan.
+  3. The bench tenon check gets resolved before release.
