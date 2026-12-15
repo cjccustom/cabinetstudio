@@ -1,0 +1,11 @@
+# Independent solid-stock verification handoff
+
+December 15, 2026. Claude owns implementation and integration. Codex owns independent verification. Keep the independent verifier out of the production calculation path. The owner has a private actual-job audit and a board allocation schedule. Design inputs, dimensions, reports and allocations stay off this public branch.
+
+- A current face-frame strip can be wider than the board's usable width and still start a new board. Preserve unique part IDs, exact dimensions, actual and nominal thickness, species, grain, and stock family. Distinguish a feasible solid blank from a glue-up and a 2x construction nailer from hardwood.
+- Evaluate both published figures and the literal order tally. Derive whole boards, LF and BF from the same inventory. Account for edge cleanup, measured kerf, crosscut loss and finishing allowance once at the operations that consume them. Track usable rectangles and approved remnants separately from defects and planned reserves.
+- The purchasing draft currently omits secondary hardwood groups, separate cabinet tops and furniture lumber. The legacy fixed-BF furniture path does not explicitly account for stretchers. Preserve historical approved estimates and issued documents.
+- In the bench variant with an H stretcher, the geometric model seats the center member in the two end stretchers but the engineering joint schedule calls for leg mortises. Correct the receiving part and through/blind depth checks, and keep the current stock envelope until the shop approves a revised detail. Make intersecting apron mortises an explicit engineering review item where applicable.
+- Provide the exact candidate SHA, complete part manifest, stock rows and allocation output to independent verification. Use the same fixed stock first, then confirmed yard stock. Exercise excessive width, long-board tail reuse, actual-thickness rejection, grain restrictions, lamination/stave identity, leftover reservation and conservation. Verify that duplicate labels with different IDs both survive and an unresolved part prevents publishing a buy list.
+
+The actual-job candidate and purchasing review ends at a release hold. No customer or historical data is attached here. No manufacturing release, order, estimate change, merge or deployment was performed by this review.
