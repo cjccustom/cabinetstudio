@@ -2214,6 +2214,34 @@ eq('portal: online agreement has no paper signature lines', [quoteDoc(p).include
   eq('seam: none on an exposed end', buildParts(free, job.settings, { left: true, right: true }).some((x) => x.name === 'Seam batten'), false);
 }
 
+// Bookcases set 1/4" apart and 1/2" off the walls: still one run, fillets over the gaps, scribed fillets at the walls
+{
+  const { wallLength } = await import('../src/model/layout');
+  const tpl = p.cabinets.find((c) => c.wall === 'back' && c.kind === 'wall')!;
+  const L = wallLength(p.room, 'back'), w = (L - 1 - 0.5) / 3;
+  const sc = { width: 1.5, thickness: 0.5, profile: 'ovolo' as const };
+  const three = [0, 1, 2].map((i) => ({ ...tpl, id: `bk${i}`, name: `BK${i + 1}`, offset: 0.5 + i * (w + 0.25), width: w, installGap: i < 2 ? 0.25 : undefined, backAbove: 2,
+    crownBuild: { subCrown: 3.5, rise: 3.5, drop: 0, extra: [] }, seamCover: { ...sc, wallLeft: i === 0, wallRight: i === 2 } }));
+  const job = { ...p, cabinets: [...p.cabinets.filter((c) => c.wall !== 'back'), ...three] };
+  const ends = three.map((c) => resolveEnds(job.room, job.cabinets, c));
+  eq('fillets: no exposed ends across the gaps or at the walls', ends.map((e) => `${e.left}${e.right}`).join(' '), 'falsefalse falsefalse falsefalse');
+  eq('fillets: one sub-crown run across the gaps', ends.map((e) => e.subRun?.lead).join(' '), 'true false false');
+  const parts = three.map((c, i) => buildParts(c, job.settings, ends[i]));
+  const bat = parts[0].find((x) => x.name === 'Seam batten')!;
+  eq('fillets: seam fillet centred on the gap', bat.boxes[0].min[0] + bat.boxes[0].size[0] / 2, w + 0.125);
+  eq('fillets: profile named', /ovolo on both long edges/.test(bat.note ?? ''), true);
+  eq('fillets: none on the last case', parts[2].some((x) => x.name === 'Seam batten'), false);
+  const wl = parts[0].find((x) => x.name === 'Wall fillet')!, wr = parts[2].find((x) => x.name === 'Wall fillet')!;
+  eq('fillets: wall fillets milled 2" and placed from the walls', `${wl.width} ${wl.boxes[0].min[0]} ${wr.boxes[0].min[0] + wr.boxes[0].size[0]}`, `2 -0.5 ${w + 0.5}`);
+  eq('fillets: wall fillet moulded on the inside edge only', /inside edge only/.test(wl.note ?? ''), true);
+  const sub = parts[0].find((x) => x.name === 'Sub-crown')!;
+  eq('fillets: sub-crown runs wall to wall', sub.length, L);
+  eq('fillets: sub-crown bottom edge moulded', /bottom edge moulded ovolo/.test(sub.note ?? ''), true);
+  const back = parts[0].find((x) => x.name === 'Back')!, plain = buildParts({ ...three[0], backAbove: undefined }, job.settings, ends[0]).find((x) => x.name === 'Back')!;
+  eq('fillets: back runs 2" above the case', back.length - plain.length, 2);
+  eq('fillets: touching cases unchanged without an install gap', resolveEnds(job.room, job.cabinets, { ...three[0], seamCover: undefined }).left, true);
+}
+
 // Edge profiles: the section closes, the top draws it, the sheet and the scope name it
 {
   for (const pr of ['eased', 'round12', 'chamfer', 'cove', 'ogee', 'thumbnail', 'halfBull', 'bullnose'] as const) {

@@ -272,7 +272,9 @@ export interface EndInfo {
   beside?: (side: 'left' | 'right') => Cabinet | null;
   topRun?: { lead: boolean; span: number; last: Cabinet; lastRight: boolean; /** Open spaces the top crosses. */ gaps?: { at: number; width: number }[] };
   /** Sub-crowns on touching cabinets at the same height are one piece: the first cabinet carries it across the run. */
-  subRun?: { lead: boolean; span: number; last: Cabinet; lastRight: boolean };
+  subRun?: { lead: boolean; span: number; last: Cabinet; lastRight: boolean; /** How far the run's ends stand off the room's walls (a sub-crown runs to them). */ wallGap?: { left?: number; right?: number } };
+  /** How far this case stands off a room wall at each end, when it's close (under 3") and nothing stands between. */
+  wallGap?: { left?: number; right?: number };
   /** A separate toe kick base under touching floor cabinets is one ladder: the first cabinet carries it across the run. */
   kickRun?: { lead: boolean; span: number; names: string[]; /** Where one case meets the next, from the run's start. */ seams: number[] };
   /** A separate base under a run of baseboard cabinets (pilaster faces between them): the first cabinet carries it. */
@@ -350,14 +352,27 @@ export function buildParts(c: Cabinet, s: ShopSettings, ends: EndInfo = { left: 
   // A cabinet in its own species (a stain-grade island on a painted job): its frame and solid wood
   // come off that species' stock, priced and listed apart from the job's
   const own = c.overrides?.woodSpecies;
-  // The seam batten where it meets the next case on the right
-  if (c.seamCover && !ends.right && c.kind !== 'mantel' && c.kind !== 'shelf') {
+  // The seam fillet where it meets the next case on the right, and scribed fillets where the case stands off a wall
+  if (c.seamCover && c.kind !== 'mantel' && c.kind !== 'shelf') {
     const sc = c.seamCover, bl = baseLayout(c, eff(c, s)), L = crownLayout(c, s);
     const y0 = bl.style === 'kick' ? bl.kick : bl.top;
     const y1 = L.subT > 0 ? L.subBottom : c.height;
-    if (y1 - y0 > 1) parts.push({ name: 'Seam batten', role: 'trim', material: 'faceframe', length: y1 - y0, width: sc.width, thickness: sc.thickness, cut: true,
-      note: `Centered on the joint with the next case; ${bl.style === 'kick' ? 'from the toe kick' : 'on the base cap'} up ${L.subT > 0 ? 'into the sub-crown' : 'to the case top'}. Glue to this case only, so the joint can move`,
-      boxes: [vb(c.width - sc.width / 2, y0, c.depth, sc.width, y1 - y0, sc.thickness)] });
+    const span = `${bl.style === 'kick' ? 'from the toe kick' : 'on the base cap'} up ${L.subT > 0 ? 'into the sub-crown' : 'to the case top'}`;
+    const prof = sc.profile ? `${sc.profile} on both long edges (no deeper than 1/4")` : '';
+    const atWall = (side: 'left' | 'right') => (side === 'left' ? sc.wallLeft : sc.wallRight) ? ends.wallGap?.[side] : undefined;
+    const gap = c.installGap ?? 0;
+    if (!ends.right && atWall('right') == null && y1 - y0 > 1) parts.push({ name: 'Seam batten', role: 'trim', material: 'faceframe', length: y1 - y0, width: sc.width, thickness: sc.thickness, cut: true,
+      note: [`Centered on the ${gap > 0 ? `${fmtShort(gap)} gap` : 'joint'} with the next case; ${span}`, prof, 'Glue and pin to this case only, so the joint can move'].filter(Boolean).join(' · '),
+      boxes: [vb(c.width + gap / 2 - sc.width / 2, y0, c.depth, sc.width, y1 - y0, sc.thickness)] });
+    for (const side of ['left', 'right'] as const) {
+      const g = atWall(side);
+      if (g == null || y1 - y0 <= 1) continue;
+      const stock = sc.wallStock ?? sc.width + 0.5;
+      parts.push({ name: 'Wall fillet', role: 'trim', material: 'faceframe', length: y1 - y0, width: stock, thickness: sc.thickness, cut: true,
+        note: [`Milled ${fmtShort(stock)} wide, scribed to the ${side} wall (${fmtShort(g)} off it) so ${fmtShort(sc.width)} shows; ${span}`,
+          sc.profile ? `${sc.profile} on the inside edge only` : '', 'Glue and pin to the face frame on site'].filter(Boolean).join(' · '),
+        boxes: [vb(side === 'left' ? -g : c.width + g - sc.width, y0, c.depth, sc.width, y1 - y0, sc.thickness)] });
+    }
   }
   if (own && own !== s.woodSpecies) parts = parts.map((p) => ((p.material === 'faceframe' || p.material === 'solidWood') && !p.species ? { ...p, species: own } : p));
   return cutToSlope(c, frameJoinery(c, eff(c, s), parts));
@@ -542,11 +557,12 @@ function caseParts(c: Cabinet, s: ShopSettings, ends: EndInfo): Part[] {
   // With no bottom the back runs down to the countertop with the sides
   // Over a fridge the back starts at the fixed shelf that closes the cabinet above it
   const fr = fridge && c.rows.length > 1 ? layoutRows(c, s).rows[c.rows.length - 1] : null;
+  const backUp = c.kind === 'base' ? 0 : Math.max(0, c.backAbove ?? 0);
   const backBottom = fr ? fr.y1 + gapAbove(c, s, c.rows.length - 1) - ta : noBottom ? 0 : botTop - ta;
   parts.push({
-    name: 'Back', role: 'back', material: 'back', length: caseTop - backBottom, width: cutW, thickness: bt, cut: true,
-    note: `In ${fmtShort(rw)} × ${dados} rabbet${shortBox ? ', up to the case top' : ''}`,
-    boxes: [vb(xi0, backBottom, rw - bt, innerW, caseTop - backBottom, bt)],
+    name: 'Back', role: 'back', material: 'back', length: caseTop - backBottom + backUp, width: cutW, thickness: bt, cut: true,
+    note: `In ${fmtShort(rw)} × ${dados} rabbet${shortBox ? ', up to the case top' : ''}${backUp ? `; runs ${fmtShort(backUp)} above the case, to screw to the wall behind the crown` : ''}`,
+    boxes: [vb(xi0, backBottom, rw - bt, innerW, caseTop - backBottom + backUp, bt)],
   });
 
   if (s.hangingRails && c.kind !== 'base') {
@@ -1218,9 +1234,13 @@ function crownParts(c: Cabinet, s: ShopSettings, ends: EndInfo): Part[] {
     const lastExt = run?.lead ? panelExtents(run.last, s, { left: false, right: run.lastRight }) : null;
     const xEnd = run?.lead && lastExt ? run.span + lastExt.right : x1;
     const rightOpen = run?.lead ? run.lastRight : ends.right;
-    const xl = x0 - (ends.left ? subT : 0), xr = xEnd + (rightOpen ? subT : 0);
+    // Out to the walls over scribed wall fillets
+    const wg = run ? run.wallGap : { left: c.seamCover?.wallLeft ? ends.wallGap?.left : undefined, right: c.seamCover?.wallRight ? ends.wallGap?.right : undefined };
+    const xl = x0 - (ends.left ? subT : 0) - (wg?.left ?? 0), xr = xEnd + (rightOpen ? subT : 0) + (wg?.right ?? 0);
+    const profiled = c.seamCover?.profile;
     if (!run || run.lead) out.push({ name: 'Sub-crown', role: 'trim', material: 'faceframe', length: xr - xl, width: h, thickness: subT, cut: true,
-      note: ['flat, face flush with the doors; crown goes on its face', run ? `One piece across ${fmt(run.span)}${xr - xl > 96 ? '; longer than 8\': splice it at a cabinet joint with a scarf or spline' : ''}` : ''].filter(Boolean).join(' · '),
+      note: [profiled ? `face flush with the doors, bottom edge moulded ${profiled} to match the fillets; crown goes on its face` : 'flat, face flush with the doors; crown goes on its face',
+        wg?.left != null || wg?.right != null ? 'scribed to the wall' : '', run ? `One piece across ${fmt(run.span)}${xr - xl > 96 ? '; longer than 8\': splice it at a cabinet joint with a scarf or spline' : ''}` : ''].filter(Boolean).join(' · '),
       boxes: [vb(xl, L.subBottom, L.back, xr - xl, h, subT)] });
     for (const side of ['left', 'right'] as const) {
       if (!ends[side]) continue;
