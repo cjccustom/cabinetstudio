@@ -1026,3 +1026,14 @@ Claude received the exact-frame restart evidence in the active release session. 
   1. Codex independently verifies the plan per the integration doc.
   2. Then, with approval and a regression gate, procurement and the shop packet use the new plan.
   3. The bench tenon check gets resolved before release.
+
+## 2026-12-19 — Owner decisions on the next job's furniture; bookcase seam design in discussion
+
+- **Table top:** made from 1-1/4 surfaced stock and finished at about 1-1/8", as priced. The drawn 1-1/4" top is not used. **Legs:** glued up from 1-5/8 with a visible seam. The private plan was rerun on a private copy with the top at 1-1/8": the top now comes from 1-1/4 stock and still verifies.
+- **Bookcases (proposed to the owner, not modeled yet):**
+  - 1/2" × 1-1/2" fillet strips over seams between cases that stand 1/4" apart, with 1-1/2" of face frame showing either side. Interior stiles 2-1/8".
+  - Scribed fillets at the walls, about 1/2" off each wall. Wall stiles 2-1/2".
+  - A 3/4" sub-crown with the fillet profile on its bottom edge; profiles no deeper than 1/4".
+  - The back extended 2" above the case instead of 3", so the case can be tipped up on the counter under the ceiling.
+- **App gaps found:** the seam cover has no profile and no wall version, and a back extended above the case isn't modeled.
+- **Next:** the owner confirms the layout. Then it is modeled on a private copy with drawings, and the app gets those parts on a branch after RC3.
