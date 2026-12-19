@@ -157,7 +157,8 @@ export function solidSources(p: Project, s: SolidStockSettings = defaultSolidSto
   const paint = (sp: string) => /poplar/i.test(sp);
   const add = (source: SolidSource, assembly: string, name: string, l: number, w: number, t: number, species: string, extra: Partial<SolidRequirement> = {}) => {
     if (FRAMING.test(species)) { framing.push({ assembly, name, l, w, t, qty: 1 }); return; }
-    const hidden = /nailer|backer|blocking|cleat|ledger|batten/i.test(name);
+    // A seam batten (fillet) is on the face; other battens are behind it
+    const hidden = /nailer|backer|blocking|cleat|ledger/i.test(name) || (/batten/i.test(name) && !/seam/i.test(name));
     raw.push({ id: '', source, origin: 'faceframe', assembly, name, qty: 1, species, grade: paint(species) ? 'paint' : 'select', finished: { l, w, t }, grain: 'length', appearance: hidden ? 'hidden' : 'show', grainMatch: false, offcutsOk: true, ...extra });
   };
   for (const c of p.cabinets) {

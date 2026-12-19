@@ -141,5 +141,14 @@ const planOf = (r: SolidRequirement[], s = S(), cat = am) => planFrom({ requirem
   ok(wf.length >= 7 && wf[0].kind === 'result', 'comparison with the old calculation');
 }
 
+// A seam batten (fillet over the joint between cases) is a show part: selected stock, matched for grain
+{
+  const proj = sampleProject();
+  const left = proj.cabinets.find((c) => c.kind === 'wall')!;
+  const withSeam = { ...proj, cabinets: proj.cabinets.map((c) => (c.id === left.id ? { ...c, seamCover: { width: 1.5, thickness: 0.5 } } : c)) };
+  const seams = solidStockPlan(withSeam).requirements.filter((r) => r.name === 'Seam batten');
+  ok(seams.length > 0 && seams.every((r) => r.appearance === 'show'), 'seam battens are show parts');
+}
+
 console.log(`solid stock: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
