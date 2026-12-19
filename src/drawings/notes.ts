@@ -52,8 +52,13 @@ export function cabinetCallouts(p: Project, c: Cabinet): Callout[] {
   const base = baseLabel(c);
   if (base) out.push({ text: base.charAt(0).toUpperCase() + base.slice(1), for: 'both' });
   if (c.countertop && c.kind === 'base') out.push({ text: c.topKind === 'wood' ? `${fmt(c.topThickness ?? 1.25)} solid wood top, ${edgeLabel(c.topProfile).toLowerCase()} edge` : c.topKind === 'paint' ? `3/4" paint-grade plywood top, ${(c.topEdge ?? 'poplar').toLowerCase()} edging 3/4" × 1 1/4" dropping 1/2" over the top rail` : 'Stone countertop by others', for: c.topKind === 'stone' || !c.topKind ? 'customer' : 'both' });
-  if (c.crown) out.push({ text: `${c.kind === 'mantel' ? 'Bed moulding under the shelf' : 'Crown'}: ${mold(c.crown)}${c.crownBuild?.subCrown ? ` on a ${fmt(c.crownBuild.subCrown)} flat sub-crown` : ''}`, for: 'both' });
-  if (c.seamCover && !ends.right) out.push({ text: `${fmt(c.seamCover.width)} seam batten over the joint with the next cabinet, up ${c.crownBuild?.subCrown ? 'into the sub-crown' : 'to the top'}`, for: 'both' });
+  const prof = c.seamCover?.profile;
+  if (c.crown) out.push({ text: `${c.kind === 'mantel' ? 'Bed moulding under the shelf' : 'Crown'}: ${mold(c.crown)}${c.crownBuild?.subCrown ? ` on a ${fmt(c.crownBuild.subCrown)} ${prof ? `sub-crown, bottom edge ${prof}` : 'flat sub-crown'}` : ''}`, for: 'both' });
+  const sc = c.seamCover;
+  const atWall = (side: 'left' | 'right') => (side === 'left' ? sc?.wallLeft : sc?.wallRight) && ends.wallGap?.[side] != null;
+  if (sc && !ends.right && !atWall('right')) out.push({ text: `${fmt(sc.width)} × ${fmt(sc.thickness)} seam ${prof ? `fillet (${prof} both edges)` : 'batten'} over the ${c.installGap ? `${fmt(c.installGap)} gap` : 'joint'} with the next cabinet, up ${c.crownBuild?.subCrown ? 'into the sub-crown' : 'to the top'}`, for: 'both' });
+  for (const side of ['left', 'right'] as const) if (sc && atWall(side)) out.push({ text: `Wall fillet at the ${side} wall: milled ${fmt(sc.wallStock ?? sc.width + 0.5)}, scribed so ${fmt(sc.width)} shows${prof ? `, ${prof} on the inside edge` : ''}; case stands ${fmt(ends.wallGap![side]!)} off the wall`, for: 'both' });
+  if (c.backAbove && c.kind !== 'base') out.push({ text: `Back runs ${fmt(c.backAbove)} above the case, to screw to the wall behind the crown`, for: 'both' });
   for (const d of cabinetSwings(p, c).filter((x) => x.fix === 'restrictor')) {
     out.push({ text: `${RESTRICTOR_NOTE} on the ${d.label}: stops it at ${RESTRICT_TO}° (it would hit ${d.hits} at about ${d.at}°)`, for: 'shop' });
   }
