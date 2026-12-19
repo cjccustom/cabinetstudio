@@ -1003,3 +1003,26 @@ Claude received the exact-frame restart evidence in the active release session. 
 - **Weisberg:** separate toe kick base for B1–B5 prepared in a private copy and verified against the cutlist. Not saved: the Dropbox connector here can't replace an existing file. The owner can switch it on in the inspector instead.
 - **Noticed, not changed:** cases on a separate toe kick base get no toe kick return on an exposed end. Weisberg's run is wall to wall, so it isn't affected.
 - **Next:** merge the branch after RC3 cutover (or into RC3 with a re-gate, if the owner prefers).
+
+## 2026-12-19 — bookcase fillets (branch `feature/bookcase-fillets`, off `release/desktop-stage-a` 73e5a1f)
+
+Owner-approved bookcase layout for the next job: cases set 1/4" apart and about 1/2" off each wall, 1/2" × 1-1/2"
+moulded fillets over the gaps, scribed wall fillets, a moulded sub-crown run wall to wall, backs 2" above the case.
+
+- `src/model/types.ts`: `installGap`, `backAbove`; `seamCover` gains `profile`, `wallLeft`/`wallRight`, `wallStock`.
+- `src/model/layout.ts`: `adjoins()` (touching, or apart by the left case's install gap) for the top, base, kick
+  and sub-crown runs and `beside`; `wallGapOf()`; ends facing across an install gap, or closed by a wall fillet,
+  are not exposed; `subRun.wallGap`.
+- `src/model/parts.ts`: seam batten centred on the gap with its profile; 'Wall fillet' part (milled wide, scribed);
+  sub-crown out to the walls with a moulded bottom edge; back lengthened by `backAbove`.
+- `src/drawings/notes.ts`: sheet notes for the above.
+- `scripts/check-model.ts`: 11 fillet tests on the fictional sample project.
+- Branch `feature/solid-stock`: seam battens are show parts (one new test, 51 total).
+- Pricing unchanged: no labour line was added for wall fillets (they show in parts and materials only).
+
+Tests run: `npm test` (all pass), `check:drawings` 45, `check:shop-drawing` 33, `check:construction` 56,
+`check:costs` 43, `check:release` 41, `check:compat` OK, `check:solid-stock` 51 (on its branch).
+Last safe commits: `feature/bookcase-fillets` (this entry), `feature/solid-stock` 9c2d759.
+Private outputs (drawings and stock plan for the next job) stay outside the repository.
+
+Next: owner review of the private drawings; then Codex verification of CS-663 and of this branch before any merge.
