@@ -357,7 +357,7 @@ export function buildParts(c: Cabinet, s: ShopSettings, ends: EndInfo = { left: 
     const sc = c.seamCover, bl = baseLayout(c, eff(c, s)), L = crownLayout(c, s);
     const y0 = bl.style === 'kick' ? bl.kick : bl.top;
     const y1 = L.subT > 0 ? L.subBottom : c.height;
-    const span = `${bl.style === 'kick' ? 'from the toe kick' : 'on the base cap'} up ${L.subT > 0 ? 'into the sub-crown' : 'to the case top'}`;
+    const span = `${c.kind === 'wall' ? 'from the bottom of the case' : bl.style === 'kick' ? 'from the toe kick' : 'on the base cap'} up ${L.subT > 0 ? 'into the sub-crown' : 'to the case top'}`;
     const prof = sc.profile ? `${sc.profile} on both long edges (no deeper than 1/4")` : '';
     const atWall = (side: 'left' | 'right') => (side === 'left' ? sc.wallLeft : sc.wallRight) ? ends.wallGap?.[side] : undefined;
     const gap = c.installGap ?? 0;
