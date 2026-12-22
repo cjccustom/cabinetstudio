@@ -66,6 +66,25 @@ export const tenonThickness = (stock: number) => Math.max(0.25, r16(stock / 3));
  * into the leg (the deepest DF 500 setting that stays clear of the mortise coming in from the other face,
  * or of the far face), and the rest of the Domino's length in the rail end.
  */
+/**
+ * Plan clearance from a corner block's 5/16" hanger bolt, run along the leg's diagonal from its inside corner,
+ * to the nearest apron mortise (Domino or tenon) in the leg. The mortises are symmetric about the diagonal, so
+ * the nearest point is the mortise's inner corner: (leg - depth, set + rail/2 + mortise/2) from the outside faces.
+ * Null where the joint isn't a mortise (dowels, screws).
+ */
+export function boltClearance(t: DiningTable, leg: number): number | null {
+  const kind = t.joinery ?? 'mortise-tenon';
+  let depth: number, thick: number;
+  if (kind === 'loose-tenon') {
+    const dm = dominoFor(APRON_T, leg - (APRON_SET + (APRON_T + dominoFor(APRON_T, 9)!.t / 25.4) / 2));
+    if (!dm) return null;
+    depth = dm.leg / 25.4; thick = dm.t / 25.4;
+  } else if (kind === 'mortise-tenon') { depth = (t.tenonLength ?? 1) + 1 / 16; thick = tenonThickness(APRON_T); }
+  else return null;
+  const x = leg - depth, y = APRON_SET + APRON_T / 2 + thick / 2;
+  return (x - y) / Math.SQRT2 - 5 / 32;
+}
+
 export const DOMINO_DEPTHS = [12, 15, 20, 25, 28] as const;
 const DOMINOS: { t: number; w: number; lengths: number[] }[] = [
   { t: 5, w: 19, lengths: [30] }, { t: 6, w: 20, lengths: [40] }, { t: 8, w: 22, lengths: [40, 50] }, { t: 10, w: 24, lengths: [50] },
@@ -167,7 +186,9 @@ export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance
   if (blocks && legs) {
     const cb = cornerBlock(legs.width, t.apron);
     const bolt = Math.ceil((CB_T + cb.gap + Math.min(1.75, 0.6 * legs.width)) * 2) / 2;
-    add({ kind: 'screws', label: 'Corner blocks to the aprons and legs', from: blocks.name, into: `Aprons and ${legs.name.toLowerCase()}`, count: blocks.qty, detail: `Glued and screwed to both aprons, 2 screws each side square to the apron face, counterbored 3/8"; a ${fmtIn(bolt)} hanger bolt through the middle into the leg's inside corner (chamfer the corner 1/2" so it starts square), washer and nut drawn tight after the glue-up`, clearance: 0, minutesEach: 20 });
+    const clear = boltClearance(t, legs.width);
+    if (clear != null && clear < 1 / 16) checks.push(`The corner-block hanger bolt comes within ${fmtIn(Math.max(0, clear))} of an apron joint in the leg: shorten the joint or leave the bolt out.`);
+    add({ kind: 'screws', label: 'Corner blocks to the aprons and legs', from: blocks.name, into: `Aprons and ${legs.name.toLowerCase()}`, count: blocks.qty, detail: `Glued and screwed to both aprons, 2 screws each side square to the apron face, counterbored 3/8"; a ${fmtIn(bolt)} hanger bolt through the middle into the leg's inside corner (chamfer the corner 1/2" so it starts square), washer and nut drawn tight after the glue-up${clear != null ? `; in plan the bolt (on the leg's diagonal) passes ${(clear * 25.4).toFixed(1)} mm clear of the nearest apron ${(t.joinery ?? 'mortise-tenon') === 'loose-tenon' ? 'Domino mortise' : 'mortise'}` : ''}`, clearance: 0, minutesEach: 20 });
     fasteners.push({ name: 'Screws for the corner blocks', qty: 4 * blocks.qty, spec: '#10 × 2" flat head', for: blocks.name }, { name: 'Hanger bolts, washers and nuts', qty: blocks.qty, spec: `5/16-18 × ${fmtIn(bolt)}`, for: blocks.name });
   }
   // The top held on so it can move

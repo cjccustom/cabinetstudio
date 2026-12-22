@@ -1090,3 +1090,13 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
   shop-drawing 33, `npm test`, compat pass.
 - Solid-stock branch (separate commit): exact glue-up strip widths (verified), shop-made button blanks, clear
   width and continuous length per board; check:solid-stock 57.
+
+## 2026-12-22 — audit round 3: Domino drawings dimensioned, bolt clearance
+
+- `src/model/joinery.ts`: `boltClearance()` (plan distance from a corner block's hanger bolt, on the leg diagonal,
+  to the nearest apron mortise); stated in the corner-block joint, warned under 1/16".
+- `src/drawings/furnitureEng.ts`: Domino mode draws both aprons' mortises in the leg, dimensioned from the outside
+  faces (depths, centre offset, clearance), the apron end with the Domino centres, the corner-block bolt path and
+  its clearance, the centre stretcher into an end stretcher dimensioned, and a Domino schedule.
+- Solid stock: one spare button blank per job. check:furniture 81, check:solid-stock 58; engineering,
+  pricing-version, drawings, costs, construction, shop-drawing, `npm test`, compat pass.
