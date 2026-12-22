@@ -60,6 +60,8 @@ export interface DiningTable {
   apronArch?: number;
   /** Apron tenon length into the legs (default 1"). A shop choice: it never changes the price. */
   tenonLength?: number;
+  /** Glued-and-screwed blocks across the inside corners of the aprons, bolted to the legs (hanger bolts) to stiffen them. A shop choice: never in the price. */
+  cornerBlocks?: boolean;
   stretcherArch?: number;
   /** How the base is joined, and how the top is held on so it can move (see joinery.ts). Unset: mortise and tenon, wood buttons. */
   joinery?: import('./joinery').BaseJoinery;
@@ -257,7 +259,7 @@ export function tableEstimate(t: DiningTable, p: Project): { hours: TableLine[];
   // How the rails join the legs (tenon length, loose tenons) is a shop choice: the lumber is priced as drawn when
   // the piece was sold, with 1" tenons on every rail
   t = { ...t, tenonLength: undefined };
-  const lumber: DiningTable = { ...t, joinery: undefined };
+  const lumber: DiningTable = { ...t, joinery: undefined, cornerBlocks: undefined };
   const s = tableStandards;
   const area = sqft(t);
   const hours: TableLine[] = [

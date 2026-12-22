@@ -182,5 +182,27 @@ const fresh: Project = { ...p0, portal: undefined, contract: undefined, dropbox:
   eq('domino: the price is unchanged by the joinery choice', price(dom), price(bench));
 }
 
+// ---- Corner blocks: across the inside corners, a hanger bolt into each leg; never in the price ----
+{
+  const { newTable, tableEstimate } = await import('../src/model/furniture');
+  const { tableParts, cornerBlock } = await import('../src/model/tableParts');
+  const { engineer } = await import('../src/model/joinery');
+  // 3" leg, 4" apron: aprons' inside faces 1-5/8" in; back face 2" past the leg: a = 3 - 1.625 + 2 = 3.375,
+  // back 3.375 x 1.414 = 4.77 -> 4-3/4; front 4.77 + 2 x 1.125 = 7.02 -> 7; gap (3.25 + 3.375 - 6)/1.414 = 0.44 -> 7/16
+  eq('blocks: 3" leg geometry', JSON.stringify(cornerBlock(3, 4)), JSON.stringify({ length: 7, back: 4.75, gap: 0.4375, height: 3.5 }));
+  const table = { ...newTable(), length: 64, width: 44, height: 30, top: 1.125, legSize: 3, leg: 'square' as const, base: 'legs' as const, apron: 4, joinery: 'loose-tenon' as const };
+  const withB = { ...table, cornerBlocks: true };
+  const b = tableParts(withB).find((p) => p.role === 'block');
+  eq('blocks: four, 7" x 3-1/2" x 1-1/8"', b && `${b.qty}×${b.length}×${b.width}×${b.thick}`, '4×7×3.5×1.125');
+  eq('blocks: none unless asked', tableParts(table).some((p) => p.role === 'block'), false);
+  const e = engineer(withB);
+  eq('blocks: joint listed', e.joints.some((j) => /Corner blocks/.test(j.label)), true);
+  // bolt: 1-1/8 + 7/16 + 1-3/4 = 3.31 -> 3-1/2
+  eq('blocks: four 5/16 x 3-1/2 hanger bolts', e.fasteners.find((f) => /Hanger bolts/.test(f.name))?.spec, '5/16-18 × 3 1/2"');
+  eq('blocks: 16 screws', e.fasteners.find((f) => /corner blocks/.test(f.name))?.qty, 16);
+  const price = (t: typeof table) => { const x = tableEstimate(t, fresh); return JSON.stringify([x.hours, x.materials, x.bf]); };
+  eq('blocks: the price is unchanged', price(withB), price(table));
+}
+
 console.log(`check:furniture ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

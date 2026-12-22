@@ -1067,3 +1067,12 @@ Next: owner confirms 9/16" bench tenons (chose 5/8" before the mortise overlap w
   pricing-version 41, drawings 46, costs 43, construction 56, shop-drawing 33, `npm test`, compat pass.
 
 Next: Codex verifies the stock list and the Domino joinery; owner confirms the Domino sizes.
+
+## 2026-12-22 — table corner blocks
+
+- `cornerBlocks` on tables and benches (also drawn with pocket-screwed aprons): four 1-1/8" blocks across the
+  inside corners, mitred onto the aprons, 2" past the leg, 1/8" below the apron tops; screwed to both aprons and a
+  5/16" hanger bolt into each leg. `cornerBlock()` in `src/model/tableParts.ts`, the joint and hardware in
+  `src/model/joinery.ts`, a builder checkbox. The estimate prices the piece without them (shop choice).
+- `scripts/check-furniture.ts`: 7 tests. check:furniture 65; engineering, pricing-version, drawings, costs,
+  construction, shop-drawing, `npm test`, compat pass.

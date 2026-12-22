@@ -10,8 +10,22 @@ import { applyEdits } from './pieceEdits';
 import { amSizes, boardSize } from './amLumber';
 import { annotateParts, hasComponentChoices, tableComponent } from './componentMaterial';
 
-export type TableRole = 'top' | 'breadboard' | 'lip' | 'leg' | 'apron' | 'post' | 'foot' | 'cleat' | 'stretcher' | 'column' | 'leaf' | 'shelf' | 'slat' | 'cushion' | 'metal';
+export type TableRole = 'block' | 'top' | 'breadboard' | 'lip' | 'leg' | 'apron' | 'post' | 'foot' | 'cleat' | 'stretcher' | 'column' | 'leaf' | 'shelf' | 'slat' | 'cushion' | 'metal';
 export interface TableBox { min: [number, number, number]; size: [number, number, number]; /** Routed edges, from a hand change. */ profile?: import('./pieceEdits').BoxProfile; /** A shaped leg on the left: its profile turned to sweep the other way. */ mirror?: boolean }
+/** Corner block thickness. */
+export const CB_T = 1.125;
+/**
+ * A corner block across the inside corner where two aprons meet a leg (plan): the aprons' inside faces meet
+ * 3/4" + 7/8" in from the leg's outside faces; the block's back face lands 2" past the leg along each apron.
+ * Front (long) edge, back edge, the gap from the leg's inside corner to the back face, and the height.
+ */
+export function cornerBlock(leg: number, apron: number): { length: number; back: number; gap: number; height: number } {
+  const inner = APRON_SET + APRON_T;
+  const a = leg - inner + 2;
+  const r16 = (v: number) => Math.round(v * 16) / 16;
+  return { length: r16(a * Math.SQRT2 + 2 * CB_T), back: r16(a * Math.SQRT2), gap: r16((2 * inner + a - 2 * leg) / Math.SQRT2), height: apron - 0.5 };
+}
+
 export interface TablePart {
   role: TableRole;
   name: string;
@@ -138,6 +152,13 @@ function baseParts(t: DiningTable): TablePart[] {
     const tl = integral ? (t.tenonLength ?? 1) : 0;
     out.push({ role: 'apron', name: 'Apron, long side', qty: 2, length: longA + 2 * tl, width: t.apron, thick: APRON_T, note: tl ? `${longA.toFixed(2).replace(/\.00$/, '')}" between legs plus ${fmt(tl)} tenons each end` : `${longA.toFixed(2).replace(/\.00$/, '')}" between legs; loose tenons (Dominos)`, boxes: [-1, 1].map((b) => box(-L / 2 + LEG_INSET + s, ay0, b * (W / 2 - LEG_INSET - APRON_SET), L / 2 - LEG_INSET - s, topY, b * (W / 2 - LEG_INSET - APRON_SET - APRON_T))) });
     out.push({ role: 'apron', name: 'Apron, end', qty: 2, length: endA + 2 * tl, width: t.apron, thick: APRON_T, note: tl ? `${endA.toFixed(2).replace(/\.00$/, '')}" between legs plus ${fmt(tl)} tenons each end` : `${endA.toFixed(2).replace(/\.00$/, '')}" between legs; loose tenons (Dominos)`, boxes: [-1, 1].map((a) => box(a * (L / 2 - LEG_INSET - APRON_SET), ay0, -W / 2 + LEG_INSET + s, a * (L / 2 - LEG_INSET - APRON_SET - APRON_T), topY, W / 2 - LEG_INSET - s)) });
+    // Corner blocks across the inside corners (asked for, or with pocket-screwed aprons): 1-1/8" thick, mitred
+    // ends on the aprons' inside faces, reaching 2" along each apron past the leg; 1/8" below the apron tops so
+    // they never hold the top. A hanger bolt through each into the leg's inside corner pulls the leg tight.
+    if (t.cornerBlocks || t.joinery === 'pocket-screw') {
+      const b = cornerBlock(s, t.apron);
+      out.push({ role: 'block', name: 'Corner block', qty: 4, length: b.length, width: b.height, thick: CB_T, note: `45° both ends; ${fmt(b.back)} on the back face; ${fmt(b.gap)} clear of the leg corner; hanger bolt to the leg`, boxes: [] });
+    }
     const sl = integral ? 1 : 0, tn = integral ? '1" tenons each end' : 'loose tenons (Dominos) each end';
     // Low stretchers to stiffen the legs: tenoned into the legs, centered on them
     const stv = stretchersOf(t);

@@ -11,7 +11,7 @@
 import { cutSize } from './componentMaterial';
 import type { DiningTable } from './furniture';
 import { isBench, movementCoef, stretchersOf, tableStandards } from './furniture';
-import { APRON_SET, APRON_T, tableParts, type TablePart } from './tableParts';
+import { APRON_SET, APRON_T, CB_T, cornerBlock, tableParts, type TablePart } from './tableParts';
 import { fmt } from '../units';
 const fmtIn = (v: number) => fmt(Math.round(v * 16) / 16);
 
@@ -152,6 +152,14 @@ export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance
   const bb = parts.find((p) => p.role === 'breadboard');
   const mv = t.width * movementCoef(t.species) * 4;
   if (bb) add({ kind: 'breadboard', label: 'Breadboard ends on the top', from: 'Top', into: bb.name, count: bb.qty, detail: `Full-width tongue 3/8" × 1-1/2" with three 2" tenons; glued only at the center tenon; pegs through holes elongated ${fmtIn(r16(mv / 2 + 1 / 16))} each way outside the center`, clearance: 0.01, minutesEach: 120 });
+  // Corner blocks: screwed to both aprons, a hanger bolt into the leg
+  const blocks = parts.find((p) => p.role === 'block');
+  if (blocks && legs) {
+    const cb = cornerBlock(legs.width, t.apron);
+    const bolt = Math.ceil((CB_T + cb.gap + Math.min(1.75, 0.6 * legs.width)) * 2) / 2;
+    add({ kind: 'screws', label: 'Corner blocks to the aprons and legs', from: blocks.name, into: `Aprons and ${legs.name.toLowerCase()}`, count: blocks.qty, detail: `Glued and screwed to both aprons, 2 screws each side square to the apron face, counterbored 3/8"; a ${fmtIn(bolt)} hanger bolt through the middle into the leg's inside corner (chamfer the corner 1/2" so it starts square), washer and nut drawn tight after the glue-up`, clearance: 0, minutesEach: 20 });
+    fasteners.push({ name: 'Screws for the corner blocks', qty: 4 * blocks.qty, spec: '#10 × 2" flat head', for: blocks.name }, { name: 'Hanger bolts, washers and nuts', qty: blocks.qty, spec: `5/16-18 × ${fmtIn(bolt)}`, for: blocks.name });
+  }
   // The top held on so it can move
   const top = parts.find((p) => p.role === 'top');
   const aprons = parts.filter((p) => p.role === 'apron');
