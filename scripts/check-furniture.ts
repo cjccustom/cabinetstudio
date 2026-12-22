@@ -155,5 +155,32 @@ const fresh: Project = { ...p0, portal: undefined, contract: undefined, dropbox:
   eq('tenons: the price is unchanged by the tenon length', price(short), price(bench));
 }
 
+// ---- Festool Dominos: sized for the rail, as deep in the leg as the other apron's mortise allows ----
+{
+  const { newTable, tableEstimate } = await import('../src/model/furniture');
+  const { tableParts } = await import('../src/model/tableParts');
+  const { engineer, dominoFor } = await import('../src/model/joinery');
+  // 7/8" rail: 8 mm Domino. Room 0.655" in a 2" leg (2 - 3/4 - (7/8 + 8 mm)/2): 15 mm (0.59") is the deepest
+  // DF 500 setting leaving 1/32"; in a 3" leg, 28 mm. The other half in the rail on the next setting up.
+  eq('domino: 2" leg, 7/8" apron', JSON.stringify(dominoFor(0.875, 0.655)), JSON.stringify({ t: 8, w: 22, length: 40, leg: 15, rail: 25 }));
+  eq('domino: 3" leg, 7/8" apron', JSON.stringify(dominoFor(0.875, 1.655)), JSON.stringify({ t: 8, w: 22, length: 50, leg: 28, rail: 25 }));
+  eq('domino: 3/4" rail takes a 6 mm', dominoFor(0.75, 1)?.t, 6);
+  eq('domino: no room under 12 mm + 1/32"', dominoFor(0.875, 0.45), null);
+  const bench = { ...newTable(), kind: 'bench' as const, use: 'Bench', length: 54, width: 16, height: 18, top: 1.125, legSize: 2, leg: 'square' as const, base: 'legs' as const, apron: 3, stretchers: 'h' as const };
+  const dom = { ...bench, joinery: 'loose-tenon' as const };
+  const e = engineer(dom);
+  const j = (re: RegExp) => e.joints.find((x) => re.test(x.label));
+  eq('domino: no tenons-meet warning', e.checks.some((c) => /tenons meet|No room/.test(c)), false);
+  eq('domino: 3" apron takes two, 15 mm in the leg', j(/Apron, end into/)?.detail.startsWith('2 Festool Dominos 8 × 40 per end: 15 mm deep in the leg'), true);
+  eq('domino: 8 per apron pair', j(/Apron, end into/)?.count, 8);
+  eq('domino: centre stretcher into the 1" end stretcher, 15 mm', /15 mm deep in the end stretcher/.test(j(/Stretcher, center/)?.detail ?? ''), true);
+  const len = (t: typeof bench, n: string) => tableParts(t).find((x) => x.name === n)!.length;
+  eq('domino: aprons stop at the legs (2" shorter than with 1" tenons)', r4(len(bench, 'Apron, end') - len(dom, 'Apron, end')), 2);
+  eq('domino: stretchers too', r4(len(bench, 'Stretcher, end') - len(dom, 'Stretcher, end')), 2);
+  eq('domino: Dominos in the hardware', e.fasteners.filter((f) => f.name === 'Festool Dominos').reduce((a, f) => a + f.qty, 0), 8 + 8 + 4 + 2);
+  const price = (t: typeof bench) => { const x = tableEstimate(t, fresh); return JSON.stringify([x.hours, x.materials, x.bf]); };
+  eq('domino: the price is unchanged by the joinery choice', price(dom), price(bench));
+}
+
 console.log(`check:furniture ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

@@ -1052,3 +1052,18 @@ branch; the owner picks the bench tenon fix (mitred ends or 5/8" tenons).
   check:pricing-version 41, `npm test`, check:compat all pass.
 
 Next: owner confirms 9/16" bench tenons (chose 5/8" before the mortise overlap was found); Codex verifies the stock list.
+
+## 2026-12-22 — Festool Domino loose tenons
+
+- `src/model/joinery.ts`: `dominoFor(railThick, roomInLeg)` sizes a Festool Domino (DF 500) for a rail: thickness
+  about a third of the rail, the deepest DF 500 depth setting that stays 1/32" clear of the other apron's mortise
+  (or leaves a 1/4" wall), the rest in the rail end. Loose-tenon joints name the Domino, the depths and the count
+  (two stacked where they fit), and list the Dominos as hardware. Warns when there is no room.
+- `src/model/tableParts.ts`: rails joined by loose tenons, dowels or screws butt the legs (no tenon allowance).
+- `src/model/furniture.ts`: the estimate prices the lumber as drawn at sale (1" tenons), so the joinery
+  choice never changes a price.
+- `src/drawings/furnitureEng.ts`: the rail-into-leg detail draws the Domino at its depths.
+- `scripts/check-furniture.ts`: 12 Domino tests (fictional bench). check:furniture 58, engineering 35,
+  pricing-version 41, drawings 46, costs 43, construction 56, shop-drawing 33, `npm test`, compat pass.
+
+Next: Codex verifies the stock list and the Domino joinery; owner confirms the Domino sizes.

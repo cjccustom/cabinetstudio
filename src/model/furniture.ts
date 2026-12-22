@@ -254,8 +254,10 @@ export interface TableMaterial { label: string; cost: number; detail: string; mi
 
 /** Hours and materials for one table. Lumber is priced from the table's own $/BF or the job's species price. */
 export function tableEstimate(t: DiningTable, p: Project): { hours: TableLine[]; materials: TableMaterial[]; bf: number } {
-  // The tenon length is a shop choice: priced as drawn when the piece was sold
+  // How the rails join the legs (tenon length, loose tenons) is a shop choice: the lumber is priced as drawn when
+  // the piece was sold, with 1" tenons on every rail
   t = { ...t, tenonLength: undefined };
+  const lumber: DiningTable = { ...t, joinery: undefined };
   const s = tableStandards;
   const area = sqft(t);
   const hours: TableLine[] = [
@@ -312,7 +314,7 @@ export function tableEstimate(t: DiningTable, p: Project): { hours: TableLine[];
   // (A grain choice alone changes no quantities: the calculation stays as it was)
   // Version 2 of the table's lumber (CS-633, owner-approved per job) uses the same components; a metal base's wooden top is priced from its parts too
   const byComponent = hasSpeciesChoices(t.components) || p.quote?.calc?.tableMaterials === 2 ? (() => {
-    const eng = engineer(t);
+    const eng = engineer(lumber);
     const waste = eng.bf.rough ? eng.bf.withWaste / eng.bf.rough : 1.15;
     const priceOf = (sp: string) => (sp === t.species && t.pricePerBF) || amPerBF(sp)?.perBF || p.speciesPrices?.[sp] || 0;
     const solids = eng.components.filter((c) => c.bfEach > 0 && c.role !== 'metal' && c.role !== 'cushion');
@@ -323,7 +325,7 @@ export function tableEstimate(t: DiningTable, p: Project): { hours: TableLine[];
     });
   })() : null;
   // A&M's surfaced boards by the lineal foot, part by part, unless a $/BF price is typed for the table
-  const stock = tableStock(t);
+  const stock = tableStock(lumber);
   const own = t.pricePerBF || 0;
   const amLine: TableMaterial | null = !own && !stock.missing
     ? { label: `${t.species} lumber (A&M)`, cost: stock.lines.reduce((x, l) => x + l.cost, 0), detail: stock.lines.map((l) => `${l.part}: ${Math.ceil(l.lf)} lf of ${l.board} at $${l.perLF.toFixed(2)}`).join('; ') }

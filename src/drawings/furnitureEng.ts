@@ -6,8 +6,8 @@
 // cut list and the price.
 import type { DiningTable } from '../model/furniture';
 import { tableParts, type TablePart } from '../model/tableParts';
-import { componentOutlines, engineer, panelGap, tenonThickness, type Engineering } from '../model/joinery';
-import { APRON_T } from '../model/tableParts';
+import { componentOutlines, dominoFor, engineer, panelGap, tenonThickness, type Engineering } from '../model/joinery';
+import { APRON_SET, APRON_T } from '../model/tableParts';
 import { tableViews } from './tableViews';
 import { furnitureIso } from './furnitureIso';
 import { drawingCss } from './draw';
@@ -56,13 +56,15 @@ export function joineryDetails(t: DiningTable, e: Engineering): { title: string;
     const w = 380, ox = 30, oy = 30, h = oy + leg * S + 56;
     const legPx = leg * S, aT = APRON_T * S, set = 0.75 * S;
     const ten = kind === 'dowel' ? 1.0625 * S : 1 * S;
+    const dm = kind === 'loose-tenon' ? dominoFor(APRON_T, leg - (APRON_SET + (APRON_T + (dominoFor(APRON_T, 9)?.t ?? 8) / 25.4) / 2)) : null;
     const body = `<rect x="${ox}" y="${oy}" width="${legPx}" height="${legPx}" fill="#efe4d0" stroke="#222"/>
 <rect x="${ox + legPx}" y="${oy + set}" width="${w - ox - legPx - 10}" height="${aT}" fill="#f6efe3" stroke="#222"/>
 ${kind === 'dowel' ? `<rect x="${ox + legPx - ten}" y="${oy + set + aT / 2 - 0.1875 * S}" width="${ten * 2}" height="${0.375 * S}" fill="#d8c3a0" stroke="#222" stroke-dasharray="3 2"/>`
-    : `<rect x="${ox + legPx - ten}" y="${oy + set + (aT - tt * S) / 2}" width="${ten + (kind === 'loose-tenon' ? ten : 0)}" height="${tt * S}" fill="#d8c3a0" stroke="#222"/>`}
+    : dm ? `<rect x="${ox + legPx - dm.leg / 25.4 * S}" y="${oy + set + (aT - dm.t / 25.4 * S) / 2}" width="${(dm.leg + dm.rail) / 25.4 * S}" height="${dm.t / 25.4 * S}" rx="2" fill="#d8c3a0" stroke="#222"/>`
+    : `<rect x="${ox + legPx - ten}" y="${oy + set + (aT - tt * S) / 2}" width="${ten}" height="${tt * S}" fill="#d8c3a0" stroke="#222"/>`}
 <text x="${ox + legPx / 2}" y="${oy + legPx + 16}" text-anchor="middle">Leg ${fi(leg)} sq.</text>
 <text x="${ox + legPx + 8}" y="${oy + set - 6}">Apron ${fi(APRON_T)}, set back ${fi(0.75)}</text>
-<text x="${ox}" y="${h - 10}">${kind === 'mortise-tenon' ? `Tenon ${fi(tt)} × ${fi(1)}; mortise ${fi(1 + 1 / 16)} deep; snug (0.005")` : kind === 'loose-tenon' ? 'Loose tenon 10 × 50 mm; 1" deep each side' : '3/8" × 2" dowels, holes 1-1/16" each side'}</text>`;
+<text x="${ox}" y="${h - 10}">${kind === 'mortise-tenon' ? `Tenon ${fi(tt)} × ${fi(1)}; mortise ${fi(1 + 1 / 16)} deep; snug (0.005")` : kind === 'loose-tenon' ? (dm ? `Festool Domino ${dm.t} × ${dm.length}: ${dm.leg} mm into the leg, ${dm.rail} mm into the apron` : 'No room for a Domino where the aprons meet: stagger them') : '3/8" × 2" dowels, holes 1-1/16" each side'}</text>`;
     out.push({ title: `Rail into leg: ${kind === 'mortise-tenon' ? 'mortise and tenon' : kind === 'loose-tenon' ? 'loose tenon' : 'dowels'} (plan section, about half size)`, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="Helvetica, Arial, sans-serif" font-size="10">${body}</svg>`, note: e.joints.find((j) => /into the legs/.test(j.label))?.detail ?? '' });
   }
   if (!t.metal) {

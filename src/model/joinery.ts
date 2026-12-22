@@ -11,7 +11,7 @@
 import { cutSize } from './componentMaterial';
 import type { DiningTable } from './furniture';
 import { isBench, movementCoef, stretchersOf, tableStandards } from './furniture';
-import { APRON_T, tableParts, type TablePart } from './tableParts';
+import { APRON_SET, APRON_T, tableParts, type TablePart } from './tableParts';
 import { fmt } from '../units';
 const fmtIn = (v: number) => fmt(Math.round(v * 16) / 16);
 
@@ -60,6 +60,28 @@ const r16 = (v: number) => Math.round(v * 16) / 16;
 /** A tenon a third of the stock's thickness, to the nearest 1/16", at least 1/4". */
 export const tenonThickness = (stock: number) => Math.max(0.25, r16(stock / 3));
 
+
+/**
+ * Festool Domino loose tenons (DF 500): the size for the rail's thickness (about a third of it), the depth
+ * into the leg (the deepest DF 500 setting that stays clear of the mortise coming in from the other face,
+ * or of the far face), and the rest of the Domino's length in the rail end.
+ */
+export const DOMINO_DEPTHS = [12, 15, 20, 25, 28] as const;
+const DOMINOS: { t: number; w: number; lengths: number[] }[] = [
+  { t: 5, w: 19, lengths: [30] }, { t: 6, w: 20, lengths: [40] }, { t: 8, w: 22, lengths: [40, 50] }, { t: 10, w: 24, lengths: [50] },
+];
+export function dominoFor(railThick: number, roomInLeg: number): { t: number; w: number; length: number; leg: number; rail: number } | null {
+  const mm = railThick * 25.4;
+  const d = mm >= 28 ? DOMINOS[3] : mm >= 22 ? DOMINOS[2] : mm >= 18 ? DOMINOS[1] : DOMINOS[0];
+  // Into the leg: the deepest setting that leaves 1/32" before the other mortise (or the far face)
+  const leg = [...DOMINO_DEPTHS].reverse().find((x) => x / 25.4 <= roomInLeg - 1 / 32);
+  if (!leg) return null;
+  // The longest Domino whose other half fits the deepest setting in the rail end
+  const length = [...d.lengths].reverse().find((L) => L - leg <= 28) ?? d.lengths[0];
+  const rail = DOMINO_DEPTHS.find((x) => x >= length - leg) ?? 28;
+  return { t: d.t, w: d.w, length, leg, rail };
+}
+
 /** Everything about how the piece goes together. */
 export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance): Engineering {
   const parts = tableParts(t).filter((p) => p.role !== 'cushion' && p.role !== 'metal');
@@ -85,8 +107,18 @@ export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance
       const len = r.role === 'apron' ? (t.tenonLength ?? 1) : 1, w = Math.max(0.75, height - (r.role === 'apron' ? 0.75 : 0.5));
       add({ kind, label: `${r.name} into the legs`, from: r.name, into: legs!.name, count: ends, detail: `Tenon ${fmtIn(tt)} thick × ${fmtIn(w)} wide × ${fmtIn(len)} long${r.role === 'apron' ? ', with a 3/8" haunch at the top' : ''}; mortise ${fmtIn(len + 1 / 16)} deep`, clearance: 0.005, minutesEach: 18 });
     } else if (kind === 'loose-tenon') {
-      const n = height >= 4.5 ? 2 : 1;
-      add({ kind, label: `${r.name} into the legs`, from: r.name, into: legs!.name, count: ends * n, detail: `${n} loose tenon${n > 1 ? 's' : ''} per end, 10 × 50 mm (about 3/8" × 2"), mortises 1" deep each side`, clearance: 0.005, minutesEach: 6 });
+      // Aprons meet another apron's mortise inside the leg; stretchers are offset so theirs don't meet, and the
+      // centre stretcher of an H goes into the side of an end stretcher
+      const host = /center/i.test(r.name) ? (rails.find((x) => /Stretcher, end/.test(x.name))?.thick ?? r.thick) : legs!.width;
+      const room = r.role === 'apron' ? legs!.width - (APRON_SET + (APRON_T + dominoFor(r.thick, 9)!.t / 25.4) / 2) : host - 0.25 + 1 / 32;
+      const dm = dominoFor(r.thick, room);
+      // Two stacked when they fit with 10 mm between and 8 mm to each edge
+      const n = dm && 2 * dm.w + 10 + 16 <= height * 25.4 ? 2 : 1;
+      if (!dm) checks.push(`No room for a Domino in ${r.name.toLowerCase()} where it meets the other mortise: stagger them in height or use dowels.`);
+      else {
+        add({ kind, label: `${r.name} into the ${/center/i.test(r.name) ? 'end stretchers' : 'legs'}`, from: r.name, into: /center/i.test(r.name) ? 'Stretcher, end' : legs!.name, count: ends * n, detail: `${n} Festool Domino${n > 1 ? 's' : ''} ${dm.t} × ${dm.length} per end: ${dm.leg} mm deep in the ${/center/i.test(r.name) ? 'end stretcher' : 'leg'} (tight setting), ${dm.rail} mm in the rail end (middle setting, for alignment); DF 500`, clearance: 0.005, minutesEach: 6 });
+        fasteners.push({ name: 'Festool Dominos', qty: ends * n, spec: `${dm.t} × ${dm.length} mm`, for: r.name });
+      }
     } else if (kind === 'pocket-screw') {
       const n = height >= 4 ? 2 : 1;
       add({ kind, label: `${r.name} into the legs`, from: r.name, into: legs!.name, count: ends * n, detail: `${n} pocket screw${n > 1 ? 's' : ''} per end from the inside face, glued; a corner block screwed across each inside corner`, clearance: 0.01, minutesEach: 3 });
