@@ -1,6 +1,8 @@
 // Phase 4: alternative pricing, released versus on-screen design, assemblies after single edits,
 // materials after a resize; then the business, money, portal, procurement and scheduling records as
 // they're added. Sample kitchen and synthetic records only.   npm run check:phase4
+import { solidStockPlan } from '../src/model/solidStock';
+import { sameSupplier } from '../src/model/solidStockUse';
 import { sampleProject } from '../src/model/defaults';
 import { normalize } from '../src/store';
 import { addAlt, altTabs, switchAlt } from '../src/model/alternatives';
@@ -183,7 +185,17 @@ export const base = () => normalize(sampleProject());
 {
   const p = base();
   const reqs = requirements(p, 1);
-  eq('G5 what the design needs, supplier by supplier', ['Eagle Woodworking', 'Woodworker Express', 'Sheet goods', 'Face frame lumber'].every((x) => reqs.some((r) => r.supplier === x)), true);
+  eq('G5 what the design needs, supplier by supplier', ['Eagle Woodworking', 'Woodworker Express', 'Sheet goods', 'Solid lumber'].every((x) => reqs.some((r) => r.supplier === x)), true);
+  // Solid lumber is the cutting plan's boards (CS-663): a line per size and length, over every width stocked, matching the plan
+  {
+    const lum = reqs.find((r) => r.supplier === 'Solid lumber')!;
+    const plan = solidStockPlan(p);
+    const want = plan.purchase.filter((l) => l.kind !== 'inventory');
+    eq('G5 solid lumber: a line per board size and length in the cutting plan', lum.items.length, want.length);
+    eq('G5 solid lumber: the board count is the plan\'s (spares included)', lum.items.reduce((t, i) => t + i.qty, 0), plan.totals.purchase.boards);
+    eq('G5 solid lumber: counted in boards', lum.items.every((i) => i.unit === 'boards'), true);
+    eq('G5 an older job\'s "Face frame lumber" record stands for the solid lumber (no second record)', sameSupplier('Face frame lumber', 'Solid lumber') && !sameSupplier('Sheet goods', 'Solid lumber'), true);
+  }
   eq('G5 each record carries the job and the design it came from', reqs.every((r) => r.jobKey && r.fingerprint === designFingerprint(p) && r.status === 'draft'), true);
   const hw = reqs.find((r) => r.supplier === 'Woodworker Express')!;
   const conf = hw.items.map((i, k) => ({ key: i.key, desc: i.desc, qty: k === 0 ? i.qty - 2 : i.qty, cost: i.estCost + 1 }));

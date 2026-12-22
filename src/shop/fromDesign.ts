@@ -8,7 +8,7 @@ import { fmt } from '../units';
 import { moldingOrder, profileLabel, supplierName } from '../model/moldings';
 import { optimize } from '../model/optimizer';
 import { cutStock, defaultCutlist, optimizerParts } from '../model/cutlist';
-import { faceFrameNeeds, ffStockOf, faceFramePieces, otherSpecies, stockFor } from '../model/faceframe';
+import { boardText, boardsToBuy, jobSolidStock } from '../model/solidStockUse';
 import { panelOrder } from '../model/panels';
 import { bracketCount, bracketLength, bracketProduct } from '../model/floatingShelf';
 import { doorOrder } from '../model/doorOrder';
@@ -55,10 +55,9 @@ export function starterTodos(p: Project): string[] {
   const data = p.cutlist ?? defaultCutlist(p);
   const sheets = optimize(optimizerParts(p, data), cutStock(p, data), data.options).filter((m) => m.sheets.length);
   if (sheets.length) out.push(`Buy sheet goods: ${sheets.map((m) => `${m.sheets.length} × ${m.material}`).join(', ')}`);
-  const ffs = ffStockOf(p);
-  const ff = faceFrameNeeds(faceFramePieces(p), ffs);
-  if (ff.groups.length) out.push(ffs.pricePerLF ? `Buy face frame lumber: ${ff.boards.length} × ${ffs.species.replace(/,.*$/, '').toLowerCase()} ${ffs.board} at ${Math.round(ffs.boardLength / 12)}' (${Math.ceil(ff.buyLF)} lf with waste)` : `Buy face frame lumber: about ${Math.ceil(ff.buyBF)} BF ${ffs.species}`);
-  for (const sp of otherSpecies(p)) out.push(`Buy ${sp.toLowerCase()}: about ${Math.ceil(faceFrameNeeds(faceFramePieces(p, sp), stockFor(p, sp)).buyBF)} BF for pilasters`);
+  // Solid lumber from the cutting plan: every board, by size and length, over every width stocked
+  const plan = jobSolidStock(p), buy = boardsToBuy(plan);
+  if (buy.length) out.push(`Buy solid lumber: ${buy.map((l) => `${l.count} × ${boardText(l)}`).join('; ')} (${plan.totals.purchase.boards} boards, ${Math.round(plan.totals.purchase.lf)} lf, spares included; check each board's clear width on the cutting plan)`);
   const molds = moldingOrder(p);
   for (const sup of ['am', 'brosco'] as const) {
     const mine = molds.filter((m) => m.supplier === sup);

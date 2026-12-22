@@ -1100,3 +1100,97 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
   its clearance, the centre stretcher into an end stretcher dimensioned, and a Domino schedule.
 - Solid stock: one spare button blank per job. check:furniture 81, check:solid-stock 58; engineering,
   pricing-version, drawings, costs, construction, shop-drawing, `npm test`, compat pass.
+
+## 2026-12-15 — Solid stock requirements, optimizer and cutting plan (CS-663)
+
+- **Branch `feature/solid-stock`, off `release/desktop-stage-a`.** The RC3 candidate is unchanged. No pricing, calculation version, shop output or customer project is changed. Nothing is merged or deployed.
+- **New files:**
+  - `src/model/solidStock.ts`: requirements, glue-ups and laminations, optimizer, outputs A–E, `verifyPlan`;
+  - `src/model/solidStockReport.ts`: printable plan with SVG boards, CSV, comparison with the old calculation;
+  - `scripts/check-solid-stock.ts`;
+  - `docs/development/integration/CLAUDE-SOLID-STOCK.md`.
+- **Changed files:** `package.json` (`check:solid-stock`), `docs/development/ISSUE-REGISTER.md` (CS-663).
+- **Tests:** `npm run check:solid-stock` 50 passed, 0 failed; `npm test` all model checks passed; `npx tsc --noEmit -p .` clean.
+- **Root cause on the pilot job (issued list, unchanged since `1f2f6b1`):** 834 LF recommended, against 334 LF in the new plan for the same parts. Measured per cause in the integration doc. 49 pieces wider than a 1x6 were silently planned on 1x6s.
+- **Private, not committed:** the next job's review package (shop drawings, table and bench engineering, solid-stock plan with cutting diagrams, CSV) and the pilot job's comparison. They are in the session scratchpad, marked not released for manufacturing.
+- **Owner decisions:**
+  - the defect spare %;
+  - the next job's table top: 1-1/8" as priced, or 1-1/4" as drawn;
+  - laminated legs, or 12/4 and 8/4 rough;
+  - whether coffer stock is bought prepped;
+  - the pilot job's actual purchased and remaining lumber.
+- **Next:**
+  1. Codex independently verifies the plan per the integration doc.
+  2. Then, with approval and a regression gate, procurement and the shop packet use the new plan.
+  3. The bench tenon check gets resolved before release.
+
+## 2026-12-19 — Owner decisions on the next job's furniture; bookcase seam design in discussion
+
+- **Table top:** made from 1-1/4 surfaced stock and finished at about 1-1/8", as priced. The drawn 1-1/4" top is not used. **Legs:** glued up from 1-5/8 with a visible seam. The private plan was rerun on a private copy with the top at 1-1/8": the top now comes from 1-1/4 stock and still verifies.
+- **Bookcases (proposed to the owner, not modeled yet):**
+  - 1/2" × 1-1/2" fillet strips over seams between cases that stand 1/4" apart, with 1-1/2" of face frame showing either side. Interior stiles 2-1/8".
+  - Scribed fillets at the walls, about 1/2" off each wall. Wall stiles 2-1/2".
+  - A 3/4" sub-crown with the fillet profile on its bottom edge; profiles no deeper than 1/4".
+  - The back extended 2" above the case instead of 3", so the case can be tipped up on the counter under the ceiling.
+- **App gaps found:** the seam cover has no profile and no wall version, and a back extended above the case isn't modeled.
+- **Next:** the owner confirms the layout. Then it is modeled on a private copy with drawings, and the app gets those parts on a branch after RC3.
+
+## 2026-12-22 — CS-663: the solid stock plan drives the buying and cutting documents; the quote is unchanged
+
+- **Owner decision:** connect the multi-width optimizer to the cut list and leave the quote alone.
+- **What uses the plan now:**
+  - Cut lists: "Solid stock: what to buy", then a cutting diagram and cut order for every planned board.
+  - The job materials sheet's solid stock rows.
+  - The purchase list, as a "Solid lumber" record with one line per board size and length. An existing job's "Face frame lumber" record counts as that record, so no second one is drafted.
+  - The shop checklist's buy line.
+  - The Face Frames tab: a "Cutting plan" section and a "To buy" board list.
+- **Unchanged:** `quote.ts` and `faceframe.ts`. The Face Frames tab's single-width tables and totals stay, labelled "Quote basis".
+- **Changed files:**
+  - new `src/model/solidStockUse.ts`;
+  - `src/model/procurement.ts`, `src/shop/fromDesign.ts`, `src/drawings/packet.ts`;
+  - `src/ui/FaceFrames.tsx`, `src/ui/JobBusiness.tsx`, `src/styles.css`;
+  - tests: `scripts/check-phase4.ts`, `scripts/check-model.ts`.
+- **Tests, all passing:**
+  - `npm test` (all model checks);
+  - check:phase4 97, phase5 76, phase6 54;
+  - check:solid-stock 58, costs 43, pricing-version 41, shop-drawing 33, construction 56, drawings 45, release 41, business 97, job-costing 30;
+  - check:compat, 0 failures;
+  - `tsc` clean.
+- **Browser check:** the sample kitchen's Face Frames tab in the preview build shows 5 boards, 50 lf, with diagrams and no page errors.
+- **Not done:** the full browser suites. Not merged.
+- **Next:**
+  1. Codex verifies this integration together with the plan.
+  2. Merge only with approval, after the RC3 gate.
+  3. The next job's lower fillet size and hinge are the owner's decision; nothing is changed in the design.
+
+## 2026-12-22 — Next job: the owner adopted a new lower cabinet layout (private, design only)
+
+- **Lowers:**
+  - 1-1/4" overlay doors on Compact 39C hinges;
+  - cases butted, with no lower fillets;
+  - interior lowers 1/4" wider, so each lower seam sits under an upper seam;
+  - end stiles 2-1/2" plus a scribe extension to the wall;
+  - the countertop's manual end overhangs removed, since the stiles now reach the wall.
+- **Uppers:** unchanged.
+- **Private copy:** the design copy and review package were regenerated; they stay private. Combined source is `5f0ca6a` + `fc400f9`.
+- **App checks:** no design or hardware issues; the existing hinge restrictors at the wall ends remain. The solid stock plan verifies clean. The quote and the accepted price are unchanged.
+- **Next:**
+  - Codex verifies the stock list against this design.
+  - The owner enters the change in the job in the app; nothing was written to the real project.
+  - Manufacturing and ordering stay on hold.
+
+## 2026-12-22 — Codex independently verified the next job's stock list (adopted lower layout)
+
+- **Verified inputs:** `5f0ca6a` + `fc400f9`; `de3b44b` changes docs only. The private design hash matches.
+- **Result:**
+  - purchase list passed: 22 boards, 236 LF, 170.83 nominal BF; cutting stock 20 / 220 / 159.50, plus 2 spares;
+  - all 116 placements checked by hand;
+  - lower layout, counter length and joinery checks passed.
+- **Status:** lumber orders and manufacturing remain on hold. The private review pages carry the hold, the yard check and the remaining conditions:
+  - dry-fit the furniture hardware;
+  - check the real 39C door swing, with the restrictors;
+  - confirm the layout in the live job;
+  - take two site measurements;
+  - get drawing version 2 approved.
+- **Noted, not changed:** the printed fraction rounds 3-17/32 to 3-9/16 (sixteenths). Describe the exact model value. Any change to the app's rounding is a separate decision.
+- **Next:** the owner's yard check and the conditions above. No orders, substitutions, release or live changes without the owner's approval.

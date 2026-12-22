@@ -1233,3 +1233,16 @@ details.consult[open] > summary::before { content: '▾ '; }
 .scan-apply input { width: 100%; min-width: 80px; font-size: 12px; }
 .scan-apply .ok-text { color: var(--ok, #15803d); font-size: 12px; }
 .site-new { margin-top: 10px; }
+
+/* Solid stock cutting plan (CS-663): board diagrams from boardSvg */
+.ss-board { margin: 10px 0 14px; }
+.ss-board p { margin: 0 0 4px; }
+.ss-svg { overflow-x: auto; }
+.ss-svg svg { max-width: 100%; height: auto; }
+.ss-svg .part { fill: #dbe7f5; stroke: #3d6fa8; stroke-width: .8; }
+.ss-svg .offcut { fill: #d8efd9; stroke: #3f8a46; stroke-width: .6; stroke-dasharray: 3 2; }
+.ss-svg .waste { fill: #f1f1f1; stroke: #1d1d1f; stroke-width: .8; }
+.ss-svg .trim { fill: #c9c9c9; }
+.ss-svg .lbl { font-size: 9px; fill: #1d1d1f; }
+.ss-svg .grain { stroke: #5f6368; fill: none; stroke-width: 1; }
+.ss-board ol { margin: 4px 0 0 18px; padding: 0; }

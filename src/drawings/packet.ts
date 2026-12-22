@@ -7,9 +7,10 @@ import type { Cabinet, Project } from '../model/types';
 import { fmt } from '../units';
 import { cutStock, defaultCutlist, optimizerParts } from '../model/cutlist';
 import { optimize, type MaterialResult, type SheetLayout } from '../model/optimizer';
-import { faceFrameNeeds, faceFramePieces, ffStockOf, otherSpecies, stockFor, type FaceFrameResult } from '../model/faceframe';
+import { boardsToBuy, feetOf, jobSolidStock } from '../model/solidStockUse';
+import { boardSvg, clearNeeds, cutSequence } from '../model/solidStockReport';
 import { labelPages, partLabels, type LabelFormat } from './labels';
-import { drawingsOf, packetSheet, pageTable, sheetArea, sheetCss, sheetEsc as esc, sheetHtml as html, shopGroups, shopSet, type DrawingSettings, type Sheet, type TRow, papers } from './sheets';
+import { drawingsOf, packetSheet, sheetArea, sheetCss, sheetEsc as esc, sheetHtml as html, shopGroups, shopSet, type DrawingSettings, type Sheet, papers } from './sheets';
 import { faceFrameView, partRows, partsOf } from './views';
 import { inView, scaleName, type Frame } from './draw';
 import { eff } from '../model/parts';
@@ -81,43 +82,58 @@ function cutSheets(p: Project, s: DrawingSettings, sheets: Sheet[], results: Mat
 
 /* ---------- Face frame and solid stock cut list ---------- */
 
-function ffListHtml(title: string, stockLabel: string, r: FaceFrameResult, ripAllowance: number, lengthAllowance: number): string {
-  const groups = r.groups.map((g) => `<tr><td><b>${fmt(g.width)}</b></td><td>${fmt(g.ripWidth)}</td><td>${g.pieces.map((x) => `${x.qty} @ ${fmt(x.length)} <span class="small">(${esc(x.cabinets.join(', '))}: ${esc(x.names.join(', ').toLowerCase())})</span>`).join('<br>')}</td></tr>`).join('');
-  const boards = r.boards.map((b, i) => `<tr><td>${i + 1}</td><td>${fmt(b.length)}</td><td>${b.strips.map((w) => fmt(w)).join(' + ')}</td></tr>`).join('');
-  return `<h2>${esc(title)}</h2><p>${esc(stockLabel)}. Buy: ${r.byLength.map((x) => `${x.count} at ${fmt(x.length)}`).join(', ')}${r.buyLF ? ` (${Math.ceil(r.buyLF)} lineal ft)` : ''}${r.buyBF ? `, about ${Math.ceil(r.buyBF)} BF` : ''}, waste included.</p>
-    ${r.tooLong.length ? `<p><b>Too long for any stocked board:</b> ${r.tooLong.map((x) => `${esc(x.cabinet)} ${esc(x.name)} ${fmt(x.length)}`).join(', ')}. Splice behind a rail or order long stock.</p>` : ''}
-    <h3>1. Pieces by finished width</h3><table class="parts"><thead><tr><th>Finished width</th><th>Rip to</th><th>Pieces (finished lengths)</th></tr></thead><tbody>${groups}</tbody></table>
-    <p class="small">Rip ${fmt(ripAllowance)} wide of finished, then joint or plane to width. Crosscut ${fmt(lengthAllowance)} long, then trim square to the finished length at assembly.</p>
-    <h3>2. Rip the boards into strips</h3><table class="parts"><thead><tr><th>Board</th><th>Length</th><th>Strips (rip widths)</th></tr></thead><tbody>${boards}</tbody></table>`;
-}
-/** Step 3, crosscutting each strip: rows for a table that can run onto more sheets. */
-function crosscutRows(r: FaceFrameResult, lengthAllowance: number): TRow[] {
-  return r.groups.flatMap((g) => g.strips.map((st, i) => {
-    const pcs = st.pieces.map((x) => fmt(x - lengthAllowance)).join(', ');
-    return { html: `<tr><td>${fmt(g.width)}</td><td>${i + 1}</td><td>${fmt(st.length)}</td><td>${pcs}</td></tr>`, text: ['', '', '', pcs] };
-  }));
+/** A board's cutting diagram for paper: plain fills (no theme variables), as wide as the column. */
+function boardSvgPrint(svg: string): string {
+  const paint: Record<string, string> = {
+    part: 'fill="#dbe7f5" stroke="#3d6fa8" stroke-width=".8"', offcut: 'fill="#d8efd9" stroke="#3f8a46" stroke-width=".6" stroke-dasharray="3 2"',
+    waste: 'fill="#f1f1f1" stroke="#1d1d1f" stroke-width=".8"', trim: 'fill="#c9c9c9"', lbl: 'font-size="9" fill="#1d1d1f"', grain: 'stroke="#5f6368" fill="none" stroke-width="1"',
+  };
+  return svg.replace(/class="(\w+)"/g, (m, c: string) => paint[c] ?? m).replace(/^<svg ([^>]*?) width="[\d.]+" height="[\d.]+"/, '<svg $1 style="width:100%;height:auto;display:block"');
 }
 
-function ffCutSheets(p: Project, s: DrawingSettings, sheets: Sheet[], pre = 'S'): Sheet[] {
+/**
+ * The solid stock cut list (CS-663): what to buy, board by board over every width the supplier stocks,
+ * then each board's cutting diagram and the order to cut it. One plan for every species on the job.
+ */
+function solidCutSheets(p: Project, s: DrawingSettings, sheets: Sheet[], pre = 'S'): Sheet[] {
+  const plan = jobSolidStock(p);
+  const boards = plan.groups.flatMap((g) => g.boards);
+  if (!boards.length) return [];
   const A = sheetArea(s.paper);
   const fs = s.paper === 'tabloid' ? 0.085 : 0.09;
   const out: Sheet[] = [];
-  const main = ffStockOf(p);
-  const lists: { title: string; label: string; r: FaceFrameResult; st: typeof main }[] = [];
-  const mine = faceFramePieces(p);
-  if (mine.length) lists.push({ title: `Face frame and solid stock: ${main.species.replace(/,.*$/, '')}`, label: `${main.species}${main.board ? `, ${main.board} boards` : ''} from ${main.supplier}`, r: faceFrameNeeds(mine, main), st: main });
-  for (const sp of otherSpecies(p)) {
-    const st = stockFor(p, sp);
-    const ps = faceFramePieces(p, sp);
-    if (ps.length) lists.push({ title: `Solid stock: ${sp}`, label: `${st.species}${st.board ? `, ${st.board} boards` : ''}`, r: faceFrameNeeds(ps, st), st });
+  const st = plan.settings;
+  const buy = plan.purchase.map((l) => `<tr><td>${esc(l.species)}</td><td>${esc(l.size)}${l.kind === 'inventory' ? ' (in the shop)' : l.kind === 'rough' ? ' (rough)' : ''}</td><td>${feetOf(l.l)}</td><td><b>${l.count}</b></td><td>${Math.round(l.lf)}</td><td>${l.bf.toFixed(1)}</td></tr>`).join('');
+  const t = plan.totals.purchase;
+  const spares = plan.spares.reduce((n, l) => n + l.count, 0);
+  const warn = [...plan.unmakeable.map((u) => `${u.label}: ${u.why}`), ...plan.warnings].map((w) => `<li>${esc(w)}</li>`).join('');
+  const first = num([...sheets, ...out], pre);
+  out.push(packetSheet(p, s, first, 'Solid stock: what to buy', 'No scale', html({ x: A.x, y: A.y, w: A.w, h: A.h }, `<h2>Solid stock: what to buy</h2>
+<p>Every solid part on the job (face frames, fillets, tops, caps and the furniture), planned board by board over every width the supplier stocks.
+${t.boards} boards, ${Math.round(t.lf)} lineal ft, ${t.bf.toFixed(1)} BF (nominal), including ${spares} spare board${spares === 1 ? '' : 's'} for defects; ${Math.round(plan.totals.yield * 100)}% of the planned boards' area is used.</p>
+<table class="parts"><thead><tr><th>Species</th><th>Size</th><th>Length</th><th>Boards</th><th>Lineal ft</th><th>BF</th></tr></thead><tbody>${buy}</tbody></table>
+${warn ? `<h3>Check before buying</h3><ul>${warn}</ul>` : ''}
+<p class="small">The cutting diagrams follow, one per planned board (spares aren't drawn). Each states the clear width its cuts need and the longest piece on it, so a board that has to be one continuous length is told apart from one shorter boards could supply. Allowances: ${fmt(st.endTrim)} trimmed off each end; rip widths include ${fmt(st.joint)} to joint the sawn edge; furniture parts ${fmt(st.furnitureLengthAllowance)} long, cabinet parts ${fmt(st.lengthAllowance)} long; glue-ups ${fmt(st.panelWidth)} wide and ${fmt(st.panelLength)} long before trimming. This list is for buying and cutting; the quote is worked out separately.</p>`, fs)));
+  // Boards, as many to a sheet as fit: each its diagram (as wide as the column) and its cut sequence
+  const perLine = A.w / (fs * 0.5);
+  const blocks = boards.map((b) => {
+    const svg = boardSvg(b, st);
+    const m = /viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/.exec(svg);
+    const ratio = m ? +m[2] / +m[1] : 0.1;
+    const seq = cutSequence(b, st);
+    const h = fs * 1.8 + A.w * ratio + seq.reduce((n, x) => n + Math.ceil(x.length / perLine), 0) * fs * 1.3 + fs * 1.2;
+    const htmlB = `<div style="break-inside:avoid;margin-bottom:${fs * 0.6}in"><p><b>Board ${b.n}</b>: ${esc(b.species)} ${esc(b.size)}, ${feetOf(b.l)}${b.kind === 'inventory' ? ' (shop inventory)' : ''}. <span class="small">${esc(clearNeeds(b, st))}</span></p>${boardSvgPrint(svg)}<ol class="small" style="margin:2px 0 0 14px;padding:0">${seq.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>`;
+    return { h, html: htmlB };
+  });
+  const pages: string[][] = [[]];
+  let room = A.h - fs * 3;
+  for (const bl of blocks) {
+    if (bl.h > room && pages[pages.length - 1].length) { pages.push([]); room = A.h - fs * 3; }
+    pages[pages.length - 1].push(bl.html);
+    room -= bl.h;
   }
-  for (const l of lists) {
-    const first = num([...sheets, ...out], pre);
-    out.push(packetSheet(p, s, first, l.title, 'No scale', html({ x: A.x, y: A.y, w: A.w, h: A.h }, ffListHtml(l.title, l.label, l.r, l.st.ripAllowance, l.st.lengthAllowance) + '<p class="small">Step 3 (crosscutting) on the next sheet.</p>', fs)));
-    const pages = pageTable('<tr><th>Width</th><th>Strip</th><th>Length</th><th>Pieces off it (finished lengths, plus the crosscut allowance)</th></tr>', crosscutRows(l.r, l.st.lengthAllowance), A.w, fs, A.h - 0.5, A.h - 0.5);
-    pages.forEach((pg, i) => out.push(packetSheet(p, s, num([...sheets, ...out], pre), `${l.title}: crosscuts${pages.length > 1 ? ` (${i + 1} of ${pages.length})` : ''}`, 'No scale',
-      html({ x: A.x, y: A.y, w: A.w, h: A.h }, `<h2>${esc(l.title)}</h2><h3>3. Crosscut the strips${pages.length > 1 ? ` (${i + 1} of ${pages.length})` : ''}</h3>${pg}<p class="small">Boards and rip widths on ${first}.</p>`, fs))));
-  }
+  pages.forEach((pg, i) => out.push(packetSheet(p, s, num([...sheets, ...out], pre), `Solid stock: cutting plan${pages.length > 1 ? ` (${i + 1} of ${pages.length})` : ''}`, 'No scale',
+    html({ x: A.x, y: A.y, w: A.w, h: A.h }, `<h2>Solid stock: cutting plan${pages.length > 1 ? ` (${i + 1} of ${pages.length})` : ''}</h2>${pg.join('')}<p class="small">What to buy on ${first}.</p>`, fs))));
   return out;
 }
 
@@ -172,17 +188,11 @@ function materialsSheet(p: Project, s: DrawingSettings, sheets: Sheet[], results
   const band = new Map<string, number>();
   for (const x of parts) if (x.band) band.set(x.material, (band.get(x.material) ?? 0) + x.band * x.length);
   const bandRows = [...band.entries()].map(([m, inches]) => `<tr><td>${esc(m)}</td><td><b>${Math.ceil((inches * 1.1) / 12)} ft</b></td><td>${Math.ceil(inches / 12)} ft of edges, plus 10%</td></tr>`).join('');
-  // Solid stock, by species: what to buy from the face frame lists
+  // Solid stock, by species: the boards to buy from the cutting plan (every width stocked, spares included)
   const solid: string[] = [];
-  const main = ffStockOf(p);
-  const mainPieces = faceFramePieces(p);
-  if (mainPieces.length) { const r = faceFrameNeeds(mainPieces, main); solid.push(`<tr><td>${esc(main.species)}</td><td>${r.byLength.map((x) => `${x.count} @ ${fmt(x.length)}`).join(', ')}</td><td>${Math.ceil(r.buyBF)} BF</td></tr>`); }
-  for (const sp of otherSpecies(p)) {
-    const st = stockFor(p, sp), ps = faceFramePieces(p, sp);
-    if (!ps.length) continue;
-    const r = faceFrameNeeds(ps, st);
-    solid.push(`<tr><td>${esc(sp)}</td><td>${r.byLength.map((x) => `${x.count} @ ${fmt(x.length)}`).join(', ')}</td><td>${Math.ceil(r.buyBF)} BF</td></tr>`);
-  }
+  const bySp = new Map<string, ReturnType<typeof boardsToBuy>>();
+  for (const l of boardsToBuy(jobSolidStock(p))) bySp.set(l.species, [...(bySp.get(l.species) ?? []), l]);
+  for (const [sp, ls] of bySp) solid.push(`<tr><td>${esc(sp)}</td><td>${ls.map((l) => `${l.count} × ${esc(l.size)} @ ${feetOf(l.l)}`).join(', ')}</td><td>${Math.round(ls.reduce((t, l) => t + l.bf, 0))} BF</td></tr>`);
   // Mouldings by profile
   const molds = moldingOrder(p).map((l) => `<tr><td>${esc(profileLabel(l.profile))}</td><td>${esc([...new Set(l.kinds.map((k) => moldLabel[k]))].join(', '))}</td><td><b>${Math.ceil(l.feet)} ft</b></td><td>${esc(l.species)}</td></tr>`).join('');
   // Ordered pieces (doors, drawer fronts, boxes, panels) across the job
@@ -205,7 +215,7 @@ function materialsSheet(p: Project, s: DrawingSettings, sheets: Sheet[], results
   const left = `<h2>Job materials</h2><p class="small">Everything to buy or order for ${esc(p.name)}, from the drawings, cut diagrams and lists in this packet.</p>`
     + table('Sheet goods (from the cut diagrams)', '<th>Sheets</th><th>Material</th><th>Stock</th><th>Used</th>', sheetRows)
     + table('Edge banding', '<th>Material</th><th>Buy</th><th></th>', bandRows)
-    + table('Solid stock (boards to buy, waste included)', '<th>Species</th><th>Boards</th><th>About</th>', solid.join(''))
+    + table('Solid stock (boards to buy from the cutting plan, spares included)', '<th>Species</th><th>Boards</th><th>About</th>', solid.join(''))
     + table('Mouldings (lineal feet, waste included)', '<th>Profile</th><th>Used as</th><th>Buy</th><th>Species</th>', molds);
   const right = table('Ordered: doors, drawer fronts, boxes and panels', '<th>Qty</th><th>Item</th><th>Size</th><th>Spec</th><th>For</th>', orderRows)
     + table('Hardware', '<th>Qty</th><th>Part</th><th>Description</th>', hwRows);
@@ -234,7 +244,7 @@ export function cutListSheets(p: Project, d = drawingsOf(p)): { sheets: Sheet[];
   const results = optimized(p);
   const sheets: Sheet[] = [];
   sheets.push(...cutSheets(p, s, sheets, results, 'C'));
-  sheets.push(...ffCutSheets(p, s, sheets, 'C'));
+  sheets.push(...solidCutSheets(p, s, sheets, 'C'));
   return { sheets, results, settings: s };
 }
 
