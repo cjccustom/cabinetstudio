@@ -110,4 +110,4 @@ The owner approved Stage B on 2026-12-22, after Codex's exact-frame restart pass
 - Published to the existing artifact without `capabilities`; the declaration carried forward. New version `1797963289-abbe`.
 - Read-back: the production file is verbatim inside the 546-byte wrapper, SHA-256 `0fc90b8c…45fa`. The build manifest reads `production`, `367e578`, built 2026-12-13 15:40 UTC, `dirty: false`.
 
-**Still to do, owner:** **Back up shop data**, then the real-device checks in the table above (office computer and iPad: open one job, confirm its estimate, status **Saved**). Rollback point 1 is the captured production file.
+**Owner, 2026-12-22:** **Back up shop data** saved in the updated app (Shop › Job & clock › All jobs), and the real-device checks passed. ~~Still to do: the real-device checks in the table above (office computer and iPad: open one job, confirm its estimate, status **Saved**). Rollback point 1 is the captured production file.~~ **Stage B is complete.**
