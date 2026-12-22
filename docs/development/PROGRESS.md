@@ -1026,3 +1026,16 @@ Last safe commits: `feature/bookcase-fillets` (this entry), `feature/solid-stock
 Private outputs (drawings and stock plan for the next job) stay outside the repository.
 
 Next: owner review of the private drawings; then Codex verification of CS-663 and of this branch before any merge.
+
+## 2026-12-22 — bookcase fillets: elevation drawing
+
+- `src/drawings/views.ts`: wall elevations draw a quirk line inside each moulded edge of seam fillets (both
+  edges) and wall fillets (inside edge), and along the moulded bottom edge of the sub-crown.
+- `scripts/check-drawings.ts`: one test (fictional sample project). 46 drawing checks pass; `npm test` and
+  `check:shop-drawing` pass.
+- Pricing unchanged (the next job's proposal is accepted). Bench legs stay two layers of 1-1/4.
+- Owner is ready to buy solid stock: a Codex verification prompt for the stock list was handed to the owner
+  (kept outside the repository with the private job file).
+
+Last safe commit: this entry on `feature/bookcase-fillets`. Next: Codex verifies the stock list (CS-663) and this
+branch; the owner picks the bench tenon fix (mitred ends or 5/8" tenons).
