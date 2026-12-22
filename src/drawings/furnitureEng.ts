@@ -66,6 +66,39 @@ ${kind === 'dowel' ? `<rect x="${ox + legPx - ten}" y="${oy + set + aT / 2 - 0.1
 <text x="${ox + legPx + 8}" y="${oy + set - 6}">Apron ${fi(APRON_T)}, set back ${fi(0.75)}</text>
 <text x="${ox}" y="${h - 10}">${kind === 'mortise-tenon' ? `Tenon ${fi(tt)} × ${fi(1)}; mortise ${fi(1 + 1 / 16)} deep; snug (0.005")` : kind === 'loose-tenon' ? (dm ? `Festool Domino ${dm.t} × ${dm.length}: ${dm.leg} mm into the leg, ${dm.rail} mm into the apron` : 'No room for a Domino where the aprons meet: stagger them') : '3/8" × 2" dowels, holes 1-1/16" each side'}</text>`;
     out.push({ title: `Rail into leg: ${kind === 'mortise-tenon' ? 'mortise and tenon' : kind === 'loose-tenon' ? 'loose tenon' : 'dowels'} (plan section, about half size)`, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="Helvetica, Arial, sans-serif" font-size="10">${body}</svg>`, note: e.joints.find((j) => /into the legs/.test(j.label))?.detail ?? '' });
+    // Dominos: both aprons into the leg, to show their mortises clear each other, and the centre stretcher of an H
+    if (kind === 'loose-tenon' && dm) {
+      const svgOf = (w2: number, h2: number, b: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w2} ${h2}" width="${w2}" height="${h2}" font-family="Helvetica, Arial, sans-serif" font-size="10">${b}</svg>`;
+      const d = dm.leg / 25.4, dt = dm.t / 25.4, mid = 0.75 + APRON_T / 2;
+      const px = (v: number) => (v * S).toFixed(1);
+      const W2 = 30 + (leg + 1.6) * S + 20, H2 = 30 + (leg + 1.6) * S + 40;
+      const X = (v: number) => (30 + v * S).toFixed(1), Y = (v: number) => (30 + v * S).toFixed(1);
+      const gap = leg - d - (mid + dt / 2);
+      const b2 = `<rect x="${X(0)}" y="${Y(0)}" width="${px(leg)}" height="${px(leg)}" fill="#efe4d0" stroke="#222"/>
+<rect x="${X(leg)}" y="${Y(0.75)}" width="${px(1.6)}" height="${px(APRON_T)}" fill="#f6efe3" stroke="#222"/>
+<rect x="${X(0.75)}" y="${Y(leg)}" width="${px(APRON_T)}" height="${px(1.6)}" fill="#f6efe3" stroke="#222"/>
+<rect x="${X(leg - d)}" y="${Y(mid - dt / 2)}" width="${px(d + dm.rail / 25.4)}" height="${px(dt)}" rx="2" fill="#7aa6d6" stroke="#1d4f86"/>
+<rect x="${X(mid - dt / 2)}" y="${Y(leg - d)}" width="${px(dt)}" height="${px(d + dm.rail / 25.4)}" rx="2" fill="#9bd08f" stroke="#2f6b23"/>
+<text x="${X(0)}" y="22">Outside faces at top and left</text>
+<text x="${X(0)}" y="${(H2 - 8).toFixed(0)}">${dm.leg} mm deep in the leg; mortises ${(gap * 25.4).toFixed(1)} mm apart</text>`;
+      out.push({ title: `Both aprons into the leg: Festool Dominos ${dm.t} × ${dm.length} (plan section, about half size)`, svg: svgOf(W2, H2, b2), note: e.joints.find((j) => /Apron, long side into the legs/.test(j.label))?.detail ?? '' });
+      const cj = e.joints.find((j) => /Stretcher, center into the end stretchers/.test(j.label));
+      const parts = tableParts(t);
+      const es = parts.find((p) => p.name === 'Stretcher, end'), cs = parts.find((p) => p.name === 'Stretcher, center');
+      const cm = cj && es && cs ? dominoFor(cs.thick, es.thick - 0.25 + 1 / 32) : null;
+      if (cj && es && cs && cm) {
+        const S3 = 60, ht = es.thick, ct = cs.thick, d3 = cm.leg / 25.4, t3 = cm.t / 25.4;
+        const W3 = 470, H3 = 40 + 2.6 * S3;
+        const X3 = (v: number) => (40 + v * S3).toFixed(1), Y3 = (v: number) => (30 + v * S3).toFixed(1);
+        const b3 = `<rect x="${X3(0)}" y="${Y3(0)}" width="${ht * S3}" height="${2.4 * S3}" fill="#efe4d0" stroke="#222"/>
+<rect x="${X3(ht)}" y="${Y3(1.2 - ct / 2)}" width="${(W3 - 60 - (40 + ht * S3)).toFixed(1)}" height="${ct * S3}" fill="#f6efe3" stroke="#222"/>
+<rect x="${X3(ht - d3)}" y="${Y3(1.2 - t3 / 2)}" width="${((d3 + cm.rail / 25.4) * S3).toFixed(1)}" height="${(t3 * S3).toFixed(1)}" rx="2" fill="#d8c3a0" stroke="#222"/>
+<text x="${X3(0)}" y="22">End stretcher ${fi(ht)} thick</text>
+<text x="${X3(ht) }" y="${Y3(1.2 - ct / 2 - 0.1)}">Centre stretcher ${fi(ct)}</text>
+<text x="${X3(0)}" y="${(H3 - 8).toFixed(0)}">${cm.leg} mm into the end stretcher, ${((ht - d3) * 25.4).toFixed(1)} mm left behind; ${cm.rail} mm into the centre stretcher</text>`;
+        out.push({ title: `Centre stretcher into the end stretcher: Festool Domino ${cm.t} × ${cm.length} (plan section, about full size)`, svg: svgOf(W3, H3, b3), note: cj.detail });
+      }
+    }
   }
   if (!t.metal) {
     const a = t.topAttach ?? 'buttons';

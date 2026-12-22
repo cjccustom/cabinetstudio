@@ -12,6 +12,9 @@ import { annotateParts, hasComponentChoices, tableComponent } from './componentM
 
 export type TableRole = 'block' | 'top' | 'breadboard' | 'lip' | 'leg' | 'apron' | 'post' | 'foot' | 'cleat' | 'stretcher' | 'column' | 'leaf' | 'shelf' | 'slat' | 'cushion' | 'metal';
 export interface TableBox { min: [number, number, number]; size: [number, number, number]; /** Routed edges, from a hand change. */ profile?: import('./pieceEdits').BoxProfile; /** A shaped leg on the left: its profile turned to sweep the other way. */ mirror?: boolean }
+/** A centre stretcher's stub tenon into the side of an end stretcher: its mortise leaves 3/8" behind it. */
+export const centreTenon = (host: number) => Math.max(0.375, Math.floor((host - 0.375 - 1 / 16) * 16 + 1e-9) / 16);
+
 /** Corner block thickness. */
 export const CB_T = 1.125;
 /**
@@ -167,7 +170,7 @@ function baseParts(t: DiningTable): TablePart[] {
       const xi = L / 2 - LEG_INSET - s, zi = W / 2 - LEG_INSET - s;
       const xc = L / 2 - LEG_INSET - s / 2, zc = W / 2 - LEG_INSET - s / 2;
       out.push({ role: 'stretcher', name: 'Stretcher, end', qty: 2, length: endA + 2 * sl, width: SH, thick: ST, note: `${tn} into the legs, centered on the leg`, boxes: [-1, 1].map((a) => box(a * xc - ST / 2, y0, -zi, a * xc + ST / 2, top, zi)) });
-      if (stv === 'h') out.push({ role: 'stretcher', name: 'Stretcher, center', qty: 1, length: 2 * (xc - ST / 2) + 2 * sl, width: SH, thick: ST, note: `${tn} into the middle of the end stretchers`, boxes: [box(-xc + ST / 2, y0, -ST / 2, xc - ST / 2, top, ST / 2)] });
+      if (stv === 'h') out.push({ role: 'stretcher', name: 'Stretcher, center', qty: 1, length: 2 * (xc - ST / 2) + 2 * (integral ? centreTenon(ST) : 0), width: SH, thick: ST, note: `${integral ? `${fmt(centreTenon(ST))} stub tenons each end` : tn} into the middle of the end stretchers`, boxes: [box(-xc + ST / 2, y0, -ST / 2, xc - ST / 2, top, ST / 2)] });
       // The long ones 1 1/2" lower, so their mortises miss the end stretchers' in the leg
       else out.push({ role: 'stretcher', name: 'Stretcher, long side', qty: 2, length: longA + 2 * sl, width: SH, thick: ST, note: `${tn} into the legs, centered on the leg, 1 1/2" below the end stretchers so the mortises don't meet`, boxes: [-1, 1].map((b) => box(-xi, y0 - 1.5, b * zc - ST / 2, xi, top - 1.5, b * zc + ST / 2)) });
     }

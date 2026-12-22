@@ -171,7 +171,15 @@ const fresh: Project = { ...p0, portal: undefined, contract: undefined, dropbox:
   const e = engineer(dom);
   const j = (re: RegExp) => e.joints.find((x) => re.test(x.label));
   eq('domino: no tenons-meet warning', e.checks.some((c) => /tenons meet|No room/.test(c)), false);
-  eq('domino: 3" apron takes two, 15 mm in the leg', j(/Apron, end into/)?.detail.startsWith('2 Festool Dominos 8 × 40 per end: 15 mm deep in the leg'), true);
+  eq('domino: 3" apron takes two, 15 mm in the leg', /^2 Festool Dominos 8 × 40 per end, .*: 15 mm deep in the leg/.test(j(/Apron, end into/)?.detail ?? ''), true);
+  // 76.2 mm apron, 22 mm Dominos 10 mm apart: centres 38.1 -/+ 16 = 22.1 and 54.1
+  eq('domino: centres 22.1 and 54.1 mm down', /centred 22\.1 mm and 54\.1 mm down/.test(j(/Apron, end into/)?.detail ?? ''), true);
+  // room 2 - (3/4 + (7/8 + 8 mm)/2) = 0.6550" less 15 mm (0.5906") = 0.0645" = 1.6 mm
+  eq('domino: apron mortises 1.6 mm apart in the leg', /mortises stay 1\.6 mm apart/.test(j(/Apron, end into/)?.detail ?? ''), true);
+  // 7/8 / 2 - 4 mm = 0.28" = 7.1 mm of apron each side of the mortise
+  eq('domino: 7.1 mm of apron each side', /7\.1 mm each side of the mortise/.test(j(/Apron, end into/)?.detail ?? ''), true);
+  // 1" end stretcher less 15 mm = 10.4 mm behind the mortise
+  eq('domino: 10.4 mm of end stretcher left', /leaves 10\.4 mm of the 1" end stretcher/.test(j(/Stretcher, center/)?.detail ?? ''), true);
   eq('domino: 8 per apron pair', j(/Apron, end into/)?.count, 8);
   eq('domino: centre stretcher into the 1" end stretcher, 15 mm', /15 mm deep in the end stretcher/.test(j(/Stretcher, center/)?.detail ?? ''), true);
   const len = (t: typeof bench, n: string) => tableParts(t).find((x) => x.name === n)!.length;
@@ -202,6 +210,21 @@ const fresh: Project = { ...p0, portal: undefined, contract: undefined, dropbox:
   eq('blocks: 16 screws', e.fasteners.find((f) => /corner blocks/.test(f.name))?.qty, 16);
   const price = (t: typeof table) => { const x = tableEstimate(t, fresh); return JSON.stringify([x.hours, x.materials, x.bf]); };
   eq('blocks: the price is unchanged', price(withB), price(table));
+}
+
+// ---- Traditional H stretcher: the centre stretcher's stub tenon fits the 1" end stretcher ----
+{
+  const { newTable } = await import('../src/model/furniture');
+  const { tableParts } = await import('../src/model/tableParts');
+  const { engineer } = await import('../src/model/joinery');
+  const bench = { ...newTable(), kind: 'bench' as const, use: 'Bench', length: 54, width: 16, height: 18, top: 1.125, legSize: 2, leg: 'square' as const, base: 'legs' as const, apron: 3, stretchers: 'h' as const };
+  const j = engineer(bench).joints.find((x) => /Stretcher, center/.test(x.label));
+  // 1" host less 3/8" left behind less 1/16" mortise clearance: 9/16" tenon, 5/8" mortise, 3/8" left
+  eq('traditional: centre stretcher into the end stretchers, not the legs', j?.label, 'Stretcher, center into the end stretchers');
+  eq('traditional: 9/16" stub tenon, 5/8" mortise, 3/8" left', /9\/16" long; mortise 5\/8" deep, leaving 3\/8" of the 1" end stretcher/.test(j?.detail ?? ''), true);
+  const dom = { ...bench, joinery: 'loose-tenon' as const };
+  const len = (t: typeof bench, n: string) => tableParts(t).find((x) => x.name === n)!.length;
+  eq('traditional: centre stretcher is 2 x 9/16" longer than with Dominos', r4(len(bench, 'Stretcher, center') - len(dom, 'Stretcher, center')), 1.125);
 }
 
 console.log(`check:furniture ${passed} passed, ${failed} failed`);

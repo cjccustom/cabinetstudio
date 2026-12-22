@@ -1076,3 +1076,17 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
   `src/model/joinery.ts`, a builder checkbox. The estimate prices the piece without them (shop choice).
 - `scripts/check-furniture.ts`: 7 tests. check:furniture 65; engineering, pricing-version, drawings, costs,
   construction, shop-drawing, `npm test`, compat pass.
+
+## 2026-12-22 — independent stock audit corrections (bench joints)
+
+- `src/model/joinery.ts`, `src/model/tableParts.ts`: traditional H stretcher: the centre stretcher goes into the
+  end stretchers with a stub tenon that leaves 3/8" behind its mortise (9/16" tenon, 5/8" mortise in a 1" end
+  stretcher), not "into the legs" with a 1-1/16" mortise its host can't hold. Domino joints give the Domino
+  centres, the cutter depths, the clearance between the two aprons' mortises in the leg, what's left of the host
+  and of the rail.
+- `src/drawings/furnitureEng.ts`: Domino mode draws both aprons in the leg and the centre stretcher into an end
+  stretcher, at the cutter depths.
+- `scripts/check-furniture.ts`: 72. engineering 35, pricing-version 41, drawings 46, costs 43, construction 56,
+  shop-drawing 33, `npm test`, compat pass.
+- Solid-stock branch (separate commit): exact glue-up strip widths (verified), shop-made button blanks, clear
+  width and continuous length per board; check:solid-stock 57.
