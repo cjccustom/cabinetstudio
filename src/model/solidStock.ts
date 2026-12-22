@@ -47,7 +47,7 @@ export interface SolidRequirement {
   grainMatch: boolean;
   how: MakeHow;
   /** Edge glue-up: strips across, each this wide before jointing. */
-  glueUp?: { strips: number; stripWidth: number };
+  glueUp?: { strips: number; stripWidth: number; /** How many of the strips are 1/16" wider, so the strips less their jointing make the panel exactly. */ wider?: number };
   /** Face lamination: layers of this stock thickness. */
   lamination?: { layers: number; layerT: number };
   /** Short parts may come from offcuts and shop inventory. */
@@ -57,6 +57,8 @@ export interface SolidRequirement {
   /** The stock thickness it's made from, and the board sizes it could come from. */
   stockT: number;
   note?: string;
+  /** A length allowance of its own (buttons cut in a batch), in place of the default. */
+  lengthAllowance?: number;
 }
 
 /** A board the yard sells, or one already in the shop. */
@@ -148,6 +150,9 @@ export interface SolidSources {
 /** The job's main solid species (the face frame stock's), without the thickness. */
 export const mainSpecies = (p: Project) => (p.faceFrame?.species ?? p.settings.woodSpecies ?? 'Hard maple').replace(/,.*$/, '').trim();
 
+/** A shop-made button for a table or bench top (as the joinery specifies). */
+export const BUTTON = { l: 2, w: 1.25, t: 0.75 };
+
 /** Every solid-wood part on the job, cabinets, ceiling, room trim and furniture, each listed once. */
 export function solidSources(p: Project, s: SolidStockSettings = defaultSolidStock): SolidSources {
   const main = mainSpecies(p);
@@ -179,6 +184,10 @@ export function solidSources(p: Project, s: SolidStockSettings = defaultSolidSto
         origin: 'furniture', grainMatch: c.role === 'top' || c.role === 'leaf' || c.role === 'breadboard', joinery: c.joints.length ? c.joints.join(', ') : undefined, offcutsOk: c.role !== 'top' && c.role !== 'leaf',
       });
     }
+    // Shop-made wood buttons for the top: 3/4" x 1-1/4" x 2", grain along the 2" so the tongue is long grain;
+    // cut in a batch, so 1/2" on the length rather than the furniture 1"
+    const buttons = engineer(t).fasteners.find((f) => /wood buttons/i.test(f.name))?.qty ?? 0;
+    for (let i = 0; i < buttons; i++) add('furniture', t.name, 'Wood button', BUTTON.l, BUTTON.w, BUTTON.t, t.species, { origin: 'furniture', appearance: 'hidden', lengthAllowance: 0.5, joinery: 'tongue in the apron groove' });
   }
   const pieces: [string, ReturnType<typeof engineerCase>][] = [...casesOf(p).map((c) => [c.name, engineerCase(c, p)] as [string, ReturnType<typeof engineerCase>]), ...bedsOf(p).map((b) => [b.name, engineerBed(b, p)] as [string, ReturnType<typeof engineerCase>])];
   for (const [name, e] of pieces) {
@@ -229,7 +238,7 @@ function plan(r: SolidRequirement, p: Project | undefined, s: SolidStockSettings
   const widest = Math.max(0, ...cat.map((b) => b.w - (b.kind === 'rough' ? 0.25 : s.edgeCleanup)));
   const allowances: SolidRequirement['allowances'] = [];
   const furniture = r.source === 'furniture';
-  const la = furniture ? s.furnitureLengthAllowance : s.lengthAllowance;
+  const la = r.lengthAllowance ?? (furniture ? s.furnitureLengthAllowance : s.lengthAllowance);
   // A part wider than the widest board (less a jointed edge) is glued up edge to edge
   const glue = r.finished.w + s.joint > widest + 1e-6;
   // Thickness: the thinnest stock at least the part's (a glued or laminated blank also loses its flattening)
@@ -251,7 +260,11 @@ function plan(r: SolidRequirement, p: Project | undefined, s: SolidStockSettings
     const gw = Math.min(s.maxGlueBoard, widest);
     const panel = r.finished.w + s.panelWidth;
     const strips = Math.max(2, Math.ceil(panel / (gw - 2 * s.glueJoint) - 1e-9));
-    glueUp = { strips, stripWidth: r16(panel / strips + 2 * s.glueJoint) };
+    // Strips to the 1/16" below, then enough of them 1/16" wider that the jointed strips still make the panel
+    const need = panel + strips * 2 * s.glueJoint;
+    const base = Math.floor(need / strips * 16 + 1e-9) / 16;
+    const wider = Math.max(0, Math.ceil((need - strips * base) * 16 - 1e-6));
+    glueUp = { strips, stripWidth: base, ...(wider ? { wider } : {}) };
     roughW = panel;
     roughL = r.finished.l + s.panelLength;
     allowances.length = 0;
@@ -285,7 +298,7 @@ export function blanksOf(r: SolidRequirement): Blank[] {
   const out: Blank[] = [];
   for (let a = 0; a < layers; a++) for (let b = 0; b < strips; b++) {
     const tag = [layers > 1 ? `layer ${a + 1}/${layers}` : '', strips > 1 ? `strip ${b + 1}/${strips}` : ''].filter(Boolean).join(', ');
-    out.push({ req: r.id, label: tag ? `${r.name} (${tag})` : r.name, l: r.rough.l, w, t: r.stockT, species: r.species, offcutsOk: r.offcutsOk });
+    out.push({ req: r.id, label: tag ? `${r.name} (${tag})` : r.name, l: r.rough.l, w: r.glueUp && b < (r.glueUp.wider ?? 0) ? w + 1 / 16 : w, t: r.stockT, species: r.species, offcutsOk: r.offcutsOk });
   }
   return out;
 }
@@ -540,6 +553,12 @@ export function verifyPlan(plan: SolidStockPlan): string[] {
       if (sx < -1e-6 && sy < -1e-6) errs.push(`board ${b.n}: ${a.blank.label} overlaps ${c.blank.label}`);
       else if (Math.max(sx, sy) < s.kerf - 1e-6) errs.push(`board ${b.n}: ${a.blank.label} and ${c.blank.label} closer than a kerf`);
     }
+  }
+  // Each glue-up: its strips, less both edges jointed, make the rough panel width
+  for (const r of plan.requirements) if (r.glueUp) {
+    const layers = r.lamination?.layers ?? 1;
+    const net = blanksOf(r).reduce((t, b) => t + b.w, 0) / layers - r.glueUp.strips * 2 * s.glueJoint;
+    if (net < r.rough.w - 1e-6) errs.push(`${r.id}: glue-up strips net ${net.toFixed(4)}" after jointing, under the ${r.rough.w}" panel`);
   }
   for (const [k, v] of want) if (v !== 0) errs.push(`${k.split('|')[1]}: ${v > 0 ? `${v} not on any board` : `${-v} placed too many times`}`);
   const opt = plan.optimized.filter((l) => l.kind !== 'inventory');

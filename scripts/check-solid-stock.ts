@@ -3,6 +3,7 @@
 import { sampleProject } from '../src/model/defaults';
 import { newTable } from '../src/model/furniture';
 import type { DiningTable } from '../src/model/types';
+import { engineer } from '../src/model/joinery';
 import {
   blanksOf, catalogFor, defaultSolidStock, planFrom, requirementFor, solidStockPlan, verifyPlan,
   type SolidRequirement, type SolidStockSettings, type StockBoard,
@@ -126,6 +127,22 @@ const planOf = (r: SolidRequirement[], s = S(), cat = am) => planFrom({ requirem
   ok(furn.some((r) => /Stretcher/.test(r.name)), 'bench stretchers are in the takeoff');
   ok(furn.filter((r) => r.assembly === 'Test table' && /Leg/.test(r.name)).every((r) => r.how === 'laminate'), 'table legs laminated');
   ok(furn.filter((r) => /Top/.test(r.name)).every((r) => r.how === 'glue-up' && r.grainMatch), 'tops glued up and grain-matched');
+  // Glue-up widths: the strips less 1/16" jointed off each edge make the rough panel, not 1/16" short
+  for (const r of furn.filter((x) => x.glueUp)) {
+    const net = blanksOf(r).reduce((t, b) => t + b.w, 0) - r.glueUp!.strips * 2 * defaultSolidStock.glueJoint;
+    ok(net >= r.rough.w - 1e-6 && net < r.rough.w + 1 / 16, `${r.id}: strips net ${net}" for a ${r.rough.w}" panel`);
+  }
+  // Shop-made buttons: one blank per button the joinery calls for, 2-1/2" x 1-5/16" x 3/4" rough
+  const btn = furn.filter((r) => r.name === 'Wood button');
+  const want = [table, bench].reduce((t, x) => t + (engineer(x).fasteners.find((f) => /wood buttons/i.test(f.name))?.qty ?? 0), 0);
+  ok(want > 0 && btn.length === want, `a button blank per button (${btn.length} of ${want})`);
+  ok(btn.every((r) => r.rough.l === 2.5 && r.rough.w === 1.3125 && r.stockT === 0.75 && r.appearance === 'hidden'), 'button blanks 2-1/2 x 1-5/16 x 3/4, hidden');
+  {
+    const { clearNeeds } = await import('../src/model/solidStockReport');
+    const b = p.groups.flatMap((g) => g.boards).find((x) => x.strips.some((st) => st.items.some((it) => /Top \(strip/.test(it.blank.label))))!;
+    ok(/^Clear width needed: .+ Longest single piece .+ continuous/.test(clearNeeds(b, p.settings)), `board says its clear width and continuous length (${clearNeeds(b, p.settings)})`);
+  }
+  ok(verifyPlan(p).length === 0, `plan verifies with the buttons (${verifyPlan(p).join('; ')})`);
   ok(verifyPlan(p).length === 0, `table and bench verify: ${verifyPlan(p).slice(0, 3).join('; ')}`);
   ok(new Set(p.requirements.map((r) => r.id)).size === p.requirements.length, 'requirement ids are unique');
   ok(p.requirements.every((r) => !/^2x|framing/i.test(r.species)), 'framing lumber not in the hardwood plan');

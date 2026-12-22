@@ -11,6 +11,29 @@ const ft = (inches: number) => `${+(inches / 12).toFixed(2)}'`;
 
 /** What the face frame calculation used until now recommends, species by species, with any settings changed. */
 export interface OriginalLine { species: string; board: string; pieces: number; boardsInPlan: number; byLength: { length: number; count: number }[]; boughtBoards: number; boughtLF: number; buyLF: number; roughLF: number; /** As the calculation priced it (its lineal feet with waste, at the price), and the price a lineal foot. */ cost: number; perLF: number; widerThanBoard: number; thickerThanBoard: number }
+/** "9 strips: 8 × 5 1/16" + 1 × 5 1/8"", or "4 strips × 4 9/16"" when they're all one width. */
+const stripsText = (g: { strips: number; stripWidth: number; wider?: number }) => g.wider
+  ? `${g.strips} strips: ${g.strips - g.wider} × ${fmtIn(g.stripWidth)} + ${g.wider} × ${fmtIn(g.stripWidth + 1 / 16)}`
+  : `${g.strips} strips × ${fmtIn(g.stripWidth)}`;
+
+/**
+ * What a board has to be, clear of defects, for its cuts: the width across its strips (kerfs included, from the
+ * near edge) and the longest piece in one length, which says whether the board must be one continuous length or
+ * could be bought as shorter boards.
+ */
+export function clearNeeds(b: CutBoard, s: SolidStockPlan['settings']): string {
+  const items = b.strips.flatMap((st) => st.items);
+  if (!items.length) return '';
+  const width = Math.max(...items.map((it) => it.y + it.blank.w));
+  const longest = Math.max(...items.map((it) => it.blank.l));
+  const full = width >= b.w - 1e-6;
+  const cont = longest + 2 * s.endTrim;
+  const runs = b.strips.map((st) => st.items.reduce((t, it, i) => t + it.blank.l + (i ? s.kerf : 0), 0));
+  const run = Math.max(...runs) + 2 * s.endTrim;
+  return `Clear width needed: ${fmtIn(width)}${full ? ' (the full width: no wane, checks or snipe at either edge)' : ''}. `
+    + `Longest single piece ${fmtIn(longest)}: needs ${fmtIn(cont)} continuous${run > cont + 1e-6 ? `; the rest is end-to-end pieces (${fmtIn(run)} of board in all), which shorter boards could supply` : ''}.`;
+}
+
 export function originalMethod(p: Project, change: Partial<FaceFrameStock> = {}, opts: { framing?: boolean } = {}): OriginalLine[] {
   const lines: OriginalLine[] = [];
   const run = (species: string | undefined, st: FaceFrameStock) => {
@@ -153,7 +176,7 @@ export function solidStockHtml(plan: SolidStockPlan, o: ReportOptions): string {
   // A and B
   h.push('<h2 class="pb">Components (A) and rough requirements (B)</h2><div class="wrap"><table><tr><th>Id</th><th>Species</th><th>Finished L × W × T</th><th>Rough L × W × T</th><th>Made</th><th>Allowances</th></tr>');
   for (const r of plan.requirements) {
-    const made = r.how === 'rip' ? `from ${fmtIn(r.stockT)}` : r.how === 'glue-up' ? `${r.glueUp!.strips} strips × ${fmtIn(r.glueUp!.stripWidth)}, ${fmtIn(r.stockT)}` : r.how === 'laminate' ? `${r.lamination!.layers} layers of ${fmtIn(r.lamination!.layerT)}` : `${r.lamination!.layers} layers, ${r.glueUp!.strips} strips each`;
+    const made = r.how === 'rip' ? `from ${fmtIn(r.stockT)}` : r.how === 'glue-up' ? `${stripsText(r.glueUp!)}, ${fmtIn(r.stockT)}` : r.how === 'laminate' ? `${r.lamination!.layers} layers of ${fmtIn(r.lamination!.layerT)}` : `${r.lamination!.layers} layers, ${r.glueUp!.strips} strips each`;
     h.push(`<tr><td>${esc(r.id)}</td><td>${esc(r.species)}${r.grade === 'paint' ? ' (paint)' : ''}</td><td>${fmtIn(r.finished.l)} × ${fmtIn(r.finished.w)} × ${fmtIn(r.finished.t)}</td><td>${fmtIn(r.rough.l)} × ${fmtIn(r.rough.w)} × ${fmtIn(r.rough.t)}</td><td>${esc(made)}${r.joinery ? `<div class="mute">joints ${esc(r.joinery)}</div>` : ''}</td><td class="mute">${r.allowances.map((a) => `${esc(a.label)} ${fmtIn(a.inches)}`).join('; ')}</td></tr>`);
   }
   h.push('</table></div>');
@@ -166,7 +189,7 @@ export function solidStockHtml(plan: SolidStockPlan, o: ReportOptions): string {
     h.push(`<h3>${esc(g.species)}, ${fmtIn(g.t)} (${g.boards.length} board${g.boards.length === 1 ? '' : 's'})</h3>`);
     for (const b of g.boards) {
       const used = b.usedArea / (b.w * b.l);
-      h.push(`<div class="board"><b>Board ${b.n}</b>: ${esc(b.species)} ${esc(b.size)}, ${ft(b.l)}${b.kind === 'inventory' ? ' (shop inventory)' : ''} <span class="mute">${(used * 100).toFixed(0)}% used</span><div class="wrap">${boardSvg(b, s)}</div><ol class="seq">${cutSequence(b, s).map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>`);
+      h.push(`<div class="board"><b>Board ${b.n}</b>: ${esc(b.species)} ${esc(b.size)}, ${ft(b.l)}${b.kind === 'inventory' ? ' (shop inventory)' : ''} <span class="mute">${(used * 100).toFixed(0)}% used</span><div class="mute">${esc(clearNeeds(b, s))}</div><div class="wrap">${boardSvg(b, s)}</div><ol class="seq">${cutSequence(b, s).map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>`);
     }
     for (const u of g.unmakeable) h.push(`<p class="warn">Not on any board: ${esc(u.label)} (${esc(u.req)}): ${esc(u.why)}.</p>`);
   }
