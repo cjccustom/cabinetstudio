@@ -58,6 +58,8 @@ export interface DiningTable {
   legPart?: import('./customParts').CustomPart;
   /** Arched aprons and stretchers: how far the bottom edge rises at the middle (0 = straight). */
   apronArch?: number;
+  /** Apron tenon length into the legs (default 1"). A shop choice: it never changes the price. */
+  tenonLength?: number;
   stretcherArch?: number;
   /** How the base is joined, and how the top is held on so it can move (see joinery.ts). Unset: mortise and tenon, wood buttons. */
   joinery?: import('./joinery').BaseJoinery;
@@ -252,6 +254,8 @@ export interface TableMaterial { label: string; cost: number; detail: string; mi
 
 /** Hours and materials for one table. Lumber is priced from the table's own $/BF or the job's species price. */
 export function tableEstimate(t: DiningTable, p: Project): { hours: TableLine[]; materials: TableMaterial[]; bf: number } {
+  // The tenon length is a shop choice: priced as drawn when the piece was sold
+  t = { ...t, tenonLength: undefined };
   const s = tableStandards;
   const area = sqft(t);
   const hours: TableLine[] = [

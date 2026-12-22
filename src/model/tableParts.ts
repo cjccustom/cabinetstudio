@@ -133,8 +133,9 @@ function baseParts(t: DiningTable): TablePart[] {
     const ay0 = topY - t.apron;
     const between = (span: number) => span - 2 * LEG_INSET - 2 * s;
     const longA = between(L), endA = between(W);
-    out.push({ role: 'apron', name: 'Apron, long side', qty: 2, length: longA + 2, width: t.apron, thick: APRON_T, note: `${longA.toFixed(2).replace(/\.00$/, '')}" between legs plus 1" tenons each end`, boxes: [-1, 1].map((b) => box(-L / 2 + LEG_INSET + s, ay0, b * (W / 2 - LEG_INSET - APRON_SET), L / 2 - LEG_INSET - s, topY, b * (W / 2 - LEG_INSET - APRON_SET - APRON_T))) });
-    out.push({ role: 'apron', name: 'Apron, end', qty: 2, length: endA + 2, width: t.apron, thick: APRON_T, note: `${endA.toFixed(2).replace(/\.00$/, '')}" between legs plus 1" tenons each end`, boxes: [-1, 1].map((a) => box(a * (L / 2 - LEG_INSET - APRON_SET), ay0, -W / 2 + LEG_INSET + s, a * (L / 2 - LEG_INSET - APRON_SET - APRON_T), topY, W / 2 - LEG_INSET - s)) });
+    const tl = t.tenonLength ?? 1;
+    out.push({ role: 'apron', name: 'Apron, long side', qty: 2, length: longA + 2 * tl, width: t.apron, thick: APRON_T, note: `${longA.toFixed(2).replace(/\.00$/, '')}" between legs plus ${fmt(tl)} tenons each end`, boxes: [-1, 1].map((b) => box(-L / 2 + LEG_INSET + s, ay0, b * (W / 2 - LEG_INSET - APRON_SET), L / 2 - LEG_INSET - s, topY, b * (W / 2 - LEG_INSET - APRON_SET - APRON_T))) });
+    out.push({ role: 'apron', name: 'Apron, end', qty: 2, length: endA + 2 * tl, width: t.apron, thick: APRON_T, note: `${endA.toFixed(2).replace(/\.00$/, '')}" between legs plus ${fmt(tl)} tenons each end`, boxes: [-1, 1].map((a) => box(a * (L / 2 - LEG_INSET - APRON_SET), ay0, -W / 2 + LEG_INSET + s, a * (L / 2 - LEG_INSET - APRON_SET - APRON_T), topY, W / 2 - LEG_INSET - s)) });
     // Low stretchers to stiffen the legs: tenoned into the legs, centered on them
     const stv = stretchersOf(t);
     if (stv !== 'none') {

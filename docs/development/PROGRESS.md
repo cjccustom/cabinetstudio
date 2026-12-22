@@ -1039,3 +1039,16 @@ Next: owner review of the private drawings; then Codex verification of CS-663 an
 
 Last safe commit: this entry on `feature/bookcase-fillets`. Next: Codex verifies the stock list (CS-663) and this
 branch; the owner picks the bench tenon fix (mitred ends or 5/8" tenons).
+
+## 2026-12-22 — apron tenon length (bench check)
+
+- `src/model/furniture.ts`: `tenonLength` on tables and benches (default 1"), a shop choice: `tableEstimate`
+  prices the piece as if it were unset, so it never changes a price.
+- `src/model/tableParts.ts`, `src/model/joinery.ts`: aprons lengthen by 2 × the tenon length; the joint and the
+  "tenons meet" check use it. The check's suggested length now rounds down (it suggested 5/8", which its own
+  rule still flags because the mortises are cut 1/16" deeper; 9/16" clears).
+- `src/ui/FurnitureBuilder.tsx`: "Apron tenon length" field beside the apron arch.
+- `scripts/check-furniture.ts`: 5 tests (fictional bench). check:furniture 46, check:engineering 35,
+  check:pricing-version 41, `npm test`, check:compat all pass.
+
+Next: owner confirms 9/16" bench tenons (chose 5/8" before the mortise overlap was found); Codex verifies the stock list.

@@ -82,7 +82,7 @@ export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance
     const ends = 2 * r.qty;
     const height = r.width;
     if (kind === 'mortise-tenon') {
-      const len = 1, w = Math.max(0.75, height - (r.role === 'apron' ? 0.75 : 0.5));
+      const len = r.role === 'apron' ? (t.tenonLength ?? 1) : 1, w = Math.max(0.75, height - (r.role === 'apron' ? 0.75 : 0.5));
       add({ kind, label: `${r.name} into the legs`, from: r.name, into: legs!.name, count: ends, detail: `Tenon ${fmtIn(tt)} thick × ${fmtIn(w)} wide × ${fmtIn(len)} long${r.role === 'apron' ? ', with a 3/8" haunch at the top' : ''}; mortise ${fmtIn(len + 1 / 16)} deep`, clearance: 0.005, minutesEach: 18 });
     } else if (kind === 'loose-tenon') {
       const n = height >= 4.5 ? 2 : 1;
@@ -100,7 +100,7 @@ export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance
   // Two tenons meeting inside a leg: mitre their ends
   if (legs && kind === 'mortise-tenon' && parts.some((p) => p.role === 'apron')) {
     const room = legs.width - (0.75 + (APRON_T + tt) / 2);
-    if (1 + 1 / 16 > room) checks.push(`The apron tenons meet inside a ${fmtIn(legs.width)} leg: mitre their ends (or shorten them to ${fmtIn(Math.max(0.5, r16(room - 1 / 16)))}).`);
+    if ((t.tenonLength ?? 1) + 1 / 16 > room) checks.push(`The apron tenons meet inside a ${fmtIn(legs.width)} leg: mitre their ends (or shorten them to ${fmtIn(Math.max(0.5, Math.floor((room - 1 / 16) * 16 + 1e-9) / 16))}).`);
     const wall = (legs.width - tt) / 2 - 0.0625;
     if (APRON_T - tt < 0.375) checks.push('Tenon shoulders under 3/16" a side: thin cheeks.');
     if (wall < 0.25) checks.push(`Mortise walls under 1/4" in a ${fmtIn(legs.width)} leg.`);

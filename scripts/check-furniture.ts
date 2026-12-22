@@ -137,5 +137,23 @@ const fresh: Project = { ...p0, portal: undefined, contract: undefined, dropbox:
   eq('pricing held: a signed bed’s lumber as priced (stops at the inside width), a new one at the exact stops', solid(signed) < solid(fresh), true);
 }
 
+// ---- Apron tenon length: a shop choice, in the parts and joinery, never in the price ----
+{
+  const { newTable, tableEstimate } = await import('../src/model/furniture');
+  const { tableParts } = await import('../src/model/tableParts');
+  const { engineer } = await import('../src/model/joinery');
+  // A fictional 54 x 16 bench on 2" square legs, 3" aprons
+  const bench = { ...newTable(), kind: 'bench' as const, use: 'Bench', length: 54, width: 16, height: 18, top: 1.125, legSize: 2, leg: 'square' as const, base: 'legs' as const, apron: 3 };
+  const short = { ...bench, tenonLength: 0.5625 };
+  const apron = (t: typeof bench) => tableParts(t).find((x) => x.name === 'Apron, end')!.length;
+  eq('tenons: a 2" leg with 1" apron tenons warns they meet, and names a length that clears (mortises 1/16" deeper)', engineer(bench).checks.find((c) => /tenons meet/.test(c))?.includes('shorten them to 9/16"'), true);
+  eq('tenons: 5/8" still has the mortises meet', engineer({ ...bench, tenonLength: 0.625 }).checks.some((c) => /tenons meet/.test(c)), true);
+  eq('tenons: 9/16" tenons and their mortises clear each other', engineer(short).checks.some((c) => /tenons meet/.test(c)), false);
+  eq('tenons: the apron is 7/8" shorter (9/16" each end, not 1")', r4(apron(bench) - apron(short)), 0.875);
+  eq('tenons: the joint names the 9/16" tenon', engineer(short).joints.some((j) => /Apron/.test(j.label) && /9\/16" long/.test(j.detail)), true);
+  const price = (t: typeof bench) => { const e = tableEstimate(t, fresh); return JSON.stringify([e.hours, e.materials, e.bf]); };
+  eq('tenons: the price is unchanged by the tenon length', price(short), price(bench));
+}
+
 console.log(`check:furniture ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
