@@ -1237,3 +1237,10 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
 - Owner approved both merges after Stage B. `main` was fast-forwarded to the release line (`b7a5697`), then `integration/fillets-solid-stock` (CS-663 solid stock, bookcase fillets, sub-crown, furniture joinery) was merged as `cfac572` and `main` fast-forwarded to it.
 - Merged code is identical to the integration branch (full regression passed there); after the merge: `tsc`, `npm test`, `check:solid-stock` 58 passed.
 - Live app is unchanged (RC3 `367e578`). Next: a new release candidate from `main` with its own private trial, review and owner approval before it replaces the live page. Weisberg lumber orders and manufacturing stay on hold; the live job takes the adopted design only with approval.
+
+### Next candidate on the private trial (2026-12-22)
+
+- `run.sh pair` from `533d4c3`: candidate `41af2a12…311d`, production `09e39950…d143`, identical apart from channel and build time; smoke passed.
+- `run.sh compare` against the live `367e578` on the 20 Dropbox designs: 20/20 identical (estimates, parts, hardware, checks). The new work changes no saved job.
+- Candidate on the private trial, version `1797966069-ad72`; capabilities carried forward. Live page untouched.
+- Next: Codex review of the trial, then one owner yes to put the production file of this pair on the live page (same steps as Stage B, Claude runs them).
