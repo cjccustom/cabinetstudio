@@ -1194,3 +1194,33 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
   - get drawing version 2 approved.
 - **Noted, not changed:** the printed fraction rounds 3-17/32 to 3-9/16 (sixteenths). Describe the exact model value. Any change to the app's rounding is a separate decision.
 - **Next:** the owner's yard check and the conditions above. No orders, substitutions, release or live changes without the owner's approval.
+
+## 2026-12-22 — Integration gate: bookcase fillets + solid stock on the release line
+
+- **Owner approval, 2026-12-22:** merge both branches **after the release gate**. That gate is not passed yet. Still open:
+  - the Codex storage check re-run (CS-662);
+  - the owner's iPad Home Screen check;
+  - Stage B approval;
+  - S5: `main` fast-forwards to the release line.
+- **Branch:** `integration/fillets-solid-stock`, built from:
+  - `feature/bookcase-fillets` `5f0ca6a`;
+  - `feature/solid-stock` `3440107`;
+  - both on the release-line tip `73e5a1f`.
+- **The merge:** the only conflict was this log, and both sides were kept.
+- **One fix:** `ui-workspace/inventory-map.json` maps "Copy material list" to where it went. CS-663 renamed it: the To buy panel's "Copy the board list", and Quote basis's "Copy the quote's stock list". No test was relaxed.
+- **Full regression on the merge, all passing:**
+  - `tsc`, the portal type check, `npm test` and the preview build;
+  - browser 16, design 72, browser-design 15, drawings 46, phase4 97, business 97, clock 92, phase5 76, artifact-save 32, artifact-copy 44;
+  - top-rail 9, construction 56, costs 43, job-costing 30, engineering 35, furniture 81, pricing-version 41, release 41, phase6 54, portal5 46;
+  - browser-2d 15, usability (no findings, 45 views), render 37, consultation-packet 6, browser-expenses 9, persistence 43, performance 5, browser-bankrules 9, components 39;
+  - shop-drawing 33, expense-review 40, bookkeeping 193, presentation 62, browser-present 25, kiosk 18, browser-clock 13, e2e 15, exchange 188, workspace 97, owner-session 31;
+  - compat (0 failures), layout 73, shell 131, inspector 235, browser-exchange 72, solid-stock 58, audit 100, failures 22.
+- **Notes:**
+  - `check:layout` failed once, on the renamed button, before the map entry. It passed after.
+  - `check:shell` was cut off by a 15-minute runner cap, then passed in full without the cap.
+  - Rewritten evidence screenshots were not committed.
+- **Not done:** no merge into the release line or `main`, and no deploy.
+- **Next, when the release gate passes:**
+  1. Re-check that the release line hasn't moved. If it has, merge it into this branch and rerun the gate.
+  2. Fast-forward the release line and `main` per S5, with this branch on top. Each step needs the owner's go-ahead.
+  3. After that, the live job takes the adopted design.
