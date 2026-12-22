@@ -1065,3 +1065,19 @@ Claude received the exact-frame restart evidence in the active release session. 
   1. Codex verifies this integration together with the plan.
   2. Merge only with approval, after the RC3 gate.
   3. The next job's lower fillet size and hinge are the owner's decision; nothing is changed in the design.
+
+## 2026-12-22 — Next job: the owner adopted a new lower cabinet layout (private, design only)
+
+- **Lowers:**
+  - 1-1/4" overlay doors on Compact 39C hinges;
+  - cases butted, with no lower fillets;
+  - interior lowers 1/4" wider, so each lower seam sits under an upper seam;
+  - end stiles 2-1/2" plus a scribe extension to the wall;
+  - the countertop's manual end overhangs removed, since the stiles now reach the wall.
+- **Uppers:** unchanged.
+- **Private copy:** the design copy and review package were regenerated; they stay private. Combined source is `5f0ca6a` + `fc400f9`.
+- **App checks:** no design or hardware issues; the existing hinge restrictors at the wall ends remain. The solid stock plan verifies clean. The quote and the accepted price are unchanged.
+- **Next:**
+  - Codex verifies the stock list against this design.
+  - The owner enters the change in the job in the app; nothing was written to the real project.
+  - Manufacturing and ordering stay on hold.
