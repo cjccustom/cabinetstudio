@@ -1081,3 +1081,19 @@ Claude received the exact-frame restart evidence in the active release session. 
   - Codex verifies the stock list against this design.
   - The owner enters the change in the job in the app; nothing was written to the real project.
   - Manufacturing and ordering stay on hold.
+
+## 2026-12-22 — Codex independently verified the next job's stock list (adopted lower layout)
+
+- **Verified inputs:** `5f0ca6a` + `fc400f9`; `de3b44b` changes docs only. The private design hash matches.
+- **Result:**
+  - purchase list passed: 22 boards, 236 LF, 170.83 nominal BF; cutting stock 20 / 220 / 159.50, plus 2 spares;
+  - all 116 placements checked by hand;
+  - lower layout, counter length and joinery checks passed.
+- **Status:** lumber orders and manufacturing remain on hold. The private review pages carry the hold, the yard check and the remaining conditions:
+  - dry-fit the furniture hardware;
+  - check the real 39C door swing, with the restrictors;
+  - confirm the layout in the live job;
+  - take two site measurements;
+  - get drawing version 2 approved.
+- **Noted, not changed:** the printed fraction rounds 3-17/32 to 3-9/16 (sixteenths). Describe the exact model value. Any change to the app's rounding is a separate decision.
+- **Next:** the owner's yard check and the conditions above. No orders, substitutions, release or live changes without the owner's approval.
