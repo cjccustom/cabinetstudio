@@ -1230,3 +1230,4 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
 - Live artifact now serves the `367e578` production file (version `1797963289-abbe`); read-back hash `0fc90b8c…45fa`. Record: STAGE-B.md "Stage B done" on the release line (`d9986ab` and the follow-up).
 - Backups: production file and the 20 Dropbox designs, kept privately; compare 0 unexplained (production and RC2); smoke passed on the exact file. The shop-data backup was missed before the update: the owner takes it now.
 - Next: owner's device checks and **Back up shop data**; then S5 (fast-forward `main` to the release line) and the merge of this branch, each with the owner's go-ahead.
+- Owner, 2026-12-22: shop-data backup saved and device checks passed. **Stage B complete.** Next: S5 and this merge, with the owner's go-ahead.
