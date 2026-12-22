@@ -11,7 +11,7 @@ import { hardwareOrder } from './hardware';
 import { moldingOrder, profileLabel, supplierName } from './moldings';
 import { cutStock, defaultCutlist, optimizerParts } from './cutlist';
 import { optimize } from './optimizer';
-import { faceFrameNeeds, faceFramePieces, ffStockOf } from './faceframe';
+import { boardsToBuy, feetOf, jobSolidStock, SOLID_LUMBER } from './solidStockUse';
 import { designFingerprint } from './revisions';
 import { priceQuote } from './quote';
 
@@ -85,8 +85,9 @@ export function requirements(p: Project, at = Date.now()): Purchase[] {
   const data = p.cutlist ?? defaultCutlist(p);
   const sheets = optimize(optimizerParts(p, data), cutStock(p, data), data.options).filter((m) => m.sheets.length);
   if (sheets.length) out.push(draft('Sheet goods', sheets.map((m) => ({ key: `sheet:${m.material}`, desc: `${m.material}`, qty: m.sheets.length, unit: 'sheets', estCost: Math.round(m.sheets.reduce((t, sh) => t + sh.stock.price, 0) * 100) / 100 }))));
-  const ff = faceFrameNeeds(faceFramePieces(p), ffStockOf(p));
-  if (ff.groups.length) out.push(draft('Face frame lumber', [{ key: 'lumber:ff', desc: `${ffStockOf(p).species} face frame stock`, qty: Math.ceil(ff.buyLF || ff.buyBF), unit: ff.buyLF ? 'lf' : 'BF', estCost: Math.round(ff.cost * 100) / 100 }]));
+  // Solid lumber board by board, over every width the supplier stocks (the cutting plan, spares included)
+  const solid = boardsToBuy(jobSolidStock(p));
+  if (solid.length) out.push(draft(SOLID_LUMBER, solid.map((l) => ({ key: `lumber:${l.species}:${l.size}:${l.l}`, desc: `${l.species} ${l.size}, ${feetOf(l.l)}${l.kind === 'rough' ? ' (rough)' : ''}`, qty: l.count, unit: 'boards', estCost: Math.round(l.cost * 100) / 100 }))));
   return out;
 }
 

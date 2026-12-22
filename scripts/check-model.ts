@@ -1,4 +1,5 @@
 import { camOf, offsetPolygon, sheetGcode, sheetProgram } from '../src/model/toolpath';
+import { solidStockPlan } from '../src/model/solidStock';
 import { checkGcode, readGcode } from '../src/model/gcode';
 import { cncLayouts, cncOf, partOps, sheetDxf, sheetOps } from '../src/model/cnc';
 import { parseDxf } from '../src/import/cad';
@@ -2556,7 +2557,14 @@ eq('portal: online agreement has no paper signature lines', [quoteDoc(p).include
   eq('packet: no labels in it', shopPacketDocument(p).includes('class="lb-page"'), false);
   const cuts = cutListSheets(p), ct = cuts.sheets.map((x) => x.title);
   eq('cut lists: a cut diagram for each plywood sheet', ct.filter((t) => t.startsWith('Cut diagram:')).length > 0, true);
-  eq('cut lists: the face frame cut list and its crosscuts', ct.some((t) => t.startsWith('Face frame and solid stock')) && ct.some((t) => t.endsWith('crosscuts')), true);
+  eq('cut lists: the solid stock buy list and its cutting plan (CS-663)', ct.includes('Solid stock: what to buy') && ct.some((t) => t.startsWith('Solid stock: cutting plan')), true);
+  {
+    // Every planned board is drawn once, and the buy list is the plan's
+    const plan = solidStockPlan(p), doc = cutListDocument(p);
+    const drawn = plan.groups.flatMap((g) => g.boards).every((b) => doc.includes(`aria-label="Board ${b.n} cutting diagram"`));
+    eq('cut lists: every board in the plan has its diagram', drawn, true);
+    eq('cut lists: the buy list totals the plan', doc.includes(`${plan.totals.purchase.boards} boards, ${Math.round(plan.totals.purchase.lf)} lineal ft`), true);
+  }
   eq('cut lists: numbered C1, C2…', cuts.sheets.every((x, i) => x.number === `C${i + 1}`), true);
   eq('cut lists: on letter even when the drawings are 11x17', cuts.settings.paper === 'letter' && cutListDocument(p).includes('@page{size:11in 8.5in'), true);
   const doc = cutListDocument(p);

@@ -4,6 +4,8 @@ import { defaultFaceFrameStock, faceFrameNeeds, ffStockOf, faceFramePieces, othe
 import { fmt, fmtFeet } from '../units';
 import { amLumberPulled, amSizes, boardSize } from '../model/amLumber';
 import { Field, LengthInput, Section } from './fields';
+import { boardsToBuy, feetOf, jobSolidStock } from '../model/solidStockUse';
+import { boardSvg, clearNeeds, cutSequence, solidStockHtml } from '../model/solidStockReport';
 
 function useFF() {
   const project = useStore((s) => s.project);
@@ -137,22 +139,53 @@ export function FaceFrameBreakdown() {
 
       <OtherSpecies />
 
-      <section className="mat-block">
-        <header><h2>Rip plan</h2><span className="muted">{result.byLength.map((b) => `${result.boards.filter((x) => x.length === b.length).length} × ${fmtFeet(b.length)}`).join(', ')} boards, {fmt(stock.boardWidth)} wide</span></header>
-        <p className="hint" style={{ marginTop: -4 }}>Each bar is one rough board, widest strips first. Boards rarely come in one width, so treat this as a count. Your actual boards will lay out differently.</p>
-        <div className="boards">
-          {result.boards.map((b, i) => (
-            <div key={i} className="board" title={b.strips.map((w) => fmt(w)).join(' + ')}>
-              <span className="board-n">{i + 1}{result.byLength.length > 1 ? ` · ${fmtFeet(b.length)}` : ''}</span>
-              <div className="board-bar">
-                <span className="board-edge" style={{ flexBasis: `${(stock.edgeCleanup / stock.boardWidth) * 100}%` }} />
-                {b.strips.map((w, j) => <span key={j} className="board-strip" style={{ flexBasis: `${(w / stock.boardWidth) * 100}%` }}>{fmt(w - stock.ripAllowance)}</span>)}
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+      <CuttingPlan />
     </main>
+  );
+}
+
+/**
+ * The cutting plan (CS-663): every solid part on the job, board by board, over every width the supplier
+ * stocks. This is what to buy and how to cut it; the quote keeps its own calculation (the tables above).
+ */
+function CuttingPlan() {
+  const project = useStore((s) => s.project);
+  const plan = useMemo(() => jobSolidStock(project), [project]);
+  const boards = plan.groups.flatMap((g) => g.boards);
+  const [show, setShow] = useState(false);
+  if (!boards.length) return null;
+  const t = plan.totals.purchase;
+  const openReport = () => {
+    const url = URL.createObjectURL(new Blob([solidStockHtml(plan, { title: `${project.name}: solid stock`, subtitle: 'What to buy and how to cut it' })], { type: 'text/html' }));
+    window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+  return (
+    <section className="mat-block">
+      <header><h2>Cutting plan</h2><span className="muted">{t.boards} boards · {Math.round(t.lf)} lf · {t.bf.toFixed(1)} BF, spares included · every width stocked</span></header>
+      <p className="hint" style={{ marginTop: -4 }}>What to buy and how to cut it: every solid part on the job (face frames, fillets, tops, caps, furniture) laid out board by board, choosing among all the board widths the supplier stocks. The tables above are what the quote uses; this plan doesn't change the price.</p>
+      <div className="table-wrap">
+        <table className="ff-table">
+          <thead><tr><th>Species</th><th>Size</th><th className="num">Length</th><th className="num">Boards</th><th className="num">Lineal ft</th><th className="num">BF</th></tr></thead>
+          <tbody>
+            {plan.purchase.map((l, i) => <tr key={i}><td>{l.species}</td><td>{l.size}{l.kind === 'inventory' ? ' (in the shop)' : ''}</td><td className="num">{feetOf(l.l)}</td><td className="num">{l.count}</td><td className="num">{Math.round(l.lf)}</td><td className="num">{l.bf.toFixed(1)}</td></tr>)}
+          </tbody>
+        </table>
+      </div>
+      {(plan.unmakeable.length > 0 || plan.warnings.length > 0) && <ul className="hint">{[...plan.unmakeable.map((u) => `${u.label}: ${u.why}`), ...plan.warnings].map((w, i) => <li key={i}>{w}</li>)}</ul>}
+      <div className="order-actions" style={{ marginTop: 8 }}>
+        <button onClick={() => setShow(!show)}>{show ? 'Hide the boards' : `Show the ${boards.length} boards`}</button>
+        <button onClick={openReport}>Open the full stock plan</button>
+      </div>
+      {show && <div className="ss-boards">{boards.map((b) => (
+        <div key={b.n} className="ss-board">
+          <p><strong>Board {b.n}</strong>: {b.species} {b.size}, {feetOf(b.l)} <span className="muted">{clearNeeds(b, plan.settings)}</span></p>
+          {/* Our own SVG: every label in it is escaped where it's built */}
+          <div className="ss-svg" dangerouslySetInnerHTML={{ __html: boardSvg(b, plan.settings) }} />
+          <ol className="hint">{cutSequence(b, plan.settings).map((x, i) => <li key={i}>{x}</li>)}</ol>
+        </div>
+      ))}</div>}
+    </section>
   );
 }
 
@@ -226,6 +259,16 @@ export function FaceFrameSummary() {
   const woodBF = wood.reduce((t, g) => t + g.buyBF, 0);
   const tax = useStore((st) => st.project.settings.purchaseTax);
   const [copied, setCopied] = useState('');
+  const plan = useMemo(() => jobSolidStock(project), [project]);
+  const buy = boardsToBuy(plan);
+  const pt = plan.totals.purchase;
+  const buyText = [
+    `Solid lumber: ${jobName}`,
+    '',
+    ...buy.map((l) => `${l.count} × ${l.species} ${l.size}, ${feetOf(l.l)}${l.kind === 'rough' ? ' (rough)' : ''}`),
+    '',
+    `${pt.boards} boards, ${Math.round(pt.lf)} lf, ${pt.bf.toFixed(1)} BF, spares included`,
+  ].join('\n');
   const text = [
     `Face frame stock: ${jobName}`,
     `${s.species}${s.supplier ? `, from ${s.supplier}` : ''}`,
@@ -236,11 +279,21 @@ export function FaceFrameSummary() {
       ? `Buy ${boardsText(r)} ${s.board} (${Math.ceil(r.buyLF)} lf, ${Math.round(s.waste * 100)}% waste included)`
       : `Buy about ${Math.ceil(r.buyBF)} BF (${boardsText(r)}, ${fmt(s.boardWidth)} wide, ${Math.round(s.waste * 100)}% waste included)`,
   ].join('\n');
-  const copy = () => navigator.clipboard.writeText(text).then(() => setCopied('Copied.'), () => setCopied('Couldn’t reach the clipboard.'));
+  const copy = (what: string) => navigator.clipboard.writeText(what).then(() => setCopied('Copied.'), () => setCopied('Couldn’t reach the clipboard.'));
   return (
     <aside className="panel">
       <div className="panel-body">
         <Section title="To buy">
+          <div className="big-stat"><span className="mono">{pt.boards}</span> boards</div>
+          <p className="hint" style={{ marginTop: 0 }}>{Math.round(pt.lf)} lf, {pt.bf.toFixed(1)} BF, spares included: the cutting plan, over every board width stocked.</p>
+          <ul className="assembly">{buy.map((l, i) => <li key={i}><span className="mono">{l.count}</span> × {l.size}, {feetOf(l.l)}{plan.groups.length > 1 || buy.some((x) => x.species !== l.species) ? ` (${l.species})` : ''}</li>)}</ul>
+          <div className="order-actions" style={{ marginTop: 10 }}>
+            <button onClick={() => copy(buyText)}>Copy the board list</button>
+            {copied && <span className="ok">{copied}</span>}
+          </div>
+        </Section>
+        <Section title="Quote basis">
+          <p className="hint" style={{ marginTop: 0 }}>How the quote prices the solid stock (unchanged by the cutting plan).</p>
           <div className="big-stat"><span className="mono">{Math.ceil(r.buyBF + woodBF)}</span> board feet</div>
           {wood.map((g) => <p key={g.quarters} className="hint" style={{ marginTop: 0 }}>{g.quarters}/4 for tops, seats & caps: {Math.ceil(g.buyBF)} BF</p>)}
           <p className="hint" style={{ marginTop: 0 }}>Face frames: {s.pricePerLF ? `${boardsText(r)} ${s.board}, ${Math.ceil(r.buyLF)} lf at $${s.pricePerLF.toFixed(2)} = $${r.cost.toFixed(2)}` : `${Math.ceil(r.buyBF)} BF (4/4)`}</p>
@@ -257,8 +310,7 @@ export function FaceFrameSummary() {
           {!s.pricePerBF && !s.pricePerLF && <p className="hint">Enter your price per board foot to see the cost. It will feed the quote.</p>}
           <p className="hint">Yield from rough to finished: {r.buyBF ? Math.round((100 * r.netBF) / r.buyBF) : 0}%.</p>
           <div className="order-actions" style={{ marginTop: 10 }}>
-            <button onClick={copy}>Copy material list</button>
-            {copied && <span className="ok">{copied}</span>}
+            <button onClick={() => copy(text)}>Copy the quote's stock list</button>
           </div>
         </Section>
         <Section title="Widths in this job">

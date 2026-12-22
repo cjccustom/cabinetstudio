@@ -1037,3 +1037,31 @@ Claude received the exact-frame restart evidence in the active release session. 
   - The back extended 2" above the case instead of 3", so the case can be tipped up on the counter under the ceiling.
 - **App gaps found:** the seam cover has no profile and no wall version, and a back extended above the case isn't modeled.
 - **Next:** the owner confirms the layout. Then it is modeled on a private copy with drawings, and the app gets those parts on a branch after RC3.
+
+## 2026-12-22 — CS-663: the solid stock plan drives the buying and cutting documents; the quote is unchanged
+
+- **Owner decision:** connect the multi-width optimizer to the cut list and leave the quote alone.
+- **What uses the plan now:**
+  - Cut lists: "Solid stock: what to buy", then a cutting diagram and cut order for every planned board.
+  - The job materials sheet's solid stock rows.
+  - The purchase list, as a "Solid lumber" record with one line per board size and length. An existing job's "Face frame lumber" record counts as that record, so no second one is drafted.
+  - The shop checklist's buy line.
+  - The Face Frames tab: a "Cutting plan" section and a "To buy" board list.
+- **Unchanged:** `quote.ts` and `faceframe.ts`. The Face Frames tab's single-width tables and totals stay, labelled "Quote basis".
+- **Changed files:**
+  - new `src/model/solidStockUse.ts`;
+  - `src/model/procurement.ts`, `src/shop/fromDesign.ts`, `src/drawings/packet.ts`;
+  - `src/ui/FaceFrames.tsx`, `src/ui/JobBusiness.tsx`, `src/styles.css`;
+  - tests: `scripts/check-phase4.ts`, `scripts/check-model.ts`.
+- **Tests, all passing:**
+  - `npm test` (all model checks);
+  - check:phase4 97, phase5 76, phase6 54;
+  - check:solid-stock 58, costs 43, pricing-version 41, shop-drawing 33, construction 56, drawings 45, release 41, business 97, job-costing 30;
+  - check:compat, 0 failures;
+  - `tsc` clean.
+- **Browser check:** the sample kitchen's Face Frames tab in the preview build shows 5 boards, 50 lf, with diagrams and no page errors.
+- **Not done:** the full browser suites. Not merged.
+- **Next:**
+  1. Codex verifies this integration together with the plan.
+  2. Merge only with approval, after the RC3 gate.
+  3. The next job's lower fillet size and hinge are the owner's decision; nothing is changed in the design.
