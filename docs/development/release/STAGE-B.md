@@ -91,3 +91,23 @@ Two rollback points are kept:
    - Production has neither the CS-637 rule nor its blocks. Don't issue manufacturing output from it for jobs with extended rails while rolled back.
    - Neither rollback build has the artifact's saved copy, so in Safari a design is again kept only until the browser quits. Save client designs to Dropbox while rolled back. Copies already in the database (`workcopy/…`) are left in place and are opened again if the fix is reinstated.
 2. **The accepted RC2 checkpoint** (`ef612d1`, file `072f048a…aa26f`, kept privately). It has the new workspace without Codex's corrections. Use it only if RC3 itself is at fault and the old interface is unwanted. The same manufacturing caution applies, because RC2 doesn't block the 1/16" lap.
+
+## Stage B done: 2026-12-22
+
+The owner approved Stage B on 2026-12-22, after Codex's exact-frame restart pass (`2ceb7ca`) and the owner's iPad Home Screen check on the same trial frame.
+
+**Backups (before the update):**
+- Production page file read back read-only: version `1795830276-4571`, 4,436,151 bytes, SHA-256 `c02a90d9…e3a0`, the same as the 2026-12-12 capture. Kept privately; it is also still in the artifact's version history.
+- Every job design in Dropbox: 20 files, one more than on 2026-12-13. Each download matched Dropbox's content hash. `run.sh backup`: archive re-read and every hash matches. Kept privately.
+- `run.sh compare` on the 20 designs:
+  - against production (`1f2f6b1`): 17 identical, 3 differ only by the approved CS-637B rule, 0 unexplained. These are the same jobs as on 2026-12-13;
+  - against RC2 (`ef612d1`): 20 identical.
+- Shop database: the owner's **Back up shop data** in the app (see below).
+
+**The update:**
+- Published file: the production file of the `367e578` pair, rebuilt by nobody. It was recovered from the reviewed candidate on the trial by setting the channel to production; its SHA-256 equals the recorded `0fc90b8c…45fa` before publishing.
+- `run.sh smoke` on that exact file with the 20 designs: passed.
+- Published to the existing artifact without `capabilities`; the declaration carried forward. New version `1797963289-abbe`.
+- Read-back: the production file is verbatim inside the 546-byte wrapper, SHA-256 `0fc90b8c…45fa`. The build manifest reads `production`, `367e578`, built 2026-12-13 15:40 UTC, `dirty: false`.
+
+**Still to do, owner:** the real-device checks in the table above (office computer and iPad: open one job, confirm its estimate, status **Saved**). Rollback point 1 is the captured production file.
