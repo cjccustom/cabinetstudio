@@ -1224,3 +1224,9 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
   1. Re-check that the release line hasn't moved. If it has, merge it into this branch and rerun the gate.
   2. Fast-forward the release line and `main` per S5, with this branch on top. Each step needs the owner's go-ahead.
   3. After that, the live job takes the adopted design.
+
+### Stage B done (2026-12-22)
+
+- Live artifact now serves the `367e578` production file (version `1797963289-abbe`); read-back hash `0fc90b8c…45fa`. Record: STAGE-B.md "Stage B done" on the release line (`d9986ab` and the follow-up).
+- Backups: production file and the 20 Dropbox designs, kept privately; compare 0 unexplained (production and RC2); smoke passed on the exact file. The shop-data backup was missed before the update: the owner takes it now.
+- Next: owner's device checks and **Back up shop data**; then S5 (fast-forward `main` to the release line) and the merge of this branch, each with the owner's go-ahead.
