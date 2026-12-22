@@ -94,5 +94,6 @@
   "input:text:—": "W6: Shop › Orders › release site measurements; each input is now named \"<measure>, measured on site\" instead of by its — placeholder",
   "button:Rendering tab": "W7: renamed \"Go to Present\" (the screen is called Present in the shell); same action, opens Project › Present",
   "input:text:Top rail lap (tall top rail)": "CS-637 (Codex 1580dc5): Settings › Case renamed \"Extended top rail lap below underside (1/2″ min)\"; same setting (topRailLap)",
-  "input:text:Top rail lap below a dropped case top": "CS-637 (Codex 1580dc5): cabinet construction field renamed \"Top rail reveal below case-top underside (extended rail, 1/2″ min)\"; same override (topRailLap)"
+  "input:text:Top rail lap below a dropped case top": "CS-637 (Codex 1580dc5): cabinet construction field renamed \"Top rail reveal below case-top underside (extended rail, 1/2″ min)\"; same override (topRailLap)",
+  "button:Copy material list": "Shop stage tab Solid wood, To buy panel: Copy the board list (the cutting plan, CS-663); Quote basis: Copy the quote's stock list (the earlier list, unchanged)"
 }

@@ -252,6 +252,17 @@ export const nextWall: Record<WallId, { left: WallId; right: WallId }> = {
   front: { left: 'right', right: 'left' }, left: { left: 'front', right: 'back' },
 };
 
+/** A case set off a room wall by a little (scribed fillet or filler): how far, when it's under 3" and nothing stands between. */
+export function wallGapOf(room: Room, cabinets: Cabinet[], c: Cabinet, side: 'left' | 'right'): number | undefined {
+  if (c.corner) return undefined;
+  const L = wallLength(room, c.wall);
+  const d = side === 'left' ? c.offset : L - (c.offset + c.width);
+  if (d < -1 / 16 || d > 3) return undefined;
+  const between = cabinets.some((o) => o.id !== c.id && o.wall === c.wall && o.elevation < c.elevation + c.height && c.elevation < o.elevation + o.height
+    && (side === 'left' ? o.offset + o.width <= c.offset + 1 / 16 : o.offset >= c.offset + c.width - 1 / 16));
+  return between ? undefined : Math.max(0, d);
+}
+
 export function resolveEnds(room: Room, cabinets: Cabinet[], c: Cabinet): EndInfo {
   const probe = 0.0625;
   if (c.kind === 'pilaster') {
@@ -307,9 +318,15 @@ export function resolveEnds(room: Room, cabinets: Cabinet[], c: Cabinet): EndInf
     return other ? { other, wallX: side === 'right' ? L - c.offset : -c.offset } : null;
   };
   const beside = (side: 'left' | 'right') => cabinets.find((o) => o.id !== c.id && o.wall === c.wall && (o.wallInset ?? 0) === (c.wallInset ?? 0)
-    && (side === 'left' ? Math.abs(o.offset + o.width - c.offset) <= 0.125 : Math.abs(o.offset - (c.offset + c.width)) <= 0.125)
+    && (side === 'left' ? Math.abs(o.offset + o.width - c.offset) <= 0.125 || adjoins(o, c) : Math.abs(o.offset - (c.offset + c.width)) <= 0.125 || adjoins(c, o))
     && o.elevation < c.elevation + c.height && c.elevation < o.elevation + o.height) ?? null;
-  const ends: EndInfo = { left: pick(c.leftEnd, autoLeft), right: pick(c.rightEnd, autoRight), wrapBeside, corner, beside };
+  const gaps = { left: wallGapOf(room, cabinets, c, 'left'), right: wallGapOf(room, cabinets, c, 'right') };
+  // An end closed by a neighbour across an install gap, or by a wall fillet, isn't exposed
+  const acrossGap = (side: 'left' | 'right') => cabinets.some((o) => o.id !== c.id && o.wall === c.wall && (o.wallInset ?? 0) === (c.wallInset ?? 0)
+    && (side === 'left' ? !!o.installGap && adjoins(o, c) && o.offset + o.width < c.offset - 1 / 16 : !!c.installGap && adjoins(c, o) && o.offset > c.offset + c.width + 1 / 16)
+    && o.elevation < c.elevation + c.height && c.elevation < o.elevation + o.height && Math.abs(o.depth - c.depth) < 1 / 16);
+  const closed = (side: 'left' | 'right') => acrossGap(side) || (!!(side === 'left' ? c.seamCover?.wallLeft : c.seamCover?.wallRight) && gaps[side] != null);
+  const ends: EndInfo = { left: pick(c.leftEnd, autoLeft && !closed('left')), right: pick(c.rightEnd, autoRight && !closed('right')), wrapBeside, corner, beside, ...(gaps.left != null || gaps.right != null ? { wallGap: gaps } : {}) };
   const run = topRun(cabinets, c);
   if (run) {
     const last = run[run.length - 1];
@@ -328,7 +345,9 @@ export function resolveEnds(room: Room, cabinets: Cabinet[], c: Cabinet): EndInf
   const sr = subRun(cabinets, c);
   if (sr) {
     const last = sr[sr.length - 1];
-    ends.subRun = { lead: sr[0].id === c.id, span: last.offset + last.width - sr[0].offset, last, lastRight: last.id === c.id ? ends.right : resolveEnds(room, cabinets, last).right };
+    const lastEnds = last.id === c.id ? ends : resolveEnds(room, cabinets, last);
+    const wg = { left: sr[0].seamCover?.wallLeft ? wallGapOf(room, cabinets, sr[0], 'left') : undefined, right: last.seamCover?.wallRight ? wallGapOf(room, cabinets, last, 'right') : undefined };
+    ends.subRun = { lead: sr[0].id === c.id, span: last.offset + last.width - sr[0].offset, last, lastRight: lastEnds.right, ...(wg.left != null || wg.right != null ? { wallGap: wg } : {}) };
   }
   return ends;
 }
@@ -343,13 +362,19 @@ const sameSub = (a: Cabinet, b: Cabinet) => {
 };
 
 /** The cabinets whose sub-crown is one piece with this one's (touching, left to right); null when it stands alone. */
+/** Next to each other in a run: touching, or set apart by the left one's install gap. */
+export const adjoins = (prev: Cabinet, o: Cabinet) => {
+  const gap = o.offset - (prev.offset + prev.width);
+  return Math.abs(gap) < 1 / 16 || (!!prev.installGap && Math.abs(gap - prev.installGap) < 1 / 16);
+};
+
 export function subRun(cabinets: Cabinet[], c: Cabinet): Cabinet[] | null {
   if (!(c.crownBuild?.subCrown ?? 0)) return null;
   const row = cabinets.filter((o) => sameSub(o, c)).sort((a, b) => a.offset - b.offset);
   const runs: Cabinet[][] = [];
   for (const o of row) {
     const cur = runs[runs.length - 1], prev = cur?.[cur.length - 1];
-    if (prev && Math.abs(prev.offset + prev.width - o.offset) < 1 / 16) cur.push(o); else runs.push([o]);
+    if (prev && adjoins(prev, o)) cur.push(o); else runs.push([o]);
   }
   const mine = runs.find((r) => r.some((o) => o.id === c.id));
   return mine && mine.length > 1 ? mine : null;
@@ -360,7 +385,7 @@ export function topGaps(run: Cabinet[]): { at: number; width: number }[] {
   const out: { at: number; width: number }[] = [];
   for (let i = 1; i < run.length; i++) {
     const end = run[i - 1].offset + run[i - 1].width;
-    if (run[i].offset - end > 1 / 16) out.push({ at: end, width: run[i].offset - end });
+    if (run[i].offset - end > 1 / 16 && !adjoins(run[i - 1], run[i])) out.push({ at: end, width: run[i].offset - end });
   }
   return out;
 }
@@ -392,7 +417,7 @@ export function baseRun(cabinets: Cabinet[], c: Cabinet): Cabinet[] | null {
   for (const o of row) {
     const cur = runs[runs.length - 1];
     const prev = cur?.[cur.length - 1];
-    if (prev && (Math.abs(prev.offset + prev.width - o.offset) < 1 / 16 || bridged(prev.offset + prev.width, o.offset))) cur.push(o); else runs.push([o]);
+    if (prev && (adjoins(prev, o) || bridged(prev.offset + prev.width, o.offset))) cur.push(o); else runs.push([o]);
   }
   const mine = runs.find((r) => r.some((o) => o.id === c.id));
   return mine && mine.length > 1 ? mine : null;
@@ -412,7 +437,7 @@ export function kickRun(cabinets: Cabinet[], c: Cabinet, s?: ShopSettings): Cabi
   for (const o of row) {
     const cur = runs[runs.length - 1];
     const prev = cur?.[cur.length - 1];
-    if (prev && Math.abs(prev.offset + prev.width - o.offset) < 1 / 16) cur.push(o); else runs.push([o]);
+    if (prev && adjoins(prev, o)) cur.push(o); else runs.push([o]);
   }
   const mine = runs.find((r) => r.some((o) => o.id === c.id));
   return mine && mine.length > 1 ? mine : null;
@@ -431,7 +456,7 @@ export function topRun(cabinets: Cabinet[], c: Cabinet): Cabinet[] | null {
     const cur = runs[runs.length - 1];
     const prev = cur?.[cur.length - 1];
     // Touching, or bridged over an open space (a desk or knee space) by the cabinet on the left
-    const touching = prev && Math.abs(prev.offset + prev.width - o.offset) < 1 / 16;
+    const touching = prev && adjoins(prev, o);
     const bridged = prev?.topBridge && o.offset > prev.offset + prev.width;
     if (prev && !o.topSeam && (touching || bridged)) cur.push(o); else runs.push([o]);
   }

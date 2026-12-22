@@ -10,8 +10,25 @@ import { applyEdits } from './pieceEdits';
 import { amSizes, boardSize } from './amLumber';
 import { annotateParts, hasComponentChoices, tableComponent } from './componentMaterial';
 
-export type TableRole = 'top' | 'breadboard' | 'lip' | 'leg' | 'apron' | 'post' | 'foot' | 'cleat' | 'stretcher' | 'column' | 'leaf' | 'shelf' | 'slat' | 'cushion' | 'metal';
+export type TableRole = 'block' | 'top' | 'breadboard' | 'lip' | 'leg' | 'apron' | 'post' | 'foot' | 'cleat' | 'stretcher' | 'column' | 'leaf' | 'shelf' | 'slat' | 'cushion' | 'metal';
 export interface TableBox { min: [number, number, number]; size: [number, number, number]; /** Routed edges, from a hand change. */ profile?: import('./pieceEdits').BoxProfile; /** A shaped leg on the left: its profile turned to sweep the other way. */ mirror?: boolean }
+/** A centre stretcher's stub tenon into the side of an end stretcher: its mortise leaves 3/8" behind it. */
+export const centreTenon = (host: number) => Math.max(0.375, Math.floor((host - 0.375 - 1 / 16) * 16 + 1e-9) / 16);
+
+/** Corner block thickness. */
+export const CB_T = 1.125;
+/**
+ * A corner block across the inside corner where two aprons meet a leg (plan): the aprons' inside faces meet
+ * 3/4" + 7/8" in from the leg's outside faces; the block's back face lands 2" past the leg along each apron.
+ * Front (long) edge, back edge, the gap from the leg's inside corner to the back face, and the height.
+ */
+export function cornerBlock(leg: number, apron: number): { length: number; back: number; gap: number; height: number } {
+  const inner = APRON_SET + APRON_T;
+  const a = leg - inner + 2;
+  const r16 = (v: number) => Math.round(v * 16) / 16;
+  return { length: r16(a * Math.SQRT2 + 2 * CB_T), back: r16(a * Math.SQRT2), gap: r16((2 * inner + a - 2 * leg) / Math.SQRT2), height: apron - 0.5 };
+}
+
 export interface TablePart {
   role: TableRole;
   name: string;
@@ -133,25 +150,36 @@ function baseParts(t: DiningTable): TablePart[] {
     const ay0 = topY - t.apron;
     const between = (span: number) => span - 2 * LEG_INSET - 2 * s;
     const longA = between(L), endA = between(W);
-    out.push({ role: 'apron', name: 'Apron, long side', qty: 2, length: longA + 2, width: t.apron, thick: APRON_T, note: `${longA.toFixed(2).replace(/\.00$/, '')}" between legs plus 1" tenons each end`, boxes: [-1, 1].map((b) => box(-L / 2 + LEG_INSET + s, ay0, b * (W / 2 - LEG_INSET - APRON_SET), L / 2 - LEG_INSET - s, topY, b * (W / 2 - LEG_INSET - APRON_SET - APRON_T))) });
-    out.push({ role: 'apron', name: 'Apron, end', qty: 2, length: endA + 2, width: t.apron, thick: APRON_T, note: `${endA.toFixed(2).replace(/\.00$/, '')}" between legs plus 1" tenons each end`, boxes: [-1, 1].map((a) => box(a * (L / 2 - LEG_INSET - APRON_SET), ay0, -W / 2 + LEG_INSET + s, a * (L / 2 - LEG_INSET - APRON_SET - APRON_T), topY, W / 2 - LEG_INSET - s)) });
+    // Rails with their own tenons are longer by them; loose tenons, dowels and screws butt the rail to the leg
+    const integral = (t.joinery ?? 'mortise-tenon') === 'mortise-tenon';
+    const tl = integral ? (t.tenonLength ?? 1) : 0;
+    out.push({ role: 'apron', name: 'Apron, long side', qty: 2, length: longA + 2 * tl, width: t.apron, thick: APRON_T, note: tl ? `${longA.toFixed(2).replace(/\.00$/, '')}" between legs plus ${fmt(tl)} tenons each end` : `${longA.toFixed(2).replace(/\.00$/, '')}" between legs; loose tenons (Dominos)`, boxes: [-1, 1].map((b) => box(-L / 2 + LEG_INSET + s, ay0, b * (W / 2 - LEG_INSET - APRON_SET), L / 2 - LEG_INSET - s, topY, b * (W / 2 - LEG_INSET - APRON_SET - APRON_T))) });
+    out.push({ role: 'apron', name: 'Apron, end', qty: 2, length: endA + 2 * tl, width: t.apron, thick: APRON_T, note: tl ? `${endA.toFixed(2).replace(/\.00$/, '')}" between legs plus ${fmt(tl)} tenons each end` : `${endA.toFixed(2).replace(/\.00$/, '')}" between legs; loose tenons (Dominos)`, boxes: [-1, 1].map((a) => box(a * (L / 2 - LEG_INSET - APRON_SET), ay0, -W / 2 + LEG_INSET + s, a * (L / 2 - LEG_INSET - APRON_SET - APRON_T), topY, W / 2 - LEG_INSET - s)) });
+    // Corner blocks across the inside corners (asked for, or with pocket-screwed aprons): 1-1/8" thick, mitred
+    // ends on the aprons' inside faces, reaching 2" along each apron past the leg; 1/8" below the apron tops so
+    // they never hold the top. A hanger bolt through each into the leg's inside corner pulls the leg tight.
+    if (t.cornerBlocks || t.joinery === 'pocket-screw') {
+      const b = cornerBlock(s, t.apron);
+      out.push({ role: 'block', name: 'Corner block', qty: 4, length: b.length, width: b.height, thick: CB_T, note: `45° both ends; ${fmt(b.back)} on the back face; ${fmt(b.gap)} clear of the leg corner; hanger bolt to the leg`, boxes: [] });
+    }
+    const sl = integral ? 1 : 0, tn = integral ? '1" tenons each end' : 'loose tenons (Dominos) each end';
     // Low stretchers to stiffen the legs: tenoned into the legs, centered on them
     const stv = stretchersOf(t);
     if (stv !== 'none') {
       const SH = 1.75, ST = 1, top = Math.min(t.stretcherHeight ?? 6, legH - t.apron - 2), y0 = top - SH;
       const xi = L / 2 - LEG_INSET - s, zi = W / 2 - LEG_INSET - s;
       const xc = L / 2 - LEG_INSET - s / 2, zc = W / 2 - LEG_INSET - s / 2;
-      out.push({ role: 'stretcher', name: 'Stretcher, end', qty: 2, length: endA + 2, width: SH, thick: ST, note: '1" tenons each end into the legs, centered on the leg', boxes: [-1, 1].map((a) => box(a * xc - ST / 2, y0, -zi, a * xc + ST / 2, top, zi)) });
-      if (stv === 'h') out.push({ role: 'stretcher', name: 'Stretcher, center', qty: 1, length: 2 * (xc - ST / 2) + 2, width: SH, thick: ST, note: '1" tenons each end into the middle of the end stretchers', boxes: [box(-xc + ST / 2, y0, -ST / 2, xc - ST / 2, top, ST / 2)] });
+      out.push({ role: 'stretcher', name: 'Stretcher, end', qty: 2, length: endA + 2 * sl, width: SH, thick: ST, note: `${tn} into the legs, centered on the leg`, boxes: [-1, 1].map((a) => box(a * xc - ST / 2, y0, -zi, a * xc + ST / 2, top, zi)) });
+      if (stv === 'h') out.push({ role: 'stretcher', name: 'Stretcher, center', qty: 1, length: 2 * (xc - ST / 2) + 2 * (integral ? centreTenon(ST) : 0), width: SH, thick: ST, note: `${integral ? `${fmt(centreTenon(ST))} stub tenons each end` : tn} into the middle of the end stretchers`, boxes: [box(-xc + ST / 2, y0, -ST / 2, xc - ST / 2, top, ST / 2)] });
       // The long ones 1 1/2" lower, so their mortises miss the end stretchers' in the leg
-      else out.push({ role: 'stretcher', name: 'Stretcher, long side', qty: 2, length: longA + 2, width: SH, thick: ST, note: '1" tenons each end into the legs, centered on the leg, 1 1/2" below the end stretchers so the mortises don\'t meet', boxes: [-1, 1].map((b) => box(-xi, y0 - 1.5, b * zc - ST / 2, xi, top - 1.5, b * zc + ST / 2)) });
+      else out.push({ role: 'stretcher', name: 'Stretcher, long side', qty: 2, length: longA + 2 * sl, width: SH, thick: ST, note: `${tn} into the legs, centered on the leg, 1 1/2" below the end stretchers so the mortises don't meet`, boxes: [-1, 1].map((b) => box(-xi, y0 - 1.5, b * zc - ST / 2, xi, top - 1.5, b * zc + ST / 2)) });
     }
     // A bench's lower shelf: rails between the legs, then slats along its length or a solid panel
     if (t.shelf && t.shelf !== 'none') {
       const RH = 2, RT = 0.875, sy = (t.shelfHeight ?? 5) - 0.75, ry0 = sy - RH + 0.75;
       const xi = L / 2 - LEG_INSET - s, zi = W / 2 - LEG_INSET - s;
-      out.push({ role: 'stretcher', name: 'Shelf rail, long side', qty: 2, length: longA + 2, width: RH, thick: RT, note: '1" tenons each end into the legs; the shelf rests on it', boxes: [-1, 1].map((b) => box(-xi, ry0, b * (zi - RT + 0.001), xi, ry0 + RH, b * zi)) });
-      out.push({ role: 'stretcher', name: 'Shelf rail, end', qty: 2, length: endA + 2, width: RH, thick: RT, note: '1" tenons each end into the legs', boxes: [-1, 1].map((a) => box(a * xi, ry0, -zi, a * (xi - RT), ry0 + RH, zi)) });
+      out.push({ role: 'stretcher', name: 'Shelf rail, long side', qty: 2, length: longA + 2 * sl, width: RH, thick: RT, note: `${tn} into the legs; the shelf rests on it`, boxes: [-1, 1].map((b) => box(-xi, ry0, b * (zi - RT + 0.001), xi, ry0 + RH, b * zi)) });
+      out.push({ role: 'stretcher', name: 'Shelf rail, end', qty: 2, length: endA + 2 * sl, width: RH, thick: RT, note: `${tn} into the legs`, boxes: [-1, 1].map((a) => box(a * xi, ry0, -zi, a * (xi - RT), ry0 + RH, zi)) });
       const iw = 2 * zi, il = 2 * xi;
       if (t.shelf === 'slats') {
         const sw = 2.5, gap = 0.75, n = Math.max(2, Math.floor((iw - 2 * RT + gap) / (sw + gap)));

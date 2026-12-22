@@ -6,8 +6,8 @@
 // cut list and the price.
 import type { DiningTable } from '../model/furniture';
 import { tableParts, type TablePart } from '../model/tableParts';
-import { componentOutlines, engineer, panelGap, tenonThickness, type Engineering } from '../model/joinery';
-import { APRON_T } from '../model/tableParts';
+import { boltClearance, componentOutlines, dominoFor, engineer, panelGap, tenonThickness, type Engineering } from '../model/joinery';
+import { APRON_SET, APRON_T, cornerBlock } from '../model/tableParts';
 import { tableViews } from './tableViews';
 import { furnitureIso } from './furnitureIso';
 import { drawingCss } from './draw';
@@ -56,14 +56,98 @@ export function joineryDetails(t: DiningTable, e: Engineering): { title: string;
     const w = 380, ox = 30, oy = 30, h = oy + leg * S + 56;
     const legPx = leg * S, aT = APRON_T * S, set = 0.75 * S;
     const ten = kind === 'dowel' ? 1.0625 * S : 1 * S;
+    const dm = kind === 'loose-tenon' ? dominoFor(APRON_T, leg - (APRON_SET + (APRON_T + (dominoFor(APRON_T, 9)?.t ?? 8) / 25.4) / 2)) : null;
     const body = `<rect x="${ox}" y="${oy}" width="${legPx}" height="${legPx}" fill="#efe4d0" stroke="#222"/>
 <rect x="${ox + legPx}" y="${oy + set}" width="${w - ox - legPx - 10}" height="${aT}" fill="#f6efe3" stroke="#222"/>
 ${kind === 'dowel' ? `<rect x="${ox + legPx - ten}" y="${oy + set + aT / 2 - 0.1875 * S}" width="${ten * 2}" height="${0.375 * S}" fill="#d8c3a0" stroke="#222" stroke-dasharray="3 2"/>`
-    : `<rect x="${ox + legPx - ten}" y="${oy + set + (aT - tt * S) / 2}" width="${ten + (kind === 'loose-tenon' ? ten : 0)}" height="${tt * S}" fill="#d8c3a0" stroke="#222"/>`}
+    : dm ? `<rect x="${ox + legPx - dm.leg / 25.4 * S}" y="${oy + set + (aT - dm.t / 25.4 * S) / 2}" width="${(dm.leg + dm.rail) / 25.4 * S}" height="${dm.t / 25.4 * S}" rx="2" fill="#d8c3a0" stroke="#222"/>`
+    : `<rect x="${ox + legPx - ten}" y="${oy + set + (aT - tt * S) / 2}" width="${ten}" height="${tt * S}" fill="#d8c3a0" stroke="#222"/>`}
 <text x="${ox + legPx / 2}" y="${oy + legPx + 16}" text-anchor="middle">Leg ${fi(leg)} sq.</text>
 <text x="${ox + legPx + 8}" y="${oy + set - 6}">Apron ${fi(APRON_T)}, set back ${fi(0.75)}</text>
-<text x="${ox}" y="${h - 10}">${kind === 'mortise-tenon' ? `Tenon ${fi(tt)} × ${fi(1)}; mortise ${fi(1 + 1 / 16)} deep; snug (0.005")` : kind === 'loose-tenon' ? 'Loose tenon 10 × 50 mm; 1" deep each side' : '3/8" × 2" dowels, holes 1-1/16" each side'}</text>`;
+<text x="${ox}" y="${h - 10}">${kind === 'mortise-tenon' ? `Tenon ${fi(tt)} × ${fi(1)}; mortise ${fi(1 + 1 / 16)} deep; snug (0.005")` : kind === 'loose-tenon' ? (dm ? `Festool Domino ${dm.t} × ${dm.length}: ${dm.leg} mm into the leg, ${dm.rail} mm into the apron` : 'No room for a Domino where the aprons meet: stagger them') : '3/8" × 2" dowels, holes 1-1/16" each side'}</text>`;
     out.push({ title: `Rail into leg: ${kind === 'mortise-tenon' ? 'mortise and tenon' : kind === 'loose-tenon' ? 'loose tenon' : 'dowels'} (plan section, about half size)`, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="Helvetica, Arial, sans-serif" font-size="10">${body}</svg>`, note: e.joints.find((j) => /into the legs/.test(j.label))?.detail ?? '' });
+    // Dominos, dimensioned: both aprons into the leg (plan and elevation), the centre stretcher of an H into an end
+    // stretcher, a schedule of every Domino joint, and the corner-block hanger bolt's path where there are blocks
+    if (kind === 'loose-tenon' && dm) {
+      const svgOf = (w2: number, h2: number, b: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w2} ${h2}" width="${w2}" height="${h2}" font-family="Helvetica, Arial, sans-serif" font-size="10"><defs><marker id="ar" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L6,3L0,6z" fill="#333"/></marker></defs>${b}</svg>`;
+      const mmT = (v: number) => `${(v * 25.4).toFixed(1)} mm`;
+      // A dimension line from (x1,y1) to (x2,y2) with its label offset to one side
+      const dim = (x1: number, y1: number, x2: number, y2: number, label: string, dx = 0, dy = -4, anchor = 'middle') => `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#333" stroke-width="0.8" marker-start="url(#ar)" marker-end="url(#ar)"/><text x="${((x1 + x2) / 2 + dx).toFixed(1)}" y="${((y1 + y2) / 2 + dy).toFixed(1)}" text-anchor="${anchor}" font-size="9">${label}</text>`;
+      const ext = (x1: number, y1: number, x2: number, y2: number) => `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#999" stroke-width="0.5" stroke-dasharray="2 2"/>`;
+      const d = dm.leg / 25.4, dr = dm.rail / 25.4, dt = dm.t / 25.4, mid = 0.75 + APRON_T / 2;
+      const S2 = Math.min(90, 200 / leg), ox2 = 110, oy2 = 50, X = (v: number) => ox2 + v * S2, Y = (v: number) => oy2 + v * S2;
+      const reach = leg + dr + 0.5;
+      const W2 = Math.ceil(X(reach) + 40), H2 = Math.ceil(Y(reach) + 60);
+      const gap = leg - d - (mid + dt / 2);
+      const parts = tableParts(t);
+      const blocks = parts.find((p) => p.role === 'block');
+      const clear = blocks ? boltClearance(t, leg) : null;
+      let b2 = `<rect x="${X(0)}" y="${Y(0)}" width="${leg * S2}" height="${leg * S2}" fill="#efe4d0" stroke="#222"/>
+<rect x="${X(leg)}" y="${Y(0.75)}" width="${(reach - leg) * S2}" height="${APRON_T * S2}" fill="#f6efe3" stroke="#222"/>
+<rect x="${X(0.75)}" y="${Y(leg)}" width="${APRON_T * S2}" height="${(reach - leg) * S2}" fill="#f6efe3" stroke="#222"/>
+<rect x="${X(leg - d)}" y="${Y(mid - dt / 2)}" width="${(d + dr) * S2}" height="${dt * S2}" rx="2" fill="#7aa6d6" stroke="#1d4f86"/>
+<rect x="${X(mid - dt / 2)}" y="${Y(leg - d)}" width="${dt * S2}" height="${(d + dr) * S2}" rx="2" fill="#9bd08f" stroke="#2f6b23"/>
+<text x="${X(0)}" y="${Y(0) - 30}" fill="#666">outside face (top)</text>
+<text x="${X(0) - 6}" y="${Y(leg) + 14}" fill="#666" text-anchor="end">outside face (left)</text>
+<text x="${X(leg) + 6}" y="${Y(0.75) - 4}" font-size="9">long apron ${fi(APRON_T)}</text>
+<text x="${X(0.75 + APRON_T) + 4}" y="${Y(reach) - 4}" font-size="9">end apron</text>
+${ext(X(leg), Y(mid), X(leg), Y(-0.25))}${ext(X(leg - d), Y(mid - dt / 2), X(leg - d), Y(-0.25))}${dim(X(leg - d), Y(-0.2), X(leg), Y(-0.2), `${dm.leg} mm`)}
+${ext(X(leg + dr), Y(mid), X(leg + dr), Y(-0.25))}${dim(X(leg), Y(-0.2), X(leg + dr), Y(-0.2), `${dm.rail} mm`)}
+${ext(X(0), Y(mid), X(-0.25), Y(mid))}${dim(X(-0.2), Y(0), X(-0.2), Y(mid), `${fi(mid)}`, 4, 3, 'start')}
+${ext(X(0), Y(leg), X(-0.8), Y(leg))}${ext(X(0), Y(0), X(-0.8), Y(0))}${dim(X(-0.75), Y(0), X(-0.75), Y(leg), `leg ${fi(leg)}`, -4, 3, 'end')}
+${dim(X(mid + dt / 2), Y(leg - d - 0.12), X(leg - d), Y(leg - d - 0.12), `${(gap * 25.4).toFixed(1)} mm`, 0, -4)}`;
+      if (blocks && clear != null) {
+        // The hanger bolt along the diagonal from the leg's inside corner, and its clearance to the mortise corner
+        const cb = cornerBlock(leg, t.apron), r = 5 / 32, L0 = leg + cb.gap / Math.SQRT2, L1 = leg - 1.75 / Math.SQRT2 - 0.35;
+        b2 += `<line x1="${X(L0 + 0.6)}" y1="${Y(L0 + 0.6)}" x2="${X(L1)}" y2="${Y(L1)}" stroke="#b33" stroke-width="${2 * r * S2}" stroke-opacity="0.35"/>
+<line x1="${X(L0 + 0.6)}" y1="${Y(L0 + 0.6)}" x2="${X(L1)}" y2="${Y(L1)}" stroke="#b33" stroke-width="0.8" stroke-dasharray="4 2"/>
+<text x="${X(L0 + 0.65)}" y="${Y(L0 + 0.75)}" font-size="9" fill="#b33">5/16" hanger bolt (corner block)</text>
+<text x="${X(L0 + 0.65)}" y="${Y(L0 + 0.75) + 12}" font-size="9" fill="#b33">passes ${mmT(clear)} clear of the nearest Domino mortise</text>`;
+      }
+      // Elevation of the apron end: the Domino centres from the top edge
+      const hmm = t.apron * 25.4, pitch = dm.w + 10, n = 2 * dm.w + 10 + 16 <= hmm ? 2 : 1;
+      const cs = n === 2 ? [hmm / 2 - pitch / 2, hmm / 2 + pitch / 2] : [hmm / 2];
+      const ex = W2 + 10, E = 40 / 25.4 * 1.6, eS = 1.6;
+      const b2e = `<rect x="${ex}" y="${oy2}" width="${APRON_T * 25.4 * eS}" height="${hmm * eS}" fill="#f6efe3" stroke="#222"/>
+${cs.map((c) => `<rect x="${ex + (APRON_T * 25.4 - dm.t) / 2 * eS}" y="${oy2 + (c - dm.w / 2) * eS}" width="${dm.t * eS}" height="${dm.w * eS}" rx="3" fill="#7aa6d6" stroke="#1d4f86"/>`).join('')}
+${cs.map((c, i) => `${ext(ex + APRON_T * 25.4 * eS, oy2 + c * eS, ex + APRON_T * 25.4 * eS + 30 + i * 30, oy2 + c * eS)}${dim(ex + APRON_T * 25.4 * eS + 26 + i * 30, oy2, ex + APRON_T * 25.4 * eS + 26 + i * 30, oy2 + c * eS, `${c.toFixed(1)}`, 4, 3, 'start')}`).join('')}
+<text x="${ex}" y="${oy2 - 26}" font-size="9">Apron end, both aprons alike</text><text x="${ex}" y="${oy2 - 14}" font-size="9">(mm from the top edge)</text>`;
+      void E;
+      out.push({ title: `Both aprons into the leg: ${n} Festool Domino${n > 1 ? 's' : ''} ${dm.t} × ${dm.length} per end, ${dm.leg} mm in the leg / ${dm.rail} mm in the apron (plan section and apron end)`, svg: svgOf(W2 + 10 + 150, H2, b2 + b2e), note: e.joints.find((j) => /Apron, long side into the legs/.test(j.label))?.detail ?? '' });
+      // The centre stretcher of an H into an end stretcher, dimensioned
+      const cj = e.joints.find((j) => /Stretcher, center into the end stretchers/.test(j.label));
+      const es = parts.find((p) => p.name === 'Stretcher, end'), csP = parts.find((p) => p.name === 'Stretcher, center');
+      const cm = cj && es && csP ? dominoFor(csP.thick, es.thick - 0.25 + 1 / 32) : null;
+      if (cj && es && csP && cm) {
+        const S3 = 110, ht = es.thick, ct = csP.thick, d3 = cm.leg / 25.4, r3 = cm.rail / 25.4, t3 = cm.t / 25.4, run = 2.2;
+        const X3 = (v: number) => 60 + v * S3, Y3 = (v: number) => 50 + v * S3;
+        const W3 = Math.ceil(X3(ht + run) + 30), H3 = Math.ceil(Y3(2) + 50);
+        const cy = 1;
+        const b3 = `<rect x="${X3(0)}" y="${Y3(0)}" width="${ht * S3}" height="${2 * S3}" fill="#efe4d0" stroke="#222"/>
+<rect x="${X3(ht)}" y="${Y3(cy - ct / 2)}" width="${run * S3}" height="${ct * S3}" fill="#f6efe3" stroke="#222"/>
+<rect x="${X3(ht - d3)}" y="${Y3(cy - t3 / 2)}" width="${(d3 + r3) * S3}" height="${t3 * S3}" rx="2" fill="#d8c3a0" stroke="#222"/>
+<text x="${X3(0)}" y="${Y3(0) - 26}" font-size="9">End stretcher ${fi(ht)} thick (outside face at left)</text>
+<text x="${X3(ht) + 6}" y="${Y3(cy - ct / 2) - 4}" font-size="9">centre stretcher ${fi(ct)}</text>
+${dim(X3(0), Y3(0) - 10, X3(ht), Y3(0) - 10, fi(ht))}
+${ext(X3(ht - d3), Y3(cy - t3 / 2), X3(ht - d3), Y3(2) + 18)}${ext(X3(ht), Y3(cy + ct / 2), X3(ht), Y3(2) + 18)}${ext(X3(ht + r3), Y3(cy + t3 / 2), X3(ht + r3), Y3(2) + 18)}${ext(X3(0), Y3(2), X3(0), Y3(2) + 18)}
+${dim(X3(0), Y3(2) + 14, X3(ht - d3), Y3(2) + 14, `${((ht - d3) * 25.4).toFixed(1)} mm left`, 0, 12)}${dim(X3(ht - d3), Y3(2) + 14, X3(ht), Y3(2) + 14, `${cm.leg} mm`, 0, 12)}${dim(X3(ht), Y3(2) + 14, X3(ht + r3), Y3(2) + 14, `${cm.rail} mm`, 0, 12)}
+${dim(X3(ht + r3 + 0.3), Y3(cy - t3 / 2), X3(ht + r3 + 0.3), Y3(cy + t3 / 2), `${cm.t} mm, centred`, 4, 3, 'start')}`;
+        out.push({ title: `Centre stretcher into each end stretcher: Festool Domino ${cm.t} × ${cm.length}, ${cm.leg} mm in the end stretcher / ${cm.rail} mm in the centre stretcher (plan section)`, svg: svgOf(W3, H3, b3), note: cj.detail });
+      }
+      // Every Domino joint on the piece, so the sizes and settings can't be mixed up
+      const rows = e.joints.filter((j) => j.kind === 'loose-tenon').map((j) => {
+        const m = /(\d+) Festool Dominos? (\d+) × (\d+) per end.*?: (\d+) mm deep in the ([^(]+?) \(tight setting\), (\d+) mm in the rail end/.exec(j.detail);
+        return m ? { label: j.label, n: m[1], size: `${m[2]} × ${m[3]}`, host: `${m[4]} mm`, hostName: m[5], rail: `${m[6]} mm`, count: j.count } : null;
+      }).filter((x): x is NonNullable<typeof x> => !!x);
+      if (rows.length) {
+        const W4 = 640, H4 = 40 + 18 * rows.length;
+        const cols = [10, 250, 320, 400, 520, 590];
+        const head = ['Joint', 'Domino', 'Per end', 'Depth in the host', 'In the rail', 'Total'];
+        const b4 = `${head.map((h, i) => `<text x="${cols[i]}" y="20" font-weight="700">${h}</text>`).join('')}<line x1="8" y1="26" x2="${W4 - 8}" y2="26" stroke="#222"/>
+${rows.map((r, k) => [r.label, r.size, r.n, `${r.host} (${r.hostName})`, r.rail, String(r.count)].map((v, i) => `<text x="${cols[i]}" y="${42 + 18 * k}">${v}</text>`).join('')).join('')}`;
+        out.push({ title: 'Domino schedule (DF 500): every loose-tenon joint, its Domino and its depth settings', svg: svgOf(W4, H4, b4), note: 'Host depth on the tight setting; rail depth on the middle setting.' });
+      }
+    }
   }
   if (!t.metal) {
     const a = t.topAttach ?? 'buttons';

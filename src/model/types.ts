@@ -168,7 +168,22 @@ export interface Cabinet {
    * A batten over the joint where this case meets the one to its right (two bookcases screwed
    * together): solid stock from the top of the base up into the sub-crown (or the case top).
    */
-  seamCover?: { width: number; thickness: number };
+  seamCover?: {
+    width: number; thickness: number;
+    /** Both long edges moulded (one edge on a wall fillet). */
+    profile?: 'ovolo' | 'ogee';
+    /** Scribed fillets where this case stands off a room wall: the same strip, moulded on its inside edge only. */
+    wallLeft?: boolean; wallRight?: boolean;
+    /** Wall fillets are milled this wide, then scribed to the wall. Default: 1/2" over the strip's width. */
+    wallStock?: number;
+  };
+  /**
+   * The install gap to the next case on the right (bookcases set 1/4" apart and screwed through spacers):
+   * the two are still one run, sharing the top, base, sub-crown and seam fillet. Default: touching.
+   */
+  installGap?: number;
+  /** The back runs this far above the case top, to screw to the wall behind the crown. */
+  backAbove?: number;
   /** Pilaster details (kind 'pilaster'). Its depth runs from the wall to the panel face. */
   pilaster?: PilasterSpec;
   /** Fireplace mantel / surround (kind 'mantel'): width is outside the legs, height the shelf top, depth wall to frieze. */

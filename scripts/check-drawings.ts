@@ -121,5 +121,22 @@ for (const paper of ['tabloid', 'letter'] as const) {
   eq('letter: the pilaster’s order of work goes under its parts, not beside the drawing', sheets.some((x) => /P1 (shop drawing|parts)/.test(x.title) && /Order of work/.test(x.svg)) && !sheets.find((x) => x.title === 'P1 shop drawing')!.svg.includes('Order of work</h3><ol><li>Mill'), true);
 }
 
+/* ---------- Moulded seam and wall fillets drawn on the wall elevation ---------- */
+{
+  const { wallElevation } = await import('../src/drawings/views');
+  const { wallLength } = await import('../src/model/layout');
+  const p0 = base();
+  const tpl = p0.cabinets.find((c) => c.wall === 'back' && c.kind === 'wall')!;
+  const w = (wallLength(p0.room, 'back') - 1.25) / 2;
+  const two = (profile?: 'ovolo') => [0, 1].map((i) => ({ ...tpl, id: `fx${i}`, name: `FX${i + 1}`, offset: 0.5 + i * (w + 0.25), width: w, installGap: i === 0 ? 0.25 : undefined,
+    seamCover: { width: 1.5, thickness: 0.5, profile, wallLeft: i === 0, wallRight: i === 1 } }));
+  const lines = (profile?: 'ovolo') => {
+    const p = { ...p0, cabinets: [...p0.cabinets.filter((c) => c.wall !== 'back'), ...two(profile)] };
+    return (wallElevation(p, 'back', { x: 0, y: 0, w: 10, h: 7 }, 'shop').svg.match(/<line class="thin"/g) ?? []).length;
+  };
+  // Seam fillet: a quirk inside both edges; each wall fillet: one, on its inside edge
+  eq('fillets: moulded fillets show their quirk lines on the elevation', lines('ovolo') - lines(), 4);
+}
+
 console.log(failed ? `${failed} of ${failed + passed} drawing checks FAILED` : `All ${passed} drawing checks passed`);
 if (failed) process.exit(1);

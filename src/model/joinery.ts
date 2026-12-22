@@ -11,7 +11,7 @@
 import { cutSize } from './componentMaterial';
 import type { DiningTable } from './furniture';
 import { isBench, movementCoef, stretchersOf, tableStandards } from './furniture';
-import { APRON_T, tableParts, type TablePart } from './tableParts';
+import { APRON_SET, APRON_T, CB_T, centreTenon, cornerBlock, tableParts, type TablePart } from './tableParts';
 import { fmt } from '../units';
 const fmtIn = (v: number) => fmt(Math.round(v * 16) / 16);
 
@@ -60,6 +60,47 @@ const r16 = (v: number) => Math.round(v * 16) / 16;
 /** A tenon a third of the stock's thickness, to the nearest 1/16", at least 1/4". */
 export const tenonThickness = (stock: number) => Math.max(0.25, r16(stock / 3));
 
+
+/**
+ * Festool Domino loose tenons (DF 500): the size for the rail's thickness (about a third of it), the depth
+ * into the leg (the deepest DF 500 setting that stays clear of the mortise coming in from the other face,
+ * or of the far face), and the rest of the Domino's length in the rail end.
+ */
+/**
+ * Plan clearance from a corner block's 5/16" hanger bolt, run along the leg's diagonal from its inside corner,
+ * to the nearest apron mortise (Domino or tenon) in the leg. The mortises are symmetric about the diagonal, so
+ * the nearest point is the mortise's inner corner: (leg - depth, set + rail/2 + mortise/2) from the outside faces.
+ * Null where the joint isn't a mortise (dowels, screws).
+ */
+export function boltClearance(t: DiningTable, leg: number): number | null {
+  const kind = t.joinery ?? 'mortise-tenon';
+  let depth: number, thick: number;
+  if (kind === 'loose-tenon') {
+    const dm = dominoFor(APRON_T, leg - (APRON_SET + (APRON_T + dominoFor(APRON_T, 9)!.t / 25.4) / 2));
+    if (!dm) return null;
+    depth = dm.leg / 25.4; thick = dm.t / 25.4;
+  } else if (kind === 'mortise-tenon') { depth = (t.tenonLength ?? 1) + 1 / 16; thick = tenonThickness(APRON_T); }
+  else return null;
+  const x = leg - depth, y = APRON_SET + APRON_T / 2 + thick / 2;
+  return (x - y) / Math.SQRT2 - 5 / 32;
+}
+
+export const DOMINO_DEPTHS = [12, 15, 20, 25, 28] as const;
+const DOMINOS: { t: number; w: number; lengths: number[] }[] = [
+  { t: 5, w: 19, lengths: [30] }, { t: 6, w: 20, lengths: [40] }, { t: 8, w: 22, lengths: [40, 50] }, { t: 10, w: 24, lengths: [50] },
+];
+export function dominoFor(railThick: number, roomInLeg: number): { t: number; w: number; length: number; leg: number; rail: number } | null {
+  const mm = railThick * 25.4;
+  const d = mm >= 28 ? DOMINOS[3] : mm >= 22 ? DOMINOS[2] : mm >= 18 ? DOMINOS[1] : DOMINOS[0];
+  // Into the leg: the deepest setting that leaves 1/32" before the other mortise (or the far face)
+  const leg = [...DOMINO_DEPTHS].reverse().find((x) => x / 25.4 <= roomInLeg - 1 / 32);
+  if (!leg) return null;
+  // The longest Domino whose other half fits the deepest setting in the rail end
+  const length = [...d.lengths].reverse().find((L) => L - leg <= 28) ?? d.lengths[0];
+  const rail = DOMINO_DEPTHS.find((x) => x >= length - leg) ?? 28;
+  return { t: d.t, w: d.w, length, leg, rail };
+}
+
 /** Everything about how the piece goes together. */
 export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance): Engineering {
   const parts = tableParts(t).filter((p) => p.role !== 'cushion' && p.role !== 'metal');
@@ -82,11 +123,31 @@ export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance
     const ends = 2 * r.qty;
     const height = r.width;
     if (kind === 'mortise-tenon') {
-      const len = 1, w = Math.max(0.75, height - (r.role === 'apron' ? 0.75 : 0.5));
-      add({ kind, label: `${r.name} into the legs`, from: r.name, into: legs!.name, count: ends, detail: `Tenon ${fmtIn(tt)} thick × ${fmtIn(w)} wide × ${fmtIn(len)} long${r.role === 'apron' ? ', with a 3/8" haunch at the top' : ''}; mortise ${fmtIn(len + 1 / 16)} deep`, clearance: 0.005, minutesEach: 18 });
+      // The centre stretcher of an H goes into the side of an end stretcher: a stub tenon that leaves 3/8" behind its mortise
+      const centre = /center/i.test(r.name), host = centre ? (rails.find((x) => /Stretcher, end/.test(x.name))?.thick ?? r.thick) : 0;
+      const len = centre ? centreTenon(host) : r.role === 'apron' ? (t.tenonLength ?? 1) : 1, w = Math.max(0.75, height - (r.role === 'apron' ? 0.75 : 0.5));
+      add({ kind, label: `${r.name} into the ${centre ? 'end stretchers' : 'legs'}`, from: r.name, into: centre ? 'Stretcher, end' : legs!.name, count: ends, detail: `Tenon ${fmtIn(tt)} thick × ${fmtIn(w)} wide × ${fmtIn(len)} long${r.role === 'apron' ? ', with a 3/8" haunch at the top' : ''}; mortise ${fmtIn(len + 1 / 16)} deep${centre ? `, leaving ${fmtIn(host - len - 1 / 16)} of the ${fmtIn(host)} end stretcher` : ''}`, clearance: 0.005, minutesEach: 18 });
     } else if (kind === 'loose-tenon') {
-      const n = height >= 4.5 ? 2 : 1;
-      add({ kind, label: `${r.name} into the legs`, from: r.name, into: legs!.name, count: ends * n, detail: `${n} loose tenon${n > 1 ? 's' : ''} per end, 10 × 50 mm (about 3/8" × 2"), mortises 1" deep each side`, clearance: 0.005, minutesEach: 6 });
+      // Aprons meet another apron's mortise inside the leg; stretchers are offset so theirs don't meet, and the
+      // centre stretcher of an H goes into the side of an end stretcher
+      const host = /center/i.test(r.name) ? (rails.find((x) => /Stretcher, end/.test(x.name))?.thick ?? r.thick) : legs!.width;
+      const room = r.role === 'apron' ? legs!.width - (APRON_SET + (APRON_T + dominoFor(r.thick, 9)!.t / 25.4) / 2) : host - 0.25 + 1 / 32;
+      const dm = dominoFor(r.thick, room);
+      // Two stacked when they fit with 10 mm between and 8 mm to each edge
+      const n = dm && 2 * dm.w + 10 + 16 <= height * 25.4 ? 2 : 1;
+      if (!dm) checks.push(`No room for a Domino in ${r.name.toLowerCase()} where it meets the other mortise: stagger them in height or use dowels.`);
+      else {
+        const mm = (v: number) => `${Math.round(v * 25.4 * 10) / 10} mm`;
+        const hmm = height * 25.4, pitch = dm.w + 10;
+        const centres = n === 2 ? [hmm / 2 - pitch / 2, hmm / 2 + pitch / 2] : [hmm / 2];
+        const at = `centred ${centres.map((c) => `${Math.round(c * 10) / 10} mm`).join(' and ')} down from the rail's top edge, in the middle of its thickness`;
+        const left = r.role === 'apron'
+          ? `the two aprons' mortises stay ${mm(room - dm.leg / 25.4)} apart in the leg`
+          : `leaves ${mm(host - dm.leg / 25.4)} of the ${fmtIn(host)} ${/center/i.test(r.name) ? 'end stretcher' : 'leg'} behind the mortise`;
+        const railLeft = `${mm(r.thick / 2 - dm.t / 50.8)} each side of the mortise in the rail`;
+        add({ kind, label: `${r.name} into the ${/center/i.test(r.name) ? 'end stretchers' : 'legs'}`, from: r.name, into: /center/i.test(r.name) ? 'Stretcher, end' : legs!.name, count: ends * n, detail: `${n} Festool Domino${n > 1 ? 's' : ''} ${dm.t} × ${dm.length} per end, ${at}: ${dm.leg} mm deep in the ${/center/i.test(r.name) ? 'end stretcher' : 'leg'} (tight setting), ${dm.rail} mm in the rail end (middle setting, for alignment); ${left}; ${railLeft}; DF 500`, clearance: 0.005, minutesEach: 6 });
+        fasteners.push({ name: 'Festool Dominos', qty: ends * n, spec: `${dm.t} × ${dm.length} mm`, for: r.name });
+      }
     } else if (kind === 'pocket-screw') {
       const n = height >= 4 ? 2 : 1;
       add({ kind, label: `${r.name} into the legs`, from: r.name, into: legs!.name, count: ends * n, detail: `${n} pocket screw${n > 1 ? 's' : ''} per end from the inside face, glued; a corner block screwed across each inside corner`, clearance: 0.01, minutesEach: 3 });
@@ -100,7 +161,7 @@ export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance
   // Two tenons meeting inside a leg: mitre their ends
   if (legs && kind === 'mortise-tenon' && parts.some((p) => p.role === 'apron')) {
     const room = legs.width - (0.75 + (APRON_T + tt) / 2);
-    if (1 + 1 / 16 > room) checks.push(`The apron tenons meet inside a ${fmtIn(legs.width)} leg: mitre their ends (or shorten them to ${fmtIn(Math.max(0.5, r16(room - 1 / 16)))}).`);
+    if ((t.tenonLength ?? 1) + 1 / 16 > room) checks.push(`The apron tenons meet inside a ${fmtIn(legs.width)} leg: mitre their ends (or shorten them to ${fmtIn(Math.max(0.5, Math.floor((room - 1 / 16) * 16 + 1e-9) / 16))}).`);
     const wall = (legs.width - tt) / 2 - 0.0625;
     if (APRON_T - tt < 0.375) checks.push('Tenon shoulders under 3/16" a side: thin cheeks.');
     if (wall < 0.25) checks.push(`Mortise walls under 1/4" in a ${fmtIn(legs.width)} leg.`);
@@ -120,6 +181,16 @@ export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance
   const bb = parts.find((p) => p.role === 'breadboard');
   const mv = t.width * movementCoef(t.species) * 4;
   if (bb) add({ kind: 'breadboard', label: 'Breadboard ends on the top', from: 'Top', into: bb.name, count: bb.qty, detail: `Full-width tongue 3/8" × 1-1/2" with three 2" tenons; glued only at the center tenon; pegs through holes elongated ${fmtIn(r16(mv / 2 + 1 / 16))} each way outside the center`, clearance: 0.01, minutesEach: 120 });
+  // Corner blocks: screwed to both aprons, a hanger bolt into the leg
+  const blocks = parts.find((p) => p.role === 'block');
+  if (blocks && legs) {
+    const cb = cornerBlock(legs.width, t.apron);
+    const bolt = Math.ceil((CB_T + cb.gap + Math.min(1.75, 0.6 * legs.width)) * 2) / 2;
+    const clear = boltClearance(t, legs.width);
+    if (clear != null && clear < 1 / 16) checks.push(`The corner-block hanger bolt comes within ${fmtIn(Math.max(0, clear))} of an apron joint in the leg: shorten the joint or leave the bolt out.`);
+    add({ kind: 'screws', label: 'Corner blocks to the aprons and legs', from: blocks.name, into: `Aprons and ${legs.name.toLowerCase()}`, count: blocks.qty, detail: `Glued and screwed to both aprons, 2 screws each side square to the apron face, counterbored 3/8"; a ${fmtIn(bolt)} hanger bolt through the middle into the leg's inside corner (chamfer the corner 1/2" so it starts square), washer and nut drawn tight after the glue-up${clear != null ? `; in plan the bolt (on the leg's diagonal) passes ${(clear * 25.4).toFixed(1)} mm clear of the nearest apron ${(t.joinery ?? 'mortise-tenon') === 'loose-tenon' ? 'Domino mortise' : 'mortise'}` : ''}`, clearance: 0, minutesEach: 20 });
+    fasteners.push({ name: 'Screws for the corner blocks', qty: 4 * blocks.qty, spec: '#10 × 2" flat head', for: blocks.name }, { name: 'Hanger bolts, washers and nuts', qty: blocks.qty, spec: `5/16-18 × ${fmtIn(bolt)}`, for: blocks.name });
+  }
   // The top held on so it can move
   const top = parts.find((p) => p.role === 'top');
   const aprons = parts.filter((p) => p.role === 'apron');

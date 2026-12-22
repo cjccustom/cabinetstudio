@@ -137,5 +137,121 @@ const fresh: Project = { ...p0, portal: undefined, contract: undefined, dropbox:
   eq('pricing held: a signed bed’s lumber as priced (stops at the inside width), a new one at the exact stops', solid(signed) < solid(fresh), true);
 }
 
+// ---- Apron tenon length: a shop choice, in the parts and joinery, never in the price ----
+{
+  const { newTable, tableEstimate } = await import('../src/model/furniture');
+  const { tableParts } = await import('../src/model/tableParts');
+  const { engineer } = await import('../src/model/joinery');
+  // A fictional 54 x 16 bench on 2" square legs, 3" aprons
+  const bench = { ...newTable(), kind: 'bench' as const, use: 'Bench', length: 54, width: 16, height: 18, top: 1.125, legSize: 2, leg: 'square' as const, base: 'legs' as const, apron: 3 };
+  const short = { ...bench, tenonLength: 0.5625 };
+  const apron = (t: typeof bench) => tableParts(t).find((x) => x.name === 'Apron, end')!.length;
+  eq('tenons: a 2" leg with 1" apron tenons warns they meet, and names a length that clears (mortises 1/16" deeper)', engineer(bench).checks.find((c) => /tenons meet/.test(c))?.includes('shorten them to 9/16"'), true);
+  eq('tenons: 5/8" still has the mortises meet', engineer({ ...bench, tenonLength: 0.625 }).checks.some((c) => /tenons meet/.test(c)), true);
+  eq('tenons: 9/16" tenons and their mortises clear each other', engineer(short).checks.some((c) => /tenons meet/.test(c)), false);
+  eq('tenons: the apron is 7/8" shorter (9/16" each end, not 1")', r4(apron(bench) - apron(short)), 0.875);
+  eq('tenons: the joint names the 9/16" tenon', engineer(short).joints.some((j) => /Apron/.test(j.label) && /9\/16" long/.test(j.detail)), true);
+  const price = (t: typeof bench) => { const e = tableEstimate(t, fresh); return JSON.stringify([e.hours, e.materials, e.bf]); };
+  eq('tenons: the price is unchanged by the tenon length', price(short), price(bench));
+}
+
+// ---- Festool Dominos: sized for the rail, as deep in the leg as the other apron's mortise allows ----
+{
+  const { newTable, tableEstimate } = await import('../src/model/furniture');
+  const { tableParts } = await import('../src/model/tableParts');
+  const { engineer, dominoFor } = await import('../src/model/joinery');
+  // 7/8" rail: 8 mm Domino. Room 0.655" in a 2" leg (2 - 3/4 - (7/8 + 8 mm)/2): 15 mm (0.59") is the deepest
+  // DF 500 setting leaving 1/32"; in a 3" leg, 28 mm. The other half in the rail on the next setting up.
+  eq('domino: 2" leg, 7/8" apron', JSON.stringify(dominoFor(0.875, 0.655)), JSON.stringify({ t: 8, w: 22, length: 40, leg: 15, rail: 25 }));
+  eq('domino: 3" leg, 7/8" apron', JSON.stringify(dominoFor(0.875, 1.655)), JSON.stringify({ t: 8, w: 22, length: 50, leg: 28, rail: 25 }));
+  eq('domino: 3/4" rail takes a 6 mm', dominoFor(0.75, 1)?.t, 6);
+  eq('domino: no room under 12 mm + 1/32"', dominoFor(0.875, 0.45), null);
+  const bench = { ...newTable(), kind: 'bench' as const, use: 'Bench', length: 54, width: 16, height: 18, top: 1.125, legSize: 2, leg: 'square' as const, base: 'legs' as const, apron: 3, stretchers: 'h' as const };
+  const dom = { ...bench, joinery: 'loose-tenon' as const };
+  const e = engineer(dom);
+  const j = (re: RegExp) => e.joints.find((x) => re.test(x.label));
+  eq('domino: no tenons-meet warning', e.checks.some((c) => /tenons meet|No room/.test(c)), false);
+  eq('domino: 3" apron takes two, 15 mm in the leg', /^2 Festool Dominos 8 × 40 per end, .*: 15 mm deep in the leg/.test(j(/Apron, end into/)?.detail ?? ''), true);
+  // 76.2 mm apron, 22 mm Dominos 10 mm apart: centres 38.1 -/+ 16 = 22.1 and 54.1
+  eq('domino: centres 22.1 and 54.1 mm down', /centred 22\.1 mm and 54\.1 mm down/.test(j(/Apron, end into/)?.detail ?? ''), true);
+  // room 2 - (3/4 + (7/8 + 8 mm)/2) = 0.6550" less 15 mm (0.5906") = 0.0645" = 1.6 mm
+  eq('domino: apron mortises 1.6 mm apart in the leg', /mortises stay 1\.6 mm apart/.test(j(/Apron, end into/)?.detail ?? ''), true);
+  // 7/8 / 2 - 4 mm = 0.28" = 7.1 mm of apron each side of the mortise
+  eq('domino: 7.1 mm of apron each side', /7\.1 mm each side of the mortise/.test(j(/Apron, end into/)?.detail ?? ''), true);
+  // 1" end stretcher less 15 mm = 10.4 mm behind the mortise
+  eq('domino: 10.4 mm of end stretcher left', /leaves 10\.4 mm of the 1" end stretcher/.test(j(/Stretcher, center/)?.detail ?? ''), true);
+  eq('domino: 8 per apron pair', j(/Apron, end into/)?.count, 8);
+  eq('domino: centre stretcher into the 1" end stretcher, 15 mm', /15 mm deep in the end stretcher/.test(j(/Stretcher, center/)?.detail ?? ''), true);
+  const len = (t: typeof bench, n: string) => tableParts(t).find((x) => x.name === n)!.length;
+  eq('domino: aprons stop at the legs (2" shorter than with 1" tenons)', r4(len(bench, 'Apron, end') - len(dom, 'Apron, end')), 2);
+  eq('domino: stretchers too', r4(len(bench, 'Stretcher, end') - len(dom, 'Stretcher, end')), 2);
+  eq('domino: Dominos in the hardware', e.fasteners.filter((f) => f.name === 'Festool Dominos').reduce((a, f) => a + f.qty, 0), 8 + 8 + 4 + 2);
+  const price = (t: typeof bench) => { const x = tableEstimate(t, fresh); return JSON.stringify([x.hours, x.materials, x.bf]); };
+  eq('domino: the price is unchanged by the joinery choice', price(dom), price(bench));
+}
+
+// ---- Corner blocks: across the inside corners, a hanger bolt into each leg; never in the price ----
+{
+  const { newTable, tableEstimate } = await import('../src/model/furniture');
+  const { tableParts, cornerBlock } = await import('../src/model/tableParts');
+  const { engineer } = await import('../src/model/joinery');
+  // 3" leg, 4" apron: aprons' inside faces 1-5/8" in; back face 2" past the leg: a = 3 - 1.625 + 2 = 3.375,
+  // back 3.375 x 1.414 = 4.77 -> 4-3/4; front 4.77 + 2 x 1.125 = 7.02 -> 7; gap (3.25 + 3.375 - 6)/1.414 = 0.44 -> 7/16
+  eq('blocks: 3" leg geometry', JSON.stringify(cornerBlock(3, 4)), JSON.stringify({ length: 7, back: 4.75, gap: 0.4375, height: 3.5 }));
+  const table = { ...newTable(), length: 64, width: 44, height: 30, top: 1.125, legSize: 3, leg: 'square' as const, base: 'legs' as const, apron: 4, joinery: 'loose-tenon' as const };
+  const withB = { ...table, cornerBlocks: true };
+  const b = tableParts(withB).find((p) => p.role === 'block');
+  eq('blocks: four, 7" x 3-1/2" x 1-1/8"', b && `${b.qty}×${b.length}×${b.width}×${b.thick}`, '4×7×3.5×1.125');
+  eq('blocks: none unless asked', tableParts(table).some((p) => p.role === 'block'), false);
+  const e = engineer(withB);
+  eq('blocks: joint listed', e.joints.some((j) => /Corner blocks/.test(j.label)), true);
+  // bolt: 1-1/8 + 7/16 + 1-3/4 = 3.31 -> 3-1/2
+  eq('blocks: four 5/16 x 3-1/2 hanger bolts', e.fasteners.find((f) => /Hanger bolts/.test(f.name))?.spec, '5/16-18 × 3 1/2"');
+  eq('blocks: 16 screws', e.fasteners.find((f) => /corner blocks/.test(f.name))?.qty, 16);
+  const price = (t: typeof table) => { const x = tableEstimate(t, fresh); return JSON.stringify([x.hours, x.materials, x.bf]); };
+  eq('blocks: the price is unchanged', price(withB), price(table));
+}
+
+// ---- Traditional H stretcher: the centre stretcher's stub tenon fits the 1" end stretcher ----
+{
+  const { newTable } = await import('../src/model/furniture');
+  const { tableParts } = await import('../src/model/tableParts');
+  const { engineer } = await import('../src/model/joinery');
+  const bench = { ...newTable(), kind: 'bench' as const, use: 'Bench', length: 54, width: 16, height: 18, top: 1.125, legSize: 2, leg: 'square' as const, base: 'legs' as const, apron: 3, stretchers: 'h' as const };
+  const j = engineer(bench).joints.find((x) => /Stretcher, center/.test(x.label));
+  // 1" host less 3/8" left behind less 1/16" mortise clearance: 9/16" tenon, 5/8" mortise, 3/8" left
+  eq('traditional: centre stretcher into the end stretchers, not the legs', j?.label, 'Stretcher, center into the end stretchers');
+  eq('traditional: 9/16" stub tenon, 5/8" mortise, 3/8" left', /9\/16" long; mortise 5\/8" deep, leaving 3\/8" of the 1" end stretcher/.test(j?.detail ?? ''), true);
+  const dom = { ...bench, joinery: 'loose-tenon' as const };
+  const len = (t: typeof bench, n: string) => tableParts(t).find((x) => x.name === n)!.length;
+  eq('traditional: centre stretcher is 2 x 9/16" longer than with Dominos', r4(len(bench, 'Stretcher, center') - len(dom, 'Stretcher, center')), 1.125);
+}
+
+// ---- Corner-block bolt clear of the Dominos; the Domino drawings dimensioned ----
+{
+  const { newTable } = await import('../src/model/furniture');
+  const { engineer, boltClearance } = await import('../src/model/joinery');
+  const { joineryDetails } = await import('../src/drawings/furnitureEng');
+  const table = { ...newTable(), length: 64, width: 44, height: 30, top: 1.125, legSize: 3, leg: 'square' as const, base: 'legs' as const, apron: 4, joinery: 'loose-tenon' as const, cornerBlocks: true };
+  // 28 mm Domino: mortise inner corner at (3 - 1.1024, 3/4 + 7/16 + 4 mm) = (1.8976, 1.3450); to the diagonal
+  // (1.8976 - 1.3450)/1.4142 = 0.3908, less the bolt's 5/32" radius = 0.2345" = 6.0 mm
+  eq('bolt: 6.0 mm clear of the table Domino mortise', (boltClearance(table, 3)! * 25.4).toFixed(1), '6.0');
+  eq('bolt: the joint says so', /passes 6\.0 mm clear of the nearest apron Domino mortise/.test(engineer(table).joints.find((j) => /Corner blocks/.test(j.label))?.detail ?? ''), true);
+  eq('bolt: no clearance warning', engineer(table).checks.some((c) => /hanger bolt comes within/.test(c)), false);
+  const titles = (t: typeof table) => joineryDetails(t, engineer(t)).map((d) => d.title);
+  eq('drawing: table aprons drawn with 8 x 50 at 28/25', titles(table).some((x) => /Both aprons into the leg: 2 Festool Dominos 8 × 50 per end, 28 mm in the leg \/ 25 mm/.test(x)), true);
+  const tableSvg = joineryDetails(table, engineer(table)).find((d) => /Both aprons/.test(d.title))!.svg;
+  eq('drawing: the bolt path and its clearance are drawn', /hanger bolt \(corner block\)/.test(tableSvg) && /6\.0 mm clear/.test(tableSvg), true);
+  const bench = { ...newTable(), kind: 'bench' as const, use: 'Bench', length: 54, width: 16, height: 18, top: 1.125, legSize: 2, leg: 'square' as const, base: 'legs' as const, apron: 3, stretchers: 'h' as const, joinery: 'loose-tenon' as const };
+  const bd = joineryDetails(bench, engineer(bench));
+  const both = bd.find((d) => /Both aprons/.test(d.title))!;
+  eq('drawing: bench aprons 8 x 40 at 15/25, both mortises, 1.6 mm apart, centres from the top', /8 × 40 per end, 15 mm in the leg \/ 25 mm/.test(both.title) && /1\.6 mm/.test(both.svg) && />22\.1</.test(both.svg) && />54\.1</.test(both.svg) && (both.svg.match(/#9bd08f/g) ?? []).length === 1 && (both.svg.match(/#7aa6d6/g) ?? []).length >= 2, true);
+  const j4 = bd.find((d) => /Centre stretcher into each end stretcher/.test(d.title))!;
+  eq('drawing: J4 dimensioned: 15 mm, 10.4 mm left, 25 mm', /8 × 40, 15 mm in the end stretcher \/ 25 mm/.test(j4.title) && /10\.4 mm left/.test(j4.svg) && />25 mm</.test(j4.svg), true);
+  const sched = bd.find((d) => /Domino schedule/.test(d.title))!.svg;
+  eq('schedule: end stretchers 8 x 50 at 28 mm, aprons and centre 8 x 40 at 15 mm', /Stretcher, end into the legs<\/text><text[^>]*>8 × 50<\/text><text[^>]*>1<\/text><text[^>]*>28 mm/.test(sched) && /Apron, end into the legs<\/text><text[^>]*>8 × 40<\/text><text[^>]*>2<\/text><text[^>]*>15 mm/.test(sched) && /Stretcher, center into the end stretchers<\/text><text[^>]*>8 × 40/.test(sched), true);
+  eq('drawing: no bolt drawn on the bench (no blocks)', /hanger bolt/.test(both.svg), false);
+}
+
 console.log(`check:furniture ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

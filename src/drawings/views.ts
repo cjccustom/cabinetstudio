@@ -47,6 +47,21 @@ function moldItem(prof: Profile, x0: number, x1: number, yb: number, z: number, 
   return { x: x0, y: hang ? yb - h : yb, w: x1 - x0, h, z, cls: 'o', pts: r.pts, lines: r.lines };
 }
 
+/**
+ * Moulded seam and wall fillets, and a sub-crown moulded to match, seen face-on: a line just inside each
+ * moulded edge, where the profile's quirk reads (a wall fillet is moulded on its inside edge only).
+ */
+function filletLines(c: Cabinet, part: Part, b: Part['boxes'][number]): [number, number, number, number][] | undefined {
+  const prof = c.seamCover?.profile;
+  if (!prof) return undefined;
+  const x0 = c.offset + b.min[0], x1 = x0 + b.size[0], y0 = c.elevation + b.min[1], y1 = y0 + b.size[1];
+  const q = Math.min(0.25, b.size[0] / 4);
+  if (part.name === 'Seam batten') return [[x0 + q, y0, x0 + q, y1], [x1 - q, y0, x1 - q, y1]];
+  if (part.name === 'Wall fillet') return b.min[0] < 0 ? [[x1 - q, y0, x1 - q, y1]] : [[x0 + q, y0, x0 + q, y1]];
+  if (part.name === 'Sub-crown') return [[x0, y0 + 0.25, x1, y0 + 0.25]];
+  return undefined;
+}
+
 /** Everything seen looking straight at a wall, in wall coordinates, nearest last. */
 function elevationItems(p: Project, wall: WallId): Item[] {
   const items: Item[] = [];
@@ -86,7 +101,7 @@ function elevationItems(p: Project, wall: WallId): Item[] {
     const cparts = partsOf(p, c);
     items.push(...hardwareItems(p, c, cparts));
     for (const part of cparts) {
-      for (const b of part.boxes) items.push({ x: c.offset + b.min[0], y: c.elevation + b.min[1], w: b.size[0], h: b.size[1], z: 10 + b.min[2] + b.size[2], cls: part.role === 'counter' || part.role === 'woodTop' ? 'cut' : 'o' });
+      for (const b of part.boxes) items.push({ x: c.offset + b.min[0], y: c.elevation + b.min[1], w: b.size[0], h: b.size[1], z: 10 + b.min[2] + b.size[2], cls: part.role === 'counter' || part.role === 'woodTop' ? 'cut' : 'o', lines: filletLines(c, part, b) });
       for (const s of part.shapes ?? []) {
         if (s.along === 'x') items.push({ x: 0, y: 0, w: 1, h: 1, z: 10 + s.min[2] + s.thickness, cls: 'o', pts: s.outline.map(([u, v]) => [c.offset + s.min[0] + u, c.elevation + s.min[1] + v]) });
         // Seen end-on (a corbel under a shelf): its width by its height

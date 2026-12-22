@@ -2,6 +2,7 @@
 // folder), what happened (its history), the client's decisions, what it costs (estimate, committed,
 // actual, profit) and its purchases from requirement to delivery. Purchases and costs are kept in the
 // shop's shared data under the job's key; nothing is ordered or posted to QuickBooks from here.
+import { sameSupplier } from '../model/solidStockUse';
 import { useEffect, useMemo, useState } from 'react';
 import { reconcile } from '../model/costReconciliation';
 import { useStore } from '../store';
@@ -177,8 +178,8 @@ function PurchasesSection() {
   const fp = designFingerprint(project);
   const put = (x: Purchase, patch: Partial<Purchase>, note?: string) => { void savePurchase({ ...x, ...patch }); if (note) commit((p) => logActivity(p, 'order', note)); };
   const draftAll = () => {
-    const have = new Set(list.filter((x) => x.status !== 'cancelled').map((x) => x.supplier));
-    for (const x of requirements(project)) if (!have.has(x.supplier)) void savePurchase(x);
+    const have = list.filter((x) => x.status !== 'cancelled').map((x) => x.supplier);
+    for (const x of requirements(project)) if (!have.some((h) => sameSupplier(h, x.supplier))) void savePurchase(x);
   };
   return (
     <section className="sheet-sec">

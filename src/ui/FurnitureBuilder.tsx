@@ -294,9 +294,11 @@ function TablePanel({ t, type, put, onFab, inJob }: { t: DiningTable; type: Furn
           {t.base === 'legs' && (
             <div className="grid3">
               <Field label="Apron arch (rise)" htmlFor={id('arch')}><LengthInput id={id('arch')} value={t.apronArch ?? 0} min={0} onChange={(v) => put({ apronArch: v ?? 0 })} /></Field>
+              <Field label="Apron tenon length" htmlFor={id('tlen')}><LengthInput id={id('tlen')} value={t.tenonLength ?? 1} min={0.5} onChange={(v) => put({ tenonLength: v && v !== 1 ? v : undefined })} /></Field>
               {t.stretchers && t.stretchers !== 'none' && <Field label="Stretcher arch (rise)" htmlFor={id('sarch')}><LengthInput id={id('sarch')} value={t.stretcherArch ?? 0} min={0} onChange={(v) => put({ stretcherArch: v ?? 0 })} /></Field>}
             </div>
           )}
+          {t.base === 'legs' && !t.metal && t.joinery !== 'pocket-screw' && <label className="chk-row"><input type="checkbox" checked={!!t.cornerBlocks} onChange={(e) => put({ cornerBlocks: e.target.checked || undefined })} /> Corner blocks with hanger bolts to stiffen the legs</label>}
           {t.base === 'legs' && t.leg === 'turned' && <Field label="Turning, each leg ($)" htmlFor={id('turn')}><input id={id('turn')} inputMode="decimal" value={t.turningEach || ''} onChange={(e) => put({ turningEach: parseFloat(e.target.value) || 0 })} /></Field>}
         </>
       )}

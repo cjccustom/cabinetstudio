@@ -1003,3 +1003,231 @@ Claude received the exact-frame restart evidence in the active release session. 
 - **Weisberg:** separate toe kick base for B1–B5 prepared in a private copy and verified against the cutlist. Not saved: the Dropbox connector here can't replace an existing file. The owner can switch it on in the inspector instead.
 - **Noticed, not changed:** cases on a separate toe kick base get no toe kick return on an exposed end. Weisberg's run is wall to wall, so it isn't affected.
 - **Next:** merge the branch after RC3 cutover (or into RC3 with a re-gate, if the owner prefers).
+
+## 2026-12-19 — bookcase fillets (branch `feature/bookcase-fillets`, off `release/desktop-stage-a` 73e5a1f)
+
+Owner-approved bookcase layout for the next job: cases set 1/4" apart and about 1/2" off each wall, 1/2" × 1-1/2"
+moulded fillets over the gaps, scribed wall fillets, a moulded sub-crown run wall to wall, backs 2" above the case.
+
+- `src/model/types.ts`: `installGap`, `backAbove`; `seamCover` gains `profile`, `wallLeft`/`wallRight`, `wallStock`.
+- `src/model/layout.ts`: `adjoins()` (touching, or apart by the left case's install gap) for the top, base, kick
+  and sub-crown runs and `beside`; `wallGapOf()`; ends facing across an install gap, or closed by a wall fillet,
+  are not exposed; `subRun.wallGap`.
+- `src/model/parts.ts`: seam batten centred on the gap with its profile; 'Wall fillet' part (milled wide, scribed);
+  sub-crown out to the walls with a moulded bottom edge; back lengthened by `backAbove`.
+- `src/drawings/notes.ts`: sheet notes for the above.
+- `scripts/check-model.ts`: 11 fillet tests on the fictional sample project.
+- Branch `feature/solid-stock`: seam battens are show parts (one new test, 51 total).
+- Pricing unchanged: no labour line was added for wall fillets (they show in parts and materials only).
+
+Tests run: `npm test` (all pass), `check:drawings` 45, `check:shop-drawing` 33, `check:construction` 56,
+`check:costs` 43, `check:release` 41, `check:compat` OK, `check:solid-stock` 51 (on its branch).
+Last safe commits: `feature/bookcase-fillets` (this entry), `feature/solid-stock` 9c2d759.
+Private outputs (drawings and stock plan for the next job) stay outside the repository.
+
+Next: owner review of the private drawings; then Codex verification of CS-663 and of this branch before any merge.
+
+## 2026-12-22 — bookcase fillets: elevation drawing
+
+- `src/drawings/views.ts`: wall elevations draw a quirk line inside each moulded edge of seam fillets (both
+  edges) and wall fillets (inside edge), and along the moulded bottom edge of the sub-crown.
+- `scripts/check-drawings.ts`: one test (fictional sample project). 46 drawing checks pass; `npm test` and
+  `check:shop-drawing` pass.
+- Pricing unchanged (the next job's proposal is accepted). Bench legs stay two layers of 1-1/4.
+- Owner is ready to buy solid stock: a Codex verification prompt for the stock list was handed to the owner
+  (kept outside the repository with the private job file).
+
+Last safe commit: this entry on `feature/bookcase-fillets`. Next: Codex verifies the stock list (CS-663) and this
+branch; the owner picks the bench tenon fix (mitred ends or 5/8" tenons).
+
+## 2026-12-22 — apron tenon length (bench check)
+
+- `src/model/furniture.ts`: `tenonLength` on tables and benches (default 1"), a shop choice: `tableEstimate`
+  prices the piece as if it were unset, so it never changes a price.
+- `src/model/tableParts.ts`, `src/model/joinery.ts`: aprons lengthen by 2 × the tenon length; the joint and the
+  "tenons meet" check use it. The check's suggested length now rounds down (it suggested 5/8", which its own
+  rule still flags because the mortises are cut 1/16" deeper; 9/16" clears).
+- `src/ui/FurnitureBuilder.tsx`: "Apron tenon length" field beside the apron arch.
+- `scripts/check-furniture.ts`: 5 tests (fictional bench). check:furniture 46, check:engineering 35,
+  check:pricing-version 41, `npm test`, check:compat all pass.
+
+Next: owner confirms 9/16" bench tenons (chose 5/8" before the mortise overlap was found); Codex verifies the stock list.
+
+## 2026-12-22 — Festool Domino loose tenons
+
+- `src/model/joinery.ts`: `dominoFor(railThick, roomInLeg)` sizes a Festool Domino (DF 500) for a rail: thickness
+  about a third of the rail, the deepest DF 500 depth setting that stays 1/32" clear of the other apron's mortise
+  (or leaves a 1/4" wall), the rest in the rail end. Loose-tenon joints name the Domino, the depths and the count
+  (two stacked where they fit), and list the Dominos as hardware. Warns when there is no room.
+- `src/model/tableParts.ts`: rails joined by loose tenons, dowels or screws butt the legs (no tenon allowance).
+- `src/model/furniture.ts`: the estimate prices the lumber as drawn at sale (1" tenons), so the joinery
+  choice never changes a price.
+- `src/drawings/furnitureEng.ts`: the rail-into-leg detail draws the Domino at its depths.
+- `scripts/check-furniture.ts`: 12 Domino tests (fictional bench). check:furniture 58, engineering 35,
+  pricing-version 41, drawings 46, costs 43, construction 56, shop-drawing 33, `npm test`, compat pass.
+
+Next: Codex verifies the stock list and the Domino joinery; owner confirms the Domino sizes.
+
+## 2026-12-22 — table corner blocks
+
+- `cornerBlocks` on tables and benches (also drawn with pocket-screwed aprons): four 1-1/8" blocks across the
+  inside corners, mitred onto the aprons, 2" past the leg, 1/8" below the apron tops; screwed to both aprons and a
+  5/16" hanger bolt into each leg. `cornerBlock()` in `src/model/tableParts.ts`, the joint and hardware in
+  `src/model/joinery.ts`, a builder checkbox. The estimate prices the piece without them (shop choice).
+- `scripts/check-furniture.ts`: 7 tests. check:furniture 65; engineering, pricing-version, drawings, costs,
+  construction, shop-drawing, `npm test`, compat pass.
+
+## 2026-12-22 — independent stock audit corrections (bench joints)
+
+- `src/model/joinery.ts`, `src/model/tableParts.ts`: traditional H stretcher: the centre stretcher goes into the
+  end stretchers with a stub tenon that leaves 3/8" behind its mortise (9/16" tenon, 5/8" mortise in a 1" end
+  stretcher), not "into the legs" with a 1-1/16" mortise its host can't hold. Domino joints give the Domino
+  centres, the cutter depths, the clearance between the two aprons' mortises in the leg, what's left of the host
+  and of the rail.
+- `src/drawings/furnitureEng.ts`: Domino mode draws both aprons in the leg and the centre stretcher into an end
+  stretcher, at the cutter depths.
+- `scripts/check-furniture.ts`: 72. engineering 35, pricing-version 41, drawings 46, costs 43, construction 56,
+  shop-drawing 33, `npm test`, compat pass.
+- Solid-stock branch (separate commit): exact glue-up strip widths (verified), shop-made button blanks, clear
+  width and continuous length per board; check:solid-stock 57.
+
+## 2026-12-22 — audit round 3: Domino drawings dimensioned, bolt clearance
+
+- `src/model/joinery.ts`: `boltClearance()` (plan distance from a corner block's hanger bolt, on the leg diagonal,
+  to the nearest apron mortise); stated in the corner-block joint, warned under 1/16".
+- `src/drawings/furnitureEng.ts`: Domino mode draws both aprons' mortises in the leg, dimensioned from the outside
+  faces (depths, centre offset, clearance), the apron end with the Domino centres, the corner-block bolt path and
+  its clearance, the centre stretcher into an end stretcher dimensioned, and a Domino schedule.
+- Solid stock: one spare button blank per job. check:furniture 81, check:solid-stock 58; engineering,
+  pricing-version, drawings, costs, construction, shop-drawing, `npm test`, compat pass.
+
+## 2026-12-15 — Solid stock requirements, optimizer and cutting plan (CS-663)
+
+- **Branch `feature/solid-stock`, off `release/desktop-stage-a`.** The RC3 candidate is unchanged. No pricing, calculation version, shop output or customer project is changed. Nothing is merged or deployed.
+- **New files:**
+  - `src/model/solidStock.ts`: requirements, glue-ups and laminations, optimizer, outputs A–E, `verifyPlan`;
+  - `src/model/solidStockReport.ts`: printable plan with SVG boards, CSV, comparison with the old calculation;
+  - `scripts/check-solid-stock.ts`;
+  - `docs/development/integration/CLAUDE-SOLID-STOCK.md`.
+- **Changed files:** `package.json` (`check:solid-stock`), `docs/development/ISSUE-REGISTER.md` (CS-663).
+- **Tests:** `npm run check:solid-stock` 50 passed, 0 failed; `npm test` all model checks passed; `npx tsc --noEmit -p .` clean.
+- **Root cause on the pilot job (issued list, unchanged since `1f2f6b1`):** 834 LF recommended, against 334 LF in the new plan for the same parts. Measured per cause in the integration doc. 49 pieces wider than a 1x6 were silently planned on 1x6s.
+- **Private, not committed:** the next job's review package (shop drawings, table and bench engineering, solid-stock plan with cutting diagrams, CSV) and the pilot job's comparison. They are in the session scratchpad, marked not released for manufacturing.
+- **Owner decisions:**
+  - the defect spare %;
+  - the next job's table top: 1-1/8" as priced, or 1-1/4" as drawn;
+  - laminated legs, or 12/4 and 8/4 rough;
+  - whether coffer stock is bought prepped;
+  - the pilot job's actual purchased and remaining lumber.
+- **Next:**
+  1. Codex independently verifies the plan per the integration doc.
+  2. Then, with approval and a regression gate, procurement and the shop packet use the new plan.
+  3. The bench tenon check gets resolved before release.
+
+## 2026-12-19 — Owner decisions on the next job's furniture; bookcase seam design in discussion
+
+- **Table top:** made from 1-1/4 surfaced stock and finished at about 1-1/8", as priced. The drawn 1-1/4" top is not used. **Legs:** glued up from 1-5/8 with a visible seam. The private plan was rerun on a private copy with the top at 1-1/8": the top now comes from 1-1/4 stock and still verifies.
+- **Bookcases (proposed to the owner, not modeled yet):**
+  - 1/2" × 1-1/2" fillet strips over seams between cases that stand 1/4" apart, with 1-1/2" of face frame showing either side. Interior stiles 2-1/8".
+  - Scribed fillets at the walls, about 1/2" off each wall. Wall stiles 2-1/2".
+  - A 3/4" sub-crown with the fillet profile on its bottom edge; profiles no deeper than 1/4".
+  - The back extended 2" above the case instead of 3", so the case can be tipped up on the counter under the ceiling.
+- **App gaps found:** the seam cover has no profile and no wall version, and a back extended above the case isn't modeled.
+- **Next:** the owner confirms the layout. Then it is modeled on a private copy with drawings, and the app gets those parts on a branch after RC3.
+
+## 2026-12-22 — CS-663: the solid stock plan drives the buying and cutting documents; the quote is unchanged
+
+- **Owner decision:** connect the multi-width optimizer to the cut list and leave the quote alone.
+- **What uses the plan now:**
+  - Cut lists: "Solid stock: what to buy", then a cutting diagram and cut order for every planned board.
+  - The job materials sheet's solid stock rows.
+  - The purchase list, as a "Solid lumber" record with one line per board size and length. An existing job's "Face frame lumber" record counts as that record, so no second one is drafted.
+  - The shop checklist's buy line.
+  - The Face Frames tab: a "Cutting plan" section and a "To buy" board list.
+- **Unchanged:** `quote.ts` and `faceframe.ts`. The Face Frames tab's single-width tables and totals stay, labelled "Quote basis".
+- **Changed files:**
+  - new `src/model/solidStockUse.ts`;
+  - `src/model/procurement.ts`, `src/shop/fromDesign.ts`, `src/drawings/packet.ts`;
+  - `src/ui/FaceFrames.tsx`, `src/ui/JobBusiness.tsx`, `src/styles.css`;
+  - tests: `scripts/check-phase4.ts`, `scripts/check-model.ts`.
+- **Tests, all passing:**
+  - `npm test` (all model checks);
+  - check:phase4 97, phase5 76, phase6 54;
+  - check:solid-stock 58, costs 43, pricing-version 41, shop-drawing 33, construction 56, drawings 45, release 41, business 97, job-costing 30;
+  - check:compat, 0 failures;
+  - `tsc` clean.
+- **Browser check:** the sample kitchen's Face Frames tab in the preview build shows 5 boards, 50 lf, with diagrams and no page errors.
+- **Not done:** the full browser suites. Not merged.
+- **Next:**
+  1. Codex verifies this integration together with the plan.
+  2. Merge only with approval, after the RC3 gate.
+  3. The next job's lower fillet size and hinge are the owner's decision; nothing is changed in the design.
+
+## 2026-12-22 — Next job: the owner adopted a new lower cabinet layout (private, design only)
+
+- **Lowers:**
+  - 1-1/4" overlay doors on Compact 39C hinges;
+  - cases butted, with no lower fillets;
+  - interior lowers 1/4" wider, so each lower seam sits under an upper seam;
+  - end stiles 2-1/2" plus a scribe extension to the wall;
+  - the countertop's manual end overhangs removed, since the stiles now reach the wall.
+- **Uppers:** unchanged.
+- **Private copy:** the design copy and review package were regenerated; they stay private. Combined source is `5f0ca6a` + `fc400f9`.
+- **App checks:** no design or hardware issues; the existing hinge restrictors at the wall ends remain. The solid stock plan verifies clean. The quote and the accepted price are unchanged.
+- **Next:**
+  - Codex verifies the stock list against this design.
+  - The owner enters the change in the job in the app; nothing was written to the real project.
+  - Manufacturing and ordering stay on hold.
+
+## 2026-12-22 — Codex independently verified the next job's stock list (adopted lower layout)
+
+- **Verified inputs:** `5f0ca6a` + `fc400f9`; `de3b44b` changes docs only. The private design hash matches.
+- **Result:**
+  - purchase list passed: 22 boards, 236 LF, 170.83 nominal BF; cutting stock 20 / 220 / 159.50, plus 2 spares;
+  - all 116 placements checked by hand;
+  - lower layout, counter length and joinery checks passed.
+- **Status:** lumber orders and manufacturing remain on hold. The private review pages carry the hold, the yard check and the remaining conditions:
+  - dry-fit the furniture hardware;
+  - check the real 39C door swing, with the restrictors;
+  - confirm the layout in the live job;
+  - take two site measurements;
+  - get drawing version 2 approved.
+- **Noted, not changed:** the printed fraction rounds 3-17/32 to 3-9/16 (sixteenths). Describe the exact model value. Any change to the app's rounding is a separate decision.
+- **Next:** the owner's yard check and the conditions above. No orders, substitutions, release or live changes without the owner's approval.
+
+## 2026-12-22 — Integration gate: bookcase fillets + solid stock on the release line
+
+- **Owner approval, 2026-12-22:** merge both branches **after the release gate**. That gate is not passed yet. Still open:
+  - ~~the Codex storage check re-run (CS-662)~~: **already passed** on 2026-12-13, on frame `1797178692-c5fa`, candidate `367e578` (`review/rc3-independence` `2ceb7ca`, `CODEX-RC3-SAFARI-RESTART-RESULT.md` "Final RC3 frame re-check"). It wasn't carried into ISSUE-REGISTER or STAGE-B on the release line;
+  - ~~the owner's iPad Home Screen check~~: **passed**, reported by the owner on 2026-12-22, on the same trial frame;
+  - Stage B approval;
+  - S5: `main` fast-forwards to the release line.
+- **Branch:** `integration/fillets-solid-stock`, built from:
+  - `feature/bookcase-fillets` `5f0ca6a`;
+  - `feature/solid-stock` `3440107`;
+  - both on the release-line tip `73e5a1f`.
+- **The merge:** the only conflict was this log, and both sides were kept.
+- **One fix:** `ui-workspace/inventory-map.json` maps "Copy material list" to where it went. CS-663 renamed it: the To buy panel's "Copy the board list", and Quote basis's "Copy the quote's stock list". No test was relaxed.
+- **Full regression on the merge, all passing:**
+  - `tsc`, the portal type check, `npm test` and the preview build;
+  - browser 16, design 72, browser-design 15, drawings 46, phase4 97, business 97, clock 92, phase5 76, artifact-save 32, artifact-copy 44;
+  - top-rail 9, construction 56, costs 43, job-costing 30, engineering 35, furniture 81, pricing-version 41, release 41, phase6 54, portal5 46;
+  - browser-2d 15, usability (no findings, 45 views), render 37, consultation-packet 6, browser-expenses 9, persistence 43, performance 5, browser-bankrules 9, components 39;
+  - shop-drawing 33, expense-review 40, bookkeeping 193, presentation 62, browser-present 25, kiosk 18, browser-clock 13, e2e 15, exchange 188, workspace 97, owner-session 31;
+  - compat (0 failures), layout 73, shell 131, inspector 235, browser-exchange 72, solid-stock 58, audit 100, failures 22.
+- **Notes:**
+  - `check:layout` failed once, on the renamed button, before the map entry. It passed after.
+  - `check:shell` was cut off by a 15-minute runner cap, then passed in full without the cap.
+  - Rewritten evidence screenshots were not committed.
+- **Not done:** no merge into the release line or `main`, and no deploy.
+- **Next, when the release gate passes:**
+  1. Re-check that the release line hasn't moved. If it has, merge it into this branch and rerun the gate.
+  2. Fast-forward the release line and `main` per S5, with this branch on top. Each step needs the owner's go-ahead.
+  3. After that, the live job takes the adopted design.
+
+### Stage B done (2026-12-22)
+
+- Live artifact now serves the `367e578` production file (version `1797963289-abbe`); read-back hash `0fc90b8c…45fa`. Record: STAGE-B.md "Stage B done" on the release line (`d9986ab` and the follow-up).
+- Backups: production file and the 20 Dropbox designs, kept privately; compare 0 unexplained (production and RC2); smoke passed on the exact file. The shop-data backup was missed before the update: the owner takes it now.
+- Next: owner's device checks and **Back up shop data**; then S5 (fast-forward `main` to the release line) and the merge of this branch, each with the owner's go-ahead.
+- Owner, 2026-12-22: shop-data backup saved and device checks passed. **Stage B complete.** Next: S5 and this merge, with the owner's go-ahead.
