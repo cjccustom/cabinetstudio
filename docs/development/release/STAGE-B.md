@@ -102,12 +102,12 @@ The owner approved Stage B on 2026-12-22, after Codex's exact-frame restart pass
 - `run.sh compare` on the 20 designs:
   - against production (`1f2f6b1`): 17 identical, 3 differ only by the approved CS-637B rule, 0 unexplained. These are the same jobs as on 2026-12-13;
   - against RC2 (`ef612d1`): 20 identical.
-- Shop database: the owner's **Back up shop data** in the app (see below).
+- Shop database: **not backed up before the update** (missed). Publishing a page file doesn't change the database, so the owner takes **Back up shop data** in the updated app now; it holds the same data.
 
 **The update:**
-- Published file: the production file of the `367e578` pair, rebuilt by nobody. It was recovered from the reviewed candidate on the trial by setting the channel to production; its SHA-256 equals the recorded `0fc90b8c…45fa` before publishing.
+- Published file: the production file of the `367e578` pair, not rebuilt. It was recovered from the reviewed candidate on the trial by setting the channel to production; its SHA-256 equals the recorded `0fc90b8c…45fa` before publishing.
 - `run.sh smoke` on that exact file with the 20 designs: passed.
 - Published to the existing artifact without `capabilities`; the declaration carried forward. New version `1797963289-abbe`.
 - Read-back: the production file is verbatim inside the 546-byte wrapper, SHA-256 `0fc90b8c…45fa`. The build manifest reads `production`, `367e578`, built 2026-12-13 15:40 UTC, `dirty: false`.
 
-**Still to do, owner:** the real-device checks in the table above (office computer and iPad: open one job, confirm its estimate, status **Saved**). Rollback point 1 is the captured production file.
+**Still to do, owner:** **Back up shop data**, then the real-device checks in the table above (office computer and iPad: open one job, confirm its estimate, status **Saved**). Rollback point 1 is the captured production file.
