@@ -1231,3 +1231,9 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
 - Backups: production file and the 20 Dropbox designs, kept privately; compare 0 unexplained (production and RC2); smoke passed on the exact file. The shop-data backup was missed before the update: the owner takes it now.
 - Next: owner's device checks and **Back up shop data**; then S5 (fast-forward `main` to the release line) and the merge of this branch, each with the owner's go-ahead.
 - Owner, 2026-12-22: shop-data backup saved and device checks passed. **Stage B complete.** Next: S5 and this merge, with the owner's go-ahead.
+
+### Merged to main (2026-12-22)
+
+- Owner approved both merges after Stage B. `main` was fast-forwarded to the release line (`b7a5697`), then `integration/fillets-solid-stock` (CS-663 solid stock, bookcase fillets, sub-crown, furniture joinery) was merged as `cfac572` and `main` fast-forwarded to it.
+- Merged code is identical to the integration branch (full regression passed there); after the merge: `tsc`, `npm test`, `check:solid-stock` 58 passed.
+- Live app is unchanged (RC3 `367e578`). Next: a new release candidate from `main` with its own private trial, review and owner approval before it replaces the live page. Weisberg lumber orders and manufacturing stay on hold; the live job takes the adopted design only with approval.
