@@ -136,6 +136,7 @@ const planOf = (r: SolidRequirement[], s = S(), cat = am) => planFrom({ requirem
   const btn = furn.filter((r) => r.name === 'Wood button');
   const want = [table, bench].reduce((t, x) => t + (engineer(x).fasteners.find((f) => /wood buttons/i.test(f.name))?.qty ?? 0), 0);
   ok(want > 0 && btn.length === want, `a button blank per button (${btn.length} of ${want})`);
+  ok(furn.filter((r) => r.name === 'Wood button (spare)' && r.assembly === 'Spares').length === 1, 'one spare button blank for the job, listed as a spare');
   ok(btn.every((r) => r.rough.l === 2.5 && r.rough.w === 1.3125 && r.stockT === 0.75 && r.appearance === 'hidden'), 'button blanks 2-1/2 x 1-5/16 x 3/4, hidden');
   {
     const { clearNeeds } = await import('../src/model/solidStockReport');

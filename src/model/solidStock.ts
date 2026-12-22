@@ -176,6 +176,7 @@ export function solidSources(p: Project, s: SolidStockSettings = defaultSolidSto
   for (const part of cofferParts(p)) if (part.cut && (part.material === 'faceframe' || part.material === 'solidWood')) add('ceiling', 'Ceiling', part.name, part.length, part.width, part.thickness, part.species ?? main);
   if (inScope(p, 'roomTrim')) for (const f of roomFlatStock(p)) add('room', 'Room', f.label, f.length, f.width, 0.75, main);
   for (const w of p.panels ?? []) if (w.cap && !w.capProfile) add('cabinet', w.name, 'Beadboard cap', w.width, w.capDepth, w.capHeight, main, { origin: 'top' });
+  let spareButton: string | undefined;
   for (const t of furnitureOf(p)) {
     if (t.inRoom === false) continue;
     for (const c of engineer(t).components) {
@@ -188,7 +189,10 @@ export function solidSources(p: Project, s: SolidStockSettings = defaultSolidSto
     // cut in a batch, so 1/2" on the length rather than the furniture 1"
     const buttons = engineer(t).fasteners.find((f) => /wood buttons/i.test(f.name))?.qty ?? 0;
     for (let i = 0; i < buttons; i++) add('furniture', t.name, 'Wood button', BUTTON.l, BUTTON.w, BUTTON.t, t.species, { origin: 'furniture', appearance: 'hidden', lengthAllowance: 0.5, joinery: 'tongue in the apron groove' });
+    if (buttons) spareButton ??= t.species;
   }
+  // One spare button blank for the job (a split tongue), listed as a spare, not as a piece's part
+  if (spareButton) add('furniture', 'Spares', 'Wood button (spare)', BUTTON.l, BUTTON.w, BUTTON.t, spareButton, { origin: 'furniture', appearance: 'hidden', lengthAllowance: 0.5, joinery: 'spare' });
   const pieces: [string, ReturnType<typeof engineerCase>][] = [...casesOf(p).map((c) => [c.name, engineerCase(c, p)] as [string, ReturnType<typeof engineerCase>]), ...bedsOf(p).map((b) => [b.name, engineerBed(b, p)] as [string, ReturnType<typeof engineerCase>])];
   for (const [name, e] of pieces) {
     for (const c of e.components) {
