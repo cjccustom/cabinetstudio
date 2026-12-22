@@ -1199,7 +1199,7 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
 
 - **Owner approval, 2026-12-22:** merge both branches **after the release gate**. That gate is not passed yet. Still open:
   - ~~the Codex storage check re-run (CS-662)~~: **already passed** on 2026-12-13, on frame `1797178692-c5fa`, candidate `367e578` (`review/rc3-independence` `2ceb7ca`, `CODEX-RC3-SAFARI-RESTART-RESULT.md` "Final RC3 frame re-check"). It wasn't carried into ISSUE-REGISTER or STAGE-B on the release line;
-  - the owner's iPad Home Screen check;
+  - ~~the owner's iPad Home Screen check~~: **passed**, reported by the owner on 2026-12-22, on the same trial frame;
   - Stage B approval;
   - S5: `main` fast-forwards to the release line.
 - **Branch:** `integration/fillets-solid-stock`, built from:
