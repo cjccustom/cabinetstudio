@@ -1,3 +1,4 @@
+import { calcOf } from './quote';
 // Face frame stock: total length needed at each finished width, and how many rough boards
 // to buy when ripping and jointing strips out of wider stock.
 import { cofferParts } from './coffer';
@@ -45,9 +46,14 @@ export const defaultFaceFrameStock: FaceFrameStock = {
   lengthAllowance: 0.5,
   endTrim: 2,
   kerf: 0.125,
-  waste: 0.15,
+  waste: 0.1,
   pricePerBF: 0,
 };
+
+/** Face frame waste before 2026-12-23 (10% since). A job whose price had already gone out keeps it (calc 'ffWaste' 1), so its price doesn't move. */
+export const LEGACY_FF_WASTE = 0.15;
+/** The face frame stock defaults for this job: 10% waste, or the earlier 15% on a job priced before the change. */
+export const ffDefaults = (p: Project): FaceFrameStock => (calcOf(p, 'ffWaste') === 1 ? { ...defaultFaceFrameStock, waste: LEGACY_FF_WASTE } : defaultFaceFrameStock);
 
 export interface FFPiece { cabinet: string; name: string; width: number; length: number; species?: string }
 
@@ -216,7 +222,7 @@ export function woodNeeds(pieces: WoodPiece[], s: FaceFrameStock): WoodGroup[] {
  * species in a 1x6 (3/4 x 5-1/2), by the lineal foot. `listed` says the price came from the list.
  */
 export function ffStockOf(p: Project): FaceFrameStock & { listed?: boolean } {
-  const ff = { ...defaultFaceFrameStock, ...p.faceFrame };
+  const ff = { ...ffDefaults(p), ...p.faceFrame };
   if (ff.pricePerLF || ff.pricePerBF) return ff;
   const board = ff.board ?? defaultBoard;
   const lf = amSizes(ff.species.replace(/,.*$/, ''))?.[board];
@@ -234,7 +240,7 @@ export function otherSpecies(p: Project): string[] {
 
 /** The face frame stock settings with another species and its price. */
 export function stockFor(p: Project, species: string): FaceFrameStock {
-  const ff = { ...defaultFaceFrameStock, ...p.faceFrame };
+  const ff = { ...ffDefaults(p), ...p.faceFrame };
   // A price per board foot entered for the species wins; otherwise A&M's price for the same board
   // (the job's face frame board, or A&M's standard 3/4 x 5-1/2 when the job hasn't picked one)
   const board = ff.board ?? defaultBoard;

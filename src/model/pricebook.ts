@@ -7,7 +7,7 @@ import type { MaterialKey, Project } from './types';
 import type { PriceItem } from '../shop/shop';
 import { fmt } from '../units';
 import { panelForFinish } from './eagle';
-import { defaultFaceFrameStock } from './faceframe';
+import { ffDefaults } from './faceframe';
 import { amLumber, amSizes, boardSize, defaultBoard } from './amLumber';
 import { sheetPrice } from './cutlist';
 
@@ -96,7 +96,7 @@ export function stalePrices(p: Project, book: PriceItem[]): { label: string; job
   }
   const species = p.settings.woodSpecies;
   const bf = findItem(book, 'lumber', species)?.perBF;
-  const ff = { ...defaultFaceFrameStock, ...p.faceFrame };
+  const ff = { ...ffDefaults(p), ...p.faceFrame };
   const lf = ff.board ? boardPrice(book, species, ff.board) : undefined;
   if (lf && ff.species.toLowerCase().startsWith(species.toLowerCase()) && Math.abs((ff.pricePerLF ?? 0) - lf) > 0.005) out.push({ label: `${species} ${ff.board}, per lineal foot`, job: ff.pricePerLF || undefined, book: lf });
   if (!ff.board && bf && ff.species.toLowerCase().startsWith(species.toLowerCase()) && Math.abs(ff.pricePerBF - bf) > 0.005) out.push({ label: `${species}, per board foot`, job: ff.pricePerBF || undefined, book: bf });
@@ -112,7 +112,7 @@ export function applyBook(p: Project, book: PriceItem[]): Project {
     if (b != null) { sheetPrices[sh.material] = b; prices.set(sh.material, b); }
   }
   const cutlist = p.cutlist && { ...p.cutlist, stock: p.cutlist.stock.map((x) => (prices.has(x.material) ? { ...x, price: prices.get(x.material)! } : x)) };
-  const ff = { ...defaultFaceFrameStock, ...p.faceFrame };
+  const ff = { ...ffDefaults(p), ...p.faceFrame };
   const bf = findItem(book, 'lumber', p.settings.woodSpecies)?.perBF;
   const lf = ff.board ? boardPrice(book, p.settings.woodSpecies, ff.board) : undefined;
   const mine = ff.species.toLowerCase().startsWith(p.settings.woodSpecies.toLowerCase());
@@ -155,7 +155,7 @@ export function choosePlywood(p: Project, which: 'plywood' | 'exposedPlywood', n
  * A&M's list; tops and glue-ups stay by the board foot.
  */
 export function chooseSpecies(p: Project, name: string, book: PriceItem[], board?: string): Project {
-  const ff = { ...defaultFaceFrameStock, ...p.faceFrame };
+  const ff = { ...ffDefaults(p), ...p.faceFrame };
   const b = board ?? ff.board ?? defaultBoard;
   const size = boardSize(b);
   const bf = findItem(book, 'lumber', name)?.perBF;

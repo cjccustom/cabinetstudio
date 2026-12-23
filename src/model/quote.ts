@@ -316,6 +316,7 @@ export interface QuoteSettings {
    * - paint: the painter's estimate rates (PAINT_ESTIMATE_AT; paintRates2 was the opt-in)
    * - caseFinish: a case piece's finish area (CASE_FINISH_AT; caseFinish2 was the opt-in)
    * - furniture: exact furniture components (CS-601)
+   * - ffWaste: face frame lumber waste, 15% (1) or 10% (2), owner 2026-12-23
    */
   calc?: Partial<Record<CalcKey, 1 | 2>>;
   /** Work high up (on the shop's own staging): extra install time, the staging and the floor protection under it. */
@@ -700,7 +701,7 @@ export function priceWentOut(p: Project): boolean {
  * components (2). normalize() writes this onto the job when it's opened, so it doesn't change afterwards:
  * not when the proposal is published, signed, moved into production, or changed by a change order.
  */
-export type CalcKey = 'paint' | 'caseFinish' | 'furniture' | 'caseMaterials' | 'tableMaterials';
+export type CalcKey = 'paint' | 'caseFinish' | 'furniture' | 'caseMaterials' | 'tableMaterials' | 'ffWaste';
 export const CASE_FINISH_AT = Date.UTC(2026, 10, 22, 1, 15);
 /**
  * How a job with no version written yet is read, the first time it's opened. paint and caseFinish keep
@@ -716,11 +717,13 @@ const firstRead: Record<CalcKey, (p: Project) => 1 | 2> = {
   caseMaterials: () => 1,
   // CS-633: a table's lumber from all its engineering components (stretchers, shelves, slats, feet) is version 2, proposed; every job reads 1
   tableMaterials: () => 1,
+  // Owner, 2026-12-23: face frame lumber waste 10% (was 15%); a job whose price had already gone out keeps 15%
+  ffWaste: (p) => (priceWentOut(p) ? 1 : 2),
 };
 export const calcOf = (p: Project, k: CalcKey): 1 | 2 => p.quote?.calc?.[k] ?? firstRead[k](p);
 /** The job with every calculation version written onto it (those already written are kept). */
 export function stampCalc(p: Project): Project {
-  const keys: CalcKey[] = ['paint', 'caseFinish', 'furniture'];
+  const keys: CalcKey[] = ['paint', 'caseFinish', 'furniture', 'ffWaste'];
   if (keys.every((k) => p.quote?.calc?.[k])) return p;
   return { ...p, quote: { ...p.quote, calc: Object.fromEntries(keys.map((k) => [k, calcOf(p, k)])) as Record<CalcKey, 1 | 2> } };
 }

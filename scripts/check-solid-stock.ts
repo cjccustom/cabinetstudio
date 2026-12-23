@@ -1,6 +1,8 @@
 // Solid stock requirements, the board-by-board optimizer and its outputs, on fictional parts and projects.
 // npm run check:solid-stock
 import { sampleProject } from '../src/model/defaults';
+import { ffStockOf, LEGACY_FF_WASTE } from '../src/model/faceframe';
+import { normalize } from '../src/store';
 import { newTable } from '../src/model/furniture';
 import type { DiningTable } from '../src/model/types';
 import { engineer } from '../src/model/joinery';
@@ -166,6 +168,27 @@ const planOf = (r: SolidRequirement[], s = S(), cat = am) => planFrom({ requirem
   const withSeam = { ...proj, cabinets: proj.cabinets.map((c) => (c.id === left.id ? { ...c, seamCover: { width: 1.5, thickness: 0.5 } } : c)) };
   const seams = solidStockPlan(withSeam).requirements.filter((r) => r.name === 'Seam batten');
   ok(seams.length > 0 && seams.every((r) => r.appearance === 'show'), 'seam battens are show parts');
+}
+
+
+// Face frame waste (owner, 2026-12-23): 10% on new quotes; a job already issued keeps the earlier 15%
+{
+  const fresh = sampleProject();
+  ok(ffStockOf(fresh).waste === 0.1, 'new job: 10% face frame waste');
+  const signed = { ...fresh, portal: { jobId: 'job-x', status: { signed: { name: 'A. Example', at: 1 } } } } as unknown as typeof fresh;
+  ok(ffStockOf(signed).waste === LEGACY_FF_WASTE, 'signed job (priced before) keeps 15%');
+  const published = { ...fresh, portal: { jobId: 'job-x', status: { publishedAt: 1 } } } as unknown as typeof fresh;
+  ok(ffStockOf(published).waste === LEGACY_FF_WASTE, 'published job (priced before) keeps 15%');
+  const contracted = { ...fresh, contract: { agreementDate: '2026-10-01' } } as unknown as typeof fresh;
+  ok(ffStockOf(contracted).waste === LEGACY_FF_WASTE, 'job with an imported contract keeps 15%');
+  ok(ffStockOf({ ...signed, faceFrame: { waste: 0.08 } }).waste === 0.08, 'a waste set on the job wins');
+  // A new quote is stamped at 10% when opened and stays so when published and signed
+  const opened = normalize(JSON.parse(JSON.stringify(fresh)));
+  const later = normalize(JSON.parse(JSON.stringify({ ...opened, portal: { jobId: 'job-y', status: { publishedAt: Date.now(), signed: { name: 'A. Example', at: Date.now() } } } })));
+  ok(opened.quote?.calc?.ffWaste === 2 && ffStockOf(later).waste === 0.1, 'new quote: 10% from draft through signature');
+  // A job that had already gone out, opened for the first time now, is stamped 15%
+  const oldJob = normalize(JSON.parse(JSON.stringify({ ...fresh, portal: { jobId: 'job-z', status: { publishedAt: Date.UTC(2026, 10, 1) } } })));
+  ok(oldJob.quote?.calc?.ffWaste === 1 && ffStockOf(oldJob).waste === LEGACY_FF_WASTE, 'job already out: stamped 15%');
 }
 
 console.log(`solid stock: ${pass} passed, ${fail} failed`);
