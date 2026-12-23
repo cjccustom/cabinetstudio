@@ -14,6 +14,7 @@ import { askConfirm } from './Confirm';
 import { cncLayouts, cncOf, defaultCnc, layerGuide, partOps, sheetDxf, sheetOps, type CncOp, type CncSettings } from '../model/cnc';
 import { zipStored } from '../export/xlsx';
 import { HeldBack, useBlocks, useChecks } from './Checks';
+import { BackSheetsNote } from './BackSheetsNote';
 import { camOf, defaultTools, posts, sheetGcode, sheetProgram, type CamSettings, type PostId, type Tool, type ToolJob } from '../model/toolpath';
 import { saveMachine } from '../shop/shop';
 
@@ -442,6 +443,7 @@ export function CutlistSummary() {
           </table>
           {banded > 0 && <p className="hint">Edge banding: {(banded / 12).toFixed(1)} lin ft (shelf fronts{data.extra.some((e) => e.band) ? ' and extra parts' : ''}).</p>}
           {cost === 0 && <p className="hint">Enter a price per sheet under Stock sheets to see material cost. It will feed the quote.</p>}
+          <BackSheetsNote />
         </Section>
 
         <Section title="Usable offcuts">

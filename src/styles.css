@@ -1246,3 +1246,9 @@ details.consult[open] > summary::before { content: '▾ '; }
 .ss-svg .lbl { font-size: 9px; fill: #1d1d1f; }
 .ss-svg .grain { stroke: #5f6368; fill: none; stroke-width: 1; }
 .ss-board ol { margin: 4px 0 0 18px; padding: 0; }
+
+/* The back plywood check (Cut lists totals, Estimate) */
+.back-sheets { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid var(--line, #d0d4d9); font-size: 13px; }
+.back-sheets.attention { border-left-color: var(--warn, #b45309); }
+.back-sheets p { margin: 4px 0; }
+p.hint.back-sheets { border-left: 0; padding: 0; }

@@ -1,6 +1,7 @@
 import { defaultFinishing } from '../model/finishing';
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
+import { BackSheetsNote } from './BackSheetsNote';
 import { saveHeight, useShop } from '../shop/shop';
 import { ballpark, categoryLabel, categoryOf, comparableQuote, featureLabel, rateCardOf, type Band, type BallparkCategory, type BallparkFeature } from '../model/ballpark';
 import { interiorPresets, interiorUnits, isInterior, newInterior, type InteriorUnit, type QuoteExtra, finishingGap } from '../model/quote';
@@ -272,6 +273,7 @@ export function QuoteBreakdown() {
       {missing.length > 0 && (
         <p className="warn">Missing prices, counted as $0: {missing.map((m) => m.label).join(', ')}. Fill them in on the left so the quote isn’t short.</p>
       )}
+      <BackSheetsNote compact />
 
       <p className="hint">Click any hours or cost to set your own number; it’s used in place of the estimate until you go back to it. Each material says where its price stands: verified (a supplier’s list or quote, or a price you set), estimate, excluded (left out on purpose) or missing.</p>
       <section className="mat-block">

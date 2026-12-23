@@ -1244,3 +1244,11 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
 - `run.sh compare` against the live `367e578` on the 20 Dropbox designs: 20/20 identical (estimates, parts, hardware, checks). The new work changes no saved job.
 - Candidate on the private trial, version `1797966069-ad72`; capabilities carried forward. Live page untouched.
 - Next: Codex review of the trial, then one owner yes to put the production file of this pair on the live page (same steps as Stage B, Claude runs them).
+
+### Back plywood check (2026-12-23)
+
+- Owner request: when a design is built, look at the sheet layouts and say whether the 1/2" back plywood is used well, or whether backs from the 3/4" case plywood would buy less.
+- `src/model/backSheets.ts` `backAdvice(p)`: lays the sheets out both ways (the job's back thickness, and backs at the case thickness) and compares the back plywood's yield, sheet counts and, when priced, sheet cost. Verdicts: `switch`, `low-yield` (under 60% used, switching costs more), `fine`, `none`. Parts that still need 1/2" (toe kick skins, hand-entered parts) are named. Advice only.
+- UI: `src/ui/BackSheetsNote.tsx` in Shop › Cut lists › Job totals, with a one-click switch to backs at the case thickness (Undo restores). One line on the Estimate on a switch only.
+- Checked privately on the saved designs; no real job was changed.
+- Tests: `npm run check:back-sheets` 11 passed (fictional sample); `npm test`, `check:drawings` 46, `check:layout` 73, `check:usability` no findings, `tsc`.
