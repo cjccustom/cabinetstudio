@@ -69,9 +69,10 @@ export function waterfall(p: Project, plan: SolidStockPlan): WaterfallStep[] {
   };
   const perLF = (l: OriginalLine) => l.perLF;
   const asIssued = originalMethod(p);
-  push('As recommended (boards by length, each length rounded up after +15%)', tot(asIssued, (l) => l.boughtLF), tot(asIssued, (l) => l.boughtBoards), tot(asIssued, (l) => l.boughtLF * perLF(l)), 'result');
-  push('Without rounding each length group up separately', tot(asIssued, (l) => l.buyLF), tot(asIssued, (l) => l.boardsInPlan * 1.15), tot(asIssued, (l) => l.buyLF * perLF(l)), 'avoidable');
-  push('Without the 15% added on top of the plan', tot(asIssued, (l) => l.roughLF), tot(asIssued, (l) => l.boardsInPlan), tot(asIssued, (l) => l.roughLF * perLF(l)), 'avoidable');
+  const w = ffStockOf(p).waste, wp = `${Math.round(w * 100)}%`;
+  push(`As recommended (boards by length, each length rounded up after +${wp})`, tot(asIssued, (l) => l.boughtLF), tot(asIssued, (l) => l.boughtBoards), tot(asIssued, (l) => l.boughtLF * perLF(l)), 'result');
+  push('Without rounding each length group up separately', tot(asIssued, (l) => l.buyLF), tot(asIssued, (l) => l.boardsInPlan * (1 + w)), tot(asIssued, (l) => l.buyLF * perLF(l)), 'avoidable');
+  push(`Without the ${wp} added on top of the plan`, tot(asIssued, (l) => l.roughLF), tot(asIssued, (l) => l.boardsInPlan), tot(asIssued, (l) => l.roughLF * perLF(l)), 'avoidable');
   const noFraming = originalMethod(p, {}, { framing: false });
   push('Without 2x framing lumber listed as hardwood', tot(noFraming, (l) => l.roughLF), tot(noFraming, (l) => l.boardsInPlan), tot(noFraming, (l) => l.roughLF * perLF(l)), 'avoidable');
   const trim = originalMethod(p, { endTrim: plan.settings.endTrim }, { framing: false });

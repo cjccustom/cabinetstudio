@@ -96,7 +96,7 @@ const planOf = (r: SolidRequirement[], s = S(), cat = am) => planFrom({ requirem
   ok(spare <= p.groups.length * Math.ceil(0.1 * p.totals.optimized.lf / 8 + 1), 'spares not rounded up length by length');
   const none = planOf(r, S({ defect: 0 }));
   ok(none.totals.purchase.boards === none.totals.optimized.boards, 'no defect allowance: D = C');
-  ok(near(p.estimate.cost, p.totals.optimized.cost * 1.15) && /not a quantity to buy/.test(p.estimate.note), 'E is labeled for estimating only');
+  ok(near(p.estimate.cost, p.totals.optimized.cost * 1.1) && /not a quantity to buy/.test(p.estimate.note), 'E is labeled for estimating only');
   ok(p.totals.rough.bf >= p.totals.finished.bf, 'rough ≥ finished');
   ok(p.totals.yield > 0.5 && p.totals.yield <= 1, `yield is sensible (${p.totals.yield.toFixed(2)})`);
 }

@@ -1252,3 +1252,4 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
 - UI: `src/ui/BackSheetsNote.tsx` in Shop › Cut lists › Job totals, with a one-click switch to backs at the case thickness (Undo restores). One line on the Estimate on a switch only.
 - Checked privately on the saved designs; no real job was changed.
 - Tests: `npm run check:back-sheets` 11 passed (fictional sample); `npm test`, `check:drawings` 46, `check:layout` 73, `check:usability` no findings, `tsc`.
+- 2026-12-23, owner: the solid-stock estimating allowance (E) is 10%, not 15% (`defaultSolidStock.estimating`). E is a pricing figure on the stock plan only; the purchase (D, with its 10% spares) and the quote are unchanged. The comparison text now shows the job's own face-frame waste setting instead of a fixed "15%". Tests: `check:solid-stock` 58, `check:back-sheets` 11, `npm test`, `check:phase4` 97, `check:phase5` 76, `tsc`.

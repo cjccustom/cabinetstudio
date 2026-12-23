@@ -129,7 +129,7 @@ export const defaultSolidStock: SolidStockSettings = {
   maxGlueBoard: 5.5,
   minOffcut: { l: 12, w: 1.25 },
   defect: 0.1,
-  estimating: 0.15,
+  estimating: 0.1,
   inventory: [],
   roughWidths: [4, 5, 6, 7, 8],
 };
