@@ -1178,6 +1178,7 @@ function BaseSection({ cab, set }: { cab: Cabinet; set: (patch: Partial<Cabinet>
       {b.style === 'kick' && cab.kind !== 'wall' && (
         <>
           <label className="check-inline"><input type="checkbox" checked={!!b.separate} onChange={(e) => put({ separate: e.target.checked || undefined })} /> Separate toe kick base (one ladder for the run; the cases sit on it)</label>
+          {b.separate && <label className="check-inline"><input type="checkbox" checked={!!b.sleepers} onChange={(e) => useStore.getState().commit((p) => ({ ...p, cabinets: p.cabinets.map((o) => (o.wall === cab.wall && floorStanding(o) && !o.island && baseOf(o).separate ? { ...o, base: { ...defaultBase, ...o.base, sleepers: e.target.checked || undefined } } : o)) }))} /> On 2x4 sleepers (carpet stays: 2x4s screwed down flat first, the ladder 1-1/2" shorter on top; the whole wall)</label>}
           {(() => {
             const wallCabs = useStore.getState().project.cabinets.filter((o) => o.wall === cab.wall && floorStanding(o) && !o.island && baseOf(o).style === 'kick');
             const all = wallCabs.every((o) => baseOf(o).separate);

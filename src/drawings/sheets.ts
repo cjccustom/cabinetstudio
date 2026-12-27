@@ -658,7 +658,7 @@ function assemblySteps(p: Project, c: Cabinet, parts: Part[], sideNotes: string[
   const ff = parts.some((x) => x.material === 'faceframe' && x.role === 'rail');
   steps.push('Cut the parts to the list; check the sheet goods for grain direction on exposed parts.');
   if (sideNotes.length) steps.push(`Machine the sides (see the side layout): ${sideNotes.filter((n) => !/mirror/.test(n)).map((n) => n.charAt(0).toLowerCase() + n.slice(1)).join('; ')}.`);
-  const notch = parts.find((x) => x.role === 'side' && /notch|Cut .* to match/i.test(x.note ?? ''));
+  const notch = parts.find((x) => x.role === 'side' && /notch|Cut .* to match/i.test(x.note ?? '') && !/No toe notch/i.test(x.note ?? ''));
   if (notch) steps.push(`Cut the ${/notch/i.test(notch.note ?? '') ? 'toe notch' : 'shaped foot'} in each side.`);
   const banded = [...new Set(parts.filter((x) => x.banded && x.cut).map((x) => x.name.toLowerCase()))];
   if (banded.length) steps.push(`Edgeband the front edge of each ${banded.join(', ')}.`);

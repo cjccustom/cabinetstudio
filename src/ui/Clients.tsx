@@ -113,7 +113,7 @@ async function writeJobFile(folder: string, name: string, content: string, rev?:
 
 /** Save the client sheet and the design into the client's folder. */
 /** Returns false when the save didn't happen (the error is shown), so nothing that follows should replace the design. */
-export async function saveToDropbox(extra: { quote?: boolean; orders?: boolean } = {}): Promise<boolean> {
+export async function saveToDropbox(extra: { quote?: boolean; orders?: boolean; /** Automatic save: never asks, and never replaces a newer copy in Dropbox (it stops instead). */ quiet?: boolean } = {}): Promise<boolean> {
   const st = useStore.getState();
   if (!st.project.dropbox) return true;
   // A design saved by a newer Cabinet Studio is never written over from here: this copy could drop
@@ -121,6 +121,7 @@ export async function saveToDropbox(extra: { quote?: boolean; orders?: boolean }
   if (fromNewerApp(st.project)) return saveCompatibleCopy();
   // Documents that didn't make it last time go again with this save
   const stale = st.project.dropbox.stale ?? [];
+  const quiet = !!extra.quiet;
   extra = { quote: extra.quote || stale.includes(QUOTE_FILE), orders: extra.orders || stale.includes(ORDERS_FILE) };
   return (await run('Saving to Dropbox…', async () => {
     const placed = await placeFolder(st.project);
@@ -139,6 +140,7 @@ export async function saveToDropbox(extra: { quote?: boolean; orders?: boolean }
     try { r = await saveJobFiles(next, files, deps); }
     catch (e) {
       if (!(e instanceof SaveConflict)) throw e;
+      if (quiet) throw new DropboxError(`${next.name || 'This job'}’s design in Dropbox was saved from somewhere else since you opened it here, so the automatic save stopped and nothing was replaced. Your work is kept on this device and in the app.`);
       if (!(await askConfirm(`${next.name || 'This job'}’s design in Dropbox was saved from somewhere else (another device or window) since you opened it here. Saving now replaces that version with this one; Dropbox keeps the replaced copy in Deleted files. Save over it?`, 'Save over it'))) throw new DropboxError('Not saved: the design in Dropbox changed somewhere else. Open the client again to load that version, or save again to replace it.');
       r = await saveJobFiles(next, files, deps, true);
     }

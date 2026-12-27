@@ -17,7 +17,7 @@ import { priceBook } from '../model/pricebook';
 import { useShop } from '../shop/shop';
 import { PaintColorPicker } from './PaintColorPicker';
 import { doorDrawings } from '../model/eagleDrawings';
-import { newVisit, parseMeasure, siteChecks, utilityKinds, visitToday, type SiteState, type Utility, type UtilityKind, type Visit } from '../model/meeting';
+import { newVisit, parseMeasure, siteChecks, utilityKinds, visitHasWork, visitToday, type SiteState, type SketchMark, type Utility, type UtilityKind, type Visit } from '../model/meeting';
 import { newOpening, openingKinds } from '../model/room';
 import { wallNames, wallOrder } from '../model/layout';
 import { uid } from '../model/defaults';
@@ -33,35 +33,69 @@ const tabs: { id: Tab; label: string }[] = [
   { id: 'notes', label: 'Notes' }, { id: 'sketch', label: 'Sketch' }, { id: 'measure', label: 'Measure' }, { id: 'site', label: 'Site' }, { id: 'selections', label: 'Selections' }, { id: 'photos', label: 'Photos & video' },
 ];
 
-/** Today's visit for this client, and a way to change it (started the first time the screen opens today). */
+/**
+ * Today's visit for this client, and a way to change it. Opening the screen adds nothing to the job: the visit is
+ * written the first time something is typed, drawn or picked (an empty visit used to be added just by looking).
+ */
+const draftVisit = newVisit('visit-draft');
 function useVisit() {
   const project = useStore((s) => s.project);
   const commit = useStore((s) => s.commit);
   const c = clientOf(project);
-  const v = visitToday(c.visits);
-  useEffect(() => {
-    if (!v) commit((p) => { const cc = clientOf(p); return { ...p, client: { ...cc, visits: [...(cc.visits ?? []), newVisit(uid('visit'))] } }; });
-  }, [v, commit]);
+  const v = visitToday(c.visits) ?? draftVisit;
   const put = (patch: Partial<Visit> | ((v: Visit) => Partial<Visit>)) => commit((p) => {
     const cc = clientOf(p);
-    const today = visitToday(cc.visits);
-    if (!today) return p;
-    return { ...p, client: { ...cc, visits: (cc.visits ?? []).map((x) => (x.id === today.id ? { ...x, ...(typeof patch === 'function' ? patch(x) : patch) } : x)) } };
+    const visits = cc.visits ?? [];
+    const today = visitToday(visits) ?? { ...newVisit(uid('visit')) };
+    const next = { ...today, ...(typeof patch === 'function' ? patch(today) : patch) };
+    return { ...p, client: { ...cc, visits: visits.some((x) => x.id === today.id) ? visits.map((x) => (x.id === today.id ? next : x)) : [...visits, next] } };
   });
   return { c, v, put };
+}
+
+/** While the meeting screen is open, what's written and drawn goes to the client's Dropbox folder by itself, a few seconds after the last change. */
+function useMeetingAutosave(): string {
+  const project = useStore((s) => s.project);
+  const visits = clientOf(project).visits;
+  const scope = clientOf(project).scope;
+  const [state, setState] = useState('');
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    if (!project.dropbox) { setState('Kept on this device and in the app. Link a client folder to save it to Dropbox.'); return; }
+    setState('Changes kept in the app; saving to Dropbox shortly…');
+    const t = setTimeout(async () => {
+      setState('Saving to Dropbox…');
+      const ok = await saveToDropbox({ quiet: true });
+      setState(ok ? `Saved to Dropbox ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Not saved to Dropbox yet (no signal or another copy is newer). It is kept in the app; tap Done to try again.');
+    }, 8000);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visits, scope]);
+  return state;
 }
 
 export function Meeting() {
   const project = useStore((s) => s.project);
   const setMeeting = useStore((s) => s.setMeeting);
   const { c, v, put } = useVisit();
+  const auto = useMeetingAutosave();
   const [tab, setTab] = useState<Tab>('notes');
+  const commit = useStore((s) => s.commit);
+  // An earlier visit's sketch can be opened (and added to) from the Sketch tab
+  const earlier = (c.visits ?? []).filter((x) => x.id !== v.id && ((x.pages ?? []).some((p) => p.length) || x.sketches.length)).sort((a, b) => b.at - a.at);
+  const [sketchOf, setSketchOf] = useState(v.id);
+  const target = earlier.find((x) => x.id === sketchOf) ?? v;
+  const putOn = (id: string): Put => (patch) => commit((p) => {
+    const cc = clientOf(p);
+    return { ...p, client: { ...cc, visits: (cc.visits ?? []).map((x) => (x.id === id ? { ...x, ...(typeof patch === 'function' ? patch(x) : patch) } : x)) } };
+  });
   const [saving, setSaving] = useState('');
   const done = async () => {
     if (!project.dropbox) { setMeeting(false); return; }
     setSaving('Saving to the client’s folder…');
     const ok = await saveToDropbox();
-    if (ok) setMeeting(false); else setSaving('Couldn’t save to Dropbox. Everything is kept here; try Done again when you have signal.');
+    if (ok) setMeeting(false); else setSaving('Couldn’t save to Dropbox. Everything is kept in the app; try Done again when you have signal.');
   };
   const who = clientName(c) || project.name;
   return (
@@ -72,14 +106,26 @@ export function Meeting() {
           {tabs.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>)}
         </div>
         <div className="present-tools">
-          {saving && <span className="hint">{saving}</span>}
+          {(saving || auto) && <span className="hint" role="status">{saving || auto}</span>}
           <button className="primary" onClick={done} title={project.dropbox ? 'Save everything to the client’s Dropbox folder' : 'Close (this job isn’t linked to a client folder yet)'}>Done</button>
         </div>
       </header>
       <main className="meeting-body">
-        {!v ? <p className="hint">Starting the visit…</p>
-          : tab === 'notes' ? <NotesTab c={c} v={v} put={put} />
-          : tab === 'sketch' ? <SketchTab v={v} put={put} folder={project.dropbox?.path} who={who} />
+        {tab === 'notes' ? <NotesTab c={c} v={v} put={put} />
+          : tab === 'sketch' ? (
+            <>
+              {earlier.length > 0 && (
+                <div className="sketch-bar">
+                  <label htmlFor="mt-sketch-of">Sketch from</label>
+                  <select id="mt-sketch-of" value={target.id} onChange={(e) => setSketchOf(e.target.value)}>
+                    <option value={v.id}>Today</option>
+                    {earlier.map((x) => <option key={x.id} value={x.id}>{new Date(x.at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} ({(x.pages ?? []).filter((p) => p.length).length} page{(x.pages ?? []).filter((p) => p.length).length === 1 ? '' : 's'}{x.sketches.length ? `, ${x.sketches.length} saved as pictures` : ''})</option>)}
+                  </select>
+                </div>
+              )}
+              <SketchTab key={target.id === v.id ? 'today' : target.id} v={target} put={target.id === v.id ? put : putOn(target.id)} folder={project.dropbox?.path} who={who} />
+            </>
+          )
           : tab === 'measure' ? <MeasureTab v={v} put={put} />
           : tab === 'site' ? <SiteTab v={v} put={put} />
           : tab === 'selections' ? <SelectionsTab put={put} />
@@ -100,9 +146,31 @@ function NotesTab({ c, v, put }: { c: ClientInfo; v: Visit; put: Put }) {
       <p className="hint">Apple Pencil: write right in the box and it becomes typed text as you go (Scribble). Scratch out a word to delete it; draw a vertical line between words to join or split them. Turn it on in Settings → Apple Pencil → Scribble.</p>
       <label className="meeting-label" htmlFor="mt-scope">What they want (the project scope)</label>
       <textarea id="mt-scope" rows={5} value={c.scope} placeholder="Rooms, built-ins, style, finish, budget, timing…" onChange={(e) => commit((p) => ({ ...p, client: { ...clientOf(p), scope: e.target.value } }))} />
-      <p className="hint">Both save with the client’s file when you tap Done.</p>
+      <p className="hint">Both are kept with the job as you type and saved to the client’s Dropbox folder by themselves a few seconds later.</p>
       <SummaryPanel c={c} v={v} put={put} />
+      <EarlierVisits c={c} today={v.id} />
     </div>
+  );
+}
+
+/** Earlier visits with this client: what was written, so notes from another day aren't out of sight. */
+function EarlierVisits({ c, today }: { c: ClientInfo; today: string }) {
+  const list = (c.visits ?? []).filter((x) => x.id !== today && visitHasWork(x)).sort((a, b) => b.at - a.at);
+  if (!list.length) return null;
+  return (
+    <details className="meeting-earlier" open>
+      <summary className="meeting-label">Earlier visits ({list.length})</summary>
+      {list.map((x) => {
+        const pages = (x.pages ?? []).filter((p) => p.length).length;
+        return (
+          <div key={x.id} className="meeting-earlier-visit">
+            <b>{new Date(x.at).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</b>
+            {x.notes.trim() ? <p style={{ whiteSpace: 'pre-wrap' }}>{x.notes}</p> : <p className="muted">No notes typed.</p>}
+            {(pages > 0 || x.sketches.length > 0) && <p className="hint">{pages > 0 ? `${pages} sketch page${pages === 1 ? '' : 's'} (open it on the Sketch tab)` : ''}{pages > 0 && x.sketches.length ? '; ' : ''}{x.sketches.length ? `${x.sketches.length} saved as pictures in the client’s Sketches folder` : ''}</p>}
+          </div>
+        );
+      })}
+    </details>
   );
 }
 
@@ -165,17 +233,14 @@ function SummaryPanel({ c, v, put }: { c: ClientInfo; v: Visit; put: Put }) {
 
 /* ---------- Sketch pad ---------- */
 
-/** What's on the sketch: freehand ink (or eraser), a straight line, or a typed note. */
-type Mark =
-  | { kind?: 'ink'; pts: [number, number, number][]; erase: boolean; width: number }
-  | { kind: 'line'; a: [number, number]; b: [number, number]; width: number }
-  | { kind: 'text'; x: number; y: number; text: string; size: number };
+type Mark = SketchMark;
 type SketchTool = 'pen' | 'line' | 'text' | 'erase';
 
-/** The sketch in progress survives switching tabs and a reload, until it's saved or cleared. */
-let draftPages: { pages: Mark[][]; cur: number } | null = null;
+/**
+ * Before sketches were kept with each visit, the pad's pages lived in one slot on the device, shared by every
+ * job, until saved or cleared. A sketch still there is offered back (it belongs to no job until you say so).
+ */
 const DRAFT_KEY = 'cabinet-studio.sketch-draft';
-/** The pages in progress; an older single-page draft becomes page 1. */
 const readDraft = (): { pages: Mark[][]; cur: number } => {
   const d = readJson<unknown>(DRAFT_KEY, null);
   if (Array.isArray(d)) return { pages: [d as Mark[]], cur: 0 };
@@ -192,12 +257,20 @@ const PALM = 34;
 function SketchTab({ v, put, folder, who }: { v: Visit; put: Put; folder?: string; who: string }) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [book, setBookState] = useState(() => draftPages ?? readDraft());
-  const setBook = (f: (b: { pages: Mark[][]; cur: number }) => { pages: Mark[][]; cur: number }) => setBookState((b) => {
-    const n = f(b); draftPages = n;
-    writeJson(DRAFT_KEY, n.pages.some((p) => p.length) || n.pages.length > 1 ? n : null);
-    return n;
-  });
+  // The pages are the visit's own, kept with the job as they're drawn (they save with it: in the app, on the device and to Dropbox)
+  const [leftover] = useState(() => { const d = readDraft(); return d.pages.some((p) => p.length) ? d : null; });
+  const [orphan, setOrphan] = useState(() => !v.pages?.length && !!leftover);
+  const [book, setBookState] = useState(() => (v.pages?.length ? { pages: v.pages, cur: 0 } : orphan && leftover ? leftover : { pages: [[]] as Mark[][], cur: 0 }));
+  const bookRef = useRef(book);
+  const setBook = (f: (b: { pages: Mark[][]; cur: number }) => { pages: Mark[][]; cur: number }) => setBookState((b) => { const n = f(b); bookRef.current = n; return n; });
+  useEffect(() => {
+    if (orphan || book.pages === v.pages) return;
+    if (!v.pages?.length && !book.pages.some((p) => p.length) && book.pages.length < 2) return;
+    put({ pages: book.pages });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [book.pages, orphan]);
+  const keepLeftover = () => { setOrphan(false); writeJson(DRAFT_KEY, null); };
+  const dropLeftover = () => { setOrphan(false); setBook(() => ({ pages: [[]], cur: 0 })); };
   const marks = book.pages[book.cur] ?? [];
   const setMarks = (f: (m: Mark[]) => Mark[]) => setBook((b) => ({ ...b, pages: b.pages.map((p, i) => (i === b.cur ? f(p) : p)) }));
   const goPage = (i: number) => { if (typing) placeText(); setBook((b) => ({ ...b, cur: i })); setMsg(''); };
@@ -259,7 +332,7 @@ function SketchTab({ v, put, folder, who }: { v: Visit; put: Put; folder?: strin
       size.current = { w, h, dpr };
       cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
       cv.style.width = `${w}px`; cv.style.height = `${h}px`;
-      const d = draftPages ?? book; draw(d.pages[d.cur] ?? []);
+      const d = bookRef.current; draw(d.pages[d.cur] ?? []);
     };
     fit();
     window.addEventListener('resize', fit);
@@ -350,7 +423,7 @@ function SketchTab({ v, put, folder, who }: { v: Visit; put: Put; folder?: strin
         const paths: string[] = [];
         for (const f of files) paths.push((await savePhoto(`${folder}/Sketches`, f.name, await blobToBase64(f.blob))).path);
         put((x) => ({ sketches: [...x.sketches, ...paths] }));
-        setMsg(`${what} saved to ${who}’s Sketches folder. They stay here too until you tap Start over.`);
+        setMsg(`${what} saved to ${who}’s Sketches folder. They stay with this visit too.`);
         return;
       } catch (e) {
         setMsg(`Couldn’t reach Dropbox (${e instanceof PortalError ? e.message : (e as Error).message}). Saving to the iPad instead…`);
@@ -358,20 +431,29 @@ function SketchTab({ v, put, folder, who }: { v: Visit; put: Put; folder?: strin
     }
     try {
       for (const f of files) await saveHere(f.name, f.blob);
-      setMsg(`${what} saved to the iPad${folder ? '' : ' (this job isn’t linked to a client folder yet)'}. They stay here too until you tap Start over.`);
+      setMsg(`${what} saved to the iPad${folder ? '' : ' (this job isn’t linked to a client folder yet)'}. They stay with this visit too.`);
     } catch (e) {
       const code = (e as { code?: string }).code;
-      setMsg(code === 'declined' || code === 'cancelled' ? 'Not saved. Everything stays here until you tap Start over.' : 'Couldn’t save. Everything stays here until you tap Start over; a screenshot (top button + volume up) also works.');
+      setMsg(code === 'declined' || code === 'cancelled' ? 'Not saved as pictures. The pages stay with this visit.' : 'Couldn’t save the pictures. The pages stay with this visit; a screenshot (top button + volume up) also works.');
     }
   };
   const startOver = () => {
-    if (book.pages.some((p) => p.length) && !confirm('Start over? Every page is cleared. Save first if you haven’t.')) return;
+    if (book.pages.some((p) => p.length) && !confirm('Start over? Every page of this visit’s sketch is cleared (an earlier save to Dropbox keeps a copy in the file’s history).')) return;
+    if (orphan) { writeJson(DRAFT_KEY, null); setOrphan(false); }
     setBook(() => ({ pages: [[]], cur: 0 })); setMsg(''); setLabel('');
   };
 
   const tools: { id: SketchTool; label: string }[] = [{ id: 'pen', label: 'Pen' }, { id: 'line', label: 'Straight line' }, { id: 'text', label: 'Type a note' }, { id: 'erase', label: 'Eraser' }];
   return (
     <div className="sketch">
+      {orphan && (
+        <p className="warn" role="alert">
+          This sketch was left on this device from before sketches were kept with each job. It isn’t in any job yet.{' '}
+          <button className="primary mini" onClick={keepLeftover}>Keep it with this visit</button>{' '}
+          <button className="mini" onClick={() => void save()}>Save it as pictures</button>{' '}
+          <button className="mini" onClick={dropLeftover}>Not this job (leave it on the device)</button>
+        </p>
+      )}
       <div className="sketch-bar">
         <div className="seg sketch-tools" role="group" aria-label="Tool">
           {tools.map((t) => <button key={t.id} className={tool === t.id ? 'on' : ''} aria-pressed={tool === t.id} onClick={() => { if (typing) placeText(); setTool(t.id); }}>{t.label}</button>)}

@@ -20,11 +20,20 @@ export interface Visit {
   utilities: Utility[];
   /** Sketches saved to the client's folder (Dropbox paths). */
   sketches: string[];
+  /** The sketch pad's pages for this visit, kept with the job as they're drawn (so they save with it, to the app and to Dropbox). */
+  pages?: SketchMark[][];
   /** Claude's read of the notes: a short summary, scope lines, questions to answer, follow-ups. */
   summary?: VisitSummary;
   /** What the customer picked on the Selections tab. */
   selections?: string[];
 }
+/** What's on a sketch page: freehand ink (or eraser), a straight line, or a typed note. */
+export type SketchMark =
+  | { kind?: 'ink'; pts: [number, number, number][]; erase: boolean; width: number }
+  | { kind: 'line'; a: [number, number]; b: [number, number]; width: number }
+  | { kind: 'text'; x: number; y: number; text: string; size: number };
+/** Something written or drawn on this visit. */
+export const visitHasWork = (v: Visit) => !!v.notes.trim() || (v.pages ?? []).some((p) => p.length) || v.sketches.length > 0 || v.utilities.length > 0 || Object.keys(v.site).length > 0 || !!v.selections?.length;
 export interface VisitSummary { summary: string; scope: string[]; questions: string[]; followUps: string[] }
 
 /** What to look at on site: things that change the price, the schedule or install day. */
@@ -141,6 +150,8 @@ export function visitsDoc(visits: Visit[] | undefined): string[] {
         ...v.utilities.map((u) => `| ${utilityKinds[u.kind]} | ${wallWord[u.wall]} | ${u.offset != null ? fmt(u.offset) : ''} | ${u.height != null ? fmt(u.height) : ''} | ${u.note} |`));
     }
     if (v.selections?.length) out.push('', '### Selections', ...v.selections.map((x) => `- ${x}`));
+    const pages = (v.pages ?? []).filter((p) => p.length).length;
+    if (pages) out.push('', `_Sketch: ${pages} page${pages > 1 ? 's' : ''}, kept in the design file (open the job's Meeting screen, Sketch tab)._`);
     if (v.sketches.length) out.push('', '### Sketches', ...v.sketches.map((p) => `- ${p.slice(p.lastIndexOf('/') + 1)}`));
   }
   return out;

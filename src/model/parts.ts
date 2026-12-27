@@ -590,15 +590,22 @@ function caseParts(c: Cabinet, s: ShopSettings, ends: EndInfo): Part[] {
     const nX = Math.max(2, Math.ceil(L / 24) + 1);
     const spots = [...new Set([...Array.from({ length: nX }, (_, i) => (i * (L - ta)) / (nX - 1)), ...joints.map((x) => x - ta / 2)].map((x) => Math.round(x * 16) / 16))].sort((a, b) => a - b);
     const under = run ? `under ${run.names.join(', ')}, ${fmtShort(L)} long` : 'under this case';
-    const railNote = `Separate toe kick base ${under}: one ladder, built and set level before the cases go on${k > 1 ? `; ${k} pieces end to end, joined over a cross piece` : ''} (on carpet, cut the carpet back under it)`;
+    // On 2x4 sleepers (carpet that stays): the 2x4s go down flat first, screwed through the carpet into the floor; the ladder is
+    // 1-1/2" shorter and sits on them, shimmed level, so the kick and the cases stay at the drawn heights
+    const SL = BL.b.sleepers ? 1.5 : 0, lk = kick - SL;
+    const railNote = `Separate toe kick base ${under}: one ladder${SL ? ` ${fmtShort(lk)} tall on 2x4 sleepers` : ''}, built and set level before the cases go on${k > 1 ? `; ${k} pieces end to end, joined over a cross piece` : ''}${SL ? '' : ' (on carpet, cut the carpet back under it)'}`;
     for (let j = 0; j < k; j++) {
       const x0 = cuts[j], len = cuts[j + 1] - cuts[j], part = k > 1 ? ` (${j + 1} of ${k})` : '';
-      parts.push({ name: `Toe kick base, front rail${part}`, role: 'nailer', material: 'box', length: len, width: kick, thickness: tn, cut: true, note: railNote, boxes: [vb(x0, 0, front, len, kick, ta)] });
-      parts.push({ name: `Toe kick base, back rail${part}`, role: 'nailer', material: 'box', length: len, width: kick, thickness: tn, cut: true, note: railNote, boxes: [vb(x0, 0, back, len, kick, ta)] });
+      parts.push({ name: `Toe kick base, front rail${part}`, role: 'nailer', material: 'box', length: len, width: lk, thickness: tn, cut: true, note: railNote, boxes: [vb(x0, SL, front, len, lk, ta)] });
+      parts.push({ name: `Toe kick base, back rail${part}`, role: 'nailer', material: 'box', length: len, width: lk, thickness: tn, cut: true, note: railNote, boxes: [vb(x0, SL, back, len, lk, ta)] });
     }
-    for (const x of spots) parts.push({ name: 'Toe kick base, cross piece', role: 'nailer', material: 'box', length: depthIn, width: kick, thickness: tn, cut: true,
+    if (SL) for (const [side, z] of [['front', front + ta - 3.5], ['back', back]] as const) parts.push({
+      name: `Toe kick base, 2x4 sleeper (${side})`, role: 'nailer', material: 'faceframe', species: '2x framing', length: L, width: 3.5, thickness: SL, cut: true,
+      note: `2x4 on the flat under the ${side} rail, the whole run${L > 96 ? ' (in lengths, joints staggered front to back)' : ''}: screwed through the carpet into the subfloor about every 16", before the ladder goes on`,
+      boxes: [vb(0, 0, z, L, SL, 3.5)] });
+    for (const x of spots) parts.push({ name: 'Toe kick base, cross piece', role: 'nailer', material: 'box', length: depthIn, width: lk, thickness: tn, cut: true,
       note: `Between the rails, at each end${k > 1 ? ', under each rail joint' : ''} and about every ${fmtShort(Math.round((L - ta) / (nX - 1)))}; glued and screwed`,
-      boxes: [vb(Math.min(x, L - ta), 0, back + ta, ta, kick, depthIn)] });
+      boxes: [vb(Math.min(x, L - ta), SL, back + ta, ta, lk, depthIn)] });
     void piece;
     for (let j = 0; j < k; j++) {
       const x0 = cuts[j], len = cuts[j + 1] - cuts[j];

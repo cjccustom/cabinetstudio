@@ -705,6 +705,11 @@ export interface CabinetBase {
   foot: number;
   /** Toe kick: a separate ladder base under the run (the cases have no toe notch and sit on it), built and leveled once. */
   separate?: boolean;
+  /**
+   * Separate toe kick base on 2x4 sleepers: 2x4s laid flat and screwed down first (through carpet that stays), the
+   * ladder built 1-1/2" shorter on top of them and shimmed level, so the kick and every height stay as drawn.
+   */
+  sleepers?: boolean;
   /** Baseboard wrap: the cases sit on a leveled platform this high (built and leveled once for the run), instead of each being shimmed. */
   platform?: number;
   /**

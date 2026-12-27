@@ -8,7 +8,7 @@ import type { Cabinet, CabinetNote, Project } from '../model/types';
 import { applianceNotes } from '../model/appliances';
 import { cofferOf, fasciaBacking } from '../model/coffer';
 import { mantelNotes } from '../model/mantel';
-import { eff, panelOn, pilasterLap } from '../model/parts';
+import { eff, kickOf, panelOn, pilasterLap } from '../model/parts';
 import { resolveEnds } from '../model/layout';
 import { profileByNum, profileLabel } from '../model/moldings';
 import { fingerPullNote, hasFingerPulls, hasHardware } from '../model/pulls';
@@ -48,7 +48,7 @@ export function cabinetCallouts(p: Project, c: Cabinet): Callout[] {
     if (laps.length) out.push({ text: `${laps.length > 1 ? 'Both outside stiles' : `The ${laps[0]} stile`} cut ${fmt(pilasterLap(c, es, ends, laps[0]))} wider than shows: it runs behind the pilaster face as its nailer`, for: 'shop' });
   }
   if (c.base?.style === 'baseboard' && c.base.runBase && (c.base.platform ?? 0) > 0) out.push({ text: `Sits on a separate ${fmt(c.base.platform!)} base (built in ${c.base.sections ? `${c.base.sections} section${c.base.sections > 1 ? 's' : ''}` : 'sections'} for the run, ${fmt(c.depth - (c.base.setBack ?? 0.5))} deep, ${fmt(c.base.setBack ?? 0.5)} off the wall to shim); case and face frame sit on it, baseboard on its front, shimmed as needed`, for: 'shop' });
-  if (c.kind !== 'wall' && c.base?.style === 'kick' && c.base.separate) out.push({ text: `Separate toe kick base (ladder, ${fmt(s.toeKickHeight)}): built and leveled once for the run; case has no toe notch and sits on it`, for: 'shop' });
+  if (c.kind !== 'wall' && c.base?.style === 'kick' && c.base.separate) out.push({ text: c.base.sleepers ? `Separate toe kick base on 2x4 sleepers: 2x4s flat, screwed through the carpet first; ladder ${fmt(kickOf(c, s) - 1.5)} on top, shimmed level, so the kick stays ${fmt(kickOf(c, s))}; case has no toe notch and sits on it` : `Separate toe kick base (ladder, ${fmt(s.toeKickHeight)}): built and leveled once for the run; case has no toe notch and sits on it`, for: 'shop' });
   const base = baseLabel(c);
   if (base) out.push({ text: base.charAt(0).toUpperCase() + base.slice(1), for: 'both' });
   if (c.countertop && c.kind === 'base') out.push({ text: c.topKind === 'wood' ? `${fmt(c.topThickness ?? 1.25)} solid wood top, ${edgeLabel(c.topProfile).toLowerCase()} edge` : c.topKind === 'paint' ? `3/4" paint-grade plywood top, ${(c.topEdge ?? 'poplar').toLowerCase()} edging 3/4" × 1 1/4" dropping 1/2" over the top rail` : 'Stone countertop by others', for: c.topKind === 'stone' || !c.topKind ? 'customer' : 'both' });
