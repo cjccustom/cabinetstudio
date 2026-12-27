@@ -23,6 +23,8 @@ import { designFingerprint, issueJobRevision, jobRevisionPlan, revChanges, revDa
 import { altRef } from '../model/alternatives';
 import { logActivity } from '../model/dashboard';
 import { jobRooms } from '../model/rooms';
+import { furnitureOf } from '../model/furniture';
+import { engineeringHtml } from '../drawings/furnitureEng';
 import { labelFormats, type LabelFormat } from '../drawings/labels';
 
 type SetKind = 'customer' | 'shop' | 'install';
@@ -136,8 +138,15 @@ export function DrawingsSide() {
     try {
       const { name, html } = packet ? exportPacket(labelFmt, packet) : await exportDocument(kind);
       await writeFile(project.dropbox.path, name, html);
+      // The shop needs each table's or bench's joinery with its drawings: its engineering set goes beside them
+      const eng: string[] = [];
+      if (packet === 'packet' || (!packet && kind === 'shop')) for (const t of furnitureOf(project)) {
+        const n = `${t.name} - engineering set.html`;
+        await writeFile(project.dropbox.path, n, engineeringHtml(t, { company: project.drawings?.titleCompany ?? COMPANY, job: project.name, client: clientName(clientOf(project)) || undefined, disclaimer: project.drawings?.disclaimer }));
+        eng.push(n);
+      }
       markIssued();
-      setMsg(`Saved to ${project.dropbox.path}/${name}`);
+      setMsg(`Saved to ${project.dropbox.path}/${name}${eng.length ? `, with ${eng.join(', ')} (joinery, Domino settings, each part drawn)` : ''}`);
     } catch (e) { setMsg((e as Error).message); } finally { setBusy(false); }
   };
 

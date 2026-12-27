@@ -1055,7 +1055,7 @@ function shopSheets(p: Project, s: DrawingSettings): Sheet[] {
     const rows = tableParts(t).map((x) => `<tr><td>${x.qty}</td><td>${esc(x.name)}</td><td>${fmt(x.length)}</td><td>${fmt(x.width)}</td><td>${fmt(x.thick)}</td><td>${esc(x.note ?? '')}</td></tr>`).join('');
     const info = `<h2>${esc(t.name)}</h2><p>${esc(t.species)}, ${esc(tableFinishLabel[t.finish].toLowerCase())}. ${fmt(t.length)} L × ${fmt(t.width)} W × ${fmt(t.height)} H.</p>`
       + `<h3>Cut list (finished sizes)</h3><table class="parts"><thead><tr><th>Qty</th><th>Part</th><th>Length</th><th>Width</th><th>Thick</th><th>Notes</th></tr></thead><tbody>${rows}</tbody></table>`
-      + `<h3>Notes</h3><ul>${tableChecks(t).map((c) => `<li>${esc(c)}</li>`).join('')}${t.notes ? `<li>${esc(t.notes)}</li>` : ''}</ul>`;
+      + `<h3>Notes</h3><ul>${tableChecks(t).map((c) => `<li>${esc(c)}</li>`).join('')}${t.notes ? `<li>${esc(t.notes)}</li>` : ''}<li><b>Joinery, Domino settings and every part drawn: “${esc(t.name)} - engineering set”</b>, saved beside these drawings (or Furniture, ${esc(t.name)}, Engineering set).</li></ul>`;
     sheets.push(sheet(p, s, `S${sheets.length + 1}`, `${t.name} shop drawing`, `${scaleName(v.scale)}; section ${scaleName(v.secScale)}`, v.svg + html({ x: A.x + A.w * 0.64, y: A.y, w: A.w * 0.36, h: A.h }, info, s.paper === 'tabloid' ? 0.095 : 0.075)));
   }
   for (const pc of piecesOf(p)) {
