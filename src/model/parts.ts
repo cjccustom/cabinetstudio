@@ -592,12 +592,14 @@ function caseParts(c: Cabinet, s: ShopSettings, ends: EndInfo): Part[] {
     const under = run ? `under ${run.names.join(', ')}, ${fmtShort(L)} long` : 'under this case';
     // On 2x4 sleepers (carpet that stays): the 2x4s go down flat first, screwed through the carpet into the floor; the ladder is
     // 1-1/2" shorter and sits on them, shimmed level, so the kick and the cases stay at the drawn heights
-    const SL = BL.b.sleepers ? 1.5 : 0, lk = kick - SL;
-    const railNote = `Separate toe kick base ${under}: one ladder${SL ? ` ${fmtShort(lk)} tall on 2x4 sleepers` : ''}, built and set level before the cases go on${k > 1 ? `; ${k} pieces end to end, joined over a cross piece` : ''}${SL ? '' : ' (on carpet, cut the carpet back under it)'}`;
+    // On sleepers the ladder is built 1/2" short: screwing the 2x4s down crushes the carpet by an amount nobody knows until it's
+    // done, so the base is shimmed up between the 2x4s and the ladder to the case height measured on site (from the ceiling down)
+    const SL = BL.b.sleepers ? 1.5 : 0, SHIM = SL ? 0.5 : 0, lk = kick - SL - SHIM, ly = SL + SHIM;
+    const railNote = `Separate toe kick base ${under}: one ladder${SL ? ` ${fmtShort(lk)} tall on 2x4 sleepers, 1/2" short on purpose for shims (the carpet crushes under the 2x4s): shim between the 2x4s and the ladder to a level line at the case bottom, measured down from the ceiling` : ''}, built and set level before the cases go on${k > 1 ? `; ${k} pieces end to end, joined over a cross piece` : ''}${SL ? '' : ' (on carpet, cut the carpet back under it)'}`;
     for (let j = 0; j < k; j++) {
       const x0 = cuts[j], len = cuts[j + 1] - cuts[j], part = k > 1 ? ` (${j + 1} of ${k})` : '';
-      parts.push({ name: `Toe kick base, front rail${part}`, role: 'nailer', material: 'box', length: len, width: lk, thickness: tn, cut: true, note: railNote, boxes: [vb(x0, SL, front, len, lk, ta)] });
-      parts.push({ name: `Toe kick base, back rail${part}`, role: 'nailer', material: 'box', length: len, width: lk, thickness: tn, cut: true, note: railNote, boxes: [vb(x0, SL, back, len, lk, ta)] });
+      parts.push({ name: `Toe kick base, front rail${part}`, role: 'nailer', material: 'box', length: len, width: lk, thickness: tn, cut: true, note: railNote, boxes: [vb(x0, ly, front, len, lk, ta)] });
+      parts.push({ name: `Toe kick base, back rail${part}`, role: 'nailer', material: 'box', length: len, width: lk, thickness: tn, cut: true, note: railNote, boxes: [vb(x0, ly, back, len, lk, ta)] });
     }
     if (SL) for (const [side, z] of [['front', front + ta - 3.5], ['back', back]] as const) parts.push({
       name: `Toe kick base, 2x4 sleeper (${side})`, role: 'nailer', material: 'faceframe', species: '2x framing', length: L, width: 3.5, thickness: SL, cut: true,
@@ -605,13 +607,13 @@ function caseParts(c: Cabinet, s: ShopSettings, ends: EndInfo): Part[] {
       boxes: [vb(0, 0, z, L, SL, 3.5)] });
     for (const x of spots) parts.push({ name: 'Toe kick base, cross piece', role: 'nailer', material: 'box', length: depthIn, width: lk, thickness: tn, cut: true,
       note: `Between the rails, at each end${k > 1 ? ', under each rail joint' : ''} and about every ${fmtShort(Math.round((L - ta) / (nX - 1)))}; glued and screwed`,
-      boxes: [vb(Math.min(x, L - ta), SL, back + ta, ta, lk, depthIn)] });
+      boxes: [vb(Math.min(x, L - ta), ly, back + ta, ta, lk, depthIn)] });
     void piece;
     for (let j = 0; j < k; j++) {
       const x0 = cuts[j], len = cuts[j + 1] - cuts[j];
       parts.push({
         name: `Toe kick skin${k > 1 ? ` (${j + 1} of ${k})` : ''}`, role: 'toekick', material: 'toeSkin', length: len, width: kick, thickness: s.toeKickSkin, cut: true,
-        note: `Applied at install, continuous along the base${run ? ` ${under}` : ''}${k > 1 ? '; joined over a cross piece, away from a case joint' : ''}`,
+        note: `Applied at install, continuous along the base${run ? ` ${under}` : ''}${k > 1 ? '; joined over a cross piece, away from a case joint' : ''}${SL ? `; cut it last: once the base is shimmed and the cases are on, measure from the carpet to the case bottom and rip it to that (drawn ${fmtShort(kick)})` : ''}`,
         boxes: [vb(x0, 0, D - s.toeKickDepth - s.toeKickSkin, len, kick, s.toeKickSkin)],
       });
     }
