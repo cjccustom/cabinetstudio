@@ -22,29 +22,62 @@ const num = (sheets: Sheet[], pre = 'S') => `${pre}${sheets.length + 1}`;
 
 /* ---------- Plywood cut diagrams ---------- */
 
-/** One sheet of plywood drawn to scale: parts numbered, grain marked, offcuts hatched. */
-function layoutSvg(sh: SheetLayout, f: Frame): string {
+/** Soft fills for the cut diagrams: one per part size, distinct side by side and readable in grey. */
+const SIZE_FILLS = ['#f4c7c3', '#c6e2d0', '#c9d7f0', '#f6e2b3', '#e0cdee', '#cde8ec', '#f3d1e3', '#dfe8c2', '#f0d5bf', '#d3d3e8', '#e8e2cf', '#c2e0e0'];
+/** A piece's size key: same length, width and grain direction share a colour across every sheet of a material. */
+const sizeKey = (pl: SheetLayout['placed'][number]) => `${fmt(pl.part.length)}|${fmt(pl.part.width)}|${pl.part.grain ? 'g' : ''}`;
+/** Rough width of a line of text on paper, for fitting labels inside a piece. */
+const textW = (t: string, fs: number) => t.length * fs * 0.56;
+
+/**
+ * One sheet of plywood drawn to scale: every piece coloured by its size, with its part number and its
+ * length × width (along the grain first) printed on it, grain marked, offcuts shaded with their sizes.
+ */
+function layoutSvg(sh: SheetLayout, f: Frame, fill: (pl: SheetLayout['placed'][number]) => string = () => '#f6f3ea'): string {
   const { length: L, width: W } = sh.stock;
   const k = Math.min(f.w / L, f.h / W);
   const ox = f.x + (f.w - L * k) / 2, oy = f.y;
   const X = (x: number) => ox + x * k, Y = (y: number) => oy + y * k;
   const out: string[] = [`<rect x="${X(0)}" y="${Y(0)}" width="${L * k}" height="${W * k}" fill="#fff" stroke="#000" stroke-width="0.02"/>`];
-  for (const o of sh.offcuts) out.push(`<rect x="${X(o.x)}" y="${Y(o.y)}" width="${o.l * k}" height="${o.w * k}" fill="#e6e3dc" stroke="#999" stroke-width="0.006"/>`);
+  for (const o of sh.offcuts) {
+    out.push(`<rect x="${X(o.x)}" y="${Y(o.y)}" width="${o.l * k}" height="${o.w * k}" fill="#ecebe8" stroke="#999" stroke-width="0.006"/>`);
+    const t = `${fmt(o.l)} × ${fmt(o.w)}`, w = o.l * k, h = o.w * k, ofs = 0.075;
+    if (w > textW(t, ofs) + 0.06 && h > ofs * 1.6) out.push(`<text x="${X(o.x + o.l / 2)}" y="${Y(o.y + o.w / 2) + ofs * 0.35}" font-size="${ofs}" fill="#777" font-style="italic" text-anchor="middle">${esc(t)}</text>`);
+    else if (h > textW(t, ofs) + 0.06 && w > ofs * 1.6) { const cx = X(o.x + o.l / 2) + ofs * 0.35, cy = Y(o.y + o.w / 2); out.push(`<text x="${cx}" y="${cy}" font-size="${ofs}" fill="#777" font-style="italic" text-anchor="middle" transform="rotate(-90 ${cx} ${cy})">${esc(t)}</text>`); }
+  }
   for (const p of sh.placed) {
-    out.push(`<rect x="${X(p.x)}" y="${Y(p.y)}" width="${p.l * k}" height="${p.w * k}" fill="#f6f3ea" stroke="#000" stroke-width="0.012"/>`);
-    const cx = X(p.x + p.l / 2), cy = Y(p.y + p.w / 2);
-    const small = Math.min(p.l, p.w) * k;
-    const fs = Math.max(0.07, Math.min(0.16, small * 0.45));
-    // The part number where it fits (T1-3), else the sheet's own count; both are in the table beside it
-    const pid = (p.part as { pid?: string }).pid;
-    const big = pid && p.l * k > fs * pid.length * 0.65 + 0.1;
-    out.push(`<text x="${cx}" y="${cy + fs * 0.35}" font-size="${fs}" font-weight="700" text-anchor="middle">${big ? esc(pid!) : p.n}</text>`);
+    out.push(`<rect x="${X(p.x)}" y="${Y(p.y)}" width="${p.l * k}" height="${p.w * k}" fill="${fill(p)}" stroke="#000" stroke-width="0.012"/>`);
+    const pid = (p.part as { pid?: string }).pid ?? String(p.n);
+    const dim = `${fmt(p.part.length)} × ${fmt(p.part.width)}`;
+    const w = p.l * k, h = p.w * k, cx = X(p.x + p.l / 2), cy = Y(p.y + p.w / 2);
+    // Turned on its side when the piece is tall and narrow on the page
+    const tall = h > w * 1.4;
+    const a = tall ? h : w, b = tall ? w : h;
+    const rot = (x: number, y: number) => (tall ? ` transform="rotate(-90 ${cx} ${cy})"` : '') + ` x="${x}" y="${y}"`;
+    let fs = Math.min(0.13, b * 0.3);
+    const two = () => textW(pid, fs) <= a - 0.06 && textW(dim, fs * 0.85) <= a - 0.06 && b >= fs * 2.3;
+    while (fs > 0.05 && !two()) fs -= 0.005;
+    // A narrow strip reads better as one larger line than two tiny ones
+    const oneLine = `${pid}  ${dim}`;
+    const oneFs = Math.min(0.1, b * 0.7, (a - 0.06) / (oneLine.length * 0.56));
+    if (two() && !(fs < 0.075 && oneFs > fs * 1.15)) {
+      out.push(`<text${rot(cx, cy - fs * 0.15)} font-size="${fs}" font-weight="700" text-anchor="middle">${esc(pid)}</text>`);
+      out.push(`<text${rot(cx, cy + fs * 0.95)} font-size="${fs * 0.85}" text-anchor="middle">${esc(dim)}</text>`);
+    } else {
+      // One line: the number and the size, else as much as fits (the table beside it has the rest)
+      const one = `${pid}  ${dim}`;
+      let f1 = Math.min(0.1, b * 0.7);
+      while (f1 > 0.045 && textW(one, f1) > a - 0.04) f1 -= 0.005;
+      const t = textW(one, f1) <= a - 0.04 ? one : pid;
+      if (t === pid) { f1 = Math.min(0.1, b * 0.7); while (f1 > 0.045 && textW(pid, f1) > a - 0.04) f1 -= 0.005; }
+      out.push(`<text${rot(cx, cy + f1 * 0.35)} font-size="${f1}" font-weight="700" text-anchor="middle">${esc(t)}</text>`);
+    }
     // Grain runs along the sheet's length unless the part was turned
-    if (p.part.grain && p.l * k > 0.45 && p.w * k > 0.2) {
-      const gy = Y(p.y + p.w) - 0.06;
+    if (p.part.grain && w > 0.45 && h > 0.2) {
+      const gy = Y(p.y + p.w) - 0.05;
       out.push(p.rotated
-        ? `<line x1="${X(p.x) + 0.06}" y1="${Y(p.y) + 0.08}" x2="${X(p.x) + 0.06}" y2="${Math.min(gy, Y(p.y) + 0.35)}" stroke="#666" stroke-width="0.01"/>`
-        : `<line x1="${X(p.x) + 0.08}" y1="${gy}" x2="${Math.min(X(p.x + p.l) - 0.06, X(p.x) + 0.4)}" y2="${gy}" stroke="#666" stroke-width="0.01"/>`);
+        ? `<line x1="${X(p.x) + 0.05}" y1="${Y(p.y) + 0.06}" x2="${X(p.x) + 0.05}" y2="${Math.min(gy, Y(p.y) + 0.35)}" stroke="#555" stroke-width="0.01"/>`
+        : `<line x1="${X(p.x) + 0.06}" y1="${gy}" x2="${Math.min(X(p.x + p.l) - 0.05, X(p.x) + 0.4)}" y2="${gy}" stroke="#555" stroke-width="0.01"/>`);
     }
   }
   // The sheet's size along its edges
@@ -58,20 +91,28 @@ function cutSheets(p: Project, s: DrawingSettings, sheets: Sheet[], results: Mat
   const out: Sheet[] = [];
   const fs = s.paper === 'tabloid' ? 0.085 : 0.09;
   for (const m of results) {
+    // One colour per part size across all of this material's sheets
+    const keys = [...new Set(m.sheets.flatMap((sh) => sh.placed.map(sizeKey)))];
+    const fill = (pl: SheetLayout['placed'][number]) => SIZE_FILLS[keys.indexOf(sizeKey(pl)) % SIZE_FILLS.length];
     m.sheets.forEach((sh, i) => {
-      const draw: Frame = { x: A.x, y: A.y + 0.45, w: A.w * 0.62, h: A.h - 0.8 };
+      // The sheet across the page, as large as it goes; the parts table under it
+      const drawH = Math.min(A.h * 0.6, (A.w - 0.3) * sh.stock.width / sh.stock.length);
+      const draw: Frame = { x: A.x + 0.2, y: A.y + 0.45, w: A.w - 0.3, h: drawH };
       const rows = [...sh.placed].sort((a, b) => a.n - b.n).map((pl) => {
         const d = pl.part as typeof pl.part & { cabinet?: string; name?: string; note?: string };
         const what = d.cabinet ? `<b>${esc(d.cabinet)}</b> ${esc(d.name ?? '')}` : esc(pl.part.label);
         const extra = [pl.part.grain ? 'grain' : '', pl.part.band ? `band ${pl.part.band === 1 ? 'front edge' : 'both long edges'}` : '', pl.rotated ? 'turned' : ''].filter(Boolean).join(', ');
         const pid = (pl.part as { pid?: string }).pid;
-        return `<tr><td>${pl.n}</td><td><b>${esc(pid ?? '')}</b></td><td>${what}</td><td>${fmt(pl.part.length)} × ${fmt(pl.part.width)}</td><td>${esc(extra)}</td></tr>`;
-      }).join('');
+        return `<tr><td style="background:${fill(pl)};width:0.12in"></td><td><b>${esc(pid ?? String(pl.n))}</b></td><td>${what}</td><td>${fmt(pl.part.length)} × ${fmt(pl.part.width)}</td><td>${esc(extra)}</td></tr>`;
+      });
       const yieldPct = Math.round((100 * sh.usedArea) / (sh.stock.length * sh.stock.width));
       const head = `<h2>${esc(m.material)}: sheet ${i + 1} of ${m.sheets.length}</h2><p>${esc(sh.stock.label)}, ${fmt(sh.stock.length)} × ${fmt(sh.stock.width)}; ${sh.placed.length} parts, ${yieldPct}% used.</p>`;
-      const legend = html({ x: A.x + A.w * 0.64, y: A.y, w: A.w * 0.36, h: A.h }, `<h3>Parts on this sheet</h3><table class="parts"><thead><tr><th>#</th><th>Part no.</th><th>Part</th><th>Length × width</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-        <p class="small">Length is along the grain. Rip the full-length strips first, crosscut, then rip to width. Put each part’s label on it as it comes off the saw (labels at the back of this set, numbered the same). Shaded areas are offcuts.</p>`, fs);
-      out.push(packetSheet(p, s, num([...sheets, ...out], pre), `Cut diagram: ${m.material}, sheet ${i + 1}`, 'As shown', html({ x: A.x, y: A.y, w: A.w * 0.62, h: 0.45 }, head, fs) + layoutSvg(sh, draw) + legend));
+      const half = Math.ceil(rows.length / 2);
+      const tbl = (r: string[]) => `<table class="parts"><thead><tr><th></th><th>Part no.</th><th>Part</th><th>Length × width</th><th></th></tr></thead><tbody>${r.join('')}</tbody></table>`;
+      const legendY = draw.y + drawH + 0.3;
+      const legend = html({ x: A.x, y: legendY, w: A.w, h: A.y + A.h - legendY }, `<div style="display:flex;gap:0.15in;align-items:flex-start"><div style="flex:1">${tbl(rows.slice(0, half))}</div><div style="flex:1">${rows.length > 1 ? tbl(rows.slice(half)) : ''}</div></div>
+        <p class="small">Length is along the grain, and is the first size printed on each piece. The same colour is the same size on every sheet of this material. Rip the full-length strips first, crosscut, then rip to width. Put each part’s label on it as it comes off the saw (labels at the back of this set, numbered the same). Grey areas are offcuts, with their sizes.</p>`, fs * 0.92);
+      out.push(packetSheet(p, s, num([...sheets, ...out], pre), `Cut diagram: ${m.material}, sheet ${i + 1}`, 'As shown', html({ x: A.x, y: A.y, w: A.w, h: 0.45 }, head, fs) + layoutSvg(sh, draw, fill) + legend));
     });
     if (m.unplaced.length) {
       out.push(packetSheet(p, s, num([...sheets, ...out], pre), `Cut diagram: ${m.material}, won’t fit`, 'No scale', html({ x: A.x, y: A.y, w: A.w, h: A.h },

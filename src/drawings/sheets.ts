@@ -17,7 +17,7 @@ import { wallIso } from './iso';
 import { styleById } from '../model/eagle';
 import { baseLabel } from '../model/cabinetBase';
 import { fmt } from '../units';
-import { beamSection, cabinetsOn, ceilingPlan, faceFrameView, floorPlan, frontElevation, mantelViews, partRows, partsOf, sidePanelLayout, sideSection, wallElevation } from './views';
+import { beamSection, cabinetsOn, crownBuildItems, ceilingPlan, faceFrameView, floorPlan, frontElevation, mantelViews, partRows, partsOf, sidePanelLayout, sideSection, wallElevation } from './views';
 import { joineryLabel } from '../model/parts';
 import { hardwareOrder } from '../model/hardware';
 import { cabLightLabel, electricianHtml, lightingSpecHtml } from '../model/cabinetLighting';
@@ -1195,8 +1195,8 @@ function shopSheets(p: Project, s: DrawingSettings): Sheet[] {
     sheets.push(sheet(p, s, `S${sheets.length + 1}`, `${pc.name} shop drawing`, scaleName(v.scale), v.svg + html({ x: A.x + A.w * 0.64, y: A.y, w: A.w * 0.36, h: A.h }, info, s.paper === 'tabloid' ? 0.095 : 0.075)));
   }
   // Every moulding profile full size, custom ones drawn from their samples, so they can be milled or matched
-  const profs = profileItems(p);
-  if (profs.length) sheets.push(sheet(p, s, `S${sheets.length + 1}`, 'Moulding profiles', 'As noted', profileViews(profs, A)));
+  const profs = [...profileItems(p), ...crownBuildItems(p)];
+  if (profs.length) sheets.push(sheet(p, s, `S${sheets.length + 1}`, 'Moulding profiles and crown build-up', 'As noted', profileViews(profs, A)));
   const elec = electricianHtml(p);
   if (elec) sheets.push(sheet(p, s, `S${sheets.length + 1}`, 'Cabinet lighting & electrical', 'No scale', html({ x: A.x, y: A.y, w: A.w, h: A.h }, elec, s.paper === 'tabloid' ? 0.11 : 0.09)));
   return sheets;

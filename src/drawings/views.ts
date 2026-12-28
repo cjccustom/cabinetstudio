@@ -3,7 +3,7 @@
 import { tvSize, tvsOf } from '../model/tv';
 import { tablesOf } from '../model/tableParts';
 import type { Cabinet, Part, Project, WallId } from '../model/types';
-import { buildParts, eff, layoutRows, MIN_TOP_RAIL_REVEAL, topRailSection, topThick } from '../model/parts';
+import { buildParts, crownLayout, eff, layoutRows, MIN_TOP_RAIL_REVEAL, topRailSection, topThick } from '../model/parts';
 import { baseOf } from '../model/cabinetBase';
 import { footprint, nextWall, resolveEnds, wallAxes, wallLength, wallNames, wallTransform } from '../model/layout';
 import { cabinetMoldings, mountShape, profileByNum, profileLabel, type Profile } from '../model/moldings';
@@ -676,6 +676,27 @@ export function frontElevation(p: Project, c: Cabinet, frame: Frame): { svg: str
 }
 
 /** A section through the cabinet, cut at its middle and seen from the left: depth, toe kick, box, face frame, door. */
+/** Ovolo on the sub-crown's bottom front edge: no deeper than the fillets' 1/4" limit, nor half its thickness. */
+export const OVOLO_R = 0.25;
+/**
+ * The sub-crown in section, from the model's crown build: its back on the face frame, its face flush
+ * with the doors, the ovolo (when the fillets are moulded) on its bottom front edge. Null without one.
+ */
+export function subCrownSection(c: Cabinet, s: Project['settings']): { pts: [number, number][]; z0: number; y0: number; t: number; h: number; r: number; profile?: string } | null {
+  const L = crownLayout(c, s);
+  if (!(L.subT > 0)) return null;
+  const z0 = L.back, y0 = L.subBottom, t = L.subT, h = L.build.subCrown;
+  const profile = c.seamCover?.profile;
+  const r = profile ? Math.min(OVOLO_R, t / 2) : 0;
+  const pts: [number, number][] = [[z0, y0]];
+  if (r > 0) {
+    const cz = z0 + t - r, cy = y0 + r;
+    for (let i = 0; i <= 12; i++) { const a = (i / 12) * Math.PI / 2; pts.push([cz + r * Math.sin(a), cy - r * Math.cos(a)]); }
+  } else pts.push([z0 + t, y0]);
+  pts.push([z0 + t, y0 + h], [z0, y0 + h]);
+  return { pts, z0, y0, t, h, r, profile };
+}
+
 export function sideSection(p: Project, c: Cabinet, frame: Frame): { svg: string; scale: number } {
   const parts = partsOf(p, c);
   // Cut through the middle of the first opening, clear of a center stile
@@ -691,8 +712,9 @@ export function sideSection(p: Project, c: Cabinet, frame: Frame): { svg: string
   });
   const molds = moldPcs.map((m) => m.pts);
   const mz = molds.flat().map(([z]) => z), my = molds.flat().map(([, y]) => y);
-  const zMax = Math.max(c.depth, ...all.map(({ b }) => b.min[2] + b.size[2]), ...mz);
-  const yMax = Math.max(c.height, ...all.map(({ b }) => b.min[1] + b.size[1]), ...my);
+  const subAll = subCrownSection(c, eff(c, p.settings));
+  const zMax = Math.max(c.depth, ...all.map(({ b }) => b.min[2] + b.size[2]), ...mz, subAll ? subAll.z0 + subAll.t : 0);
+  const yMax = Math.max(c.height, ...all.map(({ b }) => b.min[1] + b.size[1]), ...my, subAll ? subAll.y0 + subAll.h : 0);
   const perFoot = fitScale(zMax, yMax, frame.w - 2.2, frame.h - 1.9);
   const v = new View(frame, { x0: 0, y0: 0, x1: zMax, y1: yMax }, perFoot);
   // The near side of the case, as a ghost
@@ -702,7 +724,14 @@ export function sideSection(p: Project, c: Cabinet, frame: Frame): { svg: string
   for (const part of parts) for (const s of part.shapes ?? []) if (s.along === 'z' && s.min[0] <= cx && cx <= s.min[0] + s.thickness) v.poly(s.outline.map(([u, q]) => [s.min[2] + u, s.min[1] + q]), 'cut');
   // What the cut passes through
   const cut = all.filter(({ b }) => b.min[0] <= cx && cx <= b.min[0] + b.size[0]).sort((a, b) => a.b.min[0] - b.b.min[0]);
-  for (const { part, b } of cut) v.rect(b.min[2], b.min[1], b.size[2], b.size[1], part.role === 'door' || part.role === 'drawerFront' || part.role === 'counter' ? 'o' : 'cut');
+  // The sub-crown is carried by the first cabinet of a run, so draw it from the crown build on every case
+  const sub = subCrownSection(c, eff(c, p.settings));
+  for (const { part, b } of cut) if (!(sub && /^Sub-crown/.test(part.name))) v.rect(b.min[2], b.min[1], b.size[2], b.size[1], part.role === 'door' || part.role === 'drawerFront' || part.role === 'counter' ? 'o' : 'cut');
+  if (sub) {
+    v.poly(sub.pts, 'cut');
+    v.text(-v.p(0.08), sub.y0 + sub.h / 2 + v.p(0.05), `Sub-crown ${dimText(sub.t)} × ${dimText(sub.h)}`, 0.065, 'end', 'dt');
+    v.text(-v.p(0.08), sub.y0 + sub.h / 2 - v.p(0.05), sub.profile ? `${sub.profile} bottom edge; see build-up` : 'see crown build-up', 0.065, 'end', 'dt');
+  }
   for (const part of parts) for (const s of part.shapes ?? []) if (s.along === 'x' && s.min[0] <= cx) {
     const pts = s.outline;
     const top = Math.max(...pts.map((q) => q[1]));
@@ -1147,4 +1176,81 @@ export function mantelSideView(p: Project, c: Cabinet, frame: Frame, toward?: 'l
   v.chainV(ys, far, dir > 0 ? 0.35 : -0.35);
   v.dimV(0, H, far, dir > 0 ? 0.8 : -0.8, undefined, true);
   return { svg: v.svg(), scale: perFoot, side: S };
+}
+
+/**
+ * The crown build-up in section, full size where it fits: the top of the case, the face frame's top
+ * rail, the nailer, the sub-crown with its moulded bottom edge, and the crown on its face. One per
+ * distinct build on the job; every size comes from the model's parts and crown layout.
+ */
+export function crownBuildItems(p: Project): { title: string; sub: string; w: number; h: number; draw: (v: View) => void }[] {
+  const out: { title: string; sub: string; w: number; h: number; draw: (v: View) => void }[] = [];
+  const keyOf = (c: Cabinet) => {
+    const sc = subCrownSection(c, eff(c, p.settings));
+    return sc && profileByNum(c.crown) ? `${c.crown}|${sc.t}|${sc.h}|${sc.profile ?? ''}|${c.depth}` : '';
+  };
+  const done = new Set<string>();
+  for (const c of p.cabinets) {
+    const key = keyOf(c);
+    if (!key || done.has(key)) continue;
+    done.add(key);
+    const s = eff(c, p.settings);
+    const sub = subCrownSection(c, s)!;
+    const prof = profileByNum(c.crown)!;
+    const names = p.cabinets.filter((o) => keyOf(o) === key).map((o) => o.name);
+    const parts = partsOf(p, c);
+    const L = crownLayout(c, s);
+    const pc = cabinetMoldings(c, s, resolveEnds(p.room, p.cabinets, c)).find((m) => m.kind === 'crown' && m.along === 'x' && m.facing === 'front');
+    const crownPts = pc ? mountShape(prof).pts.map(([u, q]) => [pc.z + u, pc.y + (pc.hang ? -q : q)] as [number, number]) : [];
+    // The same cut as the section: through the first opening
+    const stiles = parts.filter((x) => x.role === 'stile').flatMap((x) => x.boxes).sort((a, b) => a.min[0] - b.min[0]);
+    const cx = stiles.length >= 2 ? stiles[0].min[0] + stiles[0].size[0] + (stiles[1].min[0] - stiles[0].min[0] - stiles[0].size[0]) * 0.3 : c.width * 0.3;
+    const zA = c.depth - 1.1, zB = Math.max(sub.z0 + sub.t, ...crownPts.map(([z]) => z)) + 0.15;
+    const yA = c.height - 1.5, yB = Math.max(L.top, ...crownPts.map(([, y]) => y)) + 0.2;
+    // Case pieces are named on the left, the sub-crown and crown on the right, past the dimensions
+    const M = 1.15, R = 1.5;
+    const X = (z: number) => z - zA + M, Y = (y: number) => y - yA;
+    const cut = parts.flatMap((part) => part.boxes.map((b) => ({ part, b })))
+      .filter(({ part, b }) => !/^Sub-crown/.test(part.name) && b.min[0] <= cx && cx <= b.min[0] + b.size[0])
+      .map(({ part, b }) => {
+        const z0 = Math.max(b.min[2], zA), z1 = Math.min(b.min[2] + b.size[2], zB), y0 = Math.max(b.min[1], yA), y1 = Math.min(b.min[1] + b.size[1], yB);
+        return { part, z0, z1, y0, y1 };
+      })
+      .filter((r) => r.z1 - r.z0 > 0.01 && r.y1 - r.y0 > 0.01);
+    out.push({
+      title: `Crown build-up: ${names.join(', ')} (section)`,
+      sub: `${profileLabel(prof)} on a ${dimText(sub.t)} × ${dimText(sub.h)} sub-crown${sub.profile ? `, ${sub.profile} bottom edge` : ''}`,
+      w: zB - zA + M + R, h: yB - yA,
+      draw: (v) => {
+        for (const r of cut) v.rect(X(r.z0), Y(r.y0), r.z1 - r.z0, r.y1 - r.y0, r.part.role === 'door' ? 'o' : 'cut');
+        v.poly(sub.pts.map(([z, y]) => [X(z), Y(y)]), 'cut');
+        if (crownPts.length) v.poly(crownPts.map(([z, y]) => [X(z), Y(y)]), 'cut');
+        // Names with near-horizontal leaders: case pieces on the left, the sub-crown and crown on the right
+        const W = zB - zA + M + R;
+        const place = (ls: { text: string; z: number; y: number }[], right: boolean) => {
+          let last = Infinity;
+          for (const l of ls.sort((a, b) => b.y - a.y)) {
+            const ty = Math.min(Y(l.y), last - v.p(0.17));
+            last = ty;
+            const tx = right ? W - R + 0.6 : 0.05;
+            v.text(tx, ty - v.p(0.03), l.text, 0.085, 'start', 't');
+            v.line(right ? tx - v.p(0.05) : M - 0.1, ty, X(l.z), Y(l.y), 'thin');
+          }
+        };
+        place([...new Map(cut.map((r) => [r.part.name, r])).values()].map((r) => ({ text: r.part.name, z: (r.z0 + r.z1) / 2, y: (r.y0 + r.y1) / 2 })), false);
+        const front: { text: string; z: number; y: number }[] = [{ text: `Sub-crown ${dimText(sub.t)} × ${dimText(sub.h)}`, z: sub.z0 + sub.t * 0.6, y: sub.y0 + sub.h * 0.2 }];
+        if (crownPts.length) front.push({ text: `Crown, ${profileLabel(prof)}`, z: Math.max(...crownPts.map(([z]) => z)) - 0.15, y: Math.max(...crownPts.map(([, y]) => y)) - 0.25 });
+        place(front, true);
+        // Sizes: the sub-crown's height and thickness, the ovolo, and how far the crown projects
+        v.dimV(Y(sub.y0), Y(sub.y0 + sub.h), X(zB), 0.3);
+        v.dimH(X(sub.z0), X(sub.z0 + sub.t), Y(sub.y0), -0.25);
+        if (sub.r > 0) v.text(X(sub.z0 + sub.t) + 0.12, Y(sub.y0) + 0.05, `${dimText(sub.r)} ${sub.profile}`, 0.075, 'start', 'dt');
+        if (crownPts.length) {
+          const cTop = Math.max(...crownPts.map(([, y]) => y)), cFront = Math.max(...crownPts.map(([z]) => z));
+          v.dimH(X(sub.z0 + sub.t), X(cFront), Y(cTop), 0.22);
+        }
+      },
+    });
+  }
+  return out;
 }

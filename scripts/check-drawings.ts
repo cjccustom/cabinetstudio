@@ -138,5 +138,29 @@ for (const paper of ['tabloid', 'letter'] as const) {
   eq('fillets: moulded fillets show their quirk lines on the elevation', lines('ovolo') - lines(), 4);
 }
 
+// Sub-crown on every wall section (it is one part, carried by the run's first case) and the build-up detail
+{
+  const { sideSection, crownBuildItems } = await import('../src/drawings/views');
+  const { plywoodCutSheets, optimizedSheets } = await import('../src/drawings/packet');
+  const { wallLength } = await import('../src/model/layout');
+  const p0 = base();
+  const tpl = p0.cabinets.find((c) => c.wall === 'back' && c.kind === 'wall')!;
+  const w = (wallLength(p0.room, 'back') - 1.25) / 2;
+  const two = [0, 1].map((i) => ({ ...tpl, id: `sc${i}`, name: `SC${i + 1}`, offset: 0.5 + i * (w + 0.25), width: w, installGap: i === 0 ? 0.25 : undefined,
+    crown: tpl.crown ?? 'BR-8010', crownBuild: { subCrown: 3.5625, rise: 3.5625, drop: 0, extra: [] }, seamCover: { width: 1.5, thickness: 0.5, profile: 'ovolo' as const } }));
+  const p = { ...p0, cabinets: [...p0.cabinets.filter((c) => c.wall !== 'back'), ...two] };
+  const sec = sideSection(p, two[1], { x: 0, y: 0, w: 4, h: 8 }).svg;
+  eq('sub-crown: drawn on the section of a case that does not carry it', /Sub-crown 3\/4" × 3 9\/16"/.test(sec), true);
+  eq('sub-crown: its ovolo named on the section', /ovolo bottom edge/.test(sec), true);
+  const items = crownBuildItems(p);
+  eq('crown build-up: one detail for the matching cases', items.length, 1);
+  eq('crown build-up: names both cases', /SC1, SC2/.test(items[0]?.title ?? ''), true);
+  const ply = plywoodCutSheets(p, { ...drawingsOf(p), paper: 'letter' }, [], optimizedSheets(p), 'P');
+  const first = ply[0]?.svg ?? '';
+  const pieceText = (first.match(/<text[^>]*>[^<]*<\/text>/g) ?? []).filter((t) => / × /.test(t) && !/italic/.test(t)).length;
+  eq('plywood layout: every piece on the sheet prints its size', pieceText >= (first.match(/<tr><td style="background/g) ?? []).length, true);
+  eq('plywood layout: pieces coloured by size', /fill="#f4c7c3"/.test(first), true);
+}
+
 console.log(failed ? `${failed} of ${failed + passed} drawing checks FAILED` : `All ${passed} drawing checks passed`);
 if (failed) process.exit(1);
