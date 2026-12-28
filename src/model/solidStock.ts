@@ -73,7 +73,8 @@ export interface StockBoard {
   perLF?: number;
   perBF?: number;
 }
-export interface InventoryBoard { species: string; t: number; w: number; l: number; qty: number; label?: string }
+/** A board in the shop. `bought`: a yard board already bought for this job, cut like one (end trim, edge cleanup) but not bought again. */
+export interface InventoryBoard { species: string; t: number; w: number; l: number; qty: number; label?: string; bought?: boolean }
 
 export interface SolidStockSettings {
   /** Board lengths to evaluate (inches), shortest first; longer ones are used only when a part needs them. */
@@ -399,7 +400,8 @@ export function optimizeGroup(species: string, t: number, blanks: Blank[], cat: 
   const maxL = Math.max(...allLengths);
   const maxW = Math.max(0, ...sizes.map((b) => b.w - (b.kind === 'rough' ? 0.25 : s.edgeCleanup)));
   let left = [...blanks].sort((a, b) => b.l - a.l || b.w - a.w);
-  const inv = s.inventory.filter((b) => b.species.toLowerCase() === species.toLowerCase() && b.t >= t - 1e-6).flatMap((b) => Array.from({ length: b.qty }, () => ({ ...b })));
+  // A bought board is planned in its own thickness only, so no board is counted in two thickness groups
+  const inv = s.inventory.filter((b) => b.species.toLowerCase() === species.toLowerCase() && (b.bought ? eq(b.t, t) : b.t >= t - 1e-6)).flatMap((b) => Array.from({ length: b.qty }, () => ({ ...b })));
   // Parts no board can yield: said so, never silently given a board
   left = left.filter((b) => {
     const why = !sizes.length ? `no ${fmtIn(t)} ${species.toLowerCase()} stock is listed` : b.l > maxL - 2 * s.endTrim + 1e-6 ? `${fmtIn(b.l)} long: longer than the longest board (${maxL / 12}')` : b.w > maxW + 1e-6 && !inv.some((x) => x.w >= b.w && x.l >= b.l) ? `${fmtIn(b.w)} wide: wider than the widest board` : '';
@@ -411,7 +413,7 @@ export function optimizeGroup(species: string, t: number, blanks: Blank[], cat: 
     const cands: Cand[] = [];
     // Offcuts already in the plan come first: free, and the board is bought anyway
     for (const bd of boards) for (const o of bd.offcuts) cands.push({ kind: bd.kind, size: bd.size, w: o.w, l: o.l, trim: 0, edge: 0, off: { board: bd, o } });
-    inv.forEach((b, i) => cands.push({ kind: 'inventory', size: b.label ?? `${fmtIn(b.t)} x ${fmtIn(b.w)} (shop)`, w: b.w, l: b.l, trim: 0, edge: 0, inv: i }));
+    inv.forEach((b, i) => cands.push({ kind: 'inventory', size: b.label ?? `${fmtIn(b.t)} x ${fmtIn(b.w)} (shop)`, w: b.w, l: b.l, trim: b.bought ? s.endTrim : 0, edge: b.bought ? s.edgeCleanup : 0, inv: i }));
     const needLong = left.some((b) => b.l > Math.max(...s.lengths) - 2 * s.endTrim + 1e-6);
     for (const sz of sizes) for (const l of needLong ? allLengths : s.lengths) cands.push({ kind: sz.kind, size: sz.size, w: sz.w, l, perLF: sz.perLF, perBF: sz.perBF, trim: s.endTrim, edge: sz.kind === 'rough' ? 0.25 : s.edgeCleanup });
     let best: { c: Cand; strips: Strip[]; placed: Set<Blank>; score: number } | null = null;

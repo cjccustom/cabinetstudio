@@ -8,6 +8,7 @@ import { fmt } from '../units';
 import { cutStock, defaultCutlist, optimizerParts } from '../model/cutlist';
 import { optimize, type MaterialResult, type SheetLayout } from '../model/optimizer';
 import { boardsToBuy, feetOf, jobSolidStock } from '../model/solidStockUse';
+import type { SolidStockPlan } from '../model/solidStock';
 import { boardSvg, clearNeeds, cutSequence } from '../model/solidStockReport';
 import { labelPages, partLabels, type LabelFormat } from './labels';
 import { drawingsOf, packetSheet, sheetArea, sheetCss, sheetEsc as esc, sheetHtml as html, shopGroups, shopSet, type DrawingSettings, type Sheet, papers } from './sheets';
@@ -95,22 +96,24 @@ function boardSvgPrint(svg: string): string {
  * The solid stock cut list (CS-663): what to buy, board by board over every width the supplier stocks,
  * then each board's cutting diagram and the order to cut it. One plan for every species on the job.
  */
-function solidCutSheets(p: Project, s: DrawingSettings, sheets: Sheet[], pre = 'S'): Sheet[] {
-  const plan = jobSolidStock(p);
+/** `given`: a plan other than the job's own (cut from boards already bought), with its own first-page title and intro. */
+function solidCutSheets(p: Project, s: DrawingSettings, sheets: Sheet[], pre = 'S', given?: { plan: SolidStockPlan; title: string; intro: string }): Sheet[] {
+  const plan = given?.plan ?? jobSolidStock(p);
+  const title = given?.title ?? 'Solid stock: what to buy';
   const boards = plan.groups.flatMap((g) => g.boards);
   if (!boards.length) return [];
   const A = sheetArea(s.paper);
   const fs = s.paper === 'tabloid' ? 0.085 : 0.09;
   const out: Sheet[] = [];
   const st = plan.settings;
-  const buy = plan.purchase.map((l) => `<tr><td>${esc(l.species)}</td><td>${esc(l.size)}${l.kind === 'inventory' ? ' (in the shop)' : l.kind === 'rough' ? ' (rough)' : ''}</td><td>${feetOf(l.l)}</td><td><b>${l.count}</b></td><td>${Math.round(l.lf)}</td><td>${l.bf.toFixed(1)}</td></tr>`).join('');
+  const buy = (given ? plan.optimized : plan.purchase).map((l) => `<tr><td>${esc(l.species)}</td><td>${esc(l.size)}${l.kind === 'inventory' ? (given ? '' : ' (in the shop)') : l.kind === 'rough' ? ' (rough)' : ''}</td><td>${feetOf(l.l)}</td><td><b>${l.count}</b></td><td>${Math.round(l.lf)}</td><td>${l.bf.toFixed(1)}</td></tr>`).join('');
   const t = plan.totals.purchase;
   const spares = plan.spares.reduce((n, l) => n + l.count, 0);
   const warn = [...plan.unmakeable.map((u) => `${u.label}: ${u.why}`), ...plan.warnings].map((w) => `<li>${esc(w)}</li>`).join('');
   const first = num([...sheets, ...out], pre);
-  out.push(packetSheet(p, s, first, 'Solid stock: what to buy', 'No scale', html({ x: A.x, y: A.y, w: A.w, h: A.h }, `<h2>Solid stock: what to buy</h2>
-<p>Every solid part on the job (face frames, fillets, tops, caps and the furniture), planned board by board over every width the supplier stocks.
-${t.boards} boards, ${Math.round(t.lf)} lineal ft, ${t.bf.toFixed(1)} BF (nominal), including ${spares} spare board${spares === 1 ? '' : 's'} for defects; ${Math.round(plan.totals.yield * 100)}% of the planned boards' area is used.</p>
+  out.push(packetSheet(p, s, first, title, 'No scale', html({ x: A.x, y: A.y, w: A.w, h: A.h }, `<h2>${esc(title)}</h2>
+${given ? `<p>${esc(given.intro)}</p>` : `<p>Every solid part on the job (face frames, fillets, tops, caps and the furniture), planned board by board over every width the supplier stocks.
+${t.boards} boards, ${Math.round(t.lf)} lineal ft, ${t.bf.toFixed(1)} BF (nominal), including ${spares} spare board${spares === 1 ? '' : 's'} for defects; ${Math.round(plan.totals.yield * 100)}% of the planned boards' area is used.</p>`}
 <table class="parts"><thead><tr><th>Species</th><th>Size</th><th>Length</th><th>Boards</th><th>Lineal ft</th><th>BF</th></tr></thead><tbody>${buy}</tbody></table>
 ${warn ? `<h3>Check before buying</h3><ul>${warn}</ul>` : ''}
 <p class="small">The cutting diagrams follow, one per planned board (spares aren't drawn). Each states the clear width its cuts need and the longest piece on it, so a board that has to be one continuous length is told apart from one shorter boards could supply. Allowances: ${fmt(st.endTrim)} trimmed off each end; rip widths include ${fmt(st.joint)} to joint the sawn edge; furniture parts ${fmt(st.furnitureLengthAllowance)} long, cabinet parts ${fmt(st.lengthAllowance)} long; glue-ups ${fmt(st.panelWidth)} wide and ${fmt(st.panelLength)} long before trimming. This list is for buying and cutting; the quote is worked out separately.</p>`, fs)));
@@ -122,7 +125,7 @@ ${warn ? `<h3>Check before buying</h3><ul>${warn}</ul>` : ''}
     const ratio = m ? +m[2] / +m[1] : 0.1;
     const seq = cutSequence(b, st);
     const h = fs * 1.8 + A.w * ratio + seq.reduce((n, x) => n + Math.ceil(x.length / perLine), 0) * fs * 1.3 + fs * 1.2;
-    const htmlB = `<div style="break-inside:avoid;margin-bottom:${fs * 0.6}in"><p><b>Board ${b.n}</b>: ${esc(b.species)} ${esc(b.size)}, ${feetOf(b.l)}${b.kind === 'inventory' ? ' (shop inventory)' : ''}. <span class="small">${esc(clearNeeds(b, st))}</span></p>${boardSvgPrint(svg)}<ol class="small" style="margin:2px 0 0 14px;padding:0">${seq.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>`;
+    const htmlB = `<div style="break-inside:avoid;margin-bottom:${fs * 0.6}in"><p><b>Board ${b.n}</b>: ${esc(b.species)} ${esc(b.size)}, ${feetOf(b.l)}${b.kind === 'inventory' && !given ? ' (shop inventory)' : ''}. <span class="small">${esc(clearNeeds(b, st))}</span></p>${boardSvgPrint(svg)}<ol class="small" style="margin:2px 0 0 14px;padding:0">${seq.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>`;
     return { h, html: htmlB };
   });
   const pages: string[][] = [[]];
@@ -133,7 +136,7 @@ ${warn ? `<h3>Check before buying</h3><ul>${warn}</ul>` : ''}
     room -= bl.h;
   }
   pages.forEach((pg, i) => out.push(packetSheet(p, s, num([...sheets, ...out], pre), `Solid stock: cutting plan${pages.length > 1 ? ` (${i + 1} of ${pages.length})` : ''}`, 'No scale',
-    html({ x: A.x, y: A.y, w: A.w, h: A.h }, `<h2>Solid stock: cutting plan${pages.length > 1 ? ` (${i + 1} of ${pages.length})` : ''}</h2>${pg.join('')}<p class="small">What to buy on ${first}.</p>`, fs))));
+    html({ x: A.x, y: A.y, w: A.w, h: A.h }, `<h2>Solid stock: cutting plan${pages.length > 1 ? ` (${i + 1} of ${pages.length})` : ''}</h2>${pg.join('')}<p class="small">${given ? 'Boards' : 'What to buy'} on ${first}.</p>`, fs))));
   return out;
 }
 

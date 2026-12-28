@@ -191,5 +191,18 @@ const planOf = (r: SolidRequirement[], s = S(), cat = am) => planFrom({ requirem
   ok(oldJob.quote?.calc?.ffWaste === 1 && ffStockOf(oldJob).waste === LEGACY_FF_WASTE, 'job already out: stamped 15%');
 }
 
+// 12. Boards already bought (fictional): planned in their own thickness only, cut with end trim, never counted twice
+{
+  const proj = sampleProject();
+  const table: DiningTable = { ...newTable(), id: 'tbl_b', name: 'Test table', length: 72, width: 40, top: 1.25, species: 'White oak', legSize: 3, apron: 4 };
+  proj.furniture = [table];
+  const wide = { species: 'White oak', t: 1.25, w: 9.25, l: 168, qty: 1, label: '1-1/4 x 9-1/4', bought: true };
+  const p = solidStockPlan(proj, { inventory: [wide] });
+  const uses = p.groups.flatMap((g) => g.boards.filter((b) => b.kind === 'inventory').map((b) => ({ t: g.t, b })));
+  ok(uses.length <= 1, `one bought board is used at most once across thickness groups (used ${uses.length}×)`);
+  ok(uses.every((u) => Math.abs(u.t - 1.25) < 1e-6), 'a bought board is cut only for its own thickness');
+  ok(uses.every((u) => u.b.strips.every((st) => st.items.every((it) => it.x >= p.settings.endTrim - 1e-6 && it.x + it.blank.l <= u.b.l - p.settings.endTrim + 1e-6))), 'a bought board keeps its end trim');
+}
+
 console.log(`solid stock: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

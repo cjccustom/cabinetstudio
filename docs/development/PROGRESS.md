@@ -1298,3 +1298,4 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
 - Production PDFs were generated outside the repo from one design file (checked by SHA-256): 8 separate documents (cabinet shop drawings, plywood cut list and layouts, solid-stock cut list and board layouts, two furniture engineering sets, furniture solid stock). Solid stock is one combined plan for cabinets and furniture.
 - Open (owner): downlight fixture/cutout spec; which lumber list was physically bought.
 - Next action: resume P7 operation reports.
+- Follow-up: the owner bought the 236 LF list. Planner gains `bought` inventory boards (own thickness, end trim; CS-677); solidCutSheets can draw a given plan. Pilot solid-stock documents re-issued on the bought boards: 3/4" re-planned, other thicknesses identical to the released layouts (checked by script), 20 of 22 boards used. Tests: npm test, check:solid-stock 68, check:drawings 46.
