@@ -162,15 +162,40 @@ ${rows.map((r, k) => [r.label, r.size, r.n, `${r.host} (${r.hostName})`, r.rail,
     const ins = bf.grooveD - bf.gap.dry;
     const dimH = (x1: number, x2: number, y: number, label: string) => `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#333" stroke-width="0.7"/><line x1="${x1}" y1="${y - 4}" x2="${x1}" y2="${y + 4}" stroke="#333" stroke-width="0.7"/><line x1="${x2}" y1="${y - 4}" x2="${x2}" y2="${y + 4}" stroke="#333" stroke-width="0.7"/><text x="${(x1 + x2) / 2}" y="${y - 4}" text-anchor="middle" font-size="8.5">${label}</text>`;
     const dimV = (x: number, y1: number, y2: number, label: string) => `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="#333" stroke-width="0.7"/><line x1="${x - 4}" y1="${y1}" x2="${x + 4}" y2="${y1}" stroke="#333" stroke-width="0.7"/><line x1="${x - 4}" y1="${y2}" x2="${x + 4}" y2="${y2}" stroke="#333" stroke-width="0.7"/><text x="${x - 5}" y="${(y1 + y2) / 2 + 3}" text-anchor="end" font-size="8.5">${label}</text>`;
-    const fix = a === 'buttons' ? `<rect x="${bx(-bf.grooveD)}" y="${by(bf.grooveBelow)}" width="${bf.grooveD * K}" height="${bf.grooveW * K}" fill="#fff" stroke="#222"/>
+    const lines = a === 'buttons-figure8'
+      ? [`button 3/4" × 1-1/4" × 2", tongue ${f32(bf.tongueT)} × ${fi(bf.tongueL)}, sitting ${f32(1 / 32)} below the apron top so the screw pulls the top down.`, `End aprons only: ${f32(bf.gap.dry)} at the groove bottom in any season; the top slides along the groove.`, `Groove in the end aprons only. The long aprons take figure-8s (next detail).`]
+      : [`button 3/4" × 1-1/4" × 2", tongue ${f32(bf.tongueT)} × ${fi(bf.tongueL)}, sitting ${f32(1 / 32)} below the apron top`, `so the screw pulls the top down. Drawn as set in a heated shop in winter: ${f32(bf.gap.dry)} at the groove bottom;`, `spring/fall ${f32(bf.gap.mid)}, humid summer ${f32(bf.gap.humid)}. Each long edge moves up to ${f32(bf.travel)}; at full summer`, `width the tongue is still at least ${f32(Math.max(0, bf.minEngage))} in the groove.`];
+    const noteLines = lines.map((l, n) => `<text x="10" y="${by(1.6) + 14 + 12 * n}" font-size="9">${l}</text>`).join('');
+    const fix = a === 'buttons' || a === 'buttons-figure8' ? `<rect x="${bx(-bf.grooveD)}" y="${by(bf.grooveBelow)}" width="${bf.grooveD * K}" height="${bf.grooveW * K}" fill="#fff" stroke="#222"/>
 <rect x="${bx(bf.gap.dry)}" y="${by(1 / 32)}" width="${0.75 * K}" height="${0.75 * K}" fill="#d8c3a0" stroke="#222"/><rect x="${bx(-ins)}" y="${by(1 / 32 + bf.tongueFromTop)}" width="${bf.tongueL * K}" height="${bf.tongueT * K}" fill="#d8c3a0" stroke="#222"/><line x1="${bx(bf.gap.dry + 0.4)}" y1="${by(0.75)}" x2="${bx(bf.gap.dry + 0.4)}" y2="${by(-0.6)}" stroke="#222" stroke-width="1.5" stroke-dasharray="3 2"/>
 ${dimV(ax - 6, by(0), by(bf.grooveBelow), fi(bf.grooveBelow))}${dimV(ax - 6, by(bf.grooveBelow), by(bf.grooveBelow + bf.grooveW), fi(bf.grooveW))}
 ${dimH(bx(-bf.grooveD), face, by(bf.grooveBelow + bf.grooveW) + 46, `groove ${fi(bf.grooveD)} deep`)}${`<line x1="${bx(-bf.grooveD)}" y1="${by(bf.grooveBelow + bf.grooveW)}" x2="${bx(-bf.grooveD)}" y2="${by(bf.grooveBelow + bf.grooveW) + 50}" stroke="#999" stroke-width="0.5" stroke-dasharray="2 2"/><line x1="${face}" y1="${by(bf.grooveBelow + bf.grooveW)}" x2="${face}" y2="${by(bf.grooveBelow + bf.grooveW) + 50}" stroke="#999" stroke-width="0.5" stroke-dasharray="2 2"/>`}
 ${dimH(face, bx(bf.gap.dry), by(0.75) + 14, `${f32(bf.gap.dry)} gap`)}
-<text x="10" y="${by(1.6) + 14}" font-size="9">button 3/4" × 1-1/4" × 2", tongue ${f32(bf.tongueT)} × ${fi(bf.tongueL)}, sitting ${f32(1 / 32)} below the apron top</text><text x="10" y="${by(1.6) + 26}" font-size="9">so the screw pulls the top down. Drawn as set in a heated shop in winter: ${f32(bf.gap.dry)} at the groove bottom;</text><text x="10" y="${by(1.6) + 38}" font-size="9">spring/fall ${f32(bf.gap.mid)}, humid summer ${f32(bf.gap.humid)}. Each long edge moves up to ${f32(bf.travel)}; at full summer</text><text x="10" y="${by(1.6) + 50}" font-size="9">width the tongue is still at least ${f32(Math.max(0, bf.minEngage))} in the groove.</text>`
+${noteLines}`
       : a === 'figure8' ? `<circle cx="${150 + APRON_T * 20}" cy="${30 + (t.top || 1) * 40 + 4}" r="10" fill="#bbb" stroke="#222"/><text x="200" y="${30 + (t.top || 1) * 40 + 20}">figure-8, recessed</text>`
       : `<path d="M ${150 + APRON_T * 40 - 8} ${30 + (t.top || 1) * 40 + 16} h 30 v -16 h 14" fill="none" stroke="#222" stroke-width="2"/><text x="200" y="${30 + (t.top || 1) * 40 + 30}">Z-clip in a kerf</text>`;
-    out.push({ wide: true, title: `Top attachment: ${a === 'buttons' ? 'wood buttons' : a === 'figure8' ? 'figure-8 fasteners' : 'Z-clips'} (section through a long apron)`, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="Helvetica, Arial, sans-serif" font-size="10">${top}${apron}${fix}</svg>`, note: e.movement.note });
+    out.push({ wide: true, title: `Top attachment: ${a === 'buttons' ? 'wood buttons' : a === 'buttons-figure8' ? 'wood buttons on the end aprons' : a === 'figure8' ? 'figure-8 fasteners' : 'Z-clips'} (section through ${a === 'buttons-figure8' ? 'an end' : 'a long'} apron)`, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="Helvetica, Arial, sans-serif" font-size="10">${top}${apron}${fix}</svg>`, note: e.movement.note });
+    const f8 = e.movement.figure8;
+    if (a === 'buttons-figure8' && f8) {
+      // Plan, looking down on a long apron's top edge: pivot on the inside edge, arm out past the face, swing between the season limits
+      const P = 120, px = 200, py = 125, rad = (d: number) => (d * Math.PI) / 180;
+      const armAt = (d: number) => [px + Math.cos(rad(d)) * f8.arm * P, py + Math.sin(rad(d)) * f8.arm * P];
+      const [lo, hi] = f8.range.dry;
+      const arc = (d0: number, d1: number) => { const [x0, y0] = armAt(d0), [x1, y1] = armAt(d1); return `<path d="M ${x0} ${y0} A ${f8.arm * P} ${f8.arm * P} 0 0 1 ${x1} ${y1}" fill="none" stroke="#b33" stroke-dasharray="3 2"/>`; };
+      const [ax2, ay2] = armAt(f8.set.dry);
+      const svgF = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 290" width="620" height="290" font-family="Helvetica, Arial, sans-serif" font-size="9">
+<rect x="20" y="${py - APRON_T * P}" width="420" height="${APRON_T * P}" fill="#f6efe3" stroke="#222"/><text x="24" y="${py - APRON_T * P - 4}">long apron ${fi(APRON_T)} (top edge, plan); inside face along the bottom line</text>
+<path d="M ${px - f8.recess / 2 * P} ${py} A ${f8.recess / 2 * P} ${f8.recess / 2 * P} 0 0 1 ${px + f8.recess / 2 * P} ${py}" fill="#fff" stroke="#222"/>
+<line x1="${px}" y1="${py}" x2="${ax2}" y2="${ay2}" stroke="#555" stroke-width="7" stroke-linecap="round"/><circle cx="${px}" cy="${py}" r="3" fill="#222"/><circle cx="${ax2}" cy="${ay2}" r="3" fill="#222"/>
+${arc(lo, hi)}<line x1="${px}" y1="${py}" x2="${armAt(lo)[0]}" y2="${armAt(lo)[1]}" stroke="#b33" stroke-width="0.6"/>
+<text x="${px - 150}" y="${py + 16}">${fi(f8.recess)} recess, centred on the inside edge</text>
+<text x="${ax2 + 8}" y="${ay2 + 4}">screw up into the top</text><text x="${px + 8}" y="${py - 6}">screw into the apron (pivot)</text>
+<text x="${armAt(lo)[0] + 10}" y="${armAt(lo)[1] + 4}" fill="#b33">${Math.round(lo)}° at full summer width</text>
+<text x="20" y="${py + 110}">Drawn as set in a heated shop in winter: arm at ${f8.set.dry}° to the apron. Spring or fall ${f8.set.mid}°, humid summer ${f8.set.humid}°.</text>
+<text x="20" y="${py + 122}">Each long edge moves up to ${f32(f8.travel)}; the arm (screw centres at least ${fi(f8.arm)} apart) swings to follow it,</text><text x="20" y="${py + 134}">and its large lobe stays clear of the apron.</text>
+<text x="20" y="${py + 146}">Toward the table's centre is down the page. The recess can be bored after the base is glued up.</text></svg>`;
+      out.push({ wide: true, title: 'Top attachment: figure-8 fasteners on the long aprons (plan)', svg: svgF, note: '' });
+    }
   }
   if (t.breadboard) {
     const w = 320, h = 140;
@@ -206,11 +231,11 @@ export function engineeringHtml(t: DiningTable, who: { company: string[]; job: s
     t.base === 'legs' ? `Lay out and cut the ${t.joinery === 'dowel' ? 'dowel holes' : t.joinery === 'loose-tenon' ? 'loose-tenon mortises' : 'mortises in the legs, then the tenons on the aprons and stretchers'}; dry fit every joint.` : 'Cut the through tenons on the posts and the mortises in the feet and cleats; dry fit.',
     ...(t.leg === 'tapered' || t.leg === 'tapered4' || t.leg === 'sabre' || t.leg === 'custom' ? ['Shape the legs after the mortises are cut (square stock is easier to hold).'] : []),
     ...(t.apronArch || t.stretcherArch ? ['Cut the arches from a template; flush trim; sand the curves fair.'] : []),
-    `Cut the ${t.topAttach === 'figure8' ? 'figure-8 recesses' : t.topAttach === 'zclips' ? 'kerf for the Z-clips' : 'groove for the buttons'} in the aprons before glue-up.`,
+    t.topAttach === 'buttons-figure8' ? 'Cut the groove for the buttons in the end aprons before glue-up; the figure-8 recesses in the long aprons can wait until after.' : `Cut the ${t.topAttach === 'figure8' ? 'figure-8 recesses' : t.topAttach === 'zclips' ? 'kerf for the Z-clips' : 'groove for the buttons'} in the aprons before glue-up.`,
     'Glue up the ends first (two legs and an end apron), check square and flat, then join them with the long aprons and stretchers.',
     'Glue up the top; flatten; cut to size; rout the edge.' + (t.breadboard ? ' Fit the breadboard ends: glue the center tenon only, peg the outer ones through elongated holes.' : ''),
     'Sand and finish the base and the top separately; finish both faces of the top alike.',
-    e.movement.button ? `Fix the top with one screw at the middle of each end apron, then set the buttons as in J4 (gap at the groove bottom by the season): see the attachment detail.` : `Fasten the top so it can move (${fi(e.movement.slot)}): see the attachment detail.`,
+    e.movement.figure8 ? `Fix the top with one screw at the middle of each end apron; buttons on the end aprons, then the figure-8s on the long aprons set by the season: see the attachment details.` : e.movement.button ? `Fix the top with one screw at the middle of each end apron, then set the buttons as in J4 (gap at the groove bottom by the season): see the attachment detail.` : `Fasten the top so it can move (${fi(e.movement.slot)}): see the attachment detail.`,
   ];
   const sec = (title: string, inner: string) => `<section><h2>${esc(title)}</h2>${inner}</section>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(t.name)}: engineering set</title><style>@page{size:letter;margin:0.5in}

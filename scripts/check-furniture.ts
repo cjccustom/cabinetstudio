@@ -269,5 +269,23 @@ const fresh: Project = { ...p0, portal: undefined, contract: undefined, dropbox:
   eq('button: too much movement for a 7/8" apron is reported', huge.ok, false);
 }
 
+// Buttons on the end aprons, figure-8s on the long aprons (owner choice for a wide top)
+{
+  const { figure8Fit, engineer } = await import('../src/model/joinery');
+  const { newTable } = await import('../src/model/furniture');
+  const f8 = figure8Fit(0.65);
+  eq('figure-8: travel rounded up', f8.travel >= 0.325, true);
+  eq('figure-8: every season keeps the arm between 20° and 80°', f8.ok, true);
+  eq('figure-8: winter set closes toward the apron as the top widens', f8.range.dry[0] < f8.set.dry, true);
+  eq('figure-8: too much movement is reported', figure8Fit(1.4).ok, false);
+  const tbl = { ...newTable(), id: 't_mix', name: 'Mix table', length: 64, width: 44, top: 1.125, species: 'Red oak', legSize: 3, apron: 4, joinery: 'loose-tenon' as const, topAttach: 'buttons-figure8' as const };
+  const e = engineer(tbl);
+  const btn = e.fasteners.find((f) => /Wood buttons/.test(f.name)), f8s = e.fasteners.find((f) => /Figure-8/.test(f.name));
+  eq('mixed: buttons only on the end aprons (2 × 3)', btn?.qty, 6);
+  eq('mixed: figure-8s on the long aprons', (f8s?.qty ?? 0) >= 8, true);
+  eq('mixed: two screws fix the top at the end aprons', e.fasteners.some((f) => /fixing the top/.test(f.name) && f.qty === 2), true);
+  eq('mixed: movement note names the figure-8s', /figure-8s/.test(e.movement.note), true);
+}
+
 console.log(`check:furniture ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

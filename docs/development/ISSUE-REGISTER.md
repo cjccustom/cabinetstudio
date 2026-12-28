@@ -123,3 +123,4 @@ CS-670 to CS-672 fix (2026-12-28):
 - Open (owner): at the full modelled 4% swing a 44" red oak top leaves 3/32" of tongue engaged in summer (winter assembly). Accept, or use figure-8s / a deeper apron on the long sides.
 - Supplier labels (CS-670/672): the cabinet set's Eagle tables now read "design sizes (order sizes are on the Eagle RFQ)".
 - Still open from cebdfb0: shopGroups handing in the detailed layout and cut-list part IDs with duplicate names (CS-675), variant-diff attributes, page stamps on every cabinet sheet.
+- Owner decision (12/28): for a wide table top, a new top attachment `buttons-figure8`: wood buttons on the end aprons (the top slides along them), figure-8s on the long aprons, top fixed at the middle of each end apron. `figure8Fit` checks the arm stays between 20° and 80° over the full travel for the assembly season. The pilot table's documents use it; the saved design is unchanged until the owner sets it in the app. Tests in check:furniture.
