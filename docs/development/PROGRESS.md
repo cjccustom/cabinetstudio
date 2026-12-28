@@ -1290,3 +1290,11 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
   - `src/model/shopIds.ts`: a stable shop code per cabinet from its internal id, never from its name (C-XXXX). A cabinet whose name is shared gets the code added to its tag. The run schedule has a shop code column.
 - Tests: `check:codex-families` 12/12; `check:families` 32; `npm test` all passed; `check:drawings` 46.
 - Paused on owner request for the pilot's production documents (private, not in the repo). Next action after that: P7 operation reports. Nothing released.
+
+## Pilot-job production documents (paused P7–P10 for this)
+- Last safe commit: e06e6ab (feature/compact-shop-packet), plus this note.
+- Changed: src/drawings/views.ts (run-length parts drawn only across their carrying cabinet in the front elevation; the section's projection dimension moved to its own line), src/model/doorSwing.ts (walls named from the cabinet's front), src/drawings/packet.ts (exports plywoodCutSheets / solidCutSheets / optimizedSheets for separate documents), scripts/check-model.ts (restrictor wording expectation).
+- Tests: npm test (all model checks), check:drawings 46, check:shop-drawing 33, check:families 32, check:codex-families 12, check:eagle-order 26. Drawing QA on the pilot shop set: no findings.
+- Production PDFs were generated outside the repo from one design file (checked by SHA-256): 8 separate documents (cabinet shop drawings, plywood cut list and layouts, solid-stock cut list and board layouts, two furniture engineering sets, furniture solid stock). Solid stock is one combined plan for cabinets and furniture.
+- Open (owner): downlight fixture/cutout spec; which lumber list was physically bought.
+- Next action: resume P7 operation reports.
