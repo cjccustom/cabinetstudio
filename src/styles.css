@@ -356,6 +356,8 @@ tr.missing td { color: var(--warn); }
 .eagle-config { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 4px 0 8px; font-size: 12px; }
 .eagle-config > div { display: contents; }
 .eagle-config dt { font-weight: 600; }
+.quote-only { border: 2px solid #b03a2e; background: #fdf0ee; padding: 6px 10px; margin: 6px 0; font-size: 13px; }
+.quote-only ul { margin: 4px 0 0; padding-left: 18px; }
 .eagle-config dd { margin: 0; }
 .wwe-order { margin-top: 18px; }
 .wwe-order .check-hint { font-size: 11px; }

@@ -77,7 +77,9 @@ export function requirements(p: Project, at = Date.now()): Purchase[] {
     out.push(draft('Eagle Woodworking', items));
   }
   const hw = hardwareOrder(p);
-  if (hw.lines.length) out.push(draft('Woodworker Express', hw.lines.map((l) => ({ key: `wwe:${l.part.sku}`, desc: `${l.part.part} ${l.part.description}`, qty: l.qty, estCost: Math.round(l.total * 100) / 100 }))));
+  if (hw.lines.length) out.push(draft('Woodworker Express', [...hw.lines.map((l) => ({ key: `wwe:${l.part.sku}`, desc: `${l.part.part} ${l.part.description}`, qty: l.qty, estCost: Math.round(l.total * 100) / 100 })),
+    // Restrictors aren't in the price list: a line to order and price, never left off
+    ...(hw.restrictors.length ? [{ key: 'wwe:restrictor', desc: 'Hinge opening restrictor to suit the hinges (part number and price to confirm)', qty: hw.restrictors.length, estCost: 0 }] : [])]));
   const molds = moldingOrder(p);
   const bySupplier = new Map<string, PurchaseItem[]>();
   for (const m of molds) bySupplier.set(supplierName[m.supplier], [...(bySupplier.get(supplierName[m.supplier]) ?? []), { key: `mold:${m.num}`, desc: `${profileLabel(m.profile)} (${m.species})`, qty: m.feet, unit: 'lf', estCost: Math.round(m.cost * 100) / 100 }]);

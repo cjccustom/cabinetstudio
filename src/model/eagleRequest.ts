@@ -5,6 +5,16 @@ import type { Project } from './types';
 import { buildParts, eff } from './parts';
 import { resolveEnds } from './layout';
 import { eagleWood, edgeText, hingeTypes, minBoringStile, panelByCode, panelText, slides, styleById } from './eagle';
+import { doorHinges } from './mounting';
+import { hardwareOrder } from './hardware';
+import { bbox } from './pulls';
+import { fmt } from '../units';
+
+/** Eagle's order grid: finished sizes in sixteenths. */
+export const EAGLE_GRID = 1 / 16;
+/** Eagle's per-piece size tolerance, as the owner has it (2026-12-28). */
+export const EAGLE_TOLERANCE = 1 / 32;
+const onGrid = (v: number) => Math.abs(v / EAGLE_GRID - Math.round(v / EAGLE_GRID)) < 1e-6;
 
 export type RequestKind = 'doors' | 'fronts' | 'boxes';
 export const requestTitle: Record<RequestKind, string> = { doors: 'Doors & panels', fronts: 'Drawer fronts', boxes: 'Drawer boxes' };
@@ -17,6 +27,12 @@ export interface EagleRequest {
   lines: (string | number)[][];
   /** Settings that need checking against Eagle's form before submitting. */
   check: string[];
+  /** Per line (same order as lines): hinge sides, cup positions and anything that makes it quote only. */
+  extra: { left: number; right: number; cups: string; quoteOnly: string[] }[];
+  /** To confirm with Eagle before any order, whatever the sizes: the boring against the hinge part, the hinge sides. */
+  confirm: string[];
+  /** Why this request can only be sent for pricing: no order until each is settled in writing. */
+  quoteOnly: string[];
 }
 
 /** Eagle's form takes decimal inches. */
@@ -31,7 +47,7 @@ export function eagleFraction(v: number): string {
   return whole ? `${whole}-${num}/${den}"` : `${num}/${den}"`;
 }
 
-interface Piece { kind: RequestKind; type: string; w: number; h: number; d?: number; rail?: number; stile?: number; center?: string; config: [string, string][]; check: string[] }
+interface Piece { kind: RequestKind; type: string; w: number; h: number; d?: number; rail?: number; stile?: number; center?: string; config: [string, string][]; check: string[]; hinge?: 'left' | 'right'; cups?: number[]; pairGap?: number; cab?: string }
 
 function frontConfig(p: Project, cabId: string, kind: 'doors' | 'fronts', slab: boolean): { config: [string, string][]; check: string[] } {
   const c = p.cabinets.find((x) => x.id === cabId)!;
@@ -66,7 +82,18 @@ function pieces(job: Project): Piece[] {
   // Every room's doors, fronts and boxes: the same size from two rooms is one line
   for (const p of roomProjects(job)) for (const c of p.cabinets) {
     const s = eff(c, p.settings);
-    for (const part of buildParts(c, p.settings, resolveEnds(p.room, p.cabinets, c))) {
+    const parts = buildParts(c, p.settings, resolveEnds(p.room, p.cabinets, c));
+    // Hinged doors in builder order, with their hinge edge and cups; doors side by side in a row with a gap are a pair
+    const hinged = parts.filter((x) => x.role === 'door' && x.boxes.length && x.name !== 'Lift-up door');
+    const hinges = doorHinges(p, c, parts);
+    const boxes = hinged.map(bbox);
+    const pairGap = (i: number) => {
+      const b = boxes[i];
+      const gaps = boxes.filter((o, j) => j !== i && Math.abs(o.y0 - b.y0) < 1e-6 && Math.abs(o.y1 - b.y1) < 1e-6)
+        .map((o) => (o.x0 >= b.x1 ? o.x0 - b.x1 : b.x0 - o.x1)).filter((g) => g >= -1e-6 && g < 1);
+      return gaps.length ? Math.min(...gaps) : undefined;
+    };
+    for (const part of parts) {
       const o = part.order;
       if (!o) continue;
       if (o.item === 'drawerBox') {
@@ -91,7 +118,10 @@ function pieces(job: Project): Piece[] {
         : big > 84 ? [`A ${dec(o.w)} x ${dec(o.h)} piece is over 84": Eagle doesn't warrant it`]
         : o.rail == null && big > 44 && /mdf/i.test(config.find((x) => x[0] === 'Wood Type')?.[1] ?? '') ? [`A ${dec(o.w)} x ${dec(o.h)} one-piece MDF piece is over 44": Eagle doesn't warrant it`]
         : o.rail != null && big > 50 && !center ? [`A ${dec(o.w)} x ${dec(o.h)} piece is over 50" without a center rail: Eagle doesn't warrant it`] : [];
-      out.push({ kind, type: o.item === 'door' ? 'Door' : o.item === 'endPanel' ? 'Panel' : 'Drawer Front', w: o.w, h: o.h, rail: o.rail, stile: o.stile, center, config, check: [...check, ...warn, ...(center ? ['Eagle only adds a center rail or stile when it\'s asked for: note it on each line marked below'] : [])] });
+      const hi = hinged.indexOf(part);
+      const hg = hi >= 0 && !lift ? hinges[hi] : undefined;
+      out.push({ kind, type: o.item === 'door' ? 'Door' : o.item === 'endPanel' ? 'Panel' : 'Drawer Front', w: o.w, h: o.h, rail: o.rail, stile: o.stile, center, config,
+        hinge: hg?.edge, cups: hg?.ys.map((y) => y - hg.y0), pairGap: hi >= 0 ? pairGap(hi) : undefined, cab: c.name, check: [...check, ...warn, ...(center ? ['Eagle only adds a center rail or stile when it\'s asked for: note it on each line marked below'] : [])] });
     }
   }
   return out;
@@ -105,6 +135,8 @@ export function eagleRequests(p: Project): EagleRequest[] {
     groups.set(key, [...(groups.get(key) ?? []), pc]);
   }
   const order: RequestKind[] = ['doors', 'fronts', 'boxes'];
+  // The hinges these cups are bored for, from the hardware order, so the boring is confirmed against the part
+  const hingeParts = [...new Set(hardwareOrder(p).lines.filter((l) => l.group === 'hinges' && l.part.category === 'hinge').map((l) => l.part.part))];
   return [...groups.values()]
     .sort((a, b) => order.indexOf(a[0].kind) - order.indexOf(b[0].kind))
     .map((list) => {
@@ -121,7 +153,7 @@ export function eagleRequests(p: Project): EagleRequest[] {
         const notch = list[0].check.length ? 'Check' : '1-3/8';
         rows.sort((a, b) => b.pc.h - a.pc.h || b.pc.w - a.pc.w);
         return {
-          kind, config: list[0].config, check,
+          kind, config: list[0].config, check, extra: [], quoteOnly: [], confirm: [],
           columns: ['Line#', 'Qty', 'Height', 'Width', 'Depth', 'Bottom', 'Notch Bore', 'Finish', 'Finish Front', 'Scoop', 'Engrave'],
           lines: rows.map((r, i) => [i + 1, r.qty, dec(r.pc.h), dec(r.pc.w), dec(r.pc.d ?? 0), '1/4"', notch, 'Yes', 'No', 'No', 'No']),
         };
@@ -129,12 +161,38 @@ export function eagleRequests(p: Project): EagleRequest[] {
       rows.sort((a, b) => (a.pc.type === b.pc.type ? 0 : a.pc.type === 'Door' ? -1 : 1) || b.pc.h - a.pc.h || b.pc.w - a.pc.w);
       const slab = list[0].rail == null;
       const notes = rows.some((r) => r.pc.center);
+      const sizeKey = (pc: Piece) => [pc.type, dec(pc.w), dec(pc.h), pc.d ?? '', pc.rail ?? '', pc.stile ?? '', pc.center ?? ''].join('|');
+      const extra = rows.map((r) => {
+        const same = list.filter((pc) => sizeKey(pc) === sizeKey(r.pc));
+        const left = same.filter((pc) => pc.hinge === 'left').length, right = same.filter((pc) => pc.hinge === 'right').length;
+        const cups = [...new Set(same.filter((pc) => pc.cups?.length).map((pc) => pc.cups!.map((y) => fmt(y)).join(', ')))].join('; ');
+        const quoteOnly: string[] = [];
+        for (const [what, v] of [['width', r.pc.w], ['height', r.pc.h]] as const) {
+          if (onGrid(v)) continue;
+          const up = Math.ceil(v / EAGLE_GRID - 1e-6) * EAGLE_GRID, down = Math.floor(v / EAGLE_GRID + 1e-6) * EAGLE_GRID;
+          let t = `${fmt(v)} ${what} is finer than Eagle's 1/16" order grid: quote only. Ask Eagle to quote this exact size and state its tolerance (±${fmt(EAGLE_TOLERANCE)} assumed); don't let it be rounded.`;
+          const gap = what === 'width' ? same.map((pc) => pc.pairGap).find((g) => g != null) : undefined;
+          if (gap != null) {
+            const gUp = gap - 2 * (up - v), gDown = gap + 2 * (v - down), gAlt = gap - (up - v) + (v - down);
+            t += ` These are pairs with a ${fmt(gap)} gap: both at ${fmt(up)} leaves ${gUp > 1e-6 ? fmt(gUp) : 'no gap'}${gUp - 2 * EAGLE_TOLERANCE > 1e-6 ? '' : ' and the doors can touch at tolerance'}; both at ${fmt(down)} leaves ${fmt(gDown)}; one of each leaves ${fmt(gAlt)} with the doors ${fmt(up - down)} different.`;
+          }
+          quoteOnly.push(t);
+        }
+        return { left, right, cups, quoteOnly };
+      });
+      const hinged = extra.some((x) => x.left + x.right > 0);
+      const boring = list[0].config.find(([k]) => k === 'Hinge Holes')?.[1];
+      const confirm = hinged && boring && boring !== 'None' ? [`Confirm with Eagle that ${boring} suits the hinges${hingeParts.length ? ` (${hingeParts.join(', ')})` : ''} and the cup positions listed, and the hinge side of each door`] : [];
+      const quoteOnly = extra.flatMap((x, i) => x.quoteOnly.map((t) => `Line ${i + 1}: ${t}`));
       return {
-        kind, config: list[0].config, check,
-        columns: [...(slab ? ['Line', 'Type', 'Qty', 'Width', 'Height'] : ['Line', 'Type', 'Qty', 'Width', 'Height', 'Rails', 'Stiles']), ...(notes ? ['Notes'] : [])],
+        kind, config: list[0].config, check, extra, confirm,
+        quoteOnly: [...quoteOnly, ...(quoteOnly.length ? ['No order until the exact sizes are agreed in writing with Eagle and the owner, with the hinge boring and the hinge side of each door.'] : [])],
+        columns: [...(slab ? ['Line', 'Type', 'Qty', 'Width', 'Height'] : ['Line', 'Type', 'Qty', 'Width', 'Height', 'Rails', 'Stiles']), ...(notes ? ['Notes'] : []), ...(hinged ? ['Hinge side', 'Cups from bottom'] : [])],
         lines: rows.map((r, i) => {
           const base: (string | number)[] = [i + 1, r.pc.type, r.qty, dec(r.pc.w), dec(r.pc.h)];
-          return [...(slab ? base : [...base, eagleFraction(r.pc.rail!), eagleFraction(r.pc.stile!)]), ...(notes ? [r.pc.center ?? ''] : [])];
+          const x = extra[i];
+          const side = [x.left ? `${x.left} left` : '', x.right ? `${x.right} right` : ''].filter(Boolean).join(', ');
+          return [...(slab ? base : [...base, eagleFraction(r.pc.rail!), eagleFraction(r.pc.stile!)]), ...(notes ? [r.pc.center ?? ''] : []), ...(hinged ? [side || 'None', x.cups] : [])];
         }),
       };
     });
@@ -147,5 +205,7 @@ export function requestText(jobName: string, r: EagleRequest): string {
   lines.push('', r.columns.join('\t'));
   for (const l of r.lines) lines.push(l.join('\t'));
   if (r.check.length) lines.push('', ...r.check.map((c) => `CHECK: ${c}`));
+  if (r.confirm.length) lines.push('', ...r.confirm.map((c) => `CONFIRM: ${c}`));
+  if (r.quoteOnly.length) lines.splice(1, 0, 'QUOTE REQUEST - NOT AN ORDER', ...r.quoteOnly.map((t) => `QUOTE ONLY: ${t}`));
   return lines.join('\n');
 }

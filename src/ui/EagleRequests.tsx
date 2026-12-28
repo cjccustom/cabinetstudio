@@ -16,7 +16,7 @@ export function EagleRequests() {
   const blocks = useBlocks('orders');
   if (!requests.length) return null;
   const copy = (i: number) => {
-    navigator.clipboard.writeText(requestText(project.name, requests[i])).then(() => { setCopied(i); if (release.ready) commit((p) => logActivity(p, 'order', `Eagle request copied to order: ${requestTitle[requests[i].kind].toLowerCase()}`)); }, () => setCopied(-1));
+    navigator.clipboard.writeText(requestText(project.name, requests[i])).then(() => { setCopied(i); if (release.ready && !requests[i].quoteOnly.length) commit((p) => logActivity(p, 'order', `Eagle request copied to order: ${requestTitle[requests[i].kind].toLowerCase()}`)); }, () => setCopied(-1));
   };
   return (
     <div className="eagle-requests">
@@ -32,6 +32,12 @@ export function EagleRequests() {
             <span>{requestTitle[r.kind]}</span>
             <span className="muted">{r.lines.reduce((t, l) => t + Number(l[r.kind === 'boxes' ? 1 : 2]), 0)} pcs</span>
           </div>
+          {r.quoteOnly.length > 0 && (
+            <div className="quote-only" role="alert">
+              <strong>Quote only, not orderable yet.</strong>
+              <ul>{r.quoteOnly.map((t) => <li key={t}>{t}</li>)}</ul>
+            </div>
+          )}
           <dl className="eagle-config">
             {r.config.map(([k, v]) => (
               <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
@@ -48,8 +54,9 @@ export function EagleRequests() {
             </table>
           </div>
           {r.check.map((c) => <p key={c} className="warn">Check: {c}</p>)}
+          {r.confirm.map((c) => <p key={c} className="hint">Before ordering: {c}</p>)}
           <div className="order-actions">
-            <button disabled={blocks.length > 0} onClick={() => copy(i)}>{release.ready ? 'Copy request' : 'Copy for pricing'}</button>
+            <button disabled={blocks.length > 0} onClick={() => copy(i)}>{release.ready && !r.quoteOnly.length ? 'Copy request' : 'Copy for pricing'}</button>
             {copied === i && <span className="ok">Copied</span>}
             {copied === -1 && <span className="warn">Couldn’t reach the clipboard</span>}
           </div>

@@ -6,6 +6,7 @@ import { resolveEnds } from './layout';
 import { hingeHoles } from './eagle';
 import { wweParts, type WWEPart } from './woodworkerExpress';
 import { fmt } from '../units';
+import { doorSwings, RESTRICT_TO } from './doorSwing';
 
 export interface HardwareLine { part: WWEPart; qty: number; each: number; total: number; use: string; group: 'hinges' | 'slides' }
 /**
@@ -18,7 +19,7 @@ export interface HardwareLine { part: WWEPart; qty: number; each: number; total:
  */
 export type HardwareProblemKind = 'incompatible' | 'unpriced';
 export interface HardwareProblem { group: HardwareLine['group']; text: string; kind: HardwareProblemKind }
-export interface HardwareOrder { lines: HardwareLine[]; problems: HardwareProblem[]; /** Things to check before ordering that aren't missing anything: the lines are priced. */ notes: { group: HardwareLine['group']; text: string }[]; hinges: number; drawers: number; cost: number; /** Lift-up doors, each on a Blum Aventos HK top bought separately. */ lifts: number }
+export interface HardwareOrder { /** Doors that get a hinge opening restrictor, by cabinet and door. */ restrictors: string[]; lines: HardwareLine[]; problems: HardwareProblem[]; /** Things to check before ordering that aren't missing anything: the lines are priced. */ notes: { group: HardwareLine['group']; text: string }[]; hinges: number; drawers: number; cost: number; /** Lift-up doors, each on a Blum Aventos HK top bought separately. */ lifts: number }
 
 const byPart = (n: string) => wweParts.find((p) => p.part === n);
 
@@ -95,13 +96,18 @@ export function hardwareOrder(p: Project): HardwareOrder {
       }
     }
   }
+  // Doors that hit something just past square get a hinge opening restrictor (doorSwing.ts): ordered with the hinges
+  const names = new Map(roomProjects(p).flatMap((rp) => rp.cabinets.map((c) => [c.id, c.name] as const)));
+  const restrictors = doorSwings(p).filter((d) => d.fix === 'restrictor').map((d) => `${names.get(d.cabinetId) ?? d.cabinetId} ${d.label}`);
+  if (restrictors.length) note(`Order ${restrictors.length} hinge opening restrictor${restrictors.length > 1 ? 's' : ''} to suit the hinges, set to ${RESTRICT_TO}° (${restrictors.join('; ')}). Not in the Woodworker Express list: confirm the part number and order with the hinges.`, 'hinges');
   const lines = [...need.values()].map((r) => {
     const each = tierPrice(r.part, r.qty);
     return { part: r.part, qty: r.qty, each, total: each * r.qty, use: [...r.uses].join(', '), group: r.group };
   }).sort((a, b) => (a.group === b.group ? 0 : a.group === 'hinges' ? -1 : 1) || a.part.part.localeCompare(b.part.part));
-  return { lines, problems: [...problems].map(([text, v]) => ({ text, group: v.group, kind: v.kind })), notes: [...notes].map(([text, group]) => ({ text, group })), hinges, drawers, lifts, cost: lines.reduce((t, l) => t + l.total, 0) };
+  return { restrictors, lines, problems: [...problems].map(([text, v]) => ({ text, group: v.group, kind: v.kind })), notes: [...notes].map(([text, group]) => ({ text, group })), hinges, drawers, lifts, cost: lines.reduce((t, l) => t + l.total, 0) };
 }
 
 /** Lines to paste into an order or keep with the job: SKU, quantity, part number. */
 export const hardwareText = (job: string, h: HardwareOrder) =>
-  [`${job}: Woodworker Express order`, '', 'SKU\tQty\tBlum part\tDescription', ...h.lines.map((l) => `${l.part.sku}\t${l.qty}\t${l.part.part}\t${l.part.description}`)].join('\n');
+  [`${job}: Woodworker Express order`, '', 'SKU\tQty\tBlum part\tDescription', ...h.lines.map((l) => `${l.part.sku}\t${l.qty}\t${l.part.part}\t${l.part.description}`),
+    ...(h.restrictors.length ? ['', `ALSO ORDER: ${h.restrictors.length} hinge opening restrictor${h.restrictors.length > 1 ? 's' : ''} to suit the hinges (part number to confirm): ${h.restrictors.join('; ')}`] : [])].join('\n');

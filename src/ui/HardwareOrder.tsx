@@ -38,11 +38,19 @@ export function HardwareOrder() {
                 <td className="num">{money(l.total)}<div className="muted check-hint">{money(l.each)} ea</div></td>
               </tr>
             ))}
+            {h.restrictors.length > 0 && (
+              <tr title={h.restrictors.join('; ')}>
+                <td>Restrictor<div className="muted check-hint">part no. to confirm</div></td>
+                <td className="spec">Hinge opening restrictor: {h.restrictors.join('; ')}</td>
+                <td className="num">{h.restrictors.length}</td>
+                <td className="num">not priced</td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
       {h.problems.map((x) => <p key={x.text} className="warn">{x.text}</p>)}
-      {h.notes.map((x) => <p key={x.text} className="hint">Check: {x.text}</p>)}
+      {h.notes.filter((x) => !/hinge opening restrictor/.test(x.text)).map((x) => <p key={x.text} className="hint">Check: {x.text}</p>)}
       <p className="hint">Woodworker Express prices from {wwePriceDate} (same as your account pricing), before tax and shipping, with their quantity breaks. Screws are under shop supplies in Estimate.</p>
       <HeldBack blocks={blocks} what="The hardware order is" />
       <div className="order-actions">
