@@ -251,6 +251,16 @@ export function DrawingsSide() {
           </Section>
         )}
 
+        <Section title="Shop drawings">
+          <Field label="Cabinets built the same way" htmlFor="dw-shop-layout">
+            <select id="dw-shop-layout" value={d.shopLayout ?? 'family'} onChange={(e) => put({ shopLayout: e.target.value === 'cabinet' ? 'cabinet' : undefined })}>
+              <option value="family">By family: a full set for the typical cabinet, one sheet for each other size</option>
+              <option value="cabinet">Detailed: a full set for every group of identical cabinets</option>
+            </select>
+          </Field>
+          <p className="hint">Cabinets in a family are built the same way: the same parts, joinery and hardware. Only their sizes or hand differ. Each other size gets its own drawings and the parts that differ, with the differences in bold.</p>
+        </Section>
+
         <Section title="Get the drawings">
           <div className="order-actions">
             <button className="primary" disabled={busy} onClick={() => download()}>Download</button>

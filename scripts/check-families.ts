@@ -4,6 +4,7 @@
 import { sampleProject, presets, cabinetFromPreset } from '../src/model/defaults';
 import { cabinetFamilies, familyOf } from '../src/model/families';
 import type { Cabinet, Project } from '../src/model/types';
+import { shopSet, drawingsOf } from '../src/drawings/sheets';
 
 let pass = 0, fail = 0;
 const ok = (c: boolean, m: string) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
@@ -69,5 +70,30 @@ ok(e1.exceptions.some((e) => e.what === 'mirror' && /B6/.test(e.text)) && e1.exc
 const sk = sampleProject();
 const all = cabinetFamilies(sk).flatMap((f) => f.variants.flatMap((v) => v.ids));
 ok(all.length === sk.cabinets.length && new Set(all).size === all.length, 'every cabinet is in exactly one variant');
+// Shop drawings by family (P6): the typical build gets the full set; another size, one sheet with its own
+// drawings and only the parts that differ; a mirror image goes on its partner's sheet
+{
+  const d = drawingsOf(run([30, 30, 30, 30, 30, 30]));
+  const sizes = run([30, 30, 30 - 1 / 16, 30, 30, 30]);
+  const fam = shopSet(sizes, d), det = shopSet(sizes, { ...d, shopLayout: 'cabinet' });
+  const v = fam.find((x) => /^B3 \(family F-B\)$/.test(x.title));
+  ok(!!v, `the 1/16" narrower case has a variant sheet (${fam.map((x) => x.title).join(' | ')})`);
+  ok(fam.length < det.length, `fewer sheets by family (${fam.length} vs ${det.length})`);
+  ok(!!v && v.svg.includes('NARROWER') && v.svg.includes('class="x"'), 'the variant sheet says NARROWER, in bold');
+  ok(!!v && v.svg.includes('FACE FRAME') && v.svg.includes('FRONT ELEVATION'), 'its own face frame and front elevation');
+  ok(!!v && v.svg.includes('Bottom') && !v.svg.includes('>Left side<'), 'lists the bottom (narrower) and not the sides (unchanged)');
+  const lead = fam.find((x) => /shop drawing$/.test(x.title) && x.svg.includes('Family F-B: typical build'));
+  ok(!!lead && lead.svg.includes(`B3 on ${v?.number}`), 'the typical set points to the variant sheet');
+  ok(!fam.some((x) => x.svg.includes('%%FAMVARIANTS%%')), 'no placeholder left');
+  // Mirror ends: one sheet for both
+  const ends = run([30, 30, 30, 30], (i) => (i === 0 ? { stileLeftWidth: 2.5, scribeLeft: 0.5 } : i === 3 ? { stileRightWidth: 2.5, scribeRight: 0.5 } : {}));
+  const ef = shopSet(ends, drawingsOf(ends));
+  const both = ef.filter((x) => /family F-B/.test(x.title));
+  ok(both.length === 1 && /B1 \/ B4|B4 \/ B1/.test(both[0].title) && both[0].svg.includes('Mirror image of'), `the mirror pair shares one sheet (${ef.map((x) => x.title).join(' | ')})`);
+  // A family of one variant, or a different construction, keeps its own full set
+  const shelf = run([30, 30, 30], (i, c) => (i === 1 ? { rows: c.rows.map((r) => ({ ...r, shelves: (r as { shelves?: number }).shelves != null ? (r as { shelves: number }).shelves + 1 : 2 })) } as Partial<Cabinet> : {}));
+  const ss = shopSet(shelf, drawingsOf(shelf));
+  ok(!ss.some((x) => /\(family /.test(x.title) && /\bB2\b/.test(x.title)) && ss.some((x) => x.title === 'B2 shop drawing'), `the extra-shelf case has its own full set, not a variant sheet (${ss.map((x) => x.title).join(' | ')})`);
+}
 console.log(`families: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

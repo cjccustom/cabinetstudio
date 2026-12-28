@@ -32,7 +32,7 @@ import { RESTRICTOR_NOTE, cabinetCallouts, forAudience, jobCallouts, type Audien
 import { LOGO, LOGO_ASPECT } from './logo';
 import { tableViews } from './tableViews';
 import { runScheduleHtml } from './runSchedule';
-import { cabinetFamilies } from '../model/families';
+import { cabinetFamilies, familyOf, runPart, type Family } from '../model/families';
 import { furnitureIso } from './furnitureIso';
 import { woodColor } from '../model/woodColors';
 import { pieceViews, piecesOf, type Piece } from './pieceViews';
@@ -105,6 +105,8 @@ export interface DrawingSettings {
   /** Ceiling plan: show the recessed lights (default) and the beam centerline dimensions. */
   rcpLights?: boolean;
   rcpCenters?: boolean;
+  /** Shop drawings: one set per cabinet family, with a sheet for each other size (default), or a full set for every group of identical cabinets. */
+  shopLayout?: 'family' | 'cabinet';
   /** Customer elevations: what's built on the side walls and ceiling, cut in section (shaded) or seen from the side. */
   sides?: Partial<Record<WallId, 'section' | 'side'>>;
   /** Pictures saved from the 3D design view for the customer set's 3D views sheet, each with a caption. */
@@ -759,14 +761,97 @@ function pageTable(head: string, rows: TRow[], w: number, fs: number, first: num
 }
 
 /** The parts and ordered items, as pages: the first fits `first` inches of height, the rest `rest`. */
-function partsTablePages(p: Project, c: Cabinet, make: number, w: number, fs: number, first: number, rest: number, opts: { noMolds?: boolean; extra?: string; extraRows?: number } = {}): string[] {
+/**
+ * A size variant of a family on one sheet: its own face frame, front elevation and side (or section),
+ * drawn and dimensioned from its own model, what differs from the typical build in bold, and only the
+ * parts that differ, numbered as on its own labels. Everything else is built as the typical set says.
+ */
+function variantSheet(p: Project, s: DrawingSettings, sheets: Sheet[], A: Frame, fs: number, ts: number, fam: Family, lead: Cabinet[], same: Cabinet[], mirrors: Cabinet[][], leadSheets: string): void {
+  const c = same[0];
+  const byName = (g: Cabinet[]) => [...g].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const names = byName(same).map((x) => x.name).join(', ');
+  const leadNames = byName(lead).map((x) => x.name).join(', ');
+  const all = [same, ...mirrors];
+  const fams = [fam];
+  // Rows that differ from the typical build: a part at another size, material or note, or another count
+  const rowKey = (r: { part: Part; qty: number }) => { const x = r.part, o = x.order; return [x.name, x.material, x.note ?? '', fmt(x.length), fmt(x.width), fmt(x.thickness), o ? [fmt(o.w), fmt(o.h), fmt(o.d ?? 0), o.spec].join('/') : '', r.qty].join('|'); };
+  const typical = new Set(partRows(partsOf(p, lead[0])).map(rowKey));
+  // Run parts (the toe-kick ladder, a run-long top) ride on one cabinet's list: shown on their own, for that cabinet only
+  const differs = (r: { part: Part; qty: number }) => !runPart(r.part) && !typical.has(rowKey(r));
+  const parts = partsOf(p, c);
+  const sideDiffers = partRows(parts).some((r) => r.part.role === 'side' && differs(r));
+  const label = (f: Frame, text: string) => `<text x="${f.x + f.w / 2}" y="${f.y + f.h + 0.05}" font-size="0.11" font-weight="700" text-anchor="middle">${esc(text)}</text>`;
+  const viewH = A.h * 0.5;
+  const f1: Frame = { x: A.x, y: A.y + 0.1, w: A.w * 0.34, h: viewH };
+  const f2: Frame = { x: A.x + A.w * 0.34, y: A.y + 0.1, w: A.w * 0.33, h: viewH };
+  const f3: Frame = { x: A.x + A.w * 0.67, y: A.y + 0.1, w: A.w * 0.33, h: viewH };
+  const hasFrame = parts.some((x) => x.material === 'faceframe' && (x.role === 'stile' || x.role === 'rail'));
+  const ff = hasFrame ? inView(`ff:${c.id}`, `${names} face frame`, () => faceFrameView(p, c, f1)) : null;
+  const fe = inView(`front:${c.id}`, `${names} front elevation`, () => frontElevation(p, c, ff ? f2 : { ...f1, w: A.w * 0.67 }));
+  const third = sideDiffers ? inView(`side:${c.id}`, `${names} side panel`, () => sidePanelLayout(p, c, f3)!) : inView(`sec:${c.id}`, `${names} section`, () => sideSection(p, c, f3));
+  const labels = (ff ? label(f1, `FACE FRAME (${scaleName(ff.scale)})`) : '') + label(ff ? f2 : { ...f1, w: A.w * 0.67 }, `FRONT ELEVATION (${scaleName(fe.scale)})`)
+    + label(f3, `${sideDiffers ? 'LEFT SIDE, INSIDE FACE' : 'SECTION, FROM THE LEFT'} (${scaleName(third.scale)})`);
+  // What differs, from the families model: sizes in bold, the rest listed
+  const where = (x: Cabinet) => `${wallNames[x.wall]}, ${fmt(x.offset)} from the left${x.elevation > 0.5 ? `, ${fmt(x.elevation)} AFF` : ''}`;
+  const lines = all.map((g, k) => {
+    const v = familyOf(fams, g[0].id);
+    const ex = v ? v.exceptions.filter((e) => e.what !== 'part') : [];
+    const exHtml = ex.map((e) => (e.what === 'width' || e.what === 'height' || e.what === 'depth' ? `<span class="x">${esc(e.text)} ◆</span>` : esc(e.text))).join(' · ');
+    const head = k === 0 ? '' : `<b>Mirror image of ${esc(names)}</b>: build it opposite hand from these drawings. `;
+    return `<li><b>${esc(byName(g).map((x) => x.name).join(', '))}</b>${g.length > 1 ? ` (make ${g.length})` : ''}: ${head}${exHtml || 'differs only in the parts listed'}<div class="small">${byName(g).map((x) => esc(where(x))).join('; ')}</div></li>`;
+  }).join('');
+  const total = all.reduce((t, g) => t + g.length, 0);
+  const info = `<h2>${esc(all.map((g) => byName(g).map((x) => x.name).join(', ')).join(' / '))}: family ${esc(fam.key)}</h2>`
+    + `<p class="big">Make ${total}</p>`
+    + `<p>Built like the typical <b>${esc(leadNames)}</b> (${esc(leadSheets)}): same construction, joinery, hardware and order of work. Only what's on this sheet differs.</p><ul>${lines}</ul>`;
+  const lowY = A.y + viewH + 0.35, lowH = A.h - viewH - 0.35;
+  const make = same.length;
+  const pages = partsTablePages(p, c, make, A.w * 0.62, ts, lowH - 0.2, A.h - 0.45, { only: differs, noMolds: true });
+  const table = html({ x: A.x + A.w * 0.38, y: lowY, w: A.w * 0.62, h: lowH }, `<h3>Parts that differ from ${esc(leadNames)}</h3><p class="small">Every other part as on ${esc(leadSheets)}.${mirrors.length ? ' The mirror image has these parts too, handed.' : ''}</p>` + pages[0] + (pages.length > 1 ? '<p class="small">Continued on the next sheet.</p>' : ''), ts);
+  const first = `S${sheets.length + 1}`;
+  sheets.push(sheet(p, s, first, `${names}${mirrors.length ? ` / ${mirrors.map((g) => byName(g).map((x) => x.name).join(', ')).join(' / ')}` : ''} (family ${fam.key})`, ff ? scaleName(ff.scale) : scaleName(fe.scale),
+    (ff?.svg ?? '') + fe.svg + third.svg + labels + html({ x: A.x, y: lowY, w: A.w * 0.36, h: lowH }, info, fs) + table));
+  pages.slice(1).forEach((pg, i) => sheets.push(sheet(p, s, `S${sheets.length + 1}`, `${names} parts that differ (continued)`, 'No scale',
+    html({ x: A.x, y: A.y, w: A.w, h: A.h }, `<h2>${esc(names)}: parts that differ, continued (${i + 2} of ${pages.length})</h2>${pg}<p class="small">Drawings on ${first}.</p>`, ts))));
+  // Run parts carried by any of these cabinets, each list under the cabinet that carries it; short
+  // lists share one sheet (counted at two lines a row, as their notes run long)
+  const carriers = all.flatMap((g) => byName(g)).filter((x) => partsOf(p, x).some(runPart));
+  const blocks = carriers.map((x) => {
+    const rp = partsTablePages(p, x, 1, A.w, ts, A.h - 0.6, A.h - 0.45, { only: (r) => runPart(r.part), noMolds: true });
+    const rows = partRows(partsOf(p, x).filter(runPart)).length;
+    return { x, rp, lines: rows * 2 + 6 };
+  });
+  const cap = (A.h - 0.3) / (ts * 1.5);
+  const head = (x: Cabinet) => `<h3>${esc(x.name)}: run parts</h3><p class="small">For the whole run, listed with ${esc(x.name)} only (not on its mirror or the typical build).</p>`;
+  let pack: typeof blocks = [];
+  const flush = () => {
+    if (!pack.length) return;
+    sheets.push(sheet(p, s, `S${sheets.length + 1}`, `${pack.map((b) => b.x.name).join(', ')} run parts`, 'No scale',
+      html({ x: A.x, y: A.y, w: A.w, h: A.h }, `<h2>Run parts</h2><p class="small">Drawings on ${first}.</p>${pack.map((b) => head(b.x) + b.rp[0]).join('')}`, ts)));
+    pack = [];
+  };
+  for (const b of blocks) {
+    if (b.rp.length > 1) {
+      flush();
+      b.rp.forEach((pg, i) => sheets.push(sheet(p, s, `S${sheets.length + 1}`, `${b.x.name} run parts`, 'No scale',
+        html({ x: A.x, y: A.y, w: A.w, h: A.h }, `<h2>${esc(b.x.name)}: run parts (${i + 1} of ${b.rp.length})</h2><p class="small">Drawings on ${first}.</p>${i === 0 ? head(b.x) : ''}${pg}`, ts))));
+      continue;
+    }
+    if (pack.reduce((t, x) => t + x.lines, 0) + b.lines > cap) flush();
+    pack.push(b);
+  }
+  flush();
+}
+
+function partsTablePages(p: Project, c: Cabinet, make: number, w: number, fs: number, first: number, rest: number, opts: { noMolds?: boolean; extra?: string; extraRows?: number; /** Only these parts (a variant's differences), each keeping its own part number. */ only?: (r: { part: Part; qty: number }) => boolean } = {}): string[] {
   const rows = partRows(partsOf(p, c));
+  const keep = opts.only ?? (() => true);
   const cut = rows.filter((r) => r.part.cut);
-  const bought = rows.filter((r) => !r.part.cut && r.part.role !== 'counter' && r.part.order);
-  const site = rows.filter((r) => !r.part.cut && r.part.role !== 'counter' && !r.part.order);
+  const bought = rows.filter((r) => !r.part.cut && r.part.role !== 'counter' && r.part.order && keep(r));
+  const site = rows.filter((r) => !r.part.cut && r.part.role !== 'counter' && !r.part.order && keep(r));
   const q = (n: number) => (make > 1 ? `${n} <span class="small">(${n * make})</span>` : `${n}`);
   const size = (part: Part) => { const o = part.order; return o ? `${fmt(o.w)} W × ${fmt(o.h)} H${o.d ? ` × ${fmt(o.d)} D` : ''}` : `${fmt(part.length)} × ${fmt(part.width)}`; };
-  const cutRows: TRow[] = cut.map((r, i) => ({ html: `<tr><td><b>${i + 1}</b></td><td>${q(r.qty)}</td><td>${esc(r.part.name)}</td><td>${fmt(r.part.length)}</td><td>${fmt(r.part.width)}</td><td>${fmt(r.part.thickness)}</td><td>${esc(materialName(p, r.part))}</td><td>${esc(r.part.note ?? '')}</td></tr>`, text: ['', '', r.part.name, '', '', '', materialName(p, r.part), r.part.note ?? ''] }));
+  const cutRows: TRow[] = cut.map((r, i) => ({ html: `<tr><td><b>${i + 1}</b></td><td>${q(r.qty)}</td><td>${esc(r.part.name)}</td><td>${fmt(r.part.length)}</td><td>${fmt(r.part.width)}</td><td>${fmt(r.part.thickness)}</td><td>${esc(materialName(p, r.part))}</td><td>${esc(r.part.note ?? '')}</td></tr>`, text: ['', '', r.part.name, '', '', '', materialName(p, r.part), r.part.note ?? ''] })).filter((_, i) => keep(cut[i]));
   const lead = `<p class="small"># is the part number: on the cut diagrams and labels it reads ${esc(c.name)}-1, ${esc(c.name)}-2…${make > 1 ? ' (each cabinet’s own name)' : ''}.${make > 1 ? ` Quantities are for one; (all ${make}) in brackets.` : ''}</p>`;
   const pages = pageTable('<tr><th>#</th><th>Qty</th><th>Part</th><th>Length</th><th>Width</th><th>Thick</th><th>Material</th><th>Notes</th></tr>', cutRows, w, fs, first - (lead ? fs * 1.5 : 0), rest);
   pages[0] = lead + pages[0];
@@ -944,7 +1029,8 @@ function shopSheets(p: Project, s: DrawingSettings): Sheet[] {
     const body = runScheduleHtml(p, w, fams);
     if (body) sheets.push(sheet(p, s, num(), `${wallNames[w]} cabinet schedule`, 'No scale', html({ x: A.x, y: A.y, w: A.w, h: A.h }, body, s.paper === 'tabloid' ? 0.16 : 0.12)));
   }
-  for (const same of shopGroups(p)) {
+  // One cabinet group's full set: shop drawing, front elevation, parts & assembly, assembly
+  const fullGroup = (same: Cabinet[], famNote = '') => {
     const c = same[0];
     // Named in order (a group of pilasters leads with the one it draws)
     const byName = [...same].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -971,8 +1057,8 @@ function shopSheets(p: Project, s: DrawingSettings): Sheet[] {
       const diffs = diffList.length ? `<h3>Not all alike</h3><p class="small">Drawn and listed as ${esc(c.name)}; build the others the same, except:</p><ul>${diffList.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
       // On letter a pilaster's order of work doesn't fit beside the drawing: it goes under the parts instead
       const stepsBelow = s.paper === 'letter' && c.kind === 'pilaster';
-      const info = mv ? html({ x: A.x + A.w * 0.76, y: A.y, w: A.w * 0.24, h: viewH }, cabinetHeader(p, c, same) + hardwareList(p, c), fs)
-        : html({ x: A.x + A.w * 0.4, y: A.y, w: A.w * 0.6, h: viewH }, `<div style="display:flex;gap:1.5em"><div style="flex:1">${cabinetHeader(p, c, same) + hardwareList(p, c)}${c.kind === 'pilaster' && !stepsBelow ? `<h3>Order of work</h3><ol>${pilasterSteps(p, c).map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}${side ? '' : diffs}</div>${side ? `<div style="flex:1.6">${mt.html}${diffs}</div>` : ''}</div>`, ts);
+      const info = mv ? html({ x: A.x + A.w * 0.76, y: A.y, w: A.w * 0.24, h: viewH }, (cabinetHeader(p, c, same) + famNote) + hardwareList(p, c), fs)
+        : html({ x: A.x + A.w * 0.4, y: A.y, w: A.w * 0.6, h: viewH }, `<div style="display:flex;gap:1.5em"><div style="flex:1">${(cabinetHeader(p, c, same) + famNote) + hardwareList(p, c)}${c.kind === 'pilaster' && !stepsBelow ? `<h3>Order of work</h3><ol>${pilasterSteps(p, c).map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}${side ? '' : diffs}</div>${side ? `<div style="flex:1.6">${mt.html}${diffs}</div>` : ''}</div>`, ts);
       const steps = c.kind === 'mantel' ? mantelSteps(p, c) : stepsBelow ? pilasterSteps(p, c) : [];
       const pages = partsTablePages(p, c, same.length, A.w, ts, A.h - viewH - 0.25, A.h - 0.45, { noMolds: side, extra: steps.length ? `<h3>Order of work</h3><ol>${steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : undefined, extraRows: steps.length + 2 });
       const table = html({ x: A.x, y: A.y + viewH + 0.25, w: A.w, h: A.h - viewH - 0.25 }, pages[0] + (pages.length > 1 ? `<p class="small">Parts continue on the next sheet.</p>` : ''), ts);
@@ -980,7 +1066,7 @@ function shopSheets(p: Project, s: DrawingSettings): Sheet[] {
       sheets.push(sheet(p, s, first, `${names} shop drawing`, ff ? scaleName(ff.scale) : 'As noted', (ff?.svg ?? '') + (sec?.svg ?? '') + labels + info + table));
       pages.slice(1).forEach((pg, i) => sheets.push(sheet(p, s, num(), `${names} parts (continued)`, 'No scale',
         html({ x: A.x, y: A.y, w: A.w, h: A.h }, `<h2>${esc(names)}: parts, continued (${i + 2} of ${pages.length})</h2>${pg}<p class="small">Drawings on ${first}.</p>`, ts))));
-      continue;
+      return;
     }
     // Sheet 1: the views — face frame, section, and the side panel as it's machined
     const viewH = A.h * 0.64;
@@ -992,7 +1078,7 @@ function shopSheets(p: Project, s: DrawingSettings): Sheet[] {
     const lay = inView(`side:${c.id}`, `${names} side panel`, () => sidePanelLayout(p, c, fSide))!;
     const labels = (ff ? label(fFF, `FACE FRAME (${scaleName(ff.scale)})`) : '') + label(ff ? fSec : { ...fSec, x: A.x, w: A.w * 0.68 }, `SECTION, FROM THE LEFT (${scaleName(sec.scale)})`) + label(fSide, `LEFT SIDE, INSIDE FACE (${scaleName(lay.scale)})`);
     const lowY = A.y + viewH + 0.3, lowH = A.h - viewH - 0.3;
-    const info = html({ x: A.x, y: lowY, w: A.w * 0.36, h: lowH }, cabinetHeader(p, c, same), fs);
+    const info = html({ x: A.x, y: lowY, w: A.w * 0.36, h: lowH }, (cabinetHeader(p, c, same) + famNote), fs);
     const sideNotes = html({ x: A.x + A.w * 0.37, y: lowY, w: A.w * 0.33, h: lowH }, `<h3>Side panel</h3><ul>${lay.notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`, fs);
     const hw = html({ x: A.x + A.w * 0.71, y: lowY, w: A.w * 0.29, h: lowH }, hardwareList(p, c) || '<h3>Hardware</h3><p>None on this one.</p>', fs);
     const sheetNo = num();
@@ -1025,6 +1111,40 @@ function shopSheets(p: Project, s: DrawingSettings): Sheet[] {
         <table class="parts"><thead><tr><th>#</th><th>Part</th><th>Qty</th></tr></thead><tbody>${av.legend.map((l) => `<tr><td><b>${l.n}</b></td><td>${esc(l.name)}</td><td>${l.qty}</td></tr>`).join('')}</tbody></table>
         <h3>Order of work</h3><ol>${steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>`;
       sheets.push(sheet(p, s, num(), `${names} assembly`, 'No scale', av.svg + html({ x: A.x + A.w * 0.66, y: A.y, w: A.w * 0.34, h: A.h }, key, ts)));
+    }
+  };
+  const groups = shopGroups(p);
+  if (s.shopLayout === 'cabinet') groups.forEach((g) => fullGroup(g));
+  else {
+    // Families (owner, 2026-12-28): the typical build gets the full set; each other size of the same
+    // construction gets one sheet with its own drawings and only the parts that differ; a mirror image
+    // goes on its partner's sheet. Anything built differently is a family of its own.
+    const done = new Set<Cabinet[]>();
+    for (const g of groups) {
+      if (done.has(g)) continue;
+      const f = familyOf(fams, g[0].id);
+      if (!f || f.family.variants.length < 2 || g[0].kind === 'pilaster' || !sidePanelLayout(p, g[0], { x: 0, y: 0, w: 1, h: 1 })) { fullGroup(g); done.add(g); continue; }
+      const fg = groups.filter((x) => !done.has(x) && familyOf(fams, x[0].id)?.family === f.family);
+      fg.forEach((x) => done.add(x));
+      const typ = new Set(f.family.typical.ids);
+      const lead = fg.find((x) => x.some((c) => typ.has(c.id))) ?? fg[0];
+      const drawn: { g: Cabinet[]; mirrors: Cabinet[][] }[] = [];
+      for (const x of fg) {
+        if (x === lead) continue;
+        const v = familyOf(fams, x[0].id)!.variant;
+        const partner = drawn.find((d) => v.mirrorOf?.some((n) => d.g.some((c) => c.name === n)));
+        if (partner) partner.mirrors.push(x); else drawn.push({ g: x, mirrors: [] });
+      }
+      const start = sheets.length;
+      fullGroup(lead, `<div class="fam"><b>Family ${esc(f.family.key)}: typical build.</b> %%FAMVARIANTS%%</div>`);
+      const leadNo = sheets[start].number, leadEnd = sheets[sheets.length - 1].number;
+      const refs: string[] = [];
+      for (const d of drawn) {
+        const no = num();
+        variantSheet(p, s, sheets, A, fs, ts, f.family, lead, d.g, d.mirrors, leadNo === leadEnd ? leadNo : `${leadNo}–${leadEnd}`);
+        refs.push(`${[d.g, ...d.mirrors].map((x) => x.map((c) => c.name).join(', ')).join(' and ')} on ${no}`);
+      }
+      sheets[start] = { ...sheets[start], svg: sheets[start].svg.replace('%%FAMVARIANTS%%', esc(`The other sizes of it, with their differences: ${refs.join('; ')}.`)) };
     }
   }
   if (cofferOf(p).on) {
@@ -1104,6 +1224,7 @@ export const sheetCss = drawingCss + `
 .dwg .fo .tag{font-weight:800;border:1.5px solid #111;padding:0 .25em;white-space:nowrap}
 .dwg .fo table.runsched td.n{text-align:right;white-space:nowrap}
 .dwg .fo table.runsched td.x{font-size:1.1em}
+.dwg .fo .fam{border:1.5px solid #111;padding:.3em .5em;margin:.4em 0}
 .dwg .fo .approve{border:1px solid #111;padding:.4em .7em;margin-top:1em}
 `;
 

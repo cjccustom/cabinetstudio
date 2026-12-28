@@ -1278,4 +1278,11 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
 - Tests: `tsc` clean; `npm test` all passed; `check:families` 23; `check:drawings` 46; `check:shop-drawing` 33; `check:top-rail` 9; `check:phase4` 97; `check:phase5` 76; `check:phase6` 54; `check:exchange` 188; `check:furniture` 81; `check:meeting-base` 13. Not run: browser suites.
 - Eagle order fixes (owner: fix the Eagle order first): CS-670 to CS-672, described in the register. Pilot replay: line 1 is quote only (rounding up leaves a 1/16" gap, rounding down 3/16"; Eagle's ±1/16" a door is taken up with the hinges' side adjustment, per the owner), 3 left and 3 right, 2 restrictors. The pilot's price is unchanged.
 - Tests: `tsc` clean; `npm test` all passed; `check:eagle-order` 26; `check:families` 23; `check:drawings` 46; `check:phase4` 97; `check:phase5` 76; `check:phase6` 54; `check:costs` 43; `check:job-costing` 30; `check:release` 41; `check:shop-drawing` 33; `check:portal` exit 0; `check:portal5` 46; `vite build` ok. Not run: browser suites.
-- Next action: P6 compact family sheets (common drawing beside the dimension schedule, shared notes once). Nothing released.
+- P6 family sheets (owner: build family sheets):
+  - The shop set is now laid out by family by default. The typical build keeps its full set, which notes the family and points to the other sizes.
+  - Each other size gets one sheet: its own face frame, front elevation and side (or section), with the differences in bold and ◆. It lists only the parts that differ, numbered as on its labels.
+  - A mirror image shares its partner's sheet. Run parts (toe-kick ladder, top, sub-crown) are listed under the cabinet that carries them, on a sheet of their own.
+  - Drawings → Shop drawings keeps the detailed layout (a full set for every identical group).
+  - Pilot: 19 sheets instead of 31.
+- Tests: `tsc` clean; `npm test` all passed (the shop-set count now checks the detailed layout, and the family layout is never longer); `check:families` 32; `check:drawings` 46; `check:shop-drawing` 33; `check:release` 41; `check:portal` exit 0; `check:portal5` 46; `check:eagle-order` 26; `vite build` ok. Not run: browser suites.
+- Next action: P7 operation reports (consolidated by operation with source IDs). Nothing released.

@@ -934,7 +934,9 @@ eq('panel sticks out past frame', panelExtents(b21, s, { left: true, right: fals
   eq('elevation dimensions the wall', cust[2].svg.includes(`${p.room.width}"`), true);
   const shop = shopSet(p, d);
   // An assembly sheet per wall, then a cabinet schedule per wall, then four sheets per cabinet built alike
-  eq('shop set: a sheet per wall, a cabinet schedule per wall, then drawings, front elevation, parts and assembly per cabinet built alike', shop.length, 2 * walls + 4 * shopGroups(p).length);
+  // Detailed layout: a full set for every group of identical cabinets. The default family layout is checked in check-families.
+  eq('shop set, detailed: a sheet per wall, a cabinet schedule per wall, then drawings, front elevation, parts and assembly per cabinet built alike', shopSet(p, { ...d, shopLayout: 'cabinet' }).length, 2 * walls + 4 * shopGroups(p).length);
+  eq('shop set, by family: never more sheets than detailed', shop.length <= shopSet(p, { ...d, shopLayout: 'cabinet' }).length, true);
   eq('shop set: the cabinet schedule follows the wall sheets and names every cabinet on it', shop[walls].title.endsWith('cabinet schedule') && p.cabinets.filter((c) => c.wall === p.cabinets[0].wall).every((c) => shop[walls].svg.includes(`>${c.name}</span>`)), true);
   const k = 2 * walls;
   eq('cabinet drawing: face frame and side layout', shop[k].svg.includes('FACE FRAME') && shop[k].svg.includes('LEFT SIDE, INSIDE FACE'), true);
