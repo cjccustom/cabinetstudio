@@ -63,9 +63,11 @@ for (const d of [1 / 32, 1 / 8]) {
   const r = doors(p);
   ok(Math.abs(num(r.lines[0][3]) % 1 - 29 / 32) < 1e-3, `fixture doors end in 29/32 (${r.lines[0][3]})`);
   const t = r.quoteOnly.join(' ');
-  ok(/ 15\/16" leaves 1\/16" and the doors can touch at tolerance/.test(t), `rounded up: 1/16" gap, touching at tolerance (${t.slice(0, 500)})`);
+  ok(/ 15\/16" leaves 1\/16"/.test(t), `rounded up: 1/16" gap (${t.slice(0, 600)})`);
   ok(/ 7\/8" leaves 3\/16"/.test(t), 'rounded down: 3/16" gap');
   ok(/one of each leaves 1\/8" with the doors 1\/16" different/.test(t), 'one of each: 1/8" gap, doors 1/16" different');
+  // Owner, 2026-12-28: Eagle's tolerance is ±1/16" a door, which the hinges' side adjustment takes up
+  ok(/±1\/16" a door is taken up with the hinges' side adjustment/.test(t), 'says the hinges take up the tolerance');
 }
 
 // Restrictors: drawn on the shop drawings, so they go on the order (CS-671). Two bases wall to wall:

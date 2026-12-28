@@ -12,8 +12,8 @@ import { fmt } from '../units';
 
 /** Eagle's order grid: finished sizes in sixteenths. */
 export const EAGLE_GRID = 1 / 16;
-/** Eagle's per-piece size tolerance, as the owner has it (2026-12-28). */
-export const EAGLE_TOLERANCE = 1 / 32;
+/** Eagle's stated per-piece size tolerance, ± (owner, 2026-12-28). */
+export const EAGLE_TOLERANCE = 1 / 16;
 const onGrid = (v: number) => Math.abs(v / EAGLE_GRID - Math.round(v / EAGLE_GRID)) < 1e-6;
 
 export type RequestKind = 'doors' | 'fronts' | 'boxes';
@@ -170,11 +170,11 @@ export function eagleRequests(p: Project): EagleRequest[] {
         for (const [what, v] of [['width', r.pc.w], ['height', r.pc.h]] as const) {
           if (onGrid(v)) continue;
           const up = Math.ceil(v / EAGLE_GRID - 1e-6) * EAGLE_GRID, down = Math.floor(v / EAGLE_GRID + 1e-6) * EAGLE_GRID;
-          let t = `${fmt(v)} ${what} is finer than Eagle's 1/16" order grid: quote only. Ask Eagle to quote this exact size and state its tolerance (±${fmt(EAGLE_TOLERANCE)} assumed); don't let it be rounded.`;
+          let t = `${fmt(v)} ${what} is finer than Eagle's 1/16" order grid: quote only. Ask Eagle to quote this exact size and confirm its tolerance (stated ±${fmt(EAGLE_TOLERANCE)}); don't let it be rounded.`;
           const gap = what === 'width' ? same.map((pc) => pc.pairGap).find((g) => g != null) : undefined;
           if (gap != null) {
-            const gUp = gap - 2 * (up - v), gDown = gap + 2 * (v - down), gAlt = gap - (up - v) + (v - down);
-            t += ` These are pairs with a ${fmt(gap)} gap: both at ${fmt(up)} leaves ${gUp > 1e-6 ? fmt(gUp) : 'no gap'}${gUp - 2 * EAGLE_TOLERANCE > 1e-6 ? '' : ' and the doors can touch at tolerance'}; both at ${fmt(down)} leaves ${fmt(gDown)}; one of each leaves ${fmt(gAlt)} with the doors ${fmt(up - down)} different.`;
+            const say = (g: number) => (g > 1e-6 ? fmt(g) : 'no gap');
+            t += ` These are pairs with a ${fmt(gap)} gap: both at ${fmt(up)} leaves ${say(gap - 2 * (up - v))}; both at ${fmt(down)} leaves ${say(gap + 2 * (v - down))}; one of each leaves ${say(gap - (up - v) + (v - down))} with the doors ${fmt(up - down)} different. Eagle's ±${fmt(EAGLE_TOLERANCE)} a door is taken up with the hinges' side adjustment.`;
           }
           quoteOnly.push(t);
         }
