@@ -1277,3 +1277,7 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
 - Owner's independent order check (same day): the six 14-29/32" doors are marked quote-only, with the pair-gap risk. Counter length and solid-stock LF are flagged as revision differences. Register entries CS-670 to CS-676.
 - Tests: `tsc` clean; `npm test` all passed; `check:families` 23; `check:drawings` 46; `check:shop-drawing` 33; `check:top-rail` 9; `check:phase4` 97; `check:phase5` 76; `check:phase6` 54; `check:exchange` 188; `check:furniture` 81; `check:meeting-base` 13. Not run: browser suites.
 - Next action: P6 compact family sheets (common drawing beside the dimension schedule, shared notes once), then CS-670/671 in the Eagle request and hardware order. Nothing released.
+
+## December 28 independent compact shop packet review
+
+Reviewed the production print checkpoint at `0459811d9662cd486741431826495b49f83af497`. The pilot cabinet and stock work is conditionally usable. General manufacturing publication remains blocked by drawing identity, supplier gating and furniture print and attachment defects. See the [independent recheck](integration/CODEX-COMPACT-SHOP-PACKET-RECHECK.md).

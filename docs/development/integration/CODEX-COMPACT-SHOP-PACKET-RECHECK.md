@@ -1,0 +1,35 @@
+# Independent compact shop packet recheck
+
+Reviewed `feature/compact-shop-packet` through `0459811d9662cd486741431826495b49f83af497`, starting at `145af253e4bf62a3dbdb6313bd6953a5e0d01732`. Previous independent review was `dea6bd5081e3cd2f1064c59769f77a88a8be251f`. December 28, 2026.
+
+**Manufacturing use — CONDITIONAL PASS for the checked pilot operations. Production publication — FAIL.** The checked case and stock workflows can be used subject to the specific stock, field-dimension and machining exceptions below. The supplier schedule, furniture attachment and remaining identity failures are release gates for generalized use. The private project, purchase schedule and drawings are held outside Git.
+
+## Findings ranked by severity
+
+1. **High, supplier reporting (CS-670/672).** The finalized RFQ clearly states quote only and separates handed lines with cup positions. The companion cabinet PDF still labels its legacy design-width schedule “Ordered.” The approved supplier width differs from the unrounded design width. Treat the cabinet listing as a model reference and prevent it from being used for ordering. An executable order requires approved exact supplier dimensions, as-built dimensions and confirmation of finished tolerance and boring compatibility. Include the pair-gap tolerance at the proposed overlay. Keep supplier proof and quote status revision-bound.
+2. **High, furniture fabrication (CS-676).** The table and bench Letter engineering PDFs both clip the right side of the joinery content on page 4. Rough top widths in the engineering component tables conflict with the canonical milling list on both pieces. The table finished top thickness still differs from the signed specification. Both wood-button details require a geometry check. A back clearance greater than groove depth is impossible as drawn. A smaller gap that leaves less engagement than seasonal withdrawal is also unsafe. Verify installed engagement, inward travel, withdrawal and the center datum at both moisture extremes before cutting the grooves. Bench stretcher host and tenon correction is present. Dry-fit the tight adjacent mortises on scrap.
+3. **High, handing and traceability (CS-675).** The family classifier now separates opposite hands and the run schedule produces unique tags when editable names repeat. The production drawing builder still uses `shopGroups`, which combines opposite single-door hands in the independent fixture. The cut list still prints `displayName-number` for both cabinets with duplicate display names. Use the authoritative build identity from classification for both drawing modes. Render project-unique shop and part IDs consistently across variants, nests and labels.
+4. **Medium, difference-only variants (CS-675).** A variant match uses formatted dimensions and omits non-dimensional manufacturing attributes such as stock classification and banding. It also compares from variant rows to baseline rows only. Verify added, changed and removed operations and use canonical per-operation identity, material, dimension, referenced face and grain. Keep mirror mapping and the distinct cut quantities when reusing art. Check that every row can be traced back to its physical component.
+5. **Medium, plywood stock and lighting (CS-673/674).** The cutting layout depends on stock larger than nominal 4 × 8. Check actual usable width after edge cleanup before executing that sheet. The pilot case, plywood cut-list and nesting quantities reconcile to the same saved design. The final layouts fix the earlier material mismatch for uppers. Hold field-fit run parts at rough length until the wall span is confirmed. Keep the five recessed light bores on hold pending product, depth, hole diameter, datum and wire-exit confirmation.
+6. **Medium, print provenance and usability (CS-674/675).** The delivered cabinet and nesting PDFs do not consistently show the source digest in their title blocks. The contents match spot-checked dimensions and quantities from the same private revision, but loose pages cannot be tied to it reliably. Stamp each page and use the free white space to enlarge dense fractions and labels. Print a physical Letter and Tabloid sample at actual size before the publication gate.
+
+## Test evidence
+
+- Baseline at `145af25`: family 32, Eagle 26, solid stock 65, drawing 46, furniture 81, shop drawing 33 and the model suite passed. Previous independent check produced 10 passes and two failures. At `ce1402e`, the two earlier classifier and schedule assertions passed.
+- At `0459811`, the expanded independent script reported 14 passes and two failures, for sheet-group handing and cutting-part display-name collision. It covers 1/32-, 1/16- and 1/8-inch widths, different machining depths, finished ends, opposite boring hands, display-name collision and per-component grain overrides.
+- Reproduction from the review branch root, with dependencies installed in a clean candidate checkout at `0459811`:
+
+  ```sh
+  cp scripts/codex-independent-families.ts /path/to/candidate/scripts/codex-independent-manufacturing-local.ts
+  cd /path/to/candidate
+  ./node_modules/.bin/esbuild scripts/codex-independent-manufacturing-local.ts --bundle --platform=node --outfile=/tmp/codex-independent-manufacturing.cjs
+  node /tmp/codex-independent-manufacturing.cjs
+  ```
+
+- The eight delivered PDFs total 63 pages, including 24 actual 17 × 11-inch cabinet pages and 39 Letter pages. Independently rendered all pages in grayscale and checked layout, then inspected key schedules and furniture at higher resolution. Page 4 of both furniture PDFs has edge glyphs and clipped content. Physical prints were unavailable.
+- Equivalent-scope manifests from the same saved input were 38 detailed versus 26 family sheets on Tabloid (32% fewer), and 39 versus 26 on Letter (33% fewer). These are generator comparisons, not physical print totals. The delivered 24-page Tabloid subset and early eight-page compact reference cannot be compared directly to an indexed detailed set or to the full multi-document deliverable.
+- Reconciled case cut-list quantities to sheet placements, including toe skins, using canonical part IDs and independently checking bounding rectangles, stock, grain, kerf and offcuts. Checked the complete combined cabinet and furniture rough placements for containment, overlap, reusable offcut overlap and count conservation. The previous board map remains feasible after applying the verified reductions in rough lengths. The new map's extra footage comes from a stock length choice. Physical stock quality and contents were outside the digital audit.
+
+## Integration handoff
+
+Claude retains implementation ownership. Reuse the family signature in the actual renderer, route the same stable shop identities through cut lists and labels, bind approved supplier data to the issued revision, and render PDF regressions around the largest joinery table and rightmost labels. Keep the material takeoff reconciliation, distinct operation IDs and wood-movement geometry in the regression gate. Preserve existing signed prices. Outstanding pilot decisions are recorded in the private owner report.

@@ -2,6 +2,8 @@ import { sampleProject, presets, cabinetFromPreset } from '../src/model/defaults
 import { cabinetFamilies, familyOf } from '../src/model/families';
 import { doorHinges } from '../src/model/mounting';
 import { runScheduleHtml } from '../src/drawings/runSchedule';
+import { shopGroups } from '../src/drawings/sheets';
+import { defaultCutlist, designParts } from '../src/model/cutlist';
 import type { Cabinet } from '../src/model/types';
 
 const sample = sampleProject();
@@ -42,4 +44,18 @@ check(handA.variant!==handB.variant,'opposite boring sides stay separate at exac
 const duplicate = pair({}, {name:'T01'});
 const tags = [...runScheduleHtml(duplicate,'back').matchAll(/class="tag">([^<]+)/g)].map(x=>x[1]);
 check(new Set(tags).size===tags.length,'operator-facing cabinet identifiers remain unique with duplicate names');
+check(shopGroups(hands).length === 2, 'shop sheets keep opposite hinge handing on separate build references');
+const sameNames = designParts(duplicate, defaultCutlist(duplicate));
+const byCabinet = duplicate.cabinets.map(c => new Set(sameNames.filter(part => part.id.startsWith(c.id + ':')).map(part => part.pid)));
+check([...byCabinet[0]].every(pid => pid === undefined || !byCabinet[1].has(pid)), 'printed part numbers resolve to only one cabinet even with duplicate display names');
+
+const grainProject = pair();
+const grainData = defaultCutlist(grainProject);
+const grainPart = designParts(grainProject, grainData).find(part => part.id.startsWith('fixture-2:') && part.grain);
+check(Boolean(grainPart), 'grain fixture includes a directional part');
+if (grainPart) {
+  grainData.grain[grainPart.id] = false;
+  const updated = designParts(grainProject, grainData);
+  check(updated.find(part => part.id === grainPart.id)?.grain === false && updated.some(part => part.id.startsWith('fixture-1:') && part.grain), 'individual grain change reaches only the keyed cutting part');
+}
 process.exitCode = failed ? 1 : 0;

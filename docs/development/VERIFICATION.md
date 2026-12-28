@@ -815,3 +815,7 @@ All browser suites ran one at a time on the exact candidate file (`3f58cbaa…b7
 **Private trial `1797178692-c5fa`:** the candidate is verbatim at offset 531 inside the 546-byte wrapper; the manifest reads `367e578`, candidate, `dirty: false`.
 
 **Native Safari 27.0 (Codex) on the previous frame `1797174513-bf6e`:** the change survived a quit and relaunch. **Not verified here:** the Codex re-check on the new frame, and the iPad Home Screen.
+
+## Independent compact shop packet review
+
+At `0459811d9662cd486741431826495b49f83af497`, 14 independent fictional assertions passed and two fail on drawing-group handing and part label identity. Inspected actual Letter and Tabloid PDFs and reconciled the pilot parts against the same saved revision. Reproduction and print limitations are in the [independent recheck](integration/CODEX-COMPACT-SHOP-PACKET-RECHECK.md).
