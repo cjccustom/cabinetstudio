@@ -204,5 +204,17 @@ const planOf = (r: SolidRequirement[], s = S(), cat = am) => planFrom({ requirem
   ok(uses.every((u) => u.b.strips.every((st) => st.items.every((it) => it.x >= p.settings.endTrim - 1e-6 && it.x + it.blank.l <= u.b.l - p.settings.endTrim + 1e-6))), 'a bought board keeps its end trim');
 }
 
+// 13. A wood top kept at the thickness bought: no flattening allowance, so it plans from that stock
+{
+  const { solidSources } = await import('../src/model/solidStock');
+  const p0 = normalize(sampleProject());
+  const base = p0.cabinets.find((c) => c.kind === 'base')!;
+  const withTop = (asBought: boolean) => ({ ...p0, cabinets: [{ ...base, countertop: true, topKind: 'wood' as const, topThickness: 1.25, topAsBought: asBought }] });
+  const top = (asBought: boolean) => solidSources(withTop(asBought)).requirements.find((r) => r.origin === 'top')!;
+  ok(top(false).stockT > 1.25 || !!top(false).lamination, 'a glued 1-1/4" top normally needs thicker stock to flatten');
+  ok(near(top(true).stockT, 1.25) && !top(true).lamination, 'as bought: a 1-1/4" top plans from 1-1/4" stock');
+  ok(top(true).allowances.some((a) => /as bought/.test(a.label)) && !top(true).allowances.some((a) => /flatten/.test(a.label)), 'as bought: says so, no flattening allowance');
+}
+
 console.log(`solid stock: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

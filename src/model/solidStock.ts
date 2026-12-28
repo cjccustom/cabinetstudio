@@ -59,6 +59,8 @@ export interface SolidRequirement {
   note?: string;
   /** A length allowance of its own (buttons cut in a batch), in place of the default. */
   lengthAllowance?: number;
+  /** Used at the stock's own thickness: glued up flat and sanded, with no flattening allowance. */
+  asBought?: boolean;
 }
 
 /** A board the yard sells, or one already in the shop. */
@@ -171,7 +173,7 @@ export function solidSources(p: Project, s: SolidStockSettings = defaultSolidSto
     for (const part of buildParts(c, p.settings, resolveEnds(p.room, p.cabinets, c))) {
       if (!part.cut) continue;
       if (part.material === 'faceframe') add('cabinet', c.name, part.name, part.length, part.width, part.thickness, part.species ?? main);
-      else if (part.material === 'solidWood') add('cabinet', c.name, part.name, part.length, part.width, part.thickness, part.species ?? main, { grainMatch: true, origin: 'top' });
+      else if (part.material === 'solidWood') add('cabinet', c.name, part.name, part.length, part.width, part.thickness, part.species ?? main, { grainMatch: true, origin: 'top', ...(c.topAsBought ? { asBought: true } : {}) });
     }
   }
   for (const part of cofferParts(p)) if (part.cut && (part.material === 'faceframe' || part.material === 'solidWood')) add('ceiling', 'Ceiling', part.name, part.length, part.width, part.thickness, part.species ?? main);
@@ -247,7 +249,7 @@ function plan(r: SolidRequirement, p: Project | undefined, s: SolidStockSettings
   // A part wider than the widest board (less a jointed edge) is glued up edge to edge
   const glue = r.finished.w + s.joint > widest + 1e-6;
   // Thickness: the thinnest stock at least the part's (a glued or laminated blank also loses its flattening)
-  const thick = (flat: boolean) => thicks.find((t) => t >= r.finished.t + (flat ? s.flatten : 0) - 1e-6);
+  const thick = (flat: boolean) => thicks.find((t) => t >= r.finished.t + (flat && !r.asBought ? s.flatten : 0) - 1e-6);
   let stockT = thick(glue);
   let lamination: SolidRequirement['lamination'];
   if (stockT == null) {
@@ -277,7 +279,8 @@ function plan(r: SolidRequirement, p: Project | undefined, s: SolidStockSettings
   } else {
     allowances.push({ label: 'Width: joint the sawn edge', inches: s.joint });
   }
-  if (glue || lamination) allowances.push({ label: 'Thickness: flatten after glue-up', inches: s.flatten });
+  if (r.asBought && !lamination) allowances.push({ label: 'Thickness: used as bought; glue up flat with cauls and sand only, no surfacing', inches: 0 });
+  else if (glue || lamination) allowances.push({ label: 'Thickness: flatten after glue-up', inches: s.flatten });
   if (lamination) allowances.push({ label: `Laminated: ${lamination.layers} layers of ${fmtIn(lamination.layerT)}`, inches: r16(roughT - r.finished.t) });
   const how: MakeHow = lamination && glueUp ? 'laminate+glue-up' : lamination ? 'laminate' : glueUp ? 'glue-up' : 'rip';
   return { ...r, rough: { l: r16(roughL), w: r16(roughW), t: roughT }, allowances, how, glueUp, lamination, stockT: stockT ?? r.finished.t, grainMatch: r.grainMatch || !!glueUp, offcutsOk: r.offcutsOk && roughL < 48 };

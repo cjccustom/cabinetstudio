@@ -154,6 +154,8 @@ export interface Cabinet {
   /** A paint-grade top's edging species (poplar or maple). */
   topEdge?: string;
   topThickness?: number;
+  /** Wood top made from stock already at its finished thickness: glued up flat and sanded, not surfaced (no flattening allowance). */
+  topAsBought?: boolean;
   /** Overhang past the door face, and past each end. */
   topFront?: number;
   topLeft?: number;
