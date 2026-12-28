@@ -220,7 +220,7 @@ function materialsSheet(p: Project, s: DrawingSettings, sheets: Sheet[], results
     + table('Edge banding', '<th>Material</th><th>Buy</th><th></th>', bandRows)
     + table('Solid stock (boards to buy from the cutting plan, spares included)', '<th>Species</th><th>Boards</th><th>About</th>', solid.join(''))
     + table('Mouldings (lineal feet, waste included)', '<th>Profile</th><th>Used as</th><th>Buy</th><th>Species</th>', molds);
-  const right = table('Ordered: doors, drawer fronts, boxes and panels', '<th>Qty</th><th>Item</th><th>Size</th><th>Spec</th><th>For</th>', orderRows)
+  const right = table('Bought in: doors, drawer fronts, boxes and panels (design sizes; order from the supplier request, which rounds to the supplier grid)', '<th>Qty</th><th>Item</th><th>Size</th><th>Spec</th><th>For</th>', orderRows)
     + table('Hardware', '<th>Qty</th><th>Part</th><th>Description</th>', hwRows);
   return packetSheet(p, s, num(sheets), 'Job materials', 'No scale', html({ x: A.x, y: A.y, w: A.w * 0.48, h: A.h }, left, fs) + html({ x: A.x + A.w * 0.5, y: A.y, w: A.w * 0.5, h: A.h }, right, fs));
 }

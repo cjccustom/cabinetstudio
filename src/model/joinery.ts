@@ -14,6 +14,7 @@ import { isBench, movementCoef, stretchersOf, tableStandards } from './furniture
 import { APRON_SET, APRON_T, CB_T, centreTenon, cornerBlock, tableParts, type TablePart } from './tableParts';
 import { fmt } from '../units';
 const fmtIn = (v: number) => fmt(Math.round(v * 16) / 16);
+const fmt32 = (v: number) => fmt(Math.round(v * 32) / 32);
 
 export type BaseJoinery = 'mortise-tenon' | 'loose-tenon' | 'dowel' | 'pocket-screw';
 export const baseJoineryLabel: Record<BaseJoinery, string> = { 'mortise-tenon': 'Mortise and tenon', 'loose-tenon': 'Loose tenons (Domino style)', dowel: 'Dowels', 'pocket-screw': 'Pocket screws with corner blocks' };
@@ -35,7 +36,7 @@ export interface Engineering {
   joints: Joint[];
   components: Component[];
   fasteners: Fastener[];
-  movement: { top: number; slot: number; note: string };
+  movement: { top: number; slot: number; note: string; /** Wood buttons: the fit the joint, hardware and drawing all use. */ button?: ReturnType<typeof buttonFit> };
   checks: string[];
   minutes: { label: string; minutes: number }[];
   hours: number;
@@ -199,8 +200,10 @@ export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance
     const perimeter = aprons.reduce((s, a) => s + a.length * a.qty, 0) || (t.length + t.width) * 2 * 0.6;
     const n = Math.max(aprons.length ? 2 * aprons.reduce((s, a) => s + a.qty, 0) : 6, Math.ceil(perimeter / 12));
     if (attach === 'buttons') {
-      fasteners.push({ name: 'Wood buttons (shop-made)', qty: n, spec: `3/4" × 1-1/4" × 2", tongue 1/4"; ${fmtIn(slot)} gap at the back on the long aprons`, for: 'Top' }, { name: 'Screws for the buttons', qty: n, spec: '#8 × 1-1/4" flat head', for: 'Top' });
-      add({ kind: 'screws', label: 'Top to the base: buttons', from: 'Top', into: 'Aprons', count: n, detail: `1/4" × 1/4" groove 3/8" below the apron tops; buttons on the long aprons stand ${fmtIn(slot)} off the groove's bottom so the top can grow and shrink across its width`, clearance: slot, minutesEach: 6 });
+      const bf = buttonFit(mv, APRON_T);
+      if (!bf.ok) checks.push(`Wood buttons: a ${fmtIn(r16(mv))} top movement leaves the tongue only ${fmt32(Math.max(0, bf.minEngage))} in a ${fmtIn(bf.grooveD)} groove: use figure-8s or Z-clips on the long aprons, or a thicker apron.`);
+      fasteners.push({ name: 'Wood buttons (shop-made)', qty: n, spec: `3/4" × 1-1/4" × 2", tongue ${fmt32(bf.tongueT)} thick × ${fmtIn(bf.tongueL)} long, its top face ${fmt32(bf.tongueFromTop)} below the button's top`, for: 'Top' }, { name: 'Screws for the buttons', qty: n, spec: '#8 × 1-1/4" flat head', for: 'Top' }, { name: 'Screws fixing the top at the middle of each end apron', qty: 2, spec: '#8 × 1-1/2" flat head, up through a counterbored hole in the apron', for: 'Top' });
+      add({ kind: 'screws', label: 'Top to the base: buttons', from: 'Top', into: 'Aprons', count: n, detail: `Groove ${fmtIn(bf.grooveW)} wide × ${fmtIn(bf.grooveD)} deep in the inside face of every apron, its top edge ${fmtIn(bf.grooveBelow)} below the apron top. Fix the top with one screw at the middle of each end apron, so each long edge moves ${fmt32(bf.travel)} at most. Long aprons: set each button's tongue to leave ${fmt32(bf.gap.dry)} at the groove bottom when assembled in a heated shop in winter (${fmt32(bf.gap.mid)} in spring or fall, ${fmt32(bf.gap.humid)} in humid summer); the tongue then stays at least ${fmt32(Math.max(0, bf.minEngage))} in the groove at full summer width. End aprons: tongue to ${fmt32(bf.gap.dry)} off the bottom; the button slides along the groove.`, clearance: bf.gap.dry, minutesEach: 6 });
     } else if (attach === 'figure8') {
       fasteners.push({ name: 'Figure-8 desktop fasteners', qty: n, spec: 'steel, with #8 × 5/8" screws', for: 'Top' });
       add({ kind: 'screws', label: 'Top to the base: figure-8 fasteners', from: 'Top', into: 'Aprons', count: n, detail: `Recessed in the apron tops with a Forstner bit; each pivots up to ${fmtIn(slot)} as the top moves`, clearance: slot, minutesEach: 4 });
@@ -247,7 +250,7 @@ export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance
     : (t.base === 'trestle' ? S.trestle : t.base === 'pedestal' ? S.pedestal : S.doublePedestal) + S.attach + (t.breadboard ? S.breadboard : 0);
   return {
     joints, components, fasteners,
-    movement: { top: r16(mv), slot, note: `${t.species}, ${fmtIn(t.width)} wide: about ${fmtIn(r16(mv))} of seasonal movement across the width (a 4% change in moisture). Each fastener allows ${fmtIn(slot)} either way.` },
+    movement: { top: r16(mv), slot, ...(attach === 'buttons' && !t.metal ? { button: buttonFit(mv, APRON_T) } : {}), note: `${t.species}, ${fmtIn(t.width)} wide: about ${fmtIn(r16(mv))} of seasonal movement across the width (a 4% change in moisture). ${attach === 'buttons' && !t.metal ? `With the top fixed at the middle of each end apron, each long edge moves up to ${fmt32(buttonFit(mv, APRON_T).travel)} toward or away from its apron; the buttons on the long aprons take it in their groove.` : `Each fastener allows ${fmtIn(slot)}.`}` },
     checks, minutes, hours, standardsHours: Math.round(standardsHours * 10) / 10,
     bf: { finished: Math.round(bfFinished * 10) / 10, rough: Math.round(bfRough * 10) / 10, withWaste: Math.round(bfRough * (1 + allowance.waste) * 10) / 10 },
     note: ENGINEERING_NOTE,
@@ -255,6 +258,30 @@ export function engineer(t: DiningTable, allowance: Allowance = defaultAllowance
 }
 
 /** A floating panel's gap: how much it moves across its width, and the room to leave each side. */
+/**
+ * A shop-made wood button in a groove in the apron, sized for the top's movement. The top is fixed at the middle of each
+ * end apron, so each long edge moves half the total, toward or away from its apron: that travel is taken by the tongue
+ * sliding in and out of the long aprons' groove. On the end aprons the tongue slides along the groove instead.
+ * Set at assembly by the season: the gap at the groove's bottom is what the edge can still move inward.
+ */
+/** To the 1/32 on the safe side: travel and gaps up, engagement down. */
+const up32 = (v: number) => Math.ceil(v * 32 - 1e-9) / 32, down32 = (v: number) => Math.floor(v * 32 + 1e-9) / 32;
+export function buttonFit(movement: number, apronT: number) {
+    const travel = up32(movement / 2);
+  const grooveW = 1 / 4, grooveBelow = 3 / 8;
+  // Leave at least 3/8" of apron behind the groove
+  const grooveD = Math.max(1 / 4, Math.min(1 / 2, Math.floor((apronT - 3 / 8) * 16) / 16));
+  const tongueT = 7 / 32, tongueL = grooveD;
+  const minGap = 1 / 16;
+  // Bottom gap at assembly: dry (heated shop, winter: the top near its narrowest), mid-season, humid (summer)
+  const gap = { dry: minGap, mid: up32(minGap + travel / 2), humid: up32(minGap + travel) };
+  // Least engagement once the top has moved its full range from a dry-season assembly (the worst case in a heated shop)
+  const minEngage = down32(grooveD - gap.dry - travel);
+  // The button's top face sits 1/32" below the apron top while its tongue bears on the groove's top, so the screw draws the top down onto the aprons
+  const tongueFromTop = grooveBelow - 1 / 32;
+  return { travel, grooveW, grooveD, grooveBelow, tongueT, tongueL, gap, minEngage, tongueFromTop, ok: minEngage >= 1 / 16 };
+}
+
 export function panelGap(width: number, species: string): { movement: number; eachSide: number } {
   const m = width * movementCoef(species) * 4;
   return { movement: r16(m), eachSide: Math.max(1 / 16, r16(m / 2)) };

@@ -115,3 +115,11 @@ CS-670 to CS-672 fix (2026-12-28):
 - Source: pilot-job re-plan on the boards actually bought. Each thickness group rebuilt its own copy of the inventory, and any board at least as thick was eligible, so one board could be cut for two groups.
 - Fixed for boards marked `bought` (yard boards already purchased): planned in their own thickness only, with end trim and edge cleanup. Test in check:solid-stock (§12).
 - Still open for ordinary shop inventory (`bought` unset): needs one shared pool across groups. No pilot-job impact (no shop inventory on it).
+
+### CS-676 follow-up (independent review cebdfb0): furniture print and attachment
+- Fixed on branch: engineering pages get real print margins; figures scale to their column and don't split across pages; the hanger-bolt labels stay inside the apron detail; the overall views have room for the bench's side elevation label. Pilot check: no text within 0.2" of a page edge and no drawing element outside its SVG, on all 8 documents.
+- Fixed on branch: the components table takes its rough blanks from the job's solid-stock plan (same numbers as the milling list) instead of a rule of thumb; checked part by part on the pilot pieces.
+- Fixed on branch: wood buttons. `buttonFit` sizes the groove from the apron (1/2" deep in 7/8"), fixes the top at the middle of each end apron so each long edge takes half the movement, sets the bottom gap by the assembly season, and rounds travel up and engagement down. Hardware lists the two fixing screws. Tests in check:furniture.
+- Open (owner): at the full modelled 4% swing a 44" red oak top leaves 3/32" of tongue engaged in summer (winter assembly). Accept, or use figure-8s / a deeper apron on the long sides.
+- Supplier labels (CS-670/672): the cabinet set's Eagle tables now read "design sizes (order sizes are on the Eagle RFQ)".
+- Still open from cebdfb0: shopGroups handing in the detailed layout and cut-list part IDs with duplicate names (CS-675), variant-diff attributes, page stamps on every cabinet sheet.

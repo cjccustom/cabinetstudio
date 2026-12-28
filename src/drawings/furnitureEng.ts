@@ -6,14 +6,16 @@
 // cut list and the price.
 import type { DiningTable } from '../model/furniture';
 import { tableParts, type TablePart } from '../model/tableParts';
-import { boltClearance, componentOutlines, dominoFor, engineer, panelGap, tenonThickness, type Engineering } from '../model/joinery';
+import { boltClearance, buttonFit, componentOutlines, dominoFor, engineer, panelGap, tenonThickness, type Engineering } from '../model/joinery';
 import { APRON_SET, APRON_T, cornerBlock } from '../model/tableParts';
 import { tableViews } from './tableViews';
 import { furnitureIso } from './furnitureIso';
 import { drawingCss } from './draw';
 import { fmt } from '../units';
+import type { SolidRequirement } from '../model/solidStock';
 
 const fi = (v: number) => fmt(Math.round(v * 16) / 16);
+const f32 = (v: number) => fmt(Math.round(v * 32) / 32);
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** The parts pulled apart from the middle, so each can be seen: an exploded view's boxes. */
@@ -44,8 +46,8 @@ function componentSvg(o: { name: string; pts: [number, number][]; holes?: { x: n
 }
 
 /** Joinery details, enlarged: the rail-to-leg joint as chosen, the top attachment, and breadboard ends. */
-export function joineryDetails(t: DiningTable, e: Engineering): { title: string; svg: string; note: string }[] {
-  const out: { title: string; svg: string; note: string }[] = [];
+export function joineryDetails(t: DiningTable, e: Engineering): { title: string; svg: string; note: string; wide?: boolean }[] {
+  const out: { title: string; svg: string; note: string; wide?: boolean }[] = [];
   const tt = tenonThickness(APRON_T);
   const leg = t.legSize || 2.5;
   // About half size, smaller for a big leg so it fits
@@ -101,8 +103,8 @@ ${dim(X(mid + dt / 2), Y(leg - d - 0.12), X(leg - d), Y(leg - d - 0.12), `${(gap
         const cb = cornerBlock(leg, t.apron), r = 5 / 32, L0 = leg + cb.gap / Math.SQRT2, L1 = leg - 1.75 / Math.SQRT2 - 0.35;
         b2 += `<line x1="${X(L0 + 0.6)}" y1="${Y(L0 + 0.6)}" x2="${X(L1)}" y2="${Y(L1)}" stroke="#b33" stroke-width="${2 * r * S2}" stroke-opacity="0.35"/>
 <line x1="${X(L0 + 0.6)}" y1="${Y(L0 + 0.6)}" x2="${X(L1)}" y2="${Y(L1)}" stroke="#b33" stroke-width="0.8" stroke-dasharray="4 2"/>
-<text x="${X(L0 + 0.65)}" y="${Y(L0 + 0.75)}" font-size="9" fill="#b33">5/16" hanger bolt (corner block)</text>
-<text x="${X(L0 + 0.65)}" y="${Y(L0 + 0.75) + 12}" font-size="9" fill="#b33">passes ${mmT(clear)} clear of the nearest Domino mortise</text>`;
+<text x="${X(0.75 + APRON_T) + 4}" y="${Y(reach) + 14}" font-size="9" fill="#b33">red: 5/16" hanger bolt (corner block),</text>
+<text x="${X(0.75 + APRON_T) + 4}" y="${Y(reach) + 26}" font-size="9" fill="#b33">${mmT(clear)} clear of the nearest Domino mortise</text>`;
       }
       // Elevation of the apron end: the Domino centres from the top edge
       const hmm = t.apron * 25.4, pitch = dm.w + 10, n = 2 * dm.w + 10 + 16 <= hmm ? 2 : 1;
@@ -151,13 +153,24 @@ ${rows.map((r, k) => [r.label, r.size, r.n, `${r.host} (${r.hostName})`, r.rail,
   }
   if (!t.metal) {
     const a = t.topAttach ?? 'buttons';
-    const w = 300, h = 170;
-    const top = `<rect x="20" y="30" width="260" height="${(t.top || 1) * 40}" fill="#efe4d0" stroke="#222"/>`;
-    const apron = `<rect x="150" y="${30 + (t.top || 1) * 40}" width="${APRON_T * 40}" height="100" fill="#f6efe3" stroke="#222"/>`;
-    const fix = a === 'buttons' ? `<rect x="${150 + APRON_T * 40 - 10}" y="${30 + (t.top || 1) * 40 + 15}" width="10" height="10" fill="#fff" stroke="#222"/><rect x="${150 + APRON_T * 40 - 10 - 6}" y="${30 + (t.top || 1) * 40}" width="46" height="28" fill="#d8c3a0" stroke="#222"/><text x="200" y="${30 + (t.top || 1) * 40 + 44}">button; ${fi(e.movement.slot)} gap</text>`
+    const w = 520, h = 30 + (t.top || 1) * 64 + 64 * 1.6 + 70;
+    const top = `<rect x="10" y="30" width="500" height="${(t.top || 1) * 64}" fill="#efe4d0" stroke="#222"/><text x="14" y="24" font-size="9">top ${fi(t.top || 1)}</text>`;
+    const apron = `<rect x="60" y="${30 + (t.top || 1) * 64}" width="${APRON_T * 64}" height="${64 * 1.6}" fill="#f6efe3" stroke="#222"/><text x="12" y="${30 + (t.top || 1) * 64 + 64 * 1.5}" font-size="9">apron ${fi(APRON_T)}</text>`;
+    const bf = e.movement.button ?? buttonFit(e.movement.top, APRON_T);
+    const K = 64, T0 = t.top || 1, ax = 60, ay = 30 + T0 * K, face = ax + APRON_T * K;
+    const bx = (v: number) => face + v * K, by = (v: number) => ay + v * K;
+    const ins = bf.grooveD - bf.gap.dry;
+    const dimH = (x1: number, x2: number, y: number, label: string) => `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#333" stroke-width="0.7"/><line x1="${x1}" y1="${y - 4}" x2="${x1}" y2="${y + 4}" stroke="#333" stroke-width="0.7"/><line x1="${x2}" y1="${y - 4}" x2="${x2}" y2="${y + 4}" stroke="#333" stroke-width="0.7"/><text x="${(x1 + x2) / 2}" y="${y - 4}" text-anchor="middle" font-size="8.5">${label}</text>`;
+    const dimV = (x: number, y1: number, y2: number, label: string) => `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="#333" stroke-width="0.7"/><line x1="${x - 4}" y1="${y1}" x2="${x + 4}" y2="${y1}" stroke="#333" stroke-width="0.7"/><line x1="${x - 4}" y1="${y2}" x2="${x + 4}" y2="${y2}" stroke="#333" stroke-width="0.7"/><text x="${x - 5}" y="${(y1 + y2) / 2 + 3}" text-anchor="end" font-size="8.5">${label}</text>`;
+    const fix = a === 'buttons' ? `<rect x="${bx(-bf.grooveD)}" y="${by(bf.grooveBelow)}" width="${bf.grooveD * K}" height="${bf.grooveW * K}" fill="#fff" stroke="#222"/>
+<rect x="${bx(bf.gap.dry)}" y="${by(1 / 32)}" width="${0.75 * K}" height="${0.75 * K}" fill="#d8c3a0" stroke="#222"/><rect x="${bx(-ins)}" y="${by(1 / 32 + bf.tongueFromTop)}" width="${bf.tongueL * K}" height="${bf.tongueT * K}" fill="#d8c3a0" stroke="#222"/><line x1="${bx(bf.gap.dry + 0.4)}" y1="${by(0.75)}" x2="${bx(bf.gap.dry + 0.4)}" y2="${by(-0.6)}" stroke="#222" stroke-width="1.5" stroke-dasharray="3 2"/>
+${dimV(ax - 6, by(0), by(bf.grooveBelow), fi(bf.grooveBelow))}${dimV(ax - 6, by(bf.grooveBelow), by(bf.grooveBelow + bf.grooveW), fi(bf.grooveW))}
+${dimH(bx(-bf.grooveD), face, by(bf.grooveBelow + bf.grooveW) + 46, `groove ${fi(bf.grooveD)} deep`)}${`<line x1="${bx(-bf.grooveD)}" y1="${by(bf.grooveBelow + bf.grooveW)}" x2="${bx(-bf.grooveD)}" y2="${by(bf.grooveBelow + bf.grooveW) + 50}" stroke="#999" stroke-width="0.5" stroke-dasharray="2 2"/><line x1="${face}" y1="${by(bf.grooveBelow + bf.grooveW)}" x2="${face}" y2="${by(bf.grooveBelow + bf.grooveW) + 50}" stroke="#999" stroke-width="0.5" stroke-dasharray="2 2"/>`}
+${dimH(face, bx(bf.gap.dry), by(0.75) + 14, `${f32(bf.gap.dry)} gap`)}
+<text x="10" y="${by(1.6) + 14}" font-size="9">button 3/4" × 1-1/4" × 2", tongue ${f32(bf.tongueT)} × ${fi(bf.tongueL)}, sitting ${f32(1 / 32)} below the apron top</text><text x="10" y="${by(1.6) + 26}" font-size="9">so the screw pulls the top down. Drawn as set in a heated shop in winter: ${f32(bf.gap.dry)} at the groove bottom;</text><text x="10" y="${by(1.6) + 38}" font-size="9">spring/fall ${f32(bf.gap.mid)}, humid summer ${f32(bf.gap.humid)}. Each long edge moves up to ${f32(bf.travel)}; at full summer</text><text x="10" y="${by(1.6) + 50}" font-size="9">width the tongue is still at least ${f32(Math.max(0, bf.minEngage))} in the groove.</text>`
       : a === 'figure8' ? `<circle cx="${150 + APRON_T * 20}" cy="${30 + (t.top || 1) * 40 + 4}" r="10" fill="#bbb" stroke="#222"/><text x="200" y="${30 + (t.top || 1) * 40 + 20}">figure-8, recessed</text>`
       : `<path d="M ${150 + APRON_T * 40 - 8} ${30 + (t.top || 1) * 40 + 16} h 30 v -16 h 14" fill="none" stroke="#222" stroke-width="2"/><text x="200" y="${30 + (t.top || 1) * 40 + 30}">Z-clip in a kerf</text>`;
-    out.push({ title: `Top attachment: ${a === 'buttons' ? 'wood buttons' : a === 'figure8' ? 'figure-8 fasteners' : 'Z-clips'} (section through a long apron)`, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="Helvetica, Arial, sans-serif" font-size="10">${top}${apron}${fix}</svg>`, note: e.movement.note });
+    out.push({ wide: true, title: `Top attachment: ${a === 'buttons' ? 'wood buttons' : a === 'figure8' ? 'figure-8 fasteners' : 'Z-clips'} (section through a long apron)`, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="Helvetica, Arial, sans-serif" font-size="10">${top}${apron}${fix}</svg>`, note: e.movement.note });
   }
   if (t.breadboard) {
     const w = 320, h = 140;
@@ -167,7 +180,20 @@ ${rows.map((r, k) => [r.label, r.size, r.n, `${r.host} (${r.hostName})`, r.rail,
 }
 
 /** The whole engineering set as one document. */
-export function engineeringHtml(t: DiningTable, who: { company: string[]; job: string; client?: string; disclaimer?: string }): string {
+/** The components with the rough blanks the job's solid-stock plan mills them from: the same numbers as the milling list. */
+function millingTable(e: Engineering, reqs: SolidRequirement[]): string {
+  const rows = e.components.map((c) => {
+    const r = reqs.find((x) => x.name === c.name);
+    if (!r) return `<tr><td>${esc(c.name)}</td><td class="num">${c.qty}</td><td class="num">${fi(c.finished.l)} × ${fi(c.finished.w)} × ${fi(c.finished.t)}</td><td colspan="2" class="warn">not in the solid-stock plan</td><td>${esc(c.grain)}</td><td>${c.joints.join(', ')}</td></tr>`;
+    const w = r.glueUp ? r.glueUp.stripWidth : r.rough.w;
+    const made = [r.lamination ? `laminate ${r.lamination.layers} layers` : '', r.glueUp ? `glue up ${r.glueUp.strips} strips` : ''].filter(Boolean).join('; ') || 'rip from one board';
+    return `<tr><td>${esc(c.name)}${c.note ? `<br><span class="muted">${esc(c.note)}</span>` : ''}</td><td class="num">${c.qty}</td><td class="num">${f32(r.finished.l)} × ${f32(r.finished.w)} × ${f32(r.finished.t)}</td><td class="num">${f32(r.rough.l)} × ${f32(w)} × ${f32(r.stockT)}</td><td>${esc(made)}</td><td>${esc(c.grain)}</td><td>${c.joints.join(', ')}</td></tr>`;
+  }).join('');
+  return `<table><tr><th>Part</th><th class="num">Qty</th><th class="num">Finished L × W × T</th><th class="num">Rough blank L × W × T</th><th>Made</th><th>Grain</th><th>Joints</th></tr>${rows}</table><p>Rough blanks are the job's solid-stock plan, the same as the milling list: the stock thickness is what each blank is planed from; a glued-up or laminated part lists one strip or layer.</p>`;
+}
+
+/** `milling`: this piece's parts from the job's solid-stock plan; when given, the rough sizes are the plan's (one source with the milling list). */
+export function engineeringHtml(t: DiningTable, who: { company: string[]; job: string; client?: string; disclaimer?: string; milling?: SolidRequirement[] }): string {
   const e = engineer(t);
   const parts = tableParts(t);
   const overall = tableViews(t, { plan: { x: 0.4, y: 0.4, w: 6.2, h: 3.2 }, side: { x: 0.4, y: 3.9, w: 6.2, h: 2.8 }, end: { x: 6.9, y: 3.9, w: 3.2, h: 2.8 }, section: { x: 6.9, y: 0.4, w: 3.2, h: 3.2 } });
@@ -184,24 +210,24 @@ export function engineeringHtml(t: DiningTable, who: { company: string[]; job: s
     'Glue up the ends first (two legs and an end apron), check square and flat, then join them with the long aprons and stretchers.',
     'Glue up the top; flatten; cut to size; rout the edge.' + (t.breadboard ? ' Fit the breadboard ends: glue the center tenon only, peg the outer ones through elongated holes.' : ''),
     'Sand and finish the base and the top separately; finish both faces of the top alike.',
-    `Fasten the top so it can move (${fi(e.movement.slot)} each way): see the attachment detail.`,
+    e.movement.button ? `Fix the top with one screw at the middle of each end apron, then set the buttons as in J4 (gap at the groove bottom by the season): see the attachment detail.` : `Fasten the top so it can move (${fi(e.movement.slot)}): see the attachment detail.`,
   ];
   const sec = (title: string, inner: string) => `<section><h2>${esc(title)}</h2>${inner}</section>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(t.name)}: engineering set</title><style>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(t.name)}: engineering set</title><style>@page{size:letter;margin:0.5in}
 body{font:12px/1.45 -apple-system,system-ui,Helvetica,Arial,sans-serif;color:#1d1d1d;max-width:1050px;margin:0 auto;padding:18px}
 h1{font-size:22px;margin:0}h2{font-size:15px;border-bottom:1px solid #bbb;margin:22px 0 8px;padding-bottom:3px}
 table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #e2e2e2;padding:4px 6px;text-align:left;vertical-align:top}th{background:#f4f4f2}
 .num{text-align:right;white-space:nowrap}.warn{color:#8a3b12}.muted{color:#666}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px}
-figure{margin:0}figcaption{font-weight:600;margin-bottom:4px}.views svg{width:100%;height:auto}
+figure{margin:0}figcaption{font-weight:600;margin-bottom:4px}.views svg{width:100%;height:auto}.grid figure{min-width:0;break-inside:avoid}.grid figure.wide{grid-column:1/-1}.grid svg{max-width:100%;height:auto}
 ${drawingCss}
 @media print{section{break-inside:avoid-page}}
 </style></head><body>
 <header><p class="muted">${who.company.map(esc).join(' · ')}</p><h1>${esc(t.name)}: engineering set</h1><p>${esc(who.job)}${who.client ? ` · ${esc(who.client)}` : ''} · ${dt(t.length)}" × ${dt(t.width)}" × ${dt(t.height)}" · ${esc(t.species)}</p><p class="muted">${esc(e.note)}</p>${who.disclaimer ? `<p class="muted">${esc(who.disclaimer)}</p>` : ''}</header>
-${sec('Overall: plan, side, end, edge section', `<div class="views"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10.5 7" class="dwg">${overall.svg}</svg></div>`)}
+${sec('Overall: plan, side, end, edge section', `<div class="views"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10.5 7.4" class="dwg">${overall.svg}</svg></div>`)}
 ${sec('Exploded', `<div class="views"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 7" class="dwg">${iso}</svg></div>`)}
-${sec('Components: finished and rough', `<table><tr><th>Part</th><th class="num">Qty</th><th class="num">Finished L × W × T</th><th class="num">Rough L × W</th><th>Stock (rule of thumb)</th><th class="num">BF each</th><th>Grain</th><th>Joints</th></tr>${e.components.map((c) => `<tr><td>${esc(c.name)}${c.note ? `<br><span class="muted">${esc(c.note)}</span>` : ''}</td><td class="num">${c.qty}</td><td class="num">${fi(c.finished.l)} × ${fi(c.finished.w)} × ${fi(c.finished.t)}</td><td class="num">${fi(c.rough.l)} × ${fi(c.rough.w)}</td><td>${esc(c.rough.nominal)}</td><td class="num">${c.bfEach.toFixed(2)}</td><td>${esc(c.grain)}</td><td>${c.joints.join(', ')}</td></tr>`).join('')}</table><p>Board feet: ${e.bf.finished} finished, ${e.bf.rough} rough. Rough sizes allow 1" in length and 1/4" in width for milling. The Stock column is a rule of thumb for this piece alone: <b>buy from the job’s solid stock list</b>, which plans every board against the yard’s thicknesses and widths and says which parts are laminated and from what.</p>`)}
+${sec('Components: finished and rough', who.milling ? millingTable(e, who.milling) : `<table><tr><th>Part</th><th class="num">Qty</th><th class="num">Finished L × W × T</th><th class="num">Rough L × W</th><th>Stock (rule of thumb)</th><th class="num">BF each</th><th>Grain</th><th>Joints</th></tr>${e.components.map((c) => `<tr><td>${esc(c.name)}${c.note ? `<br><span class="muted">${esc(c.note)}</span>` : ''}</td><td class="num">${c.qty}</td><td class="num">${fi(c.finished.l)} × ${fi(c.finished.w)} × ${fi(c.finished.t)}</td><td class="num">${fi(c.rough.l)} × ${fi(c.rough.w)}</td><td>${esc(c.rough.nominal)}</td><td class="num">${c.bfEach.toFixed(2)}</td><td>${esc(c.grain)}</td><td>${c.joints.join(', ')}</td></tr>`).join('')}</table><p>Board feet: ${e.bf.finished} finished, ${e.bf.rough} rough. Rough sizes allow 1" in length and 1/4" in width for milling. The Stock column is a rule of thumb for this piece alone: <b>buy from the job’s solid stock list</b>, which plans every board against the yard’s thicknesses and widths and says which parts are laminated and from what.</p>`)}
 ${sec('Component drawings', `<div class="grid">${outlines.map((o) => `<figure><figcaption>${esc(o.name)} × ${o.qty}, ${fi(o.thick)} thick</figcaption>${componentSvg(o)}</figure>`).join('')}</div><p class="muted">Dashed: mortises. These outlines are also in the DXF for a CNC.</p>`)}
-${sec('Joinery details', `<div class="grid">${joineryDetails(t, e).map((d) => `<figure><figcaption>${esc(d.title)}</figcaption>${d.svg}<p class="muted">${esc(d.note)}</p></figure>`).join('')}</div><table><tr><th>Joint</th><th>Detail</th><th class="num">Count</th><th class="num">Fit</th></tr>${e.joints.map((j) => `<tr><td>${j.id}: ${esc(j.label)}</td><td>${esc(j.detail)}</td><td class="num">${j.count}</td><td class="num">${j.clearance < 0.05 ? `${j.clearance.toFixed(3)}"` : fi(j.clearance)}</td></tr>`).join('')}</table>`)}
+${sec('Joinery details', `<div class="grid">${joineryDetails(t, e).map((d) => `<figure${d.wide ? ' class="wide"' : ''}><figcaption>${esc(d.title)}</figcaption>${d.svg}<p class="muted">${esc(d.note)}</p></figure>`).join('')}</div><table><tr><th>Joint</th><th>Detail</th><th class="num">Count</th><th class="num">Fit</th></tr>${e.joints.map((j) => `<tr><td>${j.id}: ${esc(j.label)}</td><td>${esc(j.detail)}</td><td class="num">${j.count}</td><td class="num">${j.clearance < 0.05 ? `${j.clearance.toFixed(3)}"` : fi(j.clearance)}</td></tr>`).join('')}</table>`)}
 ${sec('Hardware schedule', `<table><tr><th>Item</th><th class="num">Qty</th><th>Spec</th><th>For</th></tr>${e.fasteners.map((f) => `<tr><td>${esc(f.name)}</td><td class="num">${f.qty}</td><td>${esc(f.spec)}</td><td>${esc(f.for)}</td></tr>`).join('')}</table>`)}
 ${sec('Wood movement', `<p>${esc(e.movement.note)}</p>${panel ? `<p>Solid shelf panel: about ${fi(panel.movement)} of movement; leave ${fi(panel.eachSide)} each side.</p>` : ''}`)}
 ${sec('Assembly', `<ol>${assembly.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`)}

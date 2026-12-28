@@ -253,5 +253,21 @@ const fresh: Project = { ...p0, portal: undefined, contract: undefined, dropbox:
   eq('drawing: no bolt drawn on the bench (no blocks)', /hanger bolt/.test(both.svg), false);
 }
 
+// Wood buttons (independent review): the groove takes the movement, the tongue stays engaged, rounding is on the safe side
+{
+  const { buttonFit } = await import('../src/model/joinery');
+  const wide = buttonFit(0.65, 7 / 8);
+  eq('button: groove deeper than the dry gap plus the travel', wide.grooveD > wide.gap.dry + wide.travel, true);
+  eq('button: travel rounded up', wide.travel >= 0.65 / 2, true);
+  eq('button: engagement rounded down', wide.minEngage <= wide.grooveD - wide.gap.dry - 0.65 / 2 + 1e-9, true);
+  eq('button: a 44" red oak top keeps at least 1/16" of tongue in the groove', wide.ok && wide.minEngage >= 1 / 16, true);
+  eq('button: humid-season gap leaves the tongue engaged', wide.grooveD - wide.gap.humid > 0, true);
+  eq('button: tongue bears on the groove top, button sits 1/32" low', wide.tongueFromTop, wide.grooveBelow - 1 / 32);
+  eq('button: tongue thinner than the groove', wide.tongueT < wide.grooveW, true);
+  eq('button: 3/8" of apron left behind the groove', 7 / 8 - wide.grooveD >= 3 / 8 - 1e-9, true);
+  const huge = buttonFit(1.2, 7 / 8);
+  eq('button: too much movement for a 7/8" apron is reported', huge.ok, false);
+}
+
 console.log(`check:furniture ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

@@ -856,7 +856,7 @@ function partsTablePages(p: Project, c: Cabinet, make: number, w: number, fs: nu
   const pages = pageTable('<tr><th>#</th><th>Qty</th><th>Part</th><th>Length</th><th>Width</th><th>Thick</th><th>Material</th><th>Notes</th></tr>', cutRows, w, fs, first - (lead ? fs * 1.5 : 0), rest);
   pages[0] = lead + pages[0];
   if (bought.length) {
-    const ordered = `<h3>Ordered (Eagle)</h3><table class="parts"><thead><tr><th>Qty</th><th>Item</th><th>Size</th><th>Spec</th></tr></thead><tbody>${bought.map((r) => `<tr><td>${q(r.qty)}</td><td>${esc(r.part.name)}</td><td>${size(r.part)}</td><td>${esc(r.part.order?.spec ?? r.part.note ?? '')}</td></tr>`).join('')}</tbody></table>`;
+    const ordered = `<h3>Eagle items: design sizes (order sizes are on the Eagle RFQ)</h3><table class="parts"><thead><tr><th>Qty</th><th>Item</th><th>Size</th><th>Spec</th></tr></thead><tbody>${bought.map((r) => `<tr><td>${q(r.qty)}</td><td>${esc(r.part.name)}</td><td>${size(r.part)}</td><td>${esc(r.part.order?.spec ?? r.part.note ?? '')}</td></tr>`).join('')}</tbody></table>`;
     // On the last page if it fits, else a page of its own
     const used = (pages.length === 1 ? first : rest) - pageRoomLeft(pages[pages.length - 1], cutRows, w, fs, pages.length === 1 ? first : rest);
     const need = (bought.length + 3) * fs * 1.6;
@@ -874,7 +874,7 @@ function partsTablePages(p: Project, c: Cabinet, make: number, w: number, fs: nu
   const molds = opts.noMolds ? { html: '', rows: 0 } : moldingsTable(p, c, make);
   if (molds.rows) {
     const cap = pages.length === 1 ? first : rest;
-    const used = cap - pageRoomLeft(pages[pages.length - 1], cutRows, w, fs, cap) + (bought.length && pages[pages.length - 1].includes('Ordered (') ? (bought.length + 3) * fs * 1.6 : 0);
+    const used = cap - pageRoomLeft(pages[pages.length - 1], cutRows, w, fs, cap) + (bought.length && pages[pages.length - 1].includes('Eagle items: design sizes') ? (bought.length + 3) * fs * 1.6 : 0);
     if (used + (molds.rows + 3) * fs * 1.6 <= cap) pages[pages.length - 1] += molds.html; else pages.push(molds.html);
   }
   return pages;
