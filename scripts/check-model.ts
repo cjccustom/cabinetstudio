@@ -933,10 +933,13 @@ eq('panel sticks out past frame', panelExtents(b21, s, { left: true, right: fals
   eq('customer set: the door style sheet', cust[cust.length - 1].title, 'Door style');
   eq('elevation dimensions the wall', cust[2].svg.includes(`${p.room.width}"`), true);
   const shop = shopSet(p, d);
-  eq('shop set: a sheet per wall, then drawings, front elevation, parts and assembly per cabinet built alike', shop.length, walls + 4 * shopGroups(p).length);
-  eq('cabinet drawing: face frame and side layout', shop[walls].svg.includes('FACE FRAME') && shop[walls].svg.includes('LEFT SIDE, INSIDE FACE'), true);
-  eq('cabinet front elevation sheet follows its drawing', shop[walls + 1].svg.includes('FRONT ELEVATION') && shop[walls + 1].svg.includes('All dimensions in inches'), true);
-  eq('cabinet parts sheet lists its parts and the order of work', shop[walls + 2].svg.includes('Bottom') && shop[walls + 2].svg.includes('Order of work'), true);
+  // An assembly sheet per wall, then a cabinet schedule per wall, then four sheets per cabinet built alike
+  eq('shop set: a sheet per wall, a cabinet schedule per wall, then drawings, front elevation, parts and assembly per cabinet built alike', shop.length, 2 * walls + 4 * shopGroups(p).length);
+  eq('shop set: the cabinet schedule follows the wall sheets and names every cabinet on it', shop[walls].title.endsWith('cabinet schedule') && p.cabinets.filter((c) => c.wall === p.cabinets[0].wall).every((c) => shop[walls].svg.includes(`>${c.name}</span>`)), true);
+  const k = 2 * walls;
+  eq('cabinet drawing: face frame and side layout', shop[k].svg.includes('FACE FRAME') && shop[k].svg.includes('LEFT SIDE, INSIDE FACE'), true);
+  eq('cabinet front elevation sheet follows its drawing', shop[k + 1].svg.includes('FRONT ELEVATION') && shop[k + 1].svg.includes('All dimensions in inches'), true);
+  eq('cabinet parts sheet lists its parts and the order of work', shop[k + 2].svg.includes('Bottom') && shop[k + 2].svg.includes('Order of work'), true);
   const doc = setDocument('Test', cust, 'letter');
   eq('printable document, letter pages', doc.includes('size:11in 8.5in') && (doc.match(/class="page"/g) ?? []).length === cust.length, true);
   eq('sheets are true size', cust[1].svg.includes('width="17in"'), true);

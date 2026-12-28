@@ -1269,4 +1269,11 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
   - Open items raised: hinge boring code vs the Blum part; two door opening restrictors are drawn but not on the hardware order; no hole size for the upper downlights; the contract says the table top is 1-1/4" thick but the drawings say 1-1/8".
 - `docs/development/SHOP-DRAWING-AUDIT.md`: page counts, causes of the paper use, industry comparison and the P4–P10 plan on branch `feature/compact-shop-packet`.
 - Last safe commit: this docs commit on `feature/compact-shop-packet` (from main a33a957). Tests: none run (docs only).
-- Next action: P4, cabinet families (`src/model/families.ts`) with fixtures for 1/32", 1/16" and 1/8" differences, then P5 (run overview sheet) in the app.
+- P4 and P5 (same day, owner: start the redesign):
+  - `src/model/families.ts` classifies cabinets as A identical, B same construction (sizes or mirror differ, with an exception list) or C its own family. It compares parts, sizes, positions, notes, settings and restrictors, never appearance.
+  - `src/drawings/runSchedule.ts` adds a cabinet schedule sheet per wall to the shop set, after the details. Differences are bold, underlined and marked ◆.
+  - `scripts/check-families.ts` covers 1/32", 1/16" and 1/8" narrower, 1/16" taller, 1/32" shallower, mirror wall ends, an extra shelf and a different door style.
+  - `check-model.ts` shop-set positions are updated for the new sheet.
+- Owner's independent order check (same day): the six 14-29/32" doors are marked quote-only, with the pair-gap risk. Counter length and solid-stock LF are flagged as revision differences. Register entries CS-670 to CS-676.
+- Tests: `tsc` clean; `npm test` all passed; `check:families` 23; `check:drawings` 46; `check:shop-drawing` 33; `check:top-rail` 9; `check:phase4` 97; `check:phase5` 76; `check:phase6` 54; `check:exchange` 188; `check:furniture` 81; `check:meeting-base` 13. Not run: browser suites.
+- Next action: P6 compact family sheets (common drawing beside the dimension schedule, shared notes once), then CS-670/671 in the Eagle request and hardware order. Nothing released.

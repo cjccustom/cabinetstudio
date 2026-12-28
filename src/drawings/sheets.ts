@@ -31,6 +31,8 @@ import { beginEdits, dimText, drawingCss, endEdits, inView, markRevision, scaleN
 import { RESTRICTOR_NOTE, cabinetCallouts, forAudience, jobCallouts, type Audience } from './notes';
 import { LOGO, LOGO_ASPECT } from './logo';
 import { tableViews } from './tableViews';
+import { runScheduleHtml } from './runSchedule';
+import { cabinetFamilies } from '../model/families';
 import { furnitureIso } from './furnitureIso';
 import { woodColor } from '../model/woodColors';
 import { pieceViews, piecesOf, type Piece } from './pieceViews';
@@ -936,6 +938,12 @@ function shopSheets(p: Project, s: DrawingSettings): Sheet[] {
   const fs = s.paper === 'tabloid' ? 0.11 : 0.09;
   const ts = s.paper === 'tabloid' ? 0.095 : 0.075;
   const num = () => `S${sheets.length + 1}`;
+  // The run overview: every cabinet's ID, family, sizes and differences, one sheet per wall
+  const fams = cabinetFamilies(p);
+  for (const w of walls) {
+    const body = runScheduleHtml(p, w, fams);
+    if (body) sheets.push(sheet(p, s, num(), `${wallNames[w]} cabinet schedule`, 'No scale', html({ x: A.x, y: A.y, w: A.w, h: A.h }, body, s.paper === 'tabloid' ? 0.16 : 0.12)));
+  }
   for (const same of shopGroups(p)) {
     const c = same[0];
     // Named in order (a group of pilasters leads with the one it draws)
@@ -1092,6 +1100,10 @@ export const sheetCss = drawingCss + `
 .dwg .fo table.molds td:nth-child(5),.dwg .fo table.molds td:nth-child(6){white-space:normal}
 .dwg .fo table.sched td:nth-child(3){white-space:normal}
 .dwg .fo table.revs{border-collapse:collapse;width:100%;margin:.2em 0}.dwg .fo table.revs td{border:1px solid #bbb;padding:.15em .35em;vertical-align:top}.dwg .fo table.revs td.rv{color:#c0392b;font-weight:700;text-align:center;width:1.6em}
+.dwg .fo .x{font-weight:800;text-decoration:underline}
+.dwg .fo .tag{font-weight:800;border:1.5px solid #111;padding:0 .25em;white-space:nowrap}
+.dwg .fo table.runsched td.n{text-align:right;white-space:nowrap}
+.dwg .fo table.runsched td.x{font-size:1.1em}
 .dwg .fo .approve{border:1px solid #111;padding:.4em .7em;margin-top:1em}
 `;
 

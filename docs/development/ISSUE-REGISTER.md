@@ -80,3 +80,17 @@ CS-660 release readiness (Claude, 2026-12-12, `release/desktop-rc2`):
 - Open: independent review, Safari and MacBook (Codex), and owner approval of Stage A and B. See VERIFICATION.
 
 CS-637 independent follow-up (2026-12-13): horizontal normal and extended face-frame sections now show the actual underside-to-rail-bottom distance. The new design checks block under-minimum reveals and impossible dropped tops. Extended corner hidden sides and backs now meet the dropped top, and straight-case CNC pockets are identified per side. CS-637(A) remains open pending as-cut measurements. See [construction and browser evidence](integration/CS-637-INDEPENDENT-REVIEW.md).
+
+## Shop drawing and purchasing register (2026-12-28, pilot job fabrication)
+
+Found while making the pilot job's manufacturing documents and in the owner's independent order check. Branch `feature/compact-shop-packet`; plan in `SHOP-DRAWING-AUDIT.md`.
+
+| ID | Severity | Status | Evidence and required resolution |
+|---|---|---|---|
+| CS-670 | High | Open | Eagle request prints finished door widths that are not on Eagle's published 1/16" order grid (pilot: 14-29/32", six doors in three 1/8"-gap pairs on a fixed overlay) with no warning. Rounding both doors of a pair up leaves a 1/16" gap, and 0 at the stated ±1/32" tolerance; rounding down leaves 3/16". Required: `eagleRequest.ts` flags off-grid sizes as quote only, shows the pair-gap result of rounding up and down and the tolerance case, offers alternate pair sizes, and blocks "order" until the exact widths are confirmed. |
+| CS-671 | High | Open | Door opening restrictors are called for on the drawings (`doorSwing.ts`, `restrictorCount`), but `hardwareOrder` does not order them (pilot: 2 missing). Required: restrictors go on the hardware order and the cost. |
+| CS-672 | Medium | Open | The Eagle request has no hinge-cup location and no left/right per door; boring code A-03 is not checked against the hinge part (39C355B.20 at 1-1/4" overlay). Required: cup locations from `mounting.ts`, a handing count per line, and a boring/hinge compatibility check. |
+| CS-673 | Medium | Open | Downlights in cabinets (pilot: five, CJC drills the holes) have no hole size or position on the shop drawings. Required: a cut-out size per fixture, the hole positions on the part that gets drilled, and a design check when they are missing. |
+| CS-674 | Medium | Open | The shop packet doesn't separate revision differences from presentation (pilot: counter 159-1/8" in the current design against 159-7/8" in the approved review; solid stock 22 boards / 238 LF replayed against 22 / 236 LF accepted). Required: the packet and supplier reports state the source revision and content hash and list changes since the last approved or issued revision. |
+| CS-675 | Medium | In progress | Shop packet paper use (37 tabloid sheets for 6 variants) and no way to spot a cabinet a fraction narrower than the ones beside it. Families (A/B/C) are in `src/model/families.ts` with `check:families` (1/32", 1/16" and 1/8" cases, mirror ends, height, depth, shelf count, door style). The run schedule sheet (`src/drawings/runSchedule.ts`) is added to the shop set. Remaining: steps P6–P10 of the audit. |
+| CS-676 | Low | Open | The signed contract wording for the pilot table top (1-1/4" thick) and the engineering set (1-1/8" finished) differ. Required: furniture contract text takes its thickness from the piece. |
