@@ -12,6 +12,7 @@ import type { Cabinet, Part, Project, ShopSettings } from './types';
 import { buildParts, eff } from './parts';
 import { resolveEnds } from './layout';
 import { cabinetSwings } from './doorSwing';
+import { doorHinges, slideLines } from './mounting';
 import { fmt as fmtShort } from '../units';
 
 /** Parts one cabinet carries for the whole run (the toe-kick ladder, a run-long top or sub-crown) and
@@ -31,6 +32,8 @@ export interface CabinetFacts {
   /** Stile widths left to right as they show on the face frame. */
   stiles: number[];
   restrictors: string[];
+  /** Hinge edge of each door, from the hinge model, in builder order. */
+  hand: ('left' | 'right')[];
   /** Exact identity: everything, sizes and positions included. */
   exact: string;
   /** The same with every part mirrored left to right. */
@@ -58,11 +61,19 @@ export function cabinetFacts(p: Project, c: Cabinet): CabinetFacts {
   const restrictors = swings.filter((d) => d.fix === 'restrictor').map((d) => d.label);
   const hw = (mirror: boolean) => swings.map((d) => [d.fix, mirror ? d.label.replace(/left|right/g, (m) => (m === 'left' ? 'right' : 'left')) : d.label, d.stop]).sort();
   const head = [c.kind, r4(c.width), r4(c.height), r4(c.depth), settingsKey(s)];
-  const exact = JSON.stringify([head, parts.map((x) => part(x, false)).sort(), hw(false)]);
-  const mirrored = JSON.stringify([head, parts.map((x) => part(x, true)).sort(), hw(true)]);
+  // Mounting and handing, from the hinge and slide model (not from the drawing): which edge each
+  // door hinges on, the cup heights, where the slides sit and the blocking behind them
+  const hinges = doorHinges(p, c, buildParts(c, p.settings, resolveEnds(p.room, p.cabinets, c)));
+  const mount = (mirror: boolean) => [
+    hinges.map((h) => JSON.stringify([h.name, mirror ? (h.edge === 'left' ? 'right' : 'left') : h.edge, r4(mirror ? W - h.x : h.x), r4(h.y0), r4(h.y1), h.ys.map(r4)])).sort(),
+    slideLines(p, c).map(r4),
+  ];
+  const hand = hinges.map((h) => h.edge);
+  const exact = JSON.stringify([head, parts.map((x) => part(x, false)).sort(), hw(false), mount(false)]);
+  const mirrored = JSON.stringify([head, parts.map((x) => part(x, true)).sort(), hw(true), mount(true)]);
   const construction = JSON.stringify([c.kind, settingsKey(s), parts.map((x) => JSON.stringify([kindName(x), x.role, x.material, x.sheet ?? '', x.species ?? '', x.look ?? '', r4(x.thickness), x.role === 'stile' || x.role === 'rail' ? '' : words(x.note), x.banded ?? null, x.cut, x.order ? [x.order.item, words(x.order.spec)] : null])).sort()]);
   const stiles = parts.filter((x) => x.role === 'stile').sort((a, b) => (a.boxes?.[0]?.min[0] ?? 0) - (b.boxes?.[0]?.min[0] ?? 0)).map((x) => x.width);
-  return { cabinet: c, parts, stiles, restrictors, exact, mirrored, construction };
+  return { cabinet: c, parts, stiles, restrictors, hand, exact, mirrored, construction };
 }
 
 export interface Variant {
@@ -76,7 +87,7 @@ export interface Variant {
 
 export interface Exception {
   /** What differs from the family's typical variant. */
-  what: 'width' | 'height' | 'depth' | 'stiles' | 'mirror' | 'part' | 'hardware';
+  what: 'width' | 'height' | 'depth' | 'stiles' | 'mirror' | 'handing' | 'part' | 'hardware';
   text: string;
   /** Signed difference in inches, for the size rows. */
   delta?: number;
@@ -110,6 +121,7 @@ export function exceptionsOf(v: Variant, typical: Variant): Exception[] {
   size('width', a.width - t.width); size('height', a.height - t.height); size('depth', a.depth - t.depth);
   if (v.facts.stiles.join() !== typical.facts.stiles.join()) out.push({ what: 'stiles', text: `stiles ${v.facts.stiles.map((x) => fmtShort(x)).join(' / ')}` });
   if (v.mirrorOf) out.push({ what: 'mirror', text: `mirror of ${v.mirrorOf.join(', ')}` });
+  if (v.facts.hand.join() !== typical.facts.hand.join()) out.push({ what: 'handing', text: `HINGED ${v.facts.hand.map((h) => h.toUpperCase()).join(' / ')}` });
   if (v.facts.restrictors.join() !== typical.facts.restrictors.join() && v.facts.restrictors.length) out.push({ what: 'hardware', text: `restrictor: ${v.facts.restrictors.join(', ')}` });
   // Parts whose size differs, by name: what the shop has to cut differently
   const sizes = (f: CabinetFacts) => {

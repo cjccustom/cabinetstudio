@@ -1285,4 +1285,8 @@ Next: Codex verifies the stock list and the Domino joinery; owner confirms the D
   - Drawings → Shop drawings keeps the detailed layout (a full set for every identical group).
   - Pilot: 19 sheets instead of 31.
 - Tests: `tsc` clean; `npm test` all passed (the shop-set count now checks the detailed layout, and the family layout is never longer); `check:families` 32; `check:drawings` 46; `check:shop-drawing` 33; `check:release` 41; `check:portal` exit 0; `check:portal5` 46; `check:eagle-order` 26; `vite build` ok. Not run: browser suites.
-- Next action: P7 operation reports (consolidated by operation with source IDs). Nothing released.
+- Independent review (Codex, `dea6bd5`) cherry-picked as `e33fb33`. Its two failures are fixed:
+  - The exact signature now includes each door's hinge edge, position and cups, and the slide lines (`families.ts`). Opposite-handed cabinets are separate variants, mirrors are paired, and a "HINGED LEFT/RIGHT" exception is shown.
+  - `src/model/shopIds.ts`: a stable shop code per cabinet from its internal id, never from its name (C-XXXX). A cabinet whose name is shared gets the code added to its tag. The run schedule has a shop code column.
+- Tests: `check:codex-families` 12/12; `check:families` 32; `npm test` all passed; `check:drawings` 46.
+- Paused on owner request for the pilot's production documents (private, not in the repo). Next action after that: P7 operation reports. Nothing released.
