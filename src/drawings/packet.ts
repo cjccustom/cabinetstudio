@@ -285,3 +285,6 @@ export function cutListDocument(p: Project, opts: { labels?: LabelFormat; title?
     'Plywood cut diagrams (every part numbered), the face frame and solid stock cut list, then the part labels (print those on Avery label sheets at 100%). Print everything on 8-1/2 × 11 at 100%.',
     sheets, `<tr><td>Labels</td><td>${list.length} part labels, after the last sheet</td></tr>`, labels.css, labels.body);
 }
+
+/** For separate production documents: the plywood cut diagrams and the solid stock plan on their own. */
+export { cutSheets as plywoodCutSheets, solidCutSheets, optimized as optimizedSheets };

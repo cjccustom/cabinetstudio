@@ -2339,7 +2339,7 @@ eq('portal: online agreement has no paper signature lines', [quoteDoc(p).include
   const sw = doorSwings(p);
   const w1 = p.cabinets.find((c) => c.name === 'W1')!;
   const at = sw.find((d) => d.cabinetId === w1.id);
-  eq('swing: W1 (hinged at the left wall) gets a restrictor', at ? `${at.fix} ${at.hits}` : 'none', 'restrictor left wall');
+  eq('swing: W1 (hinged at the left wall) gets a restrictor', at ? `${at.fix} ${at.hits}` : 'none', 'restrictor the wall at its left end (left wall)');  // named from the cabinet's front, with the room's wall name (independent review)
   eq('swing: it hits just past square', at!.at >= 87 && at!.at <= 100, true);
   eq('swing: doors in the middle of a run swing free', sw.some((d) => p.cabinets.find((c) => c.id === d.cabinetId)!.name === 'B3'), false);
   // Moved 4" off the wall, it opens well past square

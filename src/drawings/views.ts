@@ -638,7 +638,8 @@ export function frontElevation(p: Project, c: Cabinet, frame: Frame): { svg: str
   const v = new View(frame, { x0, y0, x1, y1 }, perFoot);
   const hasFrame = caseParts.some((x) => x.material === 'faceframe' && (x.role === 'stile' || x.role === 'rail'));
   // The case behind: face frame members visible, a frameless box's edges hidden behind its fronts
-  for (const part of caseParts) for (const b of part.boxes) v.rect(b.min[0], b.min[1], b.size[0], b.size[1], part.role === 'stile' || part.role === 'rail' || part.role === 'toekick' || part.role === 'endPanel' ? 'o' : 'hid');
+  // A run-length part carried on this cabinet (the toe-kick skin) is drawn only across this cabinet
+  for (const part of caseParts) for (const b0 of part.boxes) { const x0 = Math.max(b0.min[0], 0), x1 = Math.min(b0.min[0] + b0.size[0], c.width); if (x1 <= x0) continue; const b = { ...b0, min: [x0, b0.min[1], b0.min[2]] as [number, number, number], size: [x1 - x0, b0.size[1], b0.size[2]] as [number, number, number] }; v.rect(b.min[0], b.min[1], b.size[0], b.size[1], part.role === 'stile' || part.role === 'rail' || part.role === 'toekick' || part.role === 'endPanel' ? 'o' : 'hid'); }
   for (const ap of placedAppliances(c, p.settings)) {
     v.rect(ap.min[0], ap.min[1], ap.size[0], ap.size[1], 'hid');
     v.text(ap.min[0] + ap.size[0] / 2, ap.min[1] + ap.size[1] / 2, applianceName(ap.a).toUpperCase(), 0.09, 'middle', 'dt');
@@ -734,7 +735,8 @@ export function sideSection(p: Project, c: Cabinet, frame: Frame): { svg: string
   const ffFront = c.depth;
   const boxD = c.depth - s.ffThickness;
   v.dimH(0, ffFront, 0, -0.35, `${dimText(ffFront)} to face frame`);
-  if (zMax - ffFront > 0.1) v.dimH(ffFront, zMax, 0, -0.35);
+  // On its own line below, so it never prints over the depth to the face frame
+  if (zMax - ffFront > 0.1) v.dimH(ffFront, zMax, 0, -0.65);
   v.dimH(0, boxD, yMax, 0.35, `${dimText(boxD)} box`);
   const kick = parts.find((x) => x.name === 'Toe kick skin');
   const ys = [0, c.height, yMax];

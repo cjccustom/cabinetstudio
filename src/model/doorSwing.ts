@@ -61,7 +61,12 @@ function obstacles(p: Project, c: Cabinet): Obstacle[] {
   const walls: [WallId, number, number, number, number][] = [
     ['left', -BIG, 0, -BIG, BIG], ['right', room.width, BIG, -BIG, BIG], ['back', -BIG, BIG, -BIG, 0], ['front', -BIG, BIG, room.depth, BIG],
   ];
-  for (const [w, x0, x1, z0, z1] of walls) out.push(boxOf([[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([X, Z]) => toLocal(me, X, Z)), -BIG, BIG, wallNames[w].toLowerCase()));
+  // Named from the cabinet's front, as the shop reads the drawing: a front-wall run's left end is the room's right wall
+  for (const [w, x0, x1, z0, z1] of walls) {
+    const b = boxOf([[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([X, Z]) => toLocal(me, X, Z)), -BIG, BIG, '');
+    const end = b.x1 <= 1e-6 ? 'left' : b.x0 >= c.width - 1e-6 ? 'right' : '';
+    out.push({ ...b, name: end ? `the wall at its ${end} end (${wallNames[w].toLowerCase()})` : wallNames[w].toLowerCase() });
+  }
   for (const o of p.cabinets) {
     if (o.id === c.id) continue;
     const s = eff(o, p.settings);
