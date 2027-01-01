@@ -1,3 +1,7 @@
+# Current work package — CS-678 house floor plans (phases 1 and 2)
+
+On `feature/house-plans` from 2f11c04. House model (walls at any angle, openings, rooms, fixtures, dimension sources) and permit floor plans (existing, demolition, proposed; PDF and DXF). See HOUSE-PLANS.md. The compact shop packet (P7–P10) is paused on `feature/compact-shop-packet`; the pilot production documents await independent verification.
+
 # Current work package — CS-654 desktop workspace refinement (UI/UX), audit and proposal
 
 On `sprint/ui-workspace` from 82f92c4 (the latest desktop checkpoint, containing all earlier desktop sprints). Deliverables for independent review and owner layout approval, before any restructuring: `ui-workspace/UI-AUDIT.md` (findings UX-01 to UX-42, measurements, review of `mobile/m3d10-app-sync` at f80ce47), `ui-workspace/PROPOSED-WORKSPACE.md` (information architecture, layouts, workflow step comparison, mobile integration, decisions D1–D5), `ui-workspace/IMPLEMENTATION-PLAN.md` (increments W0–W9), and the mockup `ui-workspace/mockups/workspace.html` with screenshots. No application code changed. QuickBooks packages CS-642 to CS-652 and the accountant-dependent items stay in BACKLOG.md.

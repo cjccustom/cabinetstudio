@@ -127,3 +127,7 @@ CS-670 to CS-672 fix (2026-12-28):
 - Owner report (12/28): the sub-crown (bottom edge moulded to match the fillets) was in the notes and cut lists but not drawn. It is one part carried by the run's first case, so sections of the other cases left it out. `sideSection` now draws it on every case from `crownLayout` (`subCrownSection`), and the profiles sheet gets a full-size crown build-up detail per distinct build (`crownBuildItems`). No sizes changed.
 - Owner request (12/28): plywood cut diagrams print each piece's part number and length × width on the piece, colour pieces by size (same colour, same size on every sheet of a material), mark offcut sizes, and draw the sheet across the page with the parts table below. Same optimizer result; presentation only.
 - Owner decision (12/28): wood tops can be kept at the thickness bought (`topAsBought`): glued up flat and sanded, no flattening allowance, so a 1-1/4" top plans from 1-1/4" stock. Pilot job documents use 1-1/4" tops with the uppers raised 1/4" onto them and the sub-crown narrowed 1/4" so the crown height is unchanged; the saved design is unchanged until the owner sets it in the app.
+
+## CS-678: house floor plans (owner decision 2027-01-01)
+
+Whole-house plans become part of Cabinet Studio. Phase 1 (house model) and phase 2 (permit floor plans, PDF and DXF) first, on `feature/house-plans`; see HOUSE-PLANS.md. Open.
