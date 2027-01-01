@@ -1,3 +1,7 @@
+## CS-678 house floor plans: first draft (2027-01-01)
+
+Branch `feature/house-plans` (base 2f11c04). New `src/model/house.ts` (walls at any angle with thickness and status, openings, fixtures, rooms, dimensions with a source and status, plan checks, feet-and-inches) and `src/drawings/housePlan.ts` (existing/demolition and proposed plans at 1/4" = 1'-0" on an 11 x 17 sheet with legend, notes and title block). `scripts/check-house.ts` on a made-up plan: `npm run check:house` 31 pass; `npm test` passes; tsc clean. The permit job's plan is private, outside the repository. Not yet in the app UI; no DXF yet. Next: owner review of the draft, then the site visit, then UI entry and DXF.
+
 # Progress and handoff
 
 2026-11-28 — independent audit checkpoint. Recovered source/review ZIPs at 132cd4a; incremental bundle requires base 1f2f6b1; GitHub restriction unresolved as of previous access attempt. Complete history not recovered. Source archive is sanitized, not a deployable production clone.
